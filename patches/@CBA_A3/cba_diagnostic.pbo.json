@@ -2,7 +2,7 @@
   "format": 1,
   "pbo": "cba_diagnostic.pbo",
   "pristineSha256": "a65060378eaa38cadcec8efadf3465843cae0f0c96bcac7e98b0b2972752bd3c",
-  "description": "CBA 3.20.0 changed the debug console target-watch picker from an RscXListBox (previous and next arrows) to an RscCombo, and the combo selection does not work inside the debug console. Restore the RscXListBox picker. The compiled .sqfc is removed because Arma loads it in place of the edited .sqf. Remove this manifest when CBA ships a working target picker.",
+  "description": "CBA 3.20.0 changed the debug console target-watch picker from an RscXListBox (previous and next arrows) to an RscCombo. Inside the populated debug console, clicks on the expanded combo list fall through to the controls below it, so no target can be selected. Restore the RscXListBox picker in both the source script and its compiled .sqfc. Remove this manifest when CBA ships a working target picker.",
   "assets": [
     {
       "path": "x\\cba\\addons\\diagnostic\\fnc_initTargetDebugConsole.sqf",
@@ -18,7 +18,13 @@
     {
       "path": "x\\cba\\addons\\diagnostic\\fnc_initTargetDebugConsole.sqfc",
       "sha256": "9b47220a86de316d45358f0f945d14a63053013f183723c7ff681d467fa8d9a2",
-      "remove": true
+      "ops": [
+        {
+          "op": "sqfc-replace-string",
+          "find": "RscCombo",
+          "replace": "RscXListBox"
+        }
+      ]
     }
   ]
 }
