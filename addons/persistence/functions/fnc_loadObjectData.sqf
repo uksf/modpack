@@ -82,7 +82,10 @@ if (!_forceLoad && {!([ASLToAGL _position, _object, (_vectorDirAndUp#0) call CBA
         private _turretPath = _x#0;
         {_object removeWeaponTurret [_x, _turretPath]} forEach _x#1;
     } forEach _currentTurretWeapons;
-    {_object removeWeaponGlobal (getText (EGVAR(common,configMagazines) >> _x >> "pylonWeapon"))} forEach (getPylonMagazines _object);
+    {
+        private _pylonWeapon = getText (EGVAR(common,configMagazines) >> _x >> "pylonWeapon");
+        if (_pylonWeapon != "") then {_object removeWeaponGlobal _pylonWeapon};
+    } forEach (getPylonMagazines _object);
     {_object removeMagazinesTurret [_x#0, _x#1]} forEach _currentTurretMagazines;
     {
         private _turretPath = _x#0;
