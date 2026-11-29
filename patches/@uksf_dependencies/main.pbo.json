@@ -51,6 +51,17 @@
           "replace": "\"callsign\"] call _str, \"ZERO\"] select"
         }
       ]
+    },
+    {
+      "path": "functions\\core\\fn_log.sqf",
+      "sha256": "d2dc60de683d681a85a3e21025ad6a2900964d818b3ac32041e909551390e61b",
+      "ops": [
+        {
+          "op": "text-replace",
+          "find": "[\"_message\",\"\"]];",
+          "replace": "[\"_message\",\"\"]]; if (!isNil \"comspec_atak_native_fnc_tr\") then { _message = _message call comspec_atak_native_fnc_tr; };"
+        }
+      ]
     }
   ]
 }
