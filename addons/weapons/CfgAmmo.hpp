@@ -94,7 +94,7 @@ class CfgAmmo {
         CraterEffects = "GrenadeCrater";
         CraterWaterEffects = "ImpactEffectsWaterExplosion";
         explosionEffects = "GrenadeExplosion";
-        SoundSetExplosion[] = { "JPEX_GRENADE_EXPLOSION_SoundSet", "JPEX_GRENADE_REFLECTOR_SoundSet", "JPEX_Medium_Debris_SoundSet" };
+        SoundSetExplosion[] = { "jsrs_2025_EXP_RAW_GRENADE_EXPLOSION_soundset", "jsrs_2025_EXP_RAW_TAIL_Small_CONCUSSION_soundset", "jsrs_2025_EXP_RAW_DEBRIS_SMALL_soundset" };
         ace_explosives_magazine = "BreachCharge_Remote_Mag";
         ace_explosives_Explosive = "BreachCharge_Remote_Ammo_Scripted";
     };

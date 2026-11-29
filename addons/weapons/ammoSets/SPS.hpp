@@ -24,7 +24,7 @@ class B_SPS_338_ball_HAPI : B_SPS_338_ball_API526 {
         hitWater = "ImpactEffectsWater";
     };
     SoundSetExplosion[] = {
-        "JPEX_20mm_EXPLOSION_SoundSet", "JPEX_20mm_REFLECTOR_SoundSet"
+        "jsrs_2025_EXP_RAW_20MM_EXPLOSION_soundset", "jsrs_2025_EXP_RAW_TAIL_20mm_soundset", "jsrs_2025_EXP_RAW_DEBRIS_SMALL_soundset"
     };
     ace_vehicle_damage_incendiary = 0.1;
 };
