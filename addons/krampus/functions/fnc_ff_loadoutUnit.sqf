@@ -32,7 +32,7 @@ private _norm = {
         private _x0 = _l # _x;
         if (_x0 isEqualType [] && {count _x0 > 0}) then {
             private _b = [_x0 # 0] call BIS_fnc_baseWeapon;
-            [toLower ([_b, _x0 # 0] select (_b == "")), toLower (_x0 param [1, ""]), toLower (_x0 param [2, ""]), toLower (_x0 param [3, ""]), toLower (_x0 param [6, ""])]
+            [toLower ([_b, _x0 # 0] select (_b == "")), toLower (_x0 param [1, ""]), toLower (_x0 param [2, ""]), toLower (_x0 param [3, ""]), toLower str (_x0 param [4, []]), toLower (_x0 param [6, ""])]
         } else {[]}
     };
     private _items = [];

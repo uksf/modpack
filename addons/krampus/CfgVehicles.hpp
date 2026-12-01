@@ -272,8 +272,8 @@ class CfgVehicles {
         hiddenSelectionsMaterials[] = {};
         weapons[] = {"UK3CB_BAF_L85A2_RIS_W", "launch_RPG32_ghex_F_Christmas", "Binocular", "Throw", "Put"};
         respawnWeapons[] = {"UK3CB_BAF_L85A2_RIS_W", "launch_RPG32_ghex_F_Christmas", "Binocular", "Throw", "Put"};
-        magazines[] = {"UK3CB_BAF_556_30Rnd", "RPG32_HE_F", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "Snowball_Weapon", "Snowball_Weapon"};
-        respawnMagazines[] = {"UK3CB_BAF_556_30Rnd", "RPG32_HE_F", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "Snowball_Weapon", "Snowball_Weapon"};
+        magazines[] = {"UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "Snowball_Weapon", "Snowball_Weapon"};
+        respawnMagazines[] = {"UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "UK3CB_BAF_556_30Rnd", "Snowball_Weapon", "Snowball_Weapon"};
         items[] = {};
         respawnItems[] = {};
         linkedItems[] = {"UK3CB_BAF_V_Osprey_Winter", "Snowman_Enemy_Wearable_M", "ItemMap"};
