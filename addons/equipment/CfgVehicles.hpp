@@ -7,6 +7,28 @@ class CfgVehicles {
     class I_ghillie_base_F;
     class B_Soldier_05_f;
 
+    class Man;
+    class CAManBase : Man {
+        class ACE_SelfActions {
+            class ACE_Equipment {
+                class GVAR(thermalBeaconOn) {
+                    displayName = "Thermal Beacon On";
+                    condition = QUOTE(!(_player getVariable [ARR_2(QQGVAR(thermalBeacon),false)]) && {QQGVAR(thermalBeacon) in ([ARR_2(_player,QQGVAR(thermalBeacon))] call ace_common_fnc_hasItem)});
+                    statement = QUOTE([ARR_2(_player,true)] call FUNC(setThermalBeacon));
+                    exceptions[] = { "isNotInside", "isNotSitting", "isNotSwimming" };
+                    showDisabled = 0;
+                };
+                class GVAR(thermalBeaconOff) {
+                    displayName = "Thermal Beacon Off";
+                    condition = QUOTE(_player getVariable [ARR_2(QQGVAR(thermalBeacon),false)]);
+                    statement = QUOTE([ARR_2(_player,false)] call FUNC(setThermalBeacon));
+                    exceptions[] = { "isNotInside", "isNotSitting", "isNotSwimming" };
+                    showDisabled = 0;
+                };
+            };
+        };
+    };
+
     class Multicam_black_Casual_uniform : B_Soldier_03_f {
         modelSides[] = { 6 };
     };

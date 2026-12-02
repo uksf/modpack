@@ -7,3 +7,7 @@
 // #define CBA_DEBUG_SYNCHRONOUS
 
 #include "\u\uksf\addons\main\script_macros.hpp"
+
+#define THERMAL_BEACON_OFFSET [0, -0.1, 0.25]
+#define THERMAL_BEACON_SCALE 0.25
+#define THERMAL_BEACON_FLASH_INTERVAL 0.5

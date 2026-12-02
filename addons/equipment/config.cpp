@@ -4,10 +4,12 @@ class CfgPatches {
     class ADDON {
         name = COMPONENT_NAME;
         units[] = {};
-        weapons[] = {};
+        weapons[] = { QGVAR(thermalBeacon) };
         requiredVersion = REQUIRED_VERSION;
         requiredAddons[] = {
-            "uksf_common"
+            "uksf_common",
+            "ace_attach",
+            "ace_interact_menu"
         };
         author = QUOTE(UKSF);
         authors[] = { "Beswick.T" };
@@ -19,3 +21,4 @@ class CfgPatches {
 #include "Cfg3den.hpp"
 #include "CfgEventHandlers.hpp"
 #include "CfgVehicles.hpp"
+#include "CfgWeapons.hpp"
