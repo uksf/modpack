@@ -37,5 +37,5 @@ _beacon setObjectTexture [0, "#(argb,8,8,3)color(0,0,0,1)"];
 GVAR(thermalBeacons) pushBack [_unit, _beacon];
 
 if (GVAR(thermalBeaconPFH) == -1) then {
-    GVAR(thermalBeaconPFH) = [FUNC(thermalBeaconFlash), THERMAL_BEACON_FLASH_INTERVAL] call CBA_fnc_addPerFrameHandler;
+    GVAR(thermalBeaconPFH) = [FUNC(thermalBeaconFlash), THERMAL_BEACON_TICK] call CBA_fnc_addPerFrameHandler;
 };

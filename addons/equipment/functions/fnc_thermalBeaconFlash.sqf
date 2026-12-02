@@ -4,7 +4,7 @@
         Tim Beswick
 
     Description:
-        Flashes every local thermal beacon object and removes beacons whose unit died, was deleted, or no longer carries the item
+        Shows every local thermal beacon object for the first interval of each flash period and removes beacons whose unit died, was deleted, or no longer carries the item
 
     Parameters:
         0: Arguments <ARRAY>
@@ -18,7 +18,7 @@
 */
 params ["", "_id"];
 
-GVAR(thermalBeaconLit) = !GVAR(thermalBeaconLit);
+GVAR(thermalBeaconLit) = CBA_missionTime % THERMAL_BEACON_FLASH_PERIOD < THERMAL_BEACON_FLASH_INTERVAL;
 private _switchOff = [];
 GVAR(thermalBeacons) = GVAR(thermalBeacons) select {
     _x params ["_unit", "_beacon"];

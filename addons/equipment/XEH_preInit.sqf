@@ -8,5 +8,4 @@ ADDON = false;
 
 GVAR(thermalBeacons) = [];
 GVAR(thermalBeaconPFH) = -1;
-GVAR(thermalBeaconLit) = true;
 [QGVAR(thermalBeacon), FUNC(thermalBeaconEvent)] call CBA_fnc_addEventHandler;
