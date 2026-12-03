@@ -20,7 +20,7 @@
         call uksf_menu_fnc_connectToServer
 */
 
-#define SERVER_IP "54.36.165.77"
+#define SERVER_IP "137.74.205.118"
 
 private _port = uiNamespace getVariable [QGVAR(selectedPort), "2302"];
 private _server = format ["%1:%2", SERVER_IP, _port];
