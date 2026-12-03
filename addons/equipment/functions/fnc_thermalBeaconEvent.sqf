@@ -4,7 +4,7 @@
         Tim Beswick
 
     Description:
-        Creates or removes the local heat-source object for a unit's thermal beacon
+        Creates or removes the local heat-source object for a unit's thermal beacon. On the server, adds or removes the unit from the death and item watch
 
     Parameters:
         0: Unit <OBJECT>
@@ -17,6 +17,16 @@
         [_unit, true] call uksf_equipment_fnc_thermalBeaconEvent
 */
 params ["_unit", "_on"];
+
+if (isServer) then {
+    GVAR(thermalBeaconWatched) = GVAR(thermalBeaconWatched) - [_unit];
+    if (_on && {alive _unit}) then {
+        GVAR(thermalBeaconWatched) pushBack _unit;
+        if (GVAR(thermalBeaconWatchPFH) == -1) then {
+            GVAR(thermalBeaconWatchPFH) = [FUNC(thermalBeaconWatch), THERMAL_BEACON_WATCH_TICK] call CBA_fnc_addPerFrameHandler;
+        };
+    };
+};
 
 if (!hasInterface) exitWith {};
 
