@@ -18,6 +18,8 @@
 */
 params ["_unit", "_on"];
 
+if (!hasInterface) exitWith {};
+
 GVAR(thermalBeacons) = GVAR(thermalBeacons) select {
     _x params ["_beaconUnit", "_beacon"];
     if (_beaconUnit isEqualTo _unit) then {
@@ -34,6 +36,7 @@ private _beacon = "Sign_Sphere25cm_F" createVehicleLocal [0, 0, 0];
 _beacon attachTo [_unit, THERMAL_BEACON_OFFSET, "head", true];
 _beacon setObjectScale THERMAL_BEACON_SCALE;
 _beacon setObjectTexture [0, "#(argb,8,8,3)color(0,0,0,1)"];
+_beacon hideObject !GVAR(thermalBeaconLit);
 GVAR(thermalBeacons) pushBack [_unit, _beacon];
 
 if (GVAR(thermalBeaconPFH) == -1) then {

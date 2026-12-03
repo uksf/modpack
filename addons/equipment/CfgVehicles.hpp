@@ -13,7 +13,7 @@ class CfgVehicles {
             class ACE_Equipment {
                 class GVAR(thermalBeaconOn) {
                     displayName = "Thermal Beacon On";
-                    condition = QUOTE(!(_player getVariable [ARR_2(QQGVAR(thermalBeacon),false)]) && {QQGVAR(thermalBeacon) in ([ARR_2(_player,QQGVAR(thermalBeacon))] call ace_common_fnc_hasItem)});
+                    condition = QUOTE(!(_player getVariable [ARR_2(QQGVAR(thermalBeacon),false)]) && {[ARR_2(_player,QQGVAR(thermalBeacon))] call ace_common_fnc_hasItem});
                     statement = QUOTE([ARR_2(_player,true)] call FUNC(setThermalBeacon));
                     exceptions[] = { "isNotInside", "isNotSitting", "isNotSwimming" };
                     showDisabled = 0;
