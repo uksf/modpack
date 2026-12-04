@@ -4,7 +4,7 @@
         Tim Beswick
 
     Description:
-        Registers zeus debug providers for projectile tracking, player FPS, unconscious status, and player-controlled UAV lasers
+        Registers zeus debug providers for projectile tracking, player FPS, unconscious status, and UAV lasers
 
     Parameter(s):
         None
@@ -232,12 +232,10 @@ GVAR(fnc_uavLasers) = {
     {
         private _laser = laserTarget _x;
         if (isNull _laser) then { continue };
-        private _controller = (UAVControl [_x, "gunner"]) param [0, objNull];
-        if (isNull _controller) then {
-            _controller = (UAVControl [_x, "driver"]) param [0, objNull];
-        };
-        if (isNull _controller) then { continue };
-        _lasers pushBack [_x, _laser, name _controller];
+        if (((UAVControl [_x, "crew"]) findIf {!isNull _x}) != -1) then { continue };
+        private _operator = ((UAVControl [_x, "allbutdead"]) select {!isNull _x}) param [0, objNull];
+        private _label = if (isNull _operator) then { getText (configOf _x >> "displayName") } else { name _operator };
+        _lasers pushBack [_x, _laser, _label];
     } forEach allUnitsUAV;
     _lasers
 };
