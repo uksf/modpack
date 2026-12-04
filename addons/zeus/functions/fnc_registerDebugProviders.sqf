@@ -4,7 +4,7 @@
         Tim Beswick
 
     Description:
-        Registers zeus debug providers for projectile tracking, player FPS, unconscious status, and player-controlled UAV lasers
+        Registers zeus debug providers for projectile tracking, player FPS, unconscious status, and UAV lasers
 
     Parameter(s):
         None
@@ -227,33 +227,16 @@ GVAR(uavLaserStyle) = ["3D", "2D"] apply {
     [getText (_config >> "textureLaser"), getArray (_config >> "colorLaser")]
 };
 
-GVAR(activeUavLasers) = allUnitsUAV select {!isNull laserTarget _x};
-["AllVehicles", "init", {
-    params ["_unit"];
-    if (!unitIsUAV _unit) exitWith {};
-    _unit addEventHandler ["LaserTargetChanged", {
-        params ["_unit", "_laserTarget"];
-        if (isNull _laserTarget) then {
-            GVAR(activeUavLasers) = GVAR(activeUavLasers) - [_unit];
-        } else {
-            GVAR(activeUavLasers) pushBackUnique _unit;
-        };
-    }];
-}, true, [], true] call CBA_fnc_addClassEventHandler;
-
 GVAR(fnc_uavLasers) = {
-    GVAR(activeUavLasers) = GVAR(activeUavLasers) select {!isNull _x && {!isNull laserTarget _x}};
     private _lasers = [];
     {
         private _laser = laserTarget _x;
         if (isNull _laser) then { continue };
-        private _controller = (UAVControl [_x, "gunner"]) param [0, objNull];
-        if (isNull _controller) then {
-            _controller = (UAVControl [_x, "driver"]) param [0, objNull];
-        };
-        if (isNull _controller) then { continue };
-        _lasers pushBack [_x, _laser, name _controller];
-    } forEach GVAR(activeUavLasers);
+        if (((UAVControl [_x, "crew"]) findIf {!isNull _x}) != -1) then { continue };
+        private _operator = ((UAVControl [_x, "allbutdead"]) select {!isNull _x}) param [0, objNull];
+        private _label = if (isNull _operator) then { getText (configOf _x >> "displayName") } else { name _operator };
+        _lasers pushBack [_x, _laser, _label];
+    } forEach allUnitsUAV;
     _lasers
 };
 

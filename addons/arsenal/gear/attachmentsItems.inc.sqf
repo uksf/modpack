@@ -220,6 +220,7 @@
     "uksf_diving_cylinderSingleTx1070",
     "uksf_halohaho_airSupply",
     "ACE_IR_Strobe_Item",
+    "uksf_equipment_thermalBeacon",
     "acex_intelitems_notepad",
     "GX_DEPLOYABLE_BLACK_HORNET_UAV",
     "GX_1RND_DRONE40_RECON_M203",

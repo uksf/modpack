@@ -10,6 +10,9 @@ class COMSPEC_ATAK_Apps {
     class Food { hidden = 1; };
     class Dating { hidden = 1; };
     class Aar { hidden = 1; dock = 0; };
+    class Distance { hidden = 1; };
+    class Garmin { hidden = 1; };
+    class ScreenTime { hidden = 1; };
 };
 
 class Extended_DisplayLoad_EventHandlers {

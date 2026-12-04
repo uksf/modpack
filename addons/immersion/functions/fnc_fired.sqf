@@ -25,7 +25,6 @@ if (isNull _projectile) exitWith {};
 
 private _shotOwner = _projectile getShotInfo 8;
 _shooter = (getShotParents _projectile)#1;
-_this set [0, _shooter];
 
 [_shooter, _ammo] call FUNC(firedPlayerEffects);
 [_ammo, _projectile] call FUNC(firedShockwave);

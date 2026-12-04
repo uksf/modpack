@@ -369,7 +369,6 @@ class CfgWeapons {
             delete asdg_MuzzleSlot_UK3CB_BAF_L85;
             class asdg_MuzzleSlot_UK3CB_BAF_L119 : asdg_MuzzleSlot_556_3CB_L119 {};
             class asdg_OpticRail_UK3CB_BAF_L85 : asdg_OpticRail1913 {};
-            class asdg_FrontSideRail_L85 : asdg_FrontSideRail {};
         };
         class Single : Single {
             class BaseSoundModeType;
