@@ -59,7 +59,587 @@
         {
           "op": "text-replace",
           "find": "[\"_message\",\"\"]];",
-          "replace": "[\"_message\",\"\"]]; if (!isNil \"comspec_atak_native_fnc_tr\") then { _message = _message call comspec_atak_native_fnc_tr; };"
+          "replace": "[\"_message\",\"\"]]; if !((toUpper _level) in [\"WARN\", \"WARNING\", \"ERROR\"]) exitWith {}; if (!isNil \"comspec_atak_native_fnc_tr\") then { _message = _message call comspec_atak_native_fnc_tr; };"
+        }
+      ]
+    },
+    {
+      "path": "functions\\aar\\fn_aarRecord.sqf",
+      "sha256": "c124a9a2b47e22b143fd2f3e435a909424f89aaac883e53c307cf06a4b7687c3",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/aar/fn_aarRecord.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\admin\\fn_adminServer.sqf",
+      "sha256": "146e63018b09a2d4b9f5daa7c77d22ead03b6bae523256a98a82c3df92ee3f99",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/admin/fn_adminServer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_battery.sqf",
+      "sha256": "2e00998c0520f1e46ab677cd238e5c26df840e395c8643dfa09d3b0232a94238",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_battery.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_batteryItem.sqf",
+      "sha256": "81515b1fc49e6664a904e7b74e559d9c0a4714997684100db74094743454b01a",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_batteryItem.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_batterySwap.sqf",
+      "sha256": "0371680684f16aadd9813ff40f549ac2411c7787ceaa698e801e6076187c7798",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_batterySwap.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_deviceDamage.sqf",
+      "sha256": "d46bead20a4136ea1c4067fb0bb71e1d75873f6015a802c7aed479a6fbc23275",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_deviceDamage.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_deviceHealth.sqf",
+      "sha256": "6928d518a83ae6732077ee1d92cff92139f87ffc427843aa64666e81faa62510",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_deviceHealth.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_deviceImpact.sqf",
+      "sha256": "c2a1f7086f98635066b5ff1515c1ac91ee9ace1a0b8ae5b3921b5aca0797d92c",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_deviceImpact.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_deviceScan.sqf",
+      "sha256": "60d315446e6a17218620e2144b66b182f779ce18f0a52cdaf6ae3fa3345ad4c9",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_deviceScan.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_frameQueue.sqf",
+      "sha256": "984877229ebcf9e9b551b2b5a5f3d88ccbd24f85a78ed8c24fb2eca2cb9313e6",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_frameQueue.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_integrityCheck.sqf",
+      "sha256": "addc8fb47d64d779a780840e171ea297c713d505188a8b23fc77a68a73da74ab",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_integrityCheck.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_medShow.sqf",
+      "sha256": "5e3488370cbf9a452e5809750dafc6bae7dfd4b158a2a7fdfcc81fe22ba6da73",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_medShow.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_perfAcc.sqf",
+      "sha256": "b9218d52c8a6a9b8d67821ce702835379684c9966e18702f8441377f76389816",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_perfAcc.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_phoneOwn.sqf",
+      "sha256": "02f796968a01e324a2b976750a63a26f1fbbd0deb73db2c88238e58e23499bcf",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_phoneOwn.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_phoneServer.sqf",
+      "sha256": "5ed266db8685695d92f54eba319cc0ba608668edec71c7c7e046e5e9567fee70",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_phoneServer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_profiler.sqf",
+      "sha256": "fb1c65354875a8439bb0c82d4b02d6e3218f6d455b87b5d8b7827f501e85ceb8",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_profiler.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_profileSave.sqf",
+      "sha256": "907f05ca93ff6dc498ae6a8614fb9256c0200ed362803631ceaf9b4bbc659bbc",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_profileSave.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_repairStart.sqf",
+      "sha256": "62df8e8c8902b2de84ef8f6bc2cf47948aec832f90ec88f0997c0c9487682766",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_repairStart.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_screenClean.sqf",
+      "sha256": "03d310a02412918c4bd0a2c099ef07840eb2ef8db5a12f65227e812d158dd0fb",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_screenClean.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_screenDamage.sqf",
+      "sha256": "91a16ae5a3713653c4c3a061a4f50c2da24bb14b7e45909842cffe62a87b5a21",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_screenDamage.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_screenDirt.sqf",
+      "sha256": "19878f9b632fb88cdb759b0ed9e083a43d068e40381ed8d015cbf3d1deaa8bba",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_screenDirt.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\core\\fn_startupCheck.sqf",
+      "sha256": "383a97c491acec5d3860b1d8e5ace969baa287b18fcd723eb8f2390c133ec565",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/core/fn_startupCheck.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\debrief\\fn_debriefServer.sqf",
+      "sha256": "506bc1649d8a54a66e26d6fa9ef87f0c23e0ddeb4891426098e8c5e306735bb9",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/debrief/fn_debriefServer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\dock\\fn_dockServer.sqf",
+      "sha256": "fd63a14254ca9f06c71050cf585464635ee4ef8cc8618f80c728da17f3f3722a",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/dock/fn_dockServer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\garmin\\fn_garminTick.sqf",
+      "sha256": "2c8e7f2608c0adeb767918c10949c5458694e11ab7930d72914230888302ff80",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/garmin/fn_garminTick.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\garmin\\fn_watch.sqf",
+      "sha256": "c677ff84978694662d7cac3cb1c9c1da749d9fd88808315c294bdd88177f4825",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/garmin/fn_watch.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\map\\fn_markerWebSweep.sqf",
+      "sha256": "4d5941ada7a81879ad734ffe48dbfa2604700a077f0435e0164bc08ae6a02a86",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/map/fn_markerWebSweep.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\music\\fn_musicTick.sqf",
+      "sha256": "617f048ddd84193c85e3434199f35bae70851159a67b37ce3d81845c9352a98e",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/music/fn_musicTick.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\network\\fn_jammer.sqf",
+      "sha256": "a3ccbabdcc0e4299e0fd36e8e20198d94552db94a4ade6fc396dcf56d43ca486",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/network/fn_jammer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\network\\fn_linkMode.sqf",
+      "sha256": "f249a499cb212f4edd4164e75ed4646baa872152bcdea08c1ab6e87e50e986c3",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/network/fn_linkMode.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\network\\fn_mpuVoice.sqf",
+      "sha256": "e2c689463baca0d1d0f80286fb3ad9341a4f914edb9dc29092cb509f7f753b74",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/network/fn_mpuVoice.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\network\\fn_radioGuard.sqf",
+      "sha256": "afba2b5ae9a8a9bd2974ea07e33f00fad5fae5f0f5b544c9489221e2e643fc3b",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/network/fn_radioGuard.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\network\\fn_realismCatalog.sqf",
+      "sha256": "5cdf48e091e5a2acb990aa84a8b8fcd9f03eb58fdad3ff08fd08e615919a7820",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/network/fn_realismCatalog.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\network\\fn_serverPresence.sqf",
+      "sha256": "fa9a4dfbbf75197b9112da583cbb6e5a0e8d1f0af2edbbeb4b959d3e922abc86",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/network/fn_serverPresence.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\pages\\fn_fireSupport.sqf",
+      "sha256": "a31ed0167aeb999b0378e2877e5a5c3055fd0068cd027663e2dc42a4a9364060",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/pages/fn_fireSupport.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\pages\\fn_logiWeb.sqf",
+      "sha256": "5c06179451acdcb4295003986cda3d1a9fc0d5168c34b957e447fa353ea90470",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/pages/fn_logiWeb.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\pages\\fn_pageSettings.sqf",
+      "sha256": "5115ec4e6ecbaea8f35bba0ecc07979e41f81cb169f644c29c8c1484934e56dd",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/pages/fn_pageSettings.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\plan\\fn_planWeb.sqf",
+      "sha256": "cc939c3b07550fcc66dc5ad5886efd81ae5c96a1f7adbfaa6e4438c41ed55505",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/plan/fn_planWeb.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\screen\\fn_distanceLog.sqf",
+      "sha256": "75a4560130ab7b24a6cf6d5ec30d1e57c2100f914084b20a9ba97d628a84073a",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/screen/fn_distanceLog.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\screen\\fn_distanceServer.sqf",
+      "sha256": "aea50847e8c50f05adb1b73f2803986d1ed8b783aa9972627927184cdda64191",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/screen/fn_distanceServer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\screen\\fn_playTimeServer.sqf",
+      "sha256": "6225eb0932c5ce287895d6df1b1df7e4917c4321713741e7355c492b9f0fd9d2",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/screen/fn_playTimeServer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\screen\\fn_screenTime.sqf",
+      "sha256": "88b23b73fd0e756c3e0fd105b0cde0a6dd4fae269f9a8032b32e6d818b47884b",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/screen/fn_screenTime.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\shell\\fn_adminNotices.sqf",
+      "sha256": "8e371cbb8c39c78aa40f88d7ee2102a1419af02aec752fda7194a5fad40efd88",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/shell/fn_adminNotices.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\shell\\fn_powerBank.sqf",
+      "sha256": "2b3789af0c1673b438b41fe55ac2e75360c91cac7cd85610913ea6540fd64e2d",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/shell/fn_powerBank.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\teams\\fn_squadSync.sqf",
+      "sha256": "2a806e9086ae9c958a46236d185e6187e5288fd7978b6f7bb084bd581c749aa1",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/teams/fn_squadSync.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\toc\\fn_tocWeb.sqf",
+      "sha256": "aff593666affe0e8a795c723199470683a76729b979cb12c5e1b8b69498827ac",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/toc/fn_tocWeb.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\ui\\fn_keyRelang.sqf",
+      "sha256": "1cdb039b3577782f289daf4e6e40548f52ec1335d8f3f3f7e8b8ff6fd55b9c4d",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/ui/fn_keyRelang.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\ui\\fn_langApply.sqf",
+      "sha256": "1808de12ee3a0470cba785c8bd50b10050d7d2fd227ad80b2f6c7e2a2f4682c2",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/ui/fn_langApply.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\ui\\fn_loadingLogo.sqf",
+      "sha256": "2331bb4d76630793c55f16e04abde30593084286cefc885ef7a6648111c3e633",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/ui/fn_loadingLogo.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\ui\\fn_screenFaults.sqf",
+      "sha256": "69869ee56254b0fd123c01020a2da0329ed03ffe13452ddd25ed25dff58190aa",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/ui/fn_screenFaults.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\ui\\fn_screenGlitch.sqf",
+      "sha256": "04af8c9fd94cdbb3f71617e4aaf68b306b2d93b0f0cb1ab297e9ea64a1330bbf",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/ui/fn_screenGlitch.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\zeus\\fn_zeusClient.sqf",
+      "sha256": "797bfdf61a82690beac2e00b356c591c8b6fbbf70ae54c8844cfbe89de0db48c",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/zeus/fn_zeusClient.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\zeus\\fn_zeusMenu.sqf",
+      "sha256": "01464e797db3247a5a9e4a446455bc843edddbd3727ce21c65880b40fbba801a",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/zeus/fn_zeusMenu.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\zeus\\fn_zeusServer.sqf",
+      "sha256": "247c184bacb3d959a13791faecb15da42339bc4a92b41aff255bf9c79fdc23cd",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/zeus/fn_zeusServer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "XEH_postInitClient.sqf",
+      "sha256": "68fe14045ce2591f2b88e304ccebb818d7c1a93ca73e0236a24c0898c6b9bb9a",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/XEH_postInitClient.sqf"
+        }
+      ]
+    },
+    {
+      "path": "XEH_postInitServer.sqf",
+      "sha256": "7c4b88024f12c8b0d88a13fa5ab0454675c5b9f2fbcf9b47c8c8b95b2b017f35",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/XEH_postInitServer.sqf"
+        }
+      ]
+    },
+    {
+      "path": "XEH_preInit.sqf",
+      "sha256": "0b9a790f7be99bf98d48967dc753bfef6ba4fca717c78515c20983663c74dd66",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/XEH_preInit.sqf"
+        }
+      ]
+    },
+    {
+      "path": "XEH_preStart.sqf",
+      "sha256": "34e76ce794460c2444491de4169db03241e0c1fce1ec662763794c3f45ff4d20",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/XEH_preStart.sqf"
         }
       ]
     }
