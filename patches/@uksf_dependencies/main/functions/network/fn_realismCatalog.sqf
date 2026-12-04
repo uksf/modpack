@@ -30,12 +30,12 @@ switch (_act) do {
             ["relayOnly", "Réseau uniquement par les relais"], ["gateways", "Véhicules relais et PC mobile"],
             ["offlineHold", "Mode hors connexion"], ["videoRelays", "Vidéo dépendante des relais"],
             ["profile", "Profil de réalisme"], ["pli", "Positions BFT par points (PLI)"], ["pliRate", "Intervalle des positions BFT"],
-            ["gps", "GPS réaliste"], ["gpsK", "Force des erreurs GPS"], ["gpsFix", "Attente des satellites"], ["gpsLoss", "Pertes de fix GPS"], ["gpsRel", "Fiabilité du GPS"], ["battery", "Batterie réaliste"]
+            ["gps", "GPS réaliste"], ["gpsK", "Force des erreurs GPS"], ["gpsFix", "Attente des satellites"], ["gpsLoss", "Pertes de fix GPS"], ["gpsRel", "Fiabilité du GPS"]
         ];
         {
             _x params ["_key", "_cba", "_sk", "_kind", "", "_vals", "_names"];
             _rows pushBack [_themes getOrDefault [_key, "Réseau"], _labels getOrDefault [_key, _key], _cba, _kind, _vals, _names, _key, _sk];
-        } forEach (["defs"] call comspec_atak_native_fnc_netCond);
+        } forEach ((["defs"] call comspec_atak_native_fnc_netCond) select { (_x select 0) isNotEqualTo "battery" });
         private _rd = "Radio et voix";
         private _ms = "Maillage";
         private _ge = "Brouillage et clés";
@@ -66,7 +66,6 @@ switch (_act) do {
             [_ms, "Antenne selon la posture", _p + "mesh_posture"] call _b,
             [_ms, "Masque du corps", _p + "mesh_body_mask"] call _b,
             [_ms, "Mât d'antenne de la MPU5", _p + "mesh_mast"] call _b,
-            [_ms, "Batterie selon le trafic relayé", _p + "mesh_traffic_power"] call _b,
             [_ms, "Bâtiments dans le maillage", _p + "mesh_buildings", [0, 25, 50, 75, 100], ["Aucun effet", "25 %", "50 %", "75 %", "100 %"]] call _n,
             [_ms, "Reconvergence après la perte d'un relais", _p + "mesh_reconverge_s", [0, 2, 3, 5, 10], ["Immédiate", "2 s", "3 s", "5 s", "10 s"]] call _n,
             [_ms, "Lien manquant sur la carte", _p + "mesh_miss_map"] call _b,
@@ -92,19 +91,7 @@ switch (_act) do {
             [_ge, "Rechargement à distance (OTAR)", _p + "mesh_keys_otar"] call _b,
             [_ge, "Coût du chiffrement", _p + "mesh_crypto_cost", [0, 1, 2], ["Aucun", "Discret", "Marqué"]] call _n,
             [_ge, "Interception du trafic en clair", _p + "mesh_intercept"] call _b,
-            [_ba, "Autonomie en main", _p + "battery_hours", [1, 3, 6, 12, 24], ["1 h", "3 h", "6 h", "12 h", "24 h"]] call _n,
-            [_ba, "Batterie au début de la mission", _p + "battery_start", [25, 50, 75, 100], ["25 %", "50 %", "75 %", "100 %"]] call _n,
-            [_ba, "Recharge en véhicule", _p + "battery_vehicle", [0, 3, 6, 10], ["Aucune", "3 % par minute", "6 % par minute", "10 % par minute"]] call _n,
-            [_ba, "Froid : batterie moins efficace", _p + "battery_cold"] call _b,
             [_ba, "Autonomie de notre MPU5", _p + "mpu_hours", [2, 5, 10, 24], ["2 h", "5 h", "10 h", "24 h"]] call _n,
-            [_ph, "Dégâts du téléphone", _p + "damage_sim"] call _b,
-            [_ph, "Saleté et sang sur l'écran", _p + "dirt_sim"] call _b,
-            [_ph, "Bris d'écran : réalisme", _p + "screen_fx_level", [0, 1, 2, 3], ["Désactivé", "Discret", "Normal", "Réaliste"]] call _n,
-            [_ph, "Bris d'écran : pannes de dalle", _p + "panel_faults"] call _b,
-            [_ph, "Bris d'écran : bugs d'affichage", _p + "screen_glitch"] call _b,
-            [_ph, "Bris d'écran : gêne en jeu", _p + "screen_impact", [0, 1, 2], ["Visuel seulement", "Gêne légère", "Milsim"]] call _n,
-            [_ph, "Téléphones personnels", _p + "phone_owner"] call _b,
-            [_ph, "L'IA ennemie ramasse les téléphones", _p + "capture_enabled"] call _b,
             [_ph, "Carte SIM localisable téléphone éteint", _p + "sim_sos"] call _b,
             [_ph, "Géolocalisation des téléphones", _p + "geoloc_enabled"] call _b,
             [_ph, "Traçage : liaison ATAK exigée", _p + "trace_link", [0, 1, 2], ["Selon le profil de réalisme", "Toujours", "Jamais"]] call _n,

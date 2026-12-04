@@ -431,11 +431,6 @@ private _medRow = {
     ["switch", _label, _on, compile format ["['%1'] call (uiNamespace getVariable 'COMSPEC_ATAK_MedToggle');", _k], ["", format ["Imposé par %1", _by]] select _locked, _locked]
 };
 _real append [
-    ["section", "Téléphone", "Dégâts selon l'endroit où il est porté, saleté de l'écran"],
-    ["info", "Dégâts localisés", ["<t color='" + (COMSPEC_ATAK_Th get "hexTextMuted") + "'>coupés par le serveur</t>", "actifs : main, gilet, poche ou sac ; balles, éclats, explosions, chutes, eau"] select (missionNamespace getVariable ["comspec_atak_native_damage_sim", true])],
-    if (missionNamespace getVariable ["comspec_atak_native_dirt_sim", true]) then {
-        ["COMSPEC_ATAK_DirtFx", true, "native_dirt", "Saleté et sang sur l'écran", "Poussière, traces de doigts, sang (soins, blessures, mains en sang). Nettoyage gratuit et illimité : action ACE, app Profil ou Réglages"] call _profSwitch
-    } else { ["info", "Saleté et sang sur l'écran", "<t color='" + (COMSPEC_ATAK_Th get "hexTextMuted") + "'>coupés par le serveur</t>"] },
     ["section", "Données médicales affichées", "Une donnée masquée disparaît de tout l'ATAK"]
 ];
 { _real pushBack (_x call _medRow); } forEach (["fields"] call comspec_atak_native_fnc_medShow);
@@ -457,9 +452,6 @@ private _hw = [
     ] select _mpuHudOn, true] call _cbaSwitch,
     ["comspec_atak_native_mpu_hud_why", "", "Dire pourquoi la MPU n'est pas utilisée", "Une ligne grise quand votre voix ne passe pas par la MPU5. Exemple : « MPU : non utilisée (aucun relais) »", false] call _cbaSwitch,
     ["section", "Matériel et réseau", "Simulations réglées par le serveur (options CBA)"],
-    ["info", "Dégâts du téléphone", [ "<t color='" + (COMSPEC_ATAK_Th get "hexTextMuted") + "'>simulation coupée</t>", format ["%1 · usure %2 %%", ["<t color='" + (COMSPEC_ATAK_Th get "hexOk") + "'>intact</t>", format ["<t color='" + (COMSPEC_ATAK_Th get "hexWarn") + "'>%1</t>", _hp get "reason"]] select ((_hp get "state") isNotEqualTo "OK"), round ((_hp get "damage") * 100)]] select (missionNamespace getVariable ["comspec_atak_native_damage_sim", true])],
-    ["buttons", [["NETTOYER L'ÉCRAN", { [{ ["start"] call comspec_atak_native_fnc_screenClean; }] call comspec_atak_native_fnc_nextFrame; }, false, ["can"] call comspec_atak_native_fnc_screenClean],
-        ["NETTOYAGE COMPLET", { [{ ["deep"] call comspec_atak_native_fnc_screenClean; }] call comspec_atak_native_fnc_nextFrame; }, false, ["can"] call comspec_atak_native_fnc_screenClean]]],
     ["buttons", [["REDÉMARRER LE TÉLÉPHONE", { ["reboot"] call comspec_atak_native_fnc_deviceRepair; }]]],
     ["info", "Réseau simulé", [ "<t color='" + (COMSPEC_ATAK_Th get "hexTextMuted") + "'>simulation coupée</t>", format ["%1 · %2", _lq get "label", [format ["%1 kbit/s", _lq get "kbps"], format ["%1 Mbit/s", ((_lq get "kbps") / 1000) toFixed 1]] select ((_lq get "kbps") >= 1000)]] select (_lq get "sim")]
 ];

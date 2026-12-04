@@ -139,30 +139,16 @@ missionNamespace setVariable ["COMSPEC_ATAK_MenuLang", missionNamespace getVaria
     { profileNamespace setVariable ["COMSPEC_ATAK_IntroSound", _this]; [] call comspec_atak_native_fnc_saveProfile; }] call comspec_atak_native_fnc_addSetting;
 
 // Check de démarrage (fn_startupCheck), par joueur : résultat du contrôle du mod posté dans le salon de debug du Discord Athena.
-["comspec_atak_native_startup_report", "CHECKBOX",
-    ["Envoyer le rapport de démarrage", "Coché par défaut. Une seule fois, au premier lancement : quand vous vous connectez à Athena en jeu (ou si la connexion échoue), un rapport sur l'état du mod est posté dans le salon de debug du Discord Athena, avec votre pseudo et votre indicatif : versions, DLL, connexion, numéro et IMEI du téléphone, appareil porté, FPS, erreurs. Ça aide l'équipe à vous dépanner. Pour le renvoyer : menu Échap > Dépannage liaison > Renvoyer le check de démarrage. Aucun UID Steam ni adresse IP. Décochez pour ne rien envoyer."],
-    ["COMSPEC", "ATAK · Debug"], true, 0] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_startup_report = false;
 // Garde-fou du téléphone (fn_deviceGuard), par joueur : réparation à chaque lancement, pour un téléphone qui plante encore.
 ["comspec_atak_native_purge_camlinks", "CHECKBOX",
     ["Réparer mes données à chaque lancement", "Décoché par défaut. À chaque lancement de mission, le téléphone met de côté ses caches et efface sa dernière page au lieu de les rejouer. Ne touche jamais au mode compromis ni à l'identifiant de l'appareil."],
     ["COMSPEC", "ATAK · Debug"], false, 0] call comspec_atak_native_fnc_addSetting;
 // Mode profilage (fn_profiler), par joueur, désactivé par défaut : temps de chaque tâche de fond dans le RPT toutes les 10 s.
-["comspec_atak_native_profiling", "CHECKBOX",
-    ["Profilage (saccades)", "Décoché par défaut. Coché : toutes les 10 s, le journal du jeu (fichier RPT) note le temps pris par chaque tâche de fond (COMSPEC et autres mods), les pics de plus de 5 ms et chaque saccade avec ce qui tournait à ce moment. Cochez-le si le jeu saccade, jouez 10 minutes, puis envoyez le RPT à l'équipe. Coûte un peu de performance : décochez ensuite."],
-    ["COMSPEC", "ATAK · Debug"], false, 0,
-    {
-        if (!hasInterface) exitWith {};
-        [{ time > 0 }, { [["stop", "start"] select _this] call comspec_atak_native_fnc_profiler; }, _this isEqualTo true] call CBA_fnc_waitUntilAndExecute;
-    }] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_profiling = false;
 // Mesure des performances (fn_perfLog, 4.4.0), par joueur, décochée par défaut : lignes [COMSPEC perf] dans le RPT
 // (ouverture du téléphone et des apps, dessin de la carte, bilan toutes les 10 s). Rien à l'écran ; aucun coût décochée.
-["comspec_atak_native_perf_log", "CHECKBOX",
-    ["Mesure des performances (journal)", "Décoché par défaut. Coché : le journal du jeu (fichier RPT) note le temps d'ouverture du téléphone et de chaque app, le coût du dessin de la carte toutes les 5 s, un bilan toutes les 10 s et les appels lents à la DLL. Rien ne s'affiche à l'écran. Exemple : active-le, ouvre le téléphone puis la carte, puis envoie ton journal avec Envoyer_mes_logs.bat. Décoche-le ensuite."],
-    ["COMSPEC", "ATAK · Debug"], false, 0,
-    {
-        if (!hasInterface) exitWith {};
-        [{ time > 0 }, { [["stop", "start"] select _this] call comspec_atak_native_fnc_perfLog; }, _this isEqualTo true] call CBA_fnc_waitUntilAndExecute;
-    }] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_perf_log = false;
 
 // Liaison Athena proposée à la première sortie du téléphone sans compte (fn_displayLoad), par joueur.
 ["comspec_atak_native_link_offer", "CHECKBOX",
@@ -366,9 +352,7 @@ private _recompute = { [true] call comspec_atak_native_fnc_deviceCatalog; };
 ["comspec_atak_native_blur_range", "SLIDER",
     ["Flou : distance max", "Distance maximale des visages floutés, en mètres (150 par défaut). Plus loin, un visage est trop petit pour être reconnu."],
     ["COMSPEC", "ATAK · Photo"], [20, 600, 150, 0], 0] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_dating_black", "CHECKBOX",
-    ["Photos de profil sur fond noir", "Réglage personnel, coché par défaut. Dans Tinder (profils de joueurs, HVT et SSE), la personne est montrée sur fond noir, comme en studio. Décochez pour la voir en direct, là où elle se trouve sur la carte."],
-    ["COMSPEC", "ATAK · Photo"], true, 0] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_dating_black = true;
 // Dossier des captures d'écran (fn_shotDir), par joueur : là où les DLL cherchent les photos prises par le jeu.
 ["comspec_atak_native_shot_dir", "EDITBOX",
     ["Dossier des captures d'écran", "Réglage personnel, vide par défaut (automatique) : le téléphone cherche vos photos dans le dossier Screenshots de votre profil Arma (Documents\Arma 3\Screenshots, ou Documents\Arma 3 - Other Profiles\(nom du profil)\Screenshots). Si vos photos ne sont jamais trouvées (profil déplacé, lancement avec -profiles, Documents déplacé par OneDrive), collez ici le chemin complet du dossier où Arma range vos captures, par exemple D:\Arma\Profils\Screenshots. Dossier de ce PC uniquement (pas de dossier réseau) ; le téléphone n'y fait que lire. Pour voir le dossier utilisé : cochez « Vérifier le dossier des captures » ci-dessous, ou Réglages du téléphone › À propos."],
@@ -387,12 +371,8 @@ private _recompute = { [true] call comspec_atak_native_fnc_deviceCatalog; };
 ["comspec_atak_native_gesture_finger", "CHECKBOX",
     ["Geste du doigt d'honneur", "Décoché par défaut. Coché : les touches « Doigt d'honneur » et « Doigt d'honneur libre (maintenir) » font le geste. À assigner dans Options > Contrôles > Configurer les addons > COMSPEC ATAK."],
     ["COMSPEC", "ATAK · Gestes"], false, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_battery_items", "EDITBOX",
-    ["Batteries de rechange", "Items (noms de classe exacts, séparés par des virgules) qui servent de batterie de rechange : le téléphone repart à 100 % et l'item est consommé. La « Batterie ATAK » (COMSPEC_ATAK_Battery) marche toujours."],
-    _cat, "COMSPEC_ATAK_Battery,ACE_UAVBattery", 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_battery_patterns", "EDITBOX",
-    ["Batteries d'autres mods (mots-clés)", "Tout item dont le nom de classe contient un de ces mots sert aussi de batterie de rechange (piles, batteries de drone...). Séparés par des virgules ; videz le champ pour n'accepter que la liste ci-dessus."],
-    _cat, "battery,batterie,pile", 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_battery_items = "COMSPEC_ATAK_Battery,ACE_UAVBattery";
+comspec_atak_native_battery_patterns = "battery,batterie,pile";
 ["comspec_atak_native_device_patterns", "EDITBOX",
     ["Téléphones d'autres mods (mots-clés)", "Tout item dont le nom de classe contient un de ces mots compte comme un téléphone ATAK. Séparés par des virgules. Par défaut : android,atak,smartphone."],
     _cat, "android,atak,smartphone", 1, _recompute] call comspec_atak_native_fnc_addSetting;
@@ -455,9 +435,7 @@ missionNamespace setVariable ["COMSPEC_ATAK_ModelOk", {
 ["comspec_atak_native_phone_3d", "CHECKBOX",
     ["Téléphone visible en 3D", "Décoché par défaut. Coché : le téléphone peut être fixé sur le gilet (les autres joueurs le voient) et l'ATAK peut s'ouvrir sur la tablette du JPC (en test). Décoché : le téléphone n'apparaît jamais sur le personnage."],
     ["COMSPEC", "ATAK · Affichage"], false, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_stowed_damage", "CHECKBOX",
-    ["Téléphone rangé : peut être détruit", "Coché par défaut : même rangé (poche, gilet), le téléphone peut être abîmé ou détruit par les balles, les explosions et les chutes. Décoché : seul un téléphone sorti peut s'abîmer."],
-    ["COMSPEC", "ATAK · Accès au téléphone"], true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_stowed_damage = false;
 
 // Gilets qui ont déjà un ATAK modélisé (fn_vestBuiltin) : notre téléphone n'y est pas accroché, sauf choix du joueur (menu ACE).
 private _vestReset = { missionNamespace setVariable ["COMSPEC_ATAK_VestBuiltinCache", createHashMap]; };
@@ -469,24 +447,12 @@ private _vestReset = { missionNamespace setVariable ["COMSPEC_ATAK_VestBuiltinCa
     ["COMSPEC", "ATAK · Gilet"], "atak,eud", 1, _vestReset] call comspec_atak_native_fnc_addSetting;
 
 private _mus = ["COMSPEC", "ATAK · Musique"];
-["comspec_atak_native_music_enabled", "CHECKBOX",
-    ["App Musique", "Active l'app Musique : vos fichiers, les musiques d'Arma, des mods et de la mission, et les liens audio."],
-    _mus, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_music_speaker", "CHECKBOX",
-    ["Haut-parleur", "Les joueurs proches entendent la musique d'un téléphone mis en haut-parleur."],
-    _mus, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_music_range", "SLIDER",
-    ["Portée du haut-parleur (m)", "Le son baisse avec la distance et ne s'entend plus au-delà de cette portée."],
-    _mus, [5, 100, 30, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_music_urls", "CHECKBOX",
-    ["Liens audio (URL)", "Autorise la lecture de fichiers audio et de webradios à partir d'une adresse web."],
-    _mus, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_music_athena", "CHECKBOX",
-    ["Bibliothèque Athena", "Onglet ATHENA de l'app Musique : playlist générale, bibliothèque de la communauté et de votre unité, playlists publiques du site (lues via COMSPEC Link)."],
-    _mus, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_music_radio", "EDITBOX",
-    ["Radio de la mission", "Liens audio proposés à tous dans l'onglet SERVEUR, au format Titre|https://...;Titre 2|https://..."],
-    _mus, "", 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_music_enabled = false;
+comspec_atak_native_music_speaker = false;
+comspec_atak_native_music_range = 30;
+comspec_atak_native_music_urls = false;
+comspec_atak_native_music_athena = false;
+comspec_atak_native_music_radio = "";
 
 private _sim = ["COMSPEC", "ATAK · Simulation"];
 // Profil de réalisme (fn_netCond) : donne la valeur des réglages de simulation laissés à leur valeur par défaut ;
@@ -494,42 +460,20 @@ private _sim = ["COMSPEC", "ATAK · Simulation"];
 ["comspec_atak_native_realism_profile", "LIST",
     ["Profil de réalisme", "Milsim (par défaut) : toutes les simulations à leur valeur réelle (réseau radio, météo, saturation, pertes, positions BFT toutes les 10 s, GPS qui perd en précision à couvert, batterie). Standard : mêmes simulations en plus doux (météo et erreurs GPS à moitié, BFT toutes les 5 s, pas d'attente des satellites). Arcade : réseau parfait, BFT en direct, GPS exact, batterie infinie. Personnalisé : seuls les réglages ci-dessous comptent. Chaque réglage reste modifiable avec n'importe quel profil."],
     _sim, [[3, 2, 1, 0], ["Milsim", "Standard", "Arcade", "Personnalisé (réglages ci-dessous)"], 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_damage_sim", "CHECKBOX",
-    ["Dégâts du téléphone", "Le téléphone peut être abîmé par les balles, éclats, explosions, chutes, accidents et l'eau. Le résultat dépend de l'endroit où il est porté (main, gilet, poche, sac), de la zone touchée, de la munition et de la protection du gilet : rien, écran rayé ou fêlé, pixels morts, batterie, haut-parleur, GPS ou antenne abîmés, téléphone éteint ou détruit. Réparation par action ACE avec un kit de réparation ou une caisse à outils, ou en changeant d'appareil. Avec le réglage Overwatch « Réalisme ATAK » : niveau 1 = le téléphone peut seulement s'éteindre, niveau 2 = jamais détruit."],
-    _sim, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_dirt_sim", "CHECKBOX",
-    ["Saleté et sang sur l'écran", "L'écran se salit : poussière dehors (plus vite couché, dans un véhicule ouvert ou après une explosion), traces de doigts, sang sur l'écran et la coque (soins, blessures, mort à côté de vous, mains en sang). Nettoyage gratuit et illimité : action ACE « Nettoyer l'écran » ou « Nettoyage complet », app Profil ou Réglages. Chaque joueur peut aussi désactiver l'effet pour lui dans Réglages > Réalisme."],
-    _sim, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_blood_style", "LIST",
-    ["Sang sur l'écran", "Discret : quelques taches pâles. Réaliste : éclaboussures, traces de doigts, coulures, marques de paume. Gore : taches plus grandes et plus nombreuses, flaques épaisses, mains entières."],
-    _sim, [[0, 1, 2], ["Discret", "Réaliste", "Gore"], 1], 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_damage_sim = false;
+comspec_atak_native_dirt_sim = false;
+comspec_atak_native_blood_style = 1;
 // Sang sur l'écran, niveau maximal (fn_screenDirt) : 0 selon le profil (Extrême en Milsim, Fort sinon).
-["comspec_atak_native_blood_max", "LIST",
-    ["Sang sur l'écran : quantité maximale", "Jusqu'où le sang peut couvrir l'écran du téléphone dans les pires moments. Léger : quelques gouttes et traces de doigts. Normal : traînées et projections en plus. Fort : grandes nappes, paumes et coulures sur une bonne partie de l'écran. Extrême : écran presque entièrement rouge, on lit à peine entre les taches. Selon le profil : Extrême en Milsim, Fort sinon. Exemple : blessé grave qui saigne, téléphone en main ; réglé sur Extrême, l'écran est couvert en une vingtaine de secondes ; réglé sur Normal, il garde quelques traînées."],
-    _sim, [[0, 1, 2, 3, 4], ["Selon le profil", "Léger", "Normal", "Fort", "Extrême"], 0], 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_blood_max = 0;
 // Bris d'écran réalistes (fn_screenDamage, fn_screenFaults, fn_screenGlitch) : impacts posés sur le verre, pannes de dalle
 // sans verre cassé, bugs d'affichage passagers. « Désactivé » rend l'ancien rendu (toile plein écran).
-["comspec_atak_native_screen_fx_level", "LIST",
-    ["Bris d'écran : réalisme", "Rendu des dégâts de l'écran du téléphone. Désactivé : ancien rendu, une toile de fêlures sur tout l'écran. Discret : impacts posés là où le téléphone a été touché, jamais au pire niveau, bugs rares. Normal : tous les bris (fêlure fine, toile, coin écrasé, balle, dalle écrasée…) et les pannes de dalle. Réaliste : en plus, usure lente de l'écran et bugs plus fréquents. Exemple : une chute sur un coin ; en Normal, un éventail de fêlures part de ce coin et reste au même endroit du verre quand vous tournez le téléphone. Suit le réglage « Dégâts du téléphone » : coupé, il n'y a aucun dégât d'écran."],
-    _sim, [[0, 1, 2, 3], ["Désactivé", "Discret", "Normal", "Réaliste"], 2], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_panel_faults", "CHECKBOX",
-    ["Bris d'écran : pannes de dalle", "La dalle peut tomber en panne sans que le verre soit cassé : pixels morts ou bloqués, ligne de couleur, tache d'encre qui grandit, image fantôme, zone sombre, zone tactile morte. Exemple : un choc encaissé par le gilet ne fêle rien, mais laisse trois pixels verts allumés en permanence. Décoché : seul le verre s'abîme."],
-    _sim, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_screen_glitch", "CHECKBOX",
-    ["Bris d'écran : bugs d'affichage", "Bugs passagers de moins de trois secondes : image déchirée, neige, couleurs décalées, écran noir puis logo. Ils viennent des chocs, de l'eau, d'une batterie presque vide, du froid et du brouillage. Exemple : une explosion proche, l'image se déchire un quart de seconde puis revient. Décoché : aucun bug."],
-    _sim, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_screen_impact", "LIST",
-    ["Bris d'écran : gêne en jeu", "Ce que les dégâts d'écran changent pour le joueur. Visuel seulement : rien ne bloque jamais un appui. Gêne légère : une zone tactile morte n'accepte plus les appuis, une image figée les ignore une demi-seconde. Milsim : pareil, et la zone morte n'est plus signalée par un léger voile. Exemple : en Visuel seulement, un bouton placé sous une zone morte marche toujours ; en Gêne légère, il faut tourner le téléphone pour l'atteindre. Les appuis fantômes ne déclenchent jamais rien, dans aucun mode."],
-    _sim, [[0, 1, 2], ["Visuel seulement", "Gêne légère", "Milsim"], 1], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_screen_fault_rate", "SLIDER",
-    ["Bris d'écran : fréquence des pannes", "Multiplie la chance qu'un choc laisse une panne de dalle ou une rayure. 1 = normal, 0 = jamais, 3 = trois fois plus souvent. Exemple : à 2, un choc encaissé sur deux environ laisse un pixel mort ; à 1, un sur quatre."],
-    _sim, [0, 3, 1, 1], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_screen_glitch_rate", "SLIDER",
-    ["Bris d'écran : fréquence des bugs", "Multiplie la fréquence des bugs d'affichage de fond. 1 = normal, 0 = seulement juste après un choc, 3 = trois fois plus souvent. Exemple : écran fêlé, à 1 l'image saute environ une fois par minute ; à 3, toutes les vingt secondes."],
-    _sim, [0, 3, 1, 1], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_clean_items", "EDITBOX",
-    ["Kits de nettoyage (optionnel)", "On peut toujours nettoyer l'écran sans rien. Avec un de ces items sur soi (noms de classe exacts, séparés par des virgules), c'est deux fois plus rapide et tout part, sang compris. L'item n'est pas consommé. Vide : aucun kit."],
-    _sim, "ACE_fieldDressing,ACE_elasticBandage,ACE_packingBandage,ACE_quikclot", 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_screen_fx_level = 0;
+comspec_atak_native_panel_faults = false;
+comspec_atak_native_screen_glitch = false;
+comspec_atak_native_screen_impact = 0;
+comspec_atak_native_screen_fault_rate = 0;
+comspec_atak_native_screen_glitch_rate = 1;
+comspec_atak_native_clean_items = "ACE_fieldDressing,ACE_elasticBandage,ACE_packingBandage,ACE_quikclot";
 ["comspec_atak_native_ew_open", "CHECKBOX",
     ["Guerre électronique pour tous", "Coché : tout joueur avec un téléphone peut brouiller et localiser des émetteurs (goniométrie). Décoché : réservé aux unités marquées COMSPEC_ATAK_EwOperator ou aux rôles « guerre électronique », « brouilleur » ou « SIGINT »."],
     _sim, true, 1] call comspec_atak_native_fnc_addSetting;
@@ -624,30 +568,14 @@ private _geo = ["COMSPEC", "ATAK · Géolocalisation"];
     _geo, true, 1] call comspec_atak_native_fnc_addSetting;
 // IA ennemie qui ramasse les téléphones des joueurs et s'en sert pour les traquer (fn_captureServer, fn_compromise).
 private _cap = ["COMSPEC", "ATAK · Capture par l'ennemi"];
-["comspec_atak_native_capture_enabled", "CHECKBOX",
-    ["L'IA ennemie ramasse les téléphones", "Une IA ennemie qui passe près du téléphone d'un joueur (sur un corps, un joueur à terre ou menotté, ou posé au sol) va le récupérer. Tant que le vol n'a pas été déclaré (compromission validée), elle voit sur le BFT les joueurs dont la balise est allumée."],
-    _cap, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_capture_radius", "SLIDER",
-    ["Distance de ramassage (m)", "Une IA ennemie plus proche que cette distance va chercher le téléphone."],
-    _cap, [10, 500, 100, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_capture_crack", "SLIDER",
-    ["Temps pour casser le code (s)", "Temps qu'il faut à l'IA pour déverrouiller un téléphone protégé par un code."],
-    _cap, [0, 900, 120, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_capture_hunt", "CHECKBOX",
-    ["Chasse aux joueurs", "Coché : le groupe IA qui a le téléphone, et jusqu'à 3 groupes voisins, partent attaquer le joueur le plus proche. Décoché : ils connaissent vos positions mais ne bougent pas pour autant."],
-    _cap, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_capture_hunt_radius", "SLIDER",
-    ["Portée de la chasse (m)", "Seuls les joueurs à moins de cette distance du téléphone volé sont repérés et pris en chasse."],
-    _cap, [200, 10000, 3000, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_capture_share", "SLIDER",
-    ["Partage aux groupes IA voisins (m)", "Les groupes IA du même camp à moins de cette distance reçoivent aussi vos positions (0 = seul le groupe qui a le téléphone)."],
-    _cap, [0, 5000, 1500, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_capture_refresh", "SLIDER",
-    ["Mise à jour des positions (s)", "Temps entre deux lectures du BFT par l'IA qui a le téléphone volé."],
-    _cap, [5, 300, 30, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_capture_validate", "LIST",
-    ["Qui peut déclarer un téléphone volé", "Déclarer le vol (valider la compromission) coupe le téléphone volé du réseau et le bloque sur Athena."],
-    _cap, [[0, 1], ["Chefs de groupe, propriétaire et Zeus", "Tout le camp"], 0], 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_capture_enabled = false;
+comspec_atak_native_capture_radius = 100;
+comspec_atak_native_capture_crack = 300;
+comspec_atak_native_capture_hunt = false;
+comspec_atak_native_capture_hunt_radius = 3000;
+comspec_atak_native_capture_share = 1500;
+comspec_atak_native_capture_refresh = 60;
+comspec_atak_native_capture_validate = 0;
 // App Admin du téléphone (fn_adminAllowed) : en plus du Zeus et de l'admin connecté, joueurs désignés par le serveur.
 ["comspec_atak_native_admin_uids", "EDITBOX",
     ["Gestionnaires en jeu (UID Steam)", "UID Steam (64 bits) séparés par des virgules : ces joueurs ont l'app Admin du téléphone (ATAK des joueurs, effets Zeus, debug de l'IA) sans être Zeus. Le parc Athena de l'app suit les droits du compte sur le site."],
@@ -666,23 +594,13 @@ private _cap = ["COMSPEC", "ATAK · Capture par l'ennemi"];
 ["comspec_atak_native_debrief_zeus", "CHECKBOX",
     ["Zeus peut imposer le CR de fin d'opération", "Un Zeus peut ouvrir le compte rendu de fin d'opération (à remplir ou à lire) dans le téléphone des joueurs, depuis l'app CR fin d'op ou le menu Zeus. L'hôte, l'admin connecté, les gestionnaires en jeu et les gestionnaires désignés sur Athena le peuvent toujours."],
     ["COMSPEC", "ATAK · Admin"], true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_battery_sim", "CHECKBOX",
-    ["Batterie réaliste", "La batterie se vide selon l'utilisation (écran, appareil photo, caméra en direct, GPS, envoi de données, recherche de réseau, brouilleur) et se recharge dans un véhicule moteur allumé. À 0 %, le téléphone s'éteint et apparaît hors ligne sur le BFT."],
-    _sim, true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_battery_sim = false;
 // Batterie et mémoire vive du téléphone : réglés par l'admin du serveur ou de la mission.
 private _pow = ["COMSPEC", "ATAK · Batterie et mémoire"];
-["comspec_atak_native_battery_hours", "SLIDER",
-    ["Autonomie en main (heures)", "Combien de temps tient une batterie pleine avec le téléphone en main, écran allumé. Le reste (veille, appareil photo, caméra en direct, GPS, brouilleur...) suit la même échelle : 3 h en main = environ 14 h en veille."],
-    _pow, [0.5, 24, 3, 1], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_battery_start", "SLIDER",
-    ["Batterie au début de la mission (%)", "Niveau de batterie quand le joueur arrive en jeu. Les batteries de rechange sont toujours pleines."],
-    _pow, [5, 100, 100, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_battery_vehicle", "SLIDER",
-    ["Recharge en véhicule (% par minute)", "Vitesse de recharge dans un véhicule moteur allumé. 0 : pas de recharge en véhicule."],
-    _pow, [0, 20, 3, 1], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_battery_cold", "CHECKBOX",
-    ["Froid : batterie moins efficace", "Sous 5 °C (météo ACE si elle est chargée, sinon heure et ciel), la batterie se vide plus vite : de 0,06 % par minute à 5 °C jusqu'à 0,3 % par minute par grand froid, en plus de l'usage. Décochez pour ignorer la température."],
-    _pow, true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_battery_hours = 20;
+comspec_atak_native_battery_start = 100;
+comspec_atak_native_battery_vehicle = 10;
+comspec_atak_native_battery_cold = false;
 ["comspec_atak_native_ram_total", "LIST",
     ["Mémoire vive (RAM) du téléphone", "RAM du téléphone (4 Go sur un S7). Le système en prend environ 1,2 Go ; avec moins de RAM, les apps restées ouvertes en fond se ferment plus vite."],
     _pow, [[2048, 3072, 4096, 6144, 8192, 12288], ["2 Go", "3 Go", "4 Go (S7)", "6 Go", "8 Go", "12 Go"], 2], 1] call comspec_atak_native_fnc_addSetting;
@@ -941,9 +859,7 @@ private _mpuCat = ["COMSPEC", "ATAK · Radio de données (MPU5)"];
 ["comspec_atak_native_mesh_mast", "CHECKBOX",
     ["Mât d'antenne de la MPU5", "Une MPU5 posée reliée en Wi-Fi peut déployer un mât (30 s, 8 m), visible de loin."],
     _mpuCat, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_mesh_traffic_power", "CHECKBOX",
-    ["Batterie selon le trafic relayé", "Un nœud qui relaie beaucoup se vide plus vite, jusqu'à deux fois."],
-    _mpuCat, true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_mesh_traffic_power = false;
 // Réseau relais plus réaliste (4.2.1, fn_meshGraph) : bâtiments entre deux radios, reconvergence après la perte d'un relais, lien manquant sur la carte.
 ["comspec_atak_native_mesh_buildings", "SLIDER",
     ["Bâtiments dans le maillage (%)", "Liaison réaliste : chaque bâtiment traversé entre deux radios du maillage coûte du signal (relief seul avant). 0 : comportement d'avant. À 50 %, quatre maisons entre deux équipiers à 300 m dégradent le lien sans le couper ; à 100 %, il faut un relais sur un toit."],
@@ -1019,9 +935,7 @@ private _mpuCat = ["COMSPEC", "ATAK · Radio de données (MPU5)"];
 ["comspec_atak_native_mesh_dev", "CHECKBOX",
     ["Outils de développement du maillage", "Nœuds simulés, superposition 3D, inspecteur de lien, tableau de performance et export du graphe (app Debug, onglet MAILLAGE), pour les seuls admins et Zeus. À laisser décoché en partie normale."],
     _mpuCat, false, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_aar", "CHECKBOX",
-    ["Rejeu de mission", "Chaque téléphone enregistre les positions de son camp toutes les 10 s, et les pertes alliées, pour revoir la mission dans l'app Rejeu. Décochez pour ne rien enregistrer."],
-    _sim, true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_aar = false;
 ["comspec_atak_native_drone_range", "SLIDER", ["Portée de la liaison drone (m)", "Distance maximale entre le téléphone du pilote et son drone, divisée par trois si le relief les sépare. Au-delà, le drone rentre seul à son point de décollage. Avec le mod Mavic, sa propre portée (mavic_setting_maxConnectionDistance) s'applique si elle est plus grande."], _sim, [500, 12000, 6000, 0], 1] call comspec_atak_native_fnc_addSetting;
 ["comspec_atak_native_video_relays", "CHECKBOX",
     ["Vidéo dépendante des relais", "Si la mission a des relais ATAK, les vidéos (drone, caméra casque, caméra en direct, caméras fixes) passent par eux : qualité (de 1080p à image par image), fluidité, délai et parasites dépendent de la distance aux relais, du nombre de relais traversés et de la perte d'un relais. Sans relais dans la mission, rien ne change. Décochez pour toujours avoir une vidéo parfaite."],
@@ -1079,9 +993,7 @@ private _mpuCat = ["COMSPEC", "ATAK · Radio de données (MPU5)"];
 // et la communauté Athena (Contrôle serveur) peuvent en ajouter ; une app interdite par l'un d'eux l'emporte.
 ["comspec_atak_native_apps_required", "EDITBOX", ["Apps obligatoires", "Apps toujours installées sur tous les téléphones : le joueur ne peut pas les désinstaller de l'App Store. Noms de classe séparés par des virgules (ex. Map, Chat, Bft)."], _sim, "", 1] call comspec_atak_native_fnc_addSetting;
 ["comspec_atak_native_apps_forbidden", "EDITBOX", ["Apps interdites", "Apps que personne ne peut installer ni ouvrir : elles restent visibles dans l'App Store avec la mention INTERDITE. Noms de classe séparés par des virgules (ex. Dating, Food). Pour qu'une app n'existe plus du tout, utilisez « Apps retirées »."], _sim, "", 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_civil_apps", "CHECKBOX",
-    ["Apps civiles", "UberEats (rations livrées par drone) et Tinder (rencontres entre joueurs). Décochez pour les retirer de tous les téléphones."],
-    _sim, true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_civil_apps = false;
 // Lanceur en apps regroupées et mode pilote (fn_appSpaces, fn_pilotMode) : rien ne change tant que personne ne les active.
 private _spc = ["COMSPEC", "ATAK · Lanceur et mode pilote"];
 ["comspec_atak_native_launcher_spaces", "LIST",
@@ -1096,24 +1008,16 @@ private _spc = ["COMSPEC", "ATAK · Lanceur et mode pilote"];
     ["Mode Essentiel imposé à tous", "Décoché par défaut (chaque joueur choisit). Coché : tous les téléphones sont réduits aux apps de base (carte, GPS, itinéraire, ordres, briefing, alertes, drone et vidéo en direct) et les joueurs ne peuvent pas le couper. Pour garder une app de plus, ajoutez-la dans « Apps obligatoires » : une app obligatoire reste affichée."],
     _spc, false, 1,
     { ["refresh"] call comspec_atak_native_fnc_essentialMode; }] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_dating_specials", "LIST",
-    ["Tinder : profils HVT et SSE", "À quelle fréquence Tinder glisse, entre deux joueurs, un profil d'IA de la carte (HVT ou personne SSE à moins de 5 km). Zeus peut aussi désigner une IA avec le module « Tinder : profil HVT / SSE »."],
-    _sim, [[0, 1, 2, 3], ["Jamais", "Rarement (1 profil sur 10)", "Parfois (1 sur 4)", "Souvent (1 sur 2)"], 1], 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_dating_specials = 0;
 // App Communauté (fn_tenantAction) : kit obligatoire, comparé toutes les 30 s.
 ["comspec_atak_native_kit_required", "EDITBOX",
     ["Kit obligatoire", "Objets exigés, noms de classe séparés par des virgules. Nombre : classe*2. Au choix : classeA|classeB. Vide : aucun. Une mission peut définir COMSPEC_ATAK_RequiredKit à la place."],
     ["COMSPEC", "ATAK · Communauté"], "", 1] call comspec_atak_native_fnc_addSetting;
 // Téléphones personnels (fn_phoneOwn, fn_phoneServer) : propriétaire, lecture du téléphone d'un autre, code.
 private _phones = ["COMSPEC", "ATAK · Téléphones personnels"];
-["comspec_atak_native_phone_owner", "CHECKBOX",
-    ["Téléphones personnels", "Chaque téléphone a un propriétaire. Celui qui ramasse le téléphone d'un autre lit ce téléphone (code demandé s'il en a un), sans l'ATAK ni le compte du lecteur. Décoché : n'importe quel téléphone donne accès à l'ATAK, comme avant."],
-    _phones, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_pin_attempts", "SLIDER",
-    ["Code du téléphone : essais", "Essais avant un blocage temporaire. Un admin ou un Zeus retire le code depuis l'app Admin."],
-    _phones, [3, 10, 5, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_pin_block", "SLIDER",
-    ["Code du téléphone : blocage (s)", "Durée du blocage après le dernier essai. Elle n'est jamais définitive."],
-    _phones, [10, 1800, 120, 0], 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_phone_owner = false;
+comspec_atak_native_pin_attempts = 5;
+comspec_atak_native_pin_block = 120;
 // Synchroniser le téléphone avec le web (fn_phoneSync, ICD-SSE-PHONE-001). Accord du joueur : réglage du joueur seul (2),
 // qu'aucun serveur ni aucune mission ne peut cocher à sa place. Le MJ peut l'interdire pour la mission.
 ["comspec_atak_native_phone_sync", "CHECKBOX",
@@ -1137,27 +1041,13 @@ private _hvt = ["COMSPEC", "ATAK · Tinder : chasse aux HVT"];
 ["comspec_atak_native_hvt_trace_delay", "SLIDER",
     ["Traces civiles : retard (min)", "Âge minimal d'une trace à sa publication. Jamais moins de 2 min."],
     _hvt, [2, 60, 10, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_hvt_tips", "LIST",
-    ["Tinder : tuyaux sur les HVT", "Chasse aux HVT dans Tinder : à quelle fréquence les informateurs likent (envoient un tuyau, vrai ou faux) sur les HVT de la carte. Plus de civils autour du joueur, plus de tuyaux. Jamais = pas de tuyaux ni de dossiers."],
-    _hvt, [[0, 1, 2, 3], ["Jamais", "Rarement", "Normal", "Souvent"], 2], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_hvt_false", "LIST",
-    ["Part de faux tuyaux", "Combien d'informateurs se trompent ou mentent. Moins : chasse plus facile. Plus : il faut vraiment recouper. Une cible peut avoir sa propre part (module)."],
-    _hvt, [[0, 1, 2], ["Moins", "Normale", "Plus"], 1], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_hvt_stale", "SLIDER",
-    ["Péremption d'un tuyau (min)", "Après ce délai, un tuyau ne compte plus dans la position estimée du dossier."],
-    _hvt, [10, 120, 45, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_hvt_drift", "SLIDER",
-    ["Dérive de la cible (m/s)", "Vitesse à laquelle la zone d'un tuyau grossit avec le temps (la cible bouge). 0 = cible immobile ; 0,8 = à pied ; plus = en véhicule."],
-    _hvt, [0, 3, 0.8, 1], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_hvt_lie", "SLIDER",
-    ["Faux rendez-vous d'un HVT matché (%)", "Chance qu'un HVT matché sur Tinder donne un faux rendez-vous (piège). Une cible peut avoir sa propre valeur (module)."],
-    _hvt, [0, 100, 25, 0], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_hvt_civ", "CHECKBOX",
-    ["Les civils font parler", "Coché : plus il y a de civils autour du joueur, plus les informateurs envoient de tuyaux. Décoché : même fréquence partout."],
-    _hvt, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_hvt_share", "CHECKBOX",
-    ["Partage des tuyaux au groupe", "Coché : le bouton PARTAGER d'un dossier envoie ses tuyaux confirmés aux joueurs du groupe."],
-    _hvt, true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_hvt_tips = 0;
+comspec_atak_native_hvt_false = 0;
+comspec_atak_native_hvt_stale = 45;
+comspec_atak_native_hvt_drift = 0.8;
+comspec_atak_native_hvt_lie = 25;
+comspec_atak_native_hvt_civ = false;
+comspec_atak_native_hvt_share = true;
 
 // Marquage au viseur (caméra du drone, appareil photo du téléphone) et cibles perdues.
 private _lock = ["COMSPEC", "ATAK · Marquage de cible"];
@@ -1233,9 +1123,6 @@ if (isServer) then {
     ["comspec_atak_native_fsState", { ["keep", _this] call comspec_atak_native_fnc_fireSupport; }] call CBA_fnc_addEventHandler;
     missionNamespace setVariable ["COMSPEC_ATAK_SrvFsV", 1, true];
 };
-// Téléphones ramassés par l'IA ennemie : actions là où l'unité est locale, état au serveur, alertes aux clients.
-["comspec_atak_native_capLocal", { ["local", _this] call comspec_atak_native_fnc_captureServer; }] call CBA_fnc_addEventHandler;
-if (isServer) then { ["comspec_atak_native_captureSrv", { params [["_a", ""], ["_args", []]]; if (_a in ["dropped", "giveFail", "validate", "dismiss", "athena"]) then { [_a, _args] call comspec_atak_native_fnc_captureServer; }; }] call CBA_fnc_addEventHandler; };
 if (hasInterface) then { ["comspec_atak_native_compromise", { params [["_k", ""], ["_v", []]]; if (_k in ["revoke", "ownerReset"]) then { [_k, _v] call comspec_atak_native_fnc_compromise; } else { ["event", [_k, _v]] call comspec_atak_native_fnc_compromise; }; }] call CBA_fnc_addEventHandler; };
 // Centre Zeus : relevé à la demande, chaque joueur ne répond qu'au serveur (fn_zeusState).
 if (hasInterface) then {
@@ -1264,12 +1151,8 @@ private _med = ["COMSPEC", "ATAK · Données médicales"];
 
 // Socle de recharge CS-10 (fn_dockServer).
 private _dock = ["COMSPEC", "ATAK · Socle de recharge"];
-["comspec_atak_native_dock_rate", "SLIDER",
-    ["Vitesse de charge (% par minute)", "Recharge de chaque téléphone posé sur un socle CS-10. À 1,5 % par minute, un téléphone vide est plein en un peu plus d'une heure."],
-    _dock, [0.5, 10, 1.5, 1], 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_dock_offline", "CHECKBOX",
-    ["La charge continue entre deux parties", "Un téléphone laissé sur un socle continue de charger pendant que le serveur est éteint (selon le temps réel écoulé)."],
-    _dock, true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_dock_rate = 10;
+comspec_atak_native_dock_offline = false;
 ["comspec_atak_native_dock_persist", "CHECKBOX",
     ["Garder les socles posés", "Désactivé par défaut : un socle posé par un joueur en partie disparaît à la fin de la partie. Activé, il revient à sa place, avec ses téléphones, à la prochaine partie sur la même carte. Les socles de la mission (Eden, Zeus) gardent toujours leurs téléphones."],
     _dock, false, 1] call comspec_atak_native_fnc_addSetting;
@@ -1399,9 +1282,7 @@ private _fs = ["COMSPEC", "ATAK · Appui feu"];
 ["comspec_atak_native_fs_ai", "CHECKBOX",
     ["Tir exécuté par l'IA", "Coché : une demande à une pièce de votre camp servie par l'IA est tirée pour de vrai (droits vérifiés par le serveur : observateur, JTAC, chef, commandant, poste TOC ou Zeus) ; un appareil IA reçoit l'ordre d'attaquer la zone. Décoché : la demande reste écrite."],
     _fs, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_fs_sim", "CHECKBOX",
-    ["Batteries simulées", "Coché : chaque moyen autorisé propose une batterie simulée (hors carte, sans pièce réelle) : les coups tombent sur la cible après le délai et la durée de vol du moyen. Pratique quand la mission n'a pas de pièce."],
-    _fs, false, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_fs_sim = false;
 ["comspec_atak_native_fs_delay", "LIST",
     ["Délais de réaction", "Temps entre la demande et le départ des coups (pièce IA ou simulée) : réalistes (de 30 s pour un mortier léger à 3 min pour un appui aérien), réduits au tiers, ou aucun."],
     _fs, [[1, 0.35, 0], ["Réalistes", "Réduits", "Aucun"], 0], 1] call comspec_atak_native_fnc_addSetting;
@@ -1448,15 +1329,9 @@ private _team = ["COMSPEC", "ATAK · Équipes et suivi"];
 ["comspec_atak_native_screen_glow", "CHECKBOX",
     ["Écrans visibles la nuit", "Décoché par défaut : la lumière de l'ATAK n'est jamais visible par les autres. Coché : la nuit, un téléphone allumé éclaire le visage de son porteur et se voit de loin (encore plus aux JVN). Le mode nuit, un véhicule ou le filtre d'écran JVN réduisent cette lueur."],
     _team, false, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_screen_time", "CHECKBOX",
-    ["Temps d'écran et temps par rôle", "Compte le temps passé sur le téléphone (en main, porté, par app) et le temps de jeu par rôle (pilote, chef d'équipe...). À voir dans l'app Temps d'écran et sur Athena (fiche du membre)."],
-    _team, true, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_youtube", "CHECKBOX",
-    ["Vidéos YouTube dans le téléphone", "Décoché par défaut. Coché : l'app Vidéo YouTube lit un lien YouTube collé par le joueur, dans un navigateur intégré. YouTube (Google) n'est contacté que lorsque le joueur lance une lecture ; le lien n'est partagé avec personne."],
-    _team, false, 1] call comspec_atak_native_fnc_addSetting;
-["comspec_atak_native_distance", "CHECKBOX",
-    ["Distances parcourues", "Le serveur compte, pour chaque joueur, les pas, les kilomètres à pied, en véhicule, en vol et en parachute, et les heures de vol par appareil. À voir dans l'app Distances et sur Athena (fiche du membre)."],
-    _team, true, 1] call comspec_atak_native_fnc_addSetting;
+comspec_atak_native_screen_time = false;
+comspec_atak_native_youtube = false;
+comspec_atak_native_distance = false;
 // App Plan (carte de briefing) : qui modifie le plan partagé du camp ; le serveur seul l'écrit (fn_planServer).
 ["comspec_atak_native_plan_edit", "LIST",
     ["Plan de briefing : qui peut dessiner", "Qui peut dessiner sur le plan commun du camp (app Plan). Les autres le voient et peuvent préparer un brouillon, qu'un chef ajoute ensuite."],

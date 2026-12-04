@@ -394,12 +394,32 @@
       ]
     },
     {
+      "path": "functions\\network\\fn_realismHelp.sqf",
+      "sha256": "d8d091996fe7609ceebbdf25ff57d35df037a5573268999746d25a943a335d26",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/network/fn_realismHelp.sqf"
+        }
+      ]
+    },
+    {
       "path": "functions\\network\\fn_serverPresence.sqf",
       "sha256": "fa9a4dfbbf75197b9112da583cbb6e5a0e8d1f0af2edbbeb4b959d3e922abc86",
       "ops": [
         {
           "op": "replace-file",
           "source": "main/functions/network/fn_serverPresence.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\network\\fn_setupWizard.sqf",
+      "sha256": "fb0444efcc29c27148d053a1a28a26dc333d8ee8324099781b3a06670b4ba0fc",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/network/fn_setupWizard.sqf"
         }
       ]
     },
@@ -490,6 +510,16 @@
         {
           "op": "replace-file",
           "source": "main/functions/shell/fn_adminNotices.sqf"
+        }
+      ]
+    },
+    {
+      "path": "functions\\shell\\fn_captureServer.sqf",
+      "sha256": "3e0e4dd9200ea5729c65a946ffb2971c817b1a7a0ffb25d0bdd2b17736e21b7b",
+      "ops": [
+        {
+          "op": "replace-file",
+          "source": "main/functions/shell/fn_captureServer.sqf"
         }
       ]
     },

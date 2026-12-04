@@ -30,9 +30,6 @@ private _fields = [
     ["weight", "Poids"]
 ];
 private _ctxs = [
-    ["allies", "Carte, BFT, groupe et C2 (état des alliés)"],
-    ["medical", "App Médical (suivi des troupes, moniteur)"],
-    ["alerts", "Alertes médicales et alertes BFT"],
     ["nfc", "Liaison NFC / câble avec un blessé, rapports"]
 ];
 if (_field isEqualTo "fields") exitWith { _fields };
