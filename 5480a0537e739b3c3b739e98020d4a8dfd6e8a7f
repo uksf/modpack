@@ -1,0 +1,1 @@
+hemtt check passed locally; changed-file BOM scan found none; patcher apply on Dev main.pbo copy and visual-client settings check passed with zero expression errors. Not run: GitHub Actions BOM action, hemtt build.
