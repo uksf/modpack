@@ -23,6 +23,10 @@ GVAR(valueCache) = createHashMap;
 
 GVAR(edenLogicIdMap) = createHashMap;
 
+if (!isDedicated) then {
+    cTab_helmetClass_has_HCam = [];
+};
+
 if (hasInterface) then {
     GVAR(fpsHintActive) = false;
     GVAR(fpsHintPFH) = -1;
