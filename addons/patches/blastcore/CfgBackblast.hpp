@@ -1,6 +1,6 @@
 #define DENSITY_GATE "density interpolate [0.98,0.981,-1,1]"
 #define WATER_DIRT_GATE "(isWaterSurface * (distToSurface interpolate [1.5,1.51,1,1]))"
-#define OFF(NAME) class NAME { enabled = "-1"; }
+#define OFF(NAME) class NAME { enabled = -1; }
 #define ON(NAME) class NAME { enabled = "1"; }
 
 class RocketBackEffectsRPG {
