@@ -24,18 +24,11 @@ params ["_group"];
 private _legacy = call FUNC(mpu5LegacyRadios);
 ([GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getGateway) params [["_gatewayRadio", ""], ["_gatewayTalkgroup", 1]];
 
-private _talkgroups = [];
-for "_talkgroup" from 1 to MPU5_TALKGROUPS do {
-    _talkgroups pushBack [format ["TG %1", _talkgroup], _talkgroup];
-};
+private _talkgroups = call FUNC(mpu5Talkgroups);
 
 private _applyGateway = {
     if (GVAR(mpu5Refreshing) || {call FUNC(mpu5Changed)}) exitWith {};
-    private _value = {
-        params ["_combo"];
-        (_combo getVariable QGVAR(values)) select (0 max lbCurSel _combo)
-    };
-    private _set = [GVAR(mpu5Radio), [APP_CTRL(mpu5GatewayRadio)] call _value, [APP_CTRL(mpu5GatewayTalkgroup)] call _value] call acre_sys_mpu5_fnc_setGateway;
+    private _set = [GVAR(mpu5Radio), [APP_CTRL(mpu5GatewayRadio)] call FUNC(comboValue), [APP_CTRL(mpu5GatewayTalkgroup)] call FUNC(comboValue)] call acre_sys_mpu5_fnc_setGateway;
     GVAR(mpu5Error) = ["The gateway was not set. The ordinary radio must be in a single-channel mode.", ""] select _set;
     call FUNC(mpu5Refresh);
 };
@@ -51,6 +44,5 @@ uiNamespace setVariable [QGVAR(mpu5BridgeRadio), [_group, [0.25, 0.21, 0.5, 0.07
     GVAR(mpu5Error) = ["The bridge was not set. The ordinary radio must be in a single-channel mode.", ""] select _set;
     call FUNC(mpu5Refresh);
 }] call FUNC(createCombo)];
-[_group, [0.77, 0.21, 0.2, 0.07], "Refresh", {call FUNC(mpu5Refresh)}] call FUNC(createButton);
 
 uiNamespace setVariable [QGVAR(mpu5Info), [_group, [0.03, 0.31, 0.94, 0.66]] call FUNC(createInfo)];

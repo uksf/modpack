@@ -20,10 +20,8 @@
 params ["_group"];
 
 [_group, "cTab_RscText", [0.03, 0.12, 0.25, 0.07], "Talk group"] call FUNC(createCtrl);
-private _talkgroups = [];
-for "_talkgroup" from 1 to MPU5_TALKGROUPS do {
-    _talkgroups pushBack [[format ["TG %1", _talkgroup], "TG 16 emergency"] select (_talkgroup == MPU5_TALKGROUPS), _talkgroup];
-};
+private _talkgroups = call FUNC(mpu5Talkgroups);
+_talkgroups set [MPU5_TALKGROUPS - 1, ["TG 16 emergency", MPU5_TALKGROUPS]];
 if ([GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getBridge != "") then {
     _talkgroups pushBack ["Bridge", MPU5_TALKGROUPS + 1];
 };
@@ -44,7 +42,6 @@ uiNamespace setVariable [QGVAR(mpu5Power), [_group, [0.74, 0.12, 0.23, 0.07], "P
 }] call FUNC(createButton)];
 
 [_group, "cTab_RscText", [0.03, 0.21, 0.6, 0.06], "Monitor talk groups"] call FUNC(createCtrl);
-[_group, [0.74, 0.21, 0.23, 0.06], "Refresh", {call FUNC(mpu5Refresh)}] call FUNC(createButton);
 
 private _buttons = [];
 for "_talkgroup" from 1 to MPU5_TALKGROUPS - 1 do {

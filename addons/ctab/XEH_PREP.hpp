@@ -1,6 +1,8 @@
 PREP(addMapClickHandler);
 PREP(addMapHandler);
 PREP(closeContent);
+PREP(comboSelect);
+PREP(comboValue);
 PREP(createButton);
 PREP(createCombo);
 PREP(createContent);
@@ -53,7 +55,9 @@ PREP(mpu5PageTalkgroups);
 PREP(mpu5Radios);
 PREP(mpu5Refresh);
 PREP(mpu5Reopen);
+PREP(mpu5Talkgroups);
 PREP(onDialogUnload);
+PREP(radioName);
 PREP(onInterfaceOpen);
 PREP(onModeChanged);
 PREP(openApp);

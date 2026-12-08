@@ -56,7 +56,4 @@ APP_CTRL(markerList) ctrlAddEventHandler ["LBSelChanged", {
 
 [APP_CTRL(markerInfo), ["Click the map to set the position."]] call FUNC(setInfo);
 call FUNC(markersRefresh);
-private _selected = lbCurSel APP_CTRL(markerList);
-if (_selected >= 0) then {
-    [APP_CTRL(markerList) lbValue _selected] call FUNC(markersLoad);
-};
+[GVAR(markerSelectedId)] call FUNC(markersLoad);

@@ -26,7 +26,7 @@ params ["_drone", ["_taskData", [], [[]]]];
 private _group = _drone call FUNC(droneGroup);
 if (_taskData isEqualTo [] || {!alive _drone} || {isNull _group}) exitWith {};
 if (!local _group) exitWith {
-    [{[QGVAR(droneRoute), _this] call CBA_fnc_serverEvent}, [_drone, _taskData], DRONE_REROUTE_DELAY] call CBA_fnc_waitAndExecute;
+    [{[QGVAR(droneRoute), _this] call CBA_fnc_serverEvent}, [_drone], DRONE_REROUTE_DELAY] call CBA_fnc_waitAndExecute;
 };
 
 _taskData params [["_task", ""], ["_point", []], ["_requester", objNull], ["_revision", 0]];
@@ -36,7 +36,6 @@ _drone setVariable [QGVAR(droneTaskRevision), _revision];
 [_drone getVariable [QGVAR(droneEscort), -1]] call CBA_fnc_removePerFrameHandler;
 _drone setVariable [QGVAR(droneEscort), -1];
 
-if (_point isEqualTo []) then {_point = getPosASL _drone};
 if (_task == "escort" && {!alive _requester || {!isPlayer _requester}}) then {
     _task = "observe";
     _drone setVariable [QGVAR(droneTask), [_task, _point, objNull], true];

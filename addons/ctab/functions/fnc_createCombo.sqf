@@ -27,7 +27,7 @@ private _combo = [_group, QGVAR(combo), _rect] call FUNC(createCtrl);
     _combo lbAdd (_x select 0);
 } forEach _entries;
 _combo setVariable [QGVAR(values), _entries apply {_x select 1}];
-_combo lbSetCurSel (0 max (_entries findIf {(_x select 1) isEqualTo _selected}));
+[_combo, _selected] call FUNC(comboSelect);
 _combo setVariable [QGVAR(code), _code];
 _combo ctrlAddEventHandler ["LBSelChanged", {
     params ["_combo", "_index"];

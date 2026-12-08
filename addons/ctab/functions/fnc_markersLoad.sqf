@@ -24,8 +24,7 @@ if (_marker isEqualTo []) exitWith {};
 (_marker select 1) params ["_position", "_icon", "_size", "_dir", "_text"];
 
 {
-    _x params ["_combo", "_value"];
-    _combo lbSetCurSel (0 max ((_combo getVariable QGVAR(values)) find _value));
+    _x call FUNC(comboSelect);
 } forEach [[APP_CTRL(markerIconCombo), _icon], [APP_CTRL(markerSizeCombo), _size], [APP_CTRL(markerDirCombo), _dir]];
 GVAR(markerIcon) = _icon;
 GVAR(markerSize) = _size;

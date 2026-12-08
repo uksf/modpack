@@ -20,10 +20,7 @@
 
 params ["_group"];
 
-private _talkgroups = [];
-for "_talkgroup" from 1 to MPU5_TALKGROUPS do {
-    _talkgroups pushBack [format ["TG %1", _talkgroup], _talkgroup];
-};
+private _talkgroups = call FUNC(mpu5Talkgroups);
 
 private _slotCombos = [];
 private _slots = [GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getTxSlots;
@@ -52,15 +49,11 @@ uiNamespace setVariable [QGVAR(mpu5Slots), _slotCombos];
 private _applyAudio = {
     params ["", "_combo"];
     if (GVAR(mpu5Refreshing) || {call FUNC(mpu5Changed)}) exitWith {};
-    private _value = {
-        params ["_combo"];
-        (_combo getVariable QGVAR(values)) select (0 max lbCurSel _combo)
-    };
     ([GVAR(mpu5Radio), GVAR(mpu5AudioTalkgroup)] call acre_sys_mpu5_fnc_getMonitorAudio) params ["_volume", "_ear"];
     if (_combo isEqualTo APP_CTRL(mpu5Volume)) then {
-        _volume = [_combo] call _value;
+        _volume = [_combo] call FUNC(comboValue);
     } else {
-        _ear = [_combo] call _value;
+        _ear = [_combo] call FUNC(comboValue);
     };
     [GVAR(mpu5Radio), GVAR(mpu5AudioTalkgroup), _volume, _ear] call acre_sys_mpu5_fnc_setMonitorAudio;
     call FUNC(mpu5Refresh);

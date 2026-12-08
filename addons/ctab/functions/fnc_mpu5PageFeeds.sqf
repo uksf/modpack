@@ -22,9 +22,6 @@ params ["_group"];
 
 GVAR(mpu5FeedStatus) = "";
 uiNamespace setVariable [QGVAR(mpu5Info), [_group, [0.03, 0.75, 0.94, 0.22]] call FUNC(createInfo)];
-if (isNil "Iceman_fnc_toc_startStream") exitWith {
-    [APP_CTRL(mpu5Info), ["TOC screens are not loaded."]] call FUNC(setInfo);
-};
 
 uiNamespace setVariable [QGVAR(mpu5FeedList), [_group, QGVAR(listBox), [0.03, 0.12, 0.94, 0.5]] call FUNC(createCtrl)];
 GVAR(mpu5Feeds) = call FUNC(mpu5Feeds);
@@ -52,13 +49,4 @@ APP_CTRL(mpu5FeedList) lbSetCurSel 0;
     GVAR(mpu5FeedStatus) = format ["Sent %1 to the TOC screen.", _feed select 0];
     call FUNC(mpu5Refresh);
 }] call FUNC(createButton);
-[_group, [0.65, 0.64, 0.32, 0.09], "Refresh", {
-    GVAR(mpu5Feeds) = call FUNC(mpu5Feeds);
-    lbClear APP_CTRL(mpu5FeedList);
-    {
-        APP_CTRL(mpu5FeedList) lbAdd (_x select 0);
-    } forEach GVAR(mpu5Feeds);
-    APP_CTRL(mpu5FeedList) lbSetCurSel 0;
-    GVAR(mpu5FeedStatus) = "";
-    call FUNC(mpu5Refresh);
-}] call FUNC(createButton);
+[_group, [0.65, 0.64, 0.32, 0.09], "Refresh", {call FUNC(mpu5Reopen)}] call FUNC(createButton);
