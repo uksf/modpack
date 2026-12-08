@@ -18,8 +18,8 @@
 params ["_v"];
 if (!local _v || {!alive _v} || {_v getVariable ["FF_pylonsDone", false]}) exitWith {};
 private _want = getArray (configOf _v >> "FF_pylons");
-if (count _want == 0) exitWith {};
+if (_want isEqualTo []) exitWith {};
 _v setVariable ["FF_pylonsDone", true];
 private _def = (configProperties [configOf _v >> "Components" >> "TransportPylonsComponent" >> "pylons", "isClass _x"]) apply {toLower getText (_x >> "attachment")};
-if !(((getPylonMagazines _v) apply {toLower _x}) isEqualTo _def) exitWith {};
+if (((getPylonMagazines _v) apply {toLower _x}) isNotEqualTo _def) exitWith {};
 [_v, _want] call uksf_krampus_fnc_ff_pylonApply;

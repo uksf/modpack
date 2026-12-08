@@ -24,8 +24,8 @@ private _def = getUnitLoadout (typeOf _u);
 private _cur = getUnitLoadout _u;
 private _cont = {params ["_l"]; [3, 4, 5] apply {toLower ((_l # _x) param [0, ""])}};
 private _cc = [_cur] call _cont; private _dc = [_def] call _cont;
-private _lost = !(_cc isEqualTo _dc) && {({(_cc # _x) != (_dc # _x) && {(_cc # _x) != ""}} count [0, 1, 2]) == 0};
-if (!_atInit && {!(_cur isEqualTo _def)} && {!_lost}) exitWith {};
+private _lost = _cc isNotEqualTo _dc && {({(_cc # _x) != (_dc # _x) && {(_cc # _x) != ""}} count [0, 1, 2]) == 0};
+if (!_atInit && {_cur isNotEqualTo _def} && {!_lost}) exitWith {};
 private _norm = {
     params ["_l"];
     private _w = [0, 1, 2, 8] apply {
