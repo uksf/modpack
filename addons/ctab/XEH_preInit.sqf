@@ -35,7 +35,8 @@ GVAR(markerPoint) = [];
 GVAR(markerIcon) = 0;
 GVAR(markerSize) = 0;
 GVAR(markerDir) = 0;
-GVAR(markerSelected) = [];
+GVAR(markerSelectedId) = -1;
+GVAR(markerSaved) = [];
 GVAR(markersRefreshing) = false;
 
 GVAR(jumpZone) = [];
@@ -56,5 +57,7 @@ GVAR(mpu5AudioTalkgroup) = 1;
 GVAR(mpu5Refreshing) = false;
 GVAR(mpu5Feeds) = [];
 GVAR(mpu5FeedStatus) = "";
+GVAR(mpu5Inventory) = [];
+GVAR(mpu5Error) = "";
 
 ADDON = true;

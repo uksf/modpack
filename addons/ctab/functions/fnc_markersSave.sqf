@@ -33,6 +33,7 @@ if (_replace >= 0) then {
     [_key, _replace] call cTab_fnc_deleteUserMarker;
 };
 private _position = AGLToASL [GVAR(markerPoint) select 0, GVAR(markerPoint) select 1, 0];
-GVAR(markerSelected) = [_position, _text];
+GVAR(markerSelectedId) = -1;
+GVAR(markerSaved) = [_position, _text];
 [_key, [_position, GVAR(markerIcon), GVAR(markerSize), GVAR(markerDir), _text, cTab_player]] call cTab_fnc_addUserMarker;
 [FUNC(markersRefresh), [], MARKER_REFRESH_DELAY] call CBA_fnc_waitAndExecute;

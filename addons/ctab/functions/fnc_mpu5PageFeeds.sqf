@@ -41,7 +41,8 @@ APP_CTRL(mpu5FeedList) lbSetCurSel 0;
     private _target = cursorObject;
     if !([_target] call Iceman_fnc_toc_isScreenCandidate) then {
         private _nearby = nearestObjects [cTab_player, [], 8];
-        _target = _nearby param [_nearby findIf {[_x] call Iceman_fnc_toc_isScreenCandidate}, objNull];
+        private _index = _nearby findIf {[_x] call Iceman_fnc_toc_isScreenCandidate};
+        _target = if (_index < 0) then {objNull} else {_nearby select _index};
     };
     if (isNull _target) exitWith {GVAR(mpu5FeedStatus) = "Look at or stand near a TOC screen."; call FUNC(mpu5Refresh)};
 

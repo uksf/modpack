@@ -7,6 +7,7 @@
         Builds the MPU-5 gateway and bridge page.
         The gateway links a carried single-channel radio to one talk group in both directions over radio over IP.
         The bridge copies a carried single-channel radio's channel into the MPU-5 as its BRIDGE channel.
+        When ACRE refuses a gateway or bridge, the page says why.
 
     Parameter(s):
         0: App content group <CONTROL>
@@ -29,12 +30,13 @@ for "_talkgroup" from 1 to MPU5_TALKGROUPS do {
 };
 
 private _applyGateway = {
-    if (GVAR(mpu5Refreshing)) exitWith {};
+    if (GVAR(mpu5Refreshing) || {call FUNC(mpu5Changed)}) exitWith {};
     private _value = {
         params ["_combo"];
         (_combo getVariable QGVAR(values)) select (0 max lbCurSel _combo)
     };
-    [GVAR(mpu5Radio), [APP_CTRL(mpu5GatewayRadio)] call _value, [APP_CTRL(mpu5GatewayTalkgroup)] call _value] call acre_sys_mpu5_fnc_setGateway;
+    private _set = [GVAR(mpu5Radio), [APP_CTRL(mpu5GatewayRadio)] call _value, [APP_CTRL(mpu5GatewayTalkgroup)] call _value] call acre_sys_mpu5_fnc_setGateway;
+    GVAR(mpu5Error) = ["The gateway was not set. The ordinary radio must be in a single-channel mode.", ""] select _set;
     call FUNC(mpu5Refresh);
 };
 [_group, "cTab_RscText", [0.03, 0.12, 0.25, 0.07], "Gateway"] call FUNC(createCtrl);
@@ -44,8 +46,9 @@ uiNamespace setVariable [QGVAR(mpu5GatewayTalkgroup), [_group, [0.77, 0.12, 0.2,
 [_group, "cTab_RscText", [0.03, 0.21, 0.25, 0.07], "Bridge"] call FUNC(createCtrl);
 uiNamespace setVariable [QGVAR(mpu5BridgeRadio), [_group, [0.25, 0.21, 0.5, 0.07], _legacy, [GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getBridge, {
     params ["_radioId"];
-    if (GVAR(mpu5Refreshing)) exitWith {};
-    [GVAR(mpu5Radio), _radioId] call acre_sys_mpu5_fnc_setBridge;
+    if (GVAR(mpu5Refreshing) || {call FUNC(mpu5Changed)}) exitWith {};
+    private _set = [GVAR(mpu5Radio), _radioId] call acre_sys_mpu5_fnc_setBridge;
+    GVAR(mpu5Error) = ["The bridge was not set. The ordinary radio must be in a single-channel mode.", ""] select _set;
     call FUNC(mpu5Refresh);
 }] call FUNC(createCombo)];
 [_group, [0.77, 0.21, 0.2, 0.07], "Refresh", {call FUNC(mpu5Refresh)}] call FUNC(createButton);

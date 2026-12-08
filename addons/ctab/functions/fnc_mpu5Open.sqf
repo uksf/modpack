@@ -6,6 +6,7 @@
     Description:
         Builds the MPU-5 app header, with the page and radio selectors, then the selected page.
         Pages set the talk groups and power, the TX slots and monitor audio, or the radio over IP gateway and bridge, or send video feeds to TOC screens. The Feeds page is listed only when the TOC screen functions are loaded.
+        Every 2 seconds the page status updates, and the app is rebuilt when the player picks up, drops, or swaps a radio.
 
     Parameter(s):
         0: cTab display <DISPLAY>
@@ -19,6 +20,16 @@
 */
 
 params ["", "_group"];
+
+GVAR(mpu5Inventory) = [] call acre_api_fnc_getCurrentRadioList;
+GVAR(mpu5Error) = "";
+[{
+    params ["_group", "_handle"];
+    if (isNull _group) exitWith {
+        [_handle] call CBA_fnc_removePerFrameHandler;
+    };
+    call FUNC(mpu5Refresh);
+}, 2, _group] call CBA_fnc_addPerFrameHandler;
 
 private _radios = call FUNC(mpu5Radios);
 if (_radios isEqualTo []) exitWith {
@@ -40,16 +51,12 @@ if (_pages findIf {_x select 1 == GVAR(mpu5Page)} == -1) then {
 [_group, [0.03, 0.02, 0.4, 0.08], _pages, GVAR(mpu5Page), {
     params ["_page", "_combo"];
     GVAR(mpu5Page) = _page;
-    [{
-        params ["_display"];
-        if (isNull _display || {GVAR(currentApp) != "mpu5"}) exitWith {};
-        [_display] call FUNC(closeContent);
-        [_display, "mpu5"] call FUNC(openApp);
-    }, [ctrlParent _combo]] call CBA_fnc_execNextFrame;
+    call FUNC(mpu5Reopen);
 }] call FUNC(createCombo);
 
 [_group, [0.45, 0.02, 0.52, 0.08], _radios apply {[format ["MPU-5 %1", (_radios find _x) + 1], _x]}, GVAR(mpu5Radio), {
     params ["_radioId"];
+    if (call FUNC(mpu5Changed)) exitWith {};
     GVAR(mpu5Radio) = _radioId;
     call FUNC(mpu5Refresh);
 }] call FUNC(createCombo);

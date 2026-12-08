@@ -7,6 +7,8 @@
         Updates the controls of the shown MPU-5 app page and the status of the selected radio.
         Shows the volume entry nearest to the talk group's volume, and changing only the ear keeps the real volume.
         Rebuilds the talk group page when the selected radio gained or lost a bridge, so the Bridge entry matches the radio.
+        Rebuilds the app when the carried radios changed.
+        The gateway line says whether ACRE has the link working. The bridge line shows the channel that was copied, which does not follow later changes on the ordinary radio.
 
     Parameter(s):
         None
@@ -18,16 +20,12 @@
         call uksf_ctab_fnc_mpu5Refresh
 */
 
+if (call FUNC(mpu5Changed)) exitWith {};
 if (isNull APP_CTRL(mpu5Info)) exitWith {};
 if (GVAR(mpu5Page) == "talkgroups" && {
     (([GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getBridge) != "") isNotEqualTo ((MPU5_TALKGROUPS + 1) in (APP_CTRL(mpu5Talkgroup) getVariable [QGVAR(values), []]))
 }) exitWith {
-    [{
-        params ["_display"];
-        if (isNull _display || {GVAR(currentApp) != "mpu5"}) exitWith {};
-        [_display] call FUNC(closeContent);
-        [_display, "mpu5"] call FUNC(openApp);
-    }, [ctrlParent APP_CTRL(mpu5Info)]] call CBA_fnc_execNextFrame;
+    call FUNC(mpu5Reopen);
 };
 
 private _radioId = GVAR(mpu5Radio);
@@ -75,14 +73,30 @@ switch (GVAR(mpu5Page)) do {
         };
         [APP_CTRL(mpu5BridgeRadio), _bridgeRadio] call _selectValue;
 
-        _lines pushBack (if (_gatewayRadio == "") then {"Gateway: off"} else {
-            format ["Gateway: %1 channel %2 linked to TG %3 both ways", [_gatewayRadio] call acre_api_fnc_getBaseRadio, [_gatewayRadio] call acre_api_fnc_getRadioChannel, _gatewayTalkgroup]
+        private _radioName = {
+            params ["_id"];
+            getText (configFile >> "CfgWeapons" >> ([_id] call acre_api_fnc_getBaseRadio) >> "displayName")
+        };
+        _lines pushBack (switch (true) do {
+            case (_gatewayRadio == ""): {"Gateway: off"};
+            case (acre_sys_mpu5_gateways findIf {_x select 0 == _radioId} >= 0): {
+                format ["Gateway: %1 channel %2 linked to TG %3 both ways", [_gatewayRadio] call _radioName, [_gatewayRadio] call acre_api_fnc_getRadioChannel, _gatewayTalkgroup]
+            };
+            default {
+                format ["Gateway: set to %1 and TG %2, but not working. Both radios must be on and carried by you, and the %1 must be in a single-channel mode.", [_gatewayRadio] call _radioName, _gatewayTalkgroup]
+            };
         });
         _lines pushBack (if (_bridgeRadio == "") then {"Bridge: off"} else {
-            format ["Bridge: %1 channel %2 copied to the BRIDGE channel", [_bridgeRadio] call acre_api_fnc_getBaseRadio, [_bridgeRadio] call acre_api_fnc_getRadioChannel]
+            private _bridge = [_radioId, "getState", "mpu5Bridge"] call acre_sys_data_fnc_dataEvent;
+            private _pairs = if (isNil "_bridge") then {[]} else {_bridge param [1, []]};
+            private _index = _pairs findIf {_x select 0 == "frequencyTX"};
+            private _frequency = if (_index < 0) then {"?"} else {(_pairs select _index) select 1};
+            format ["Bridge: BRIDGE channel is a copy of the %1 channel at %2 MHz. Changes on the %1 are not copied; select the bridge again to copy them.", [_bridgeRadio] call _radioName, _frequency]
         });
         _lines pushBack format ["Current channel: %1", [_radioId] call acre_sys_mpu5_fnc_getChannelDescription];
-        _lines pushBack "Gateway and bridge radios must be powered, carried, and in a single-channel mode.";
+        if (GVAR(mpu5Error) != "") then {
+            _lines pushBack GVAR(mpu5Error);
+        };
     };
     case "feeds": {
         if (isNil "Iceman_fnc_toc_startStream") exitWith {_lines pushBack "TOC screens are not loaded."};

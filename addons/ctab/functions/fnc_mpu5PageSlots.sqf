@@ -5,7 +5,7 @@
 
     Description:
         Builds the MPU-5 TX slot and monitor audio page.
-        Each TX slot holds a talk group that the matching CBA key transmits on without changing the active talk group.
+        Each TX slot holds a talk group that the matching CBA key transmits on without changing the active talk group. A talk group is in one slot only, so choosing a talk group that another slot holds moves it to this slot.
         Monitor audio sets the volume and ear of one monitored talk group. Mute is a volume entry, so a muted talk group shows as muted and stays muted when only the ear changes.
 
     Parameter(s):
@@ -31,8 +31,8 @@ for "_slot" from 0 to 3 do {
     [_group, "cTab_RscText", [0.03 + (_slot mod 2) * 0.48, 0.12 + floor (_slot / 2) * 0.09, 0.2, 0.07], format ["TX slot %1", _slot + 1]] call FUNC(createCtrl);
     private _combo = [_group, [0.23 + (_slot mod 2) * 0.48, 0.12 + floor (_slot / 2) * 0.09, 0.24, 0.07], [["Off", 0]] + _talkgroups, _slots select _slot, {
         params ["_talkgroup", "_combo"];
-        if (GVAR(mpu5Refreshing)) exitWith {};
-        private _slots = [GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getTxSlots;
+        if (GVAR(mpu5Refreshing) || {call FUNC(mpu5Changed)}) exitWith {};
+        private _slots = ([GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getTxSlots) apply {[_x, 0] select (_x == _talkgroup)};
         _slots set [_combo getVariable QGVAR(slot), _talkgroup];
         [GVAR(mpu5Radio), _slots] call acre_sys_mpu5_fnc_setTxSlots;
         call FUNC(mpu5Refresh);
@@ -51,7 +51,7 @@ uiNamespace setVariable [QGVAR(mpu5Slots), _slotCombos];
 
 private _applyAudio = {
     params ["", "_combo"];
-    if (GVAR(mpu5Refreshing)) exitWith {};
+    if (GVAR(mpu5Refreshing) || {call FUNC(mpu5Changed)}) exitWith {};
     private _value = {
         params ["_combo"];
         (_combo getVariable QGVAR(values)) select (0 max lbCurSel _combo)

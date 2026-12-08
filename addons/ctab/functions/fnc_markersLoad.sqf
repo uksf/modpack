@@ -30,7 +30,7 @@ if (_marker isEqualTo []) exitWith {};
 GVAR(markerIcon) = _icon;
 GVAR(markerSize) = _size;
 GVAR(markerDir) = _dir;
-GVAR(markerSelected) = [_position, _text];
+GVAR(markerSelectedId) = _id;
 APP_CTRL(markerText) ctrlSetText _text;
 GVAR(markerPoint) = _position;
 [APP_CTRL(markerInfo), [format ["Position: %1", [_position] call ctab_core_fnc_gridPosition]]] call FUNC(setInfo);

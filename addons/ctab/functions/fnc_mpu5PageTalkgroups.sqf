@@ -29,7 +29,7 @@ if ([GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getBridge != "") then {
 };
 uiNamespace setVariable [QGVAR(mpu5Talkgroup), [_group, [0.3, 0.12, 0.4, 0.07], _talkgroups, [GVAR(mpu5Radio)] call acre_api_fnc_getRadioChannel, {
     params ["_talkgroup"];
-    if (GVAR(mpu5Refreshing)) exitWith {};
+    if (GVAR(mpu5Refreshing) || {call FUNC(mpu5Changed)}) exitWith {};
     if (_talkgroup != [GVAR(mpu5Radio)] call acre_api_fnc_getRadioChannel) then {
         [GVAR(mpu5Radio), _talkgroup] call acre_api_fnc_setRadioChannel;
     };
@@ -37,6 +37,7 @@ uiNamespace setVariable [QGVAR(mpu5Talkgroup), [_group, [0.3, 0.12, 0.4, 0.07], 
 }] call FUNC(createCombo)];
 
 uiNamespace setVariable [QGVAR(mpu5Power), [_group, [0.74, 0.12, 0.23, 0.07], "Power", {
+    if (call FUNC(mpu5Changed)) exitWith {};
     private _on = [GVAR(mpu5Radio), "getOnOffState"] call acre_sys_data_fnc_dataEvent;
     [GVAR(mpu5Radio), "setOnOffState", 1 - _on] call acre_sys_data_fnc_dataEvent;
     call FUNC(mpu5Refresh);
@@ -50,6 +51,7 @@ for "_talkgroup" from 1 to MPU5_TALKGROUPS - 1 do {
     private _index = _talkgroup - 1;
     private _button = [_group, [0.03 + (_index mod 8) * 0.1175, 0.28 + floor (_index / 8) * 0.09, 0.105, 0.08], str _talkgroup, {
         params ["_button"];
+        if (call FUNC(mpu5Changed)) exitWith {};
         private _talkgroup = _button getVariable QGVAR(talkgroup);
         private _monitors = [GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getMonitors;
         _monitors = [_monitors + [_talkgroup], _monitors - [_talkgroup]] select (_talkgroup in _monitors);

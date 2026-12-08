@@ -7,6 +7,7 @@
         Builds the Markers app, an editor for cTab user markers on the player's side.
         Click the map to set the position, choose the icon, size, direction, and text, then place the marker.
         Select a marker in the list to load it, then update or delete it. Markers use cTab's shared marker list, so every cTab device on the side sees them.
+        A marker that is still selected from an earlier visit is loaded into the new editor, so Update does not replace its text.
 
     Parameter(s):
         0: cTab display <DISPLAY>
@@ -55,3 +56,7 @@ APP_CTRL(markerList) ctrlAddEventHandler ["LBSelChanged", {
 
 [APP_CTRL(markerInfo), ["Click the map to set the position."]] call FUNC(setInfo);
 call FUNC(markersRefresh);
+private _selected = lbCurSel APP_CTRL(markerList);
+if (_selected >= 0) then {
+    [APP_CTRL(markerList) lbValue _selected] call FUNC(markersLoad);
+};
