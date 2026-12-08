@@ -1,7 +1,7 @@
 {
   "format": 1,
   "pbo": "ew_modular.pbo",
-  "pristineSha256": "ab61d2ac22e479da7eeb3d44de973fdb96e3218cb9a7071a76571a07442c73b0",
+  "pristineSha256": "607a9a9fc13d04703f73322cdb10f986b18f900d06469de04d4f35596812a11c",
   "description": "EWDJ_GeneratorKit uses the generator vehicle model as its item model. That model's switch animations need Switch_source, which an item does not have, so Arma logs unknown-source warnings whenever the kit is drawn. This adds a copy of the model without animations for the kit to use.",
   "assets": [
     {

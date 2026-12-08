@@ -72,7 +72,7 @@ if ((_skip findIf {_x in ["primary", "secondary", "handgun"]}) >= 0) then {_skip
                 };
             } forEach _reset;
         };
-        if (count _fix > 0) then {
+        if (_fix isNotEqualTo []) then {
             {private _v = _want # (_idx get _x); _cur set [_idx get _x, if (_v isEqualType []) then {+_v} else {_v}]} forEach _fix;
             _u setUnitLoadout _cur;
             _fixes = _fixes + 1;
@@ -81,7 +81,7 @@ if ((_skip findIf {_x in ["primary", "secondary", "handgun"]}) >= 0) then {_skip
                 private _has = [_cur] call _cnt;
                 private _missing = [];
                 {if (_y > (_has getOrDefault [_x, 0])) then {_missing pushBack [_x, _y - (_has getOrDefault [_x, 0])]}} forEach ([_want] call _cnt);
-                if (count _missing > 0) then {
+                if (_missing isNotEqualTo []) then {
                     _contentsDone = true;
                     _fixes = _fixes + 1;
                     {

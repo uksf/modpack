@@ -6,7 +6,11 @@
     Description:
         Shots and hits provider setup. Runs on every machine, because Fired is local
         to the shooter. Listens to ACE player fired events, and to non-player vehicle
-        fired events when the vehicle is a UAV.
+        fired events when the vehicle is a UAV or a player is in the driver seat.
+        ACE resolves the gunner from allTurrets without the driver turret, and
+        falls back to the effective commander only under manual fire. Otherwise a
+        weapon on turret [-1], such as a jet pilot's gun or pylons, arrives as a
+        non-player vehicle shot.
 
         The credited player is fnc_creditedShooter at the moment of firing: the
         player on foot or in the seat, or the UAVControl role that owns the turret
@@ -184,6 +188,6 @@ GVAR(handleFired) = {
 ["ace_firedPlayerVehicle", GVAR(handleFired)] call CBA_fnc_addEventHandler;
 ["ace_firedNonPlayerVehicle", {
     params ["_unit"];
-    if (!local _unit || {!unitIsUAV _unit}) exitWith {};
+    if (!local _unit || {!unitIsUAV _unit && {!isPlayer driver _unit}}) exitWith {};
     _this call GVAR(handleFired);
 }] call CBA_fnc_addEventHandler;

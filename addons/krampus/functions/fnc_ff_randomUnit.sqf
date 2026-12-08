@@ -18,7 +18,7 @@
 params ["_u"];
 if (!local _u || {!alive _u} || {_u getVariable ["FF_randomDone", false]} || {_u getVariable ["FF_noRandom", false]}) exitWith {};
 private _pools = getArray (configOf _u >> "FF_random");
-if (count _pools == 0) exitWith {};
+if (_pools isEqualTo []) exitWith {};
 _u setVariable ["FF_randomDone", true];
 private _lo = getUnitLoadout _u;
 private _def = _u getVariable ["FF_defLoadout", getUnitLoadout (typeOf _u)];
@@ -40,4 +40,4 @@ private _key = {
 if ((_pools findIf {(_x # 0) != "facewear" && {([_lo, _x # 0] call _key) != ([_def, _x # 0] call _key)}}) >= 0) exitWith {};
 private _tx = [];
 _u setUnitLoadout ([_lo, _pools, createHashMap, _tx] call uksf_krampus_fnc_ff_randomApply);
-if (count _tx > 0) then {_u setVariable ["FF_randomTex", true, true]; {if (is3DEN) then {_u setObjectTexture _x} else {_u setObjectTextureGlobal _x}} forEach _tx};
+if (_tx isNotEqualTo []) then {_u setVariable ["FF_randomTex", true, true]; {if (is3DEN) then {_u setObjectTexture _x} else {_u setObjectTextureGlobal _x}} forEach _tx};

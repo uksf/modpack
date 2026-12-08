@@ -114,7 +114,7 @@ if (_hasMovement != -1 && {_vehicleDetails isNotEqualTo []}) then {
 
     private _cycleIndex = _fullWaypoints findIf { (toUpper (_x#1)) == "CYCLE" };
     if (_cycleIndex >= 0 && {count _moveIndices >= 2}) then {
-        private _lastMoveIdx = _moveIndices#((count _moveIndices) - 1);
+        private _lastMoveIdx = _moveIndices select -1;
         private _firstMoveIdx = _moveIndices#0;
         if (_lastMoveIdx < _cycleIndex) then {
             private _firstMoveWp = _fullWaypoints#_firstMoveIdx;

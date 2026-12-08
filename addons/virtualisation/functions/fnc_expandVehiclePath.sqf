@@ -95,7 +95,7 @@ params ["_id", "_segments"];
         if (count _intermediate > 0 && {((_intermediate#0) distance _fromPos) < 1}) then {
             _intermediate deleteAt 0;
         };
-        if (count _intermediate > 0 && {((_intermediate#(count _intermediate - 1)) distance _toPos) < 1}) then {
+        if (count _intermediate > 0 && {((_intermediate select -1) distance _toPos) < 1}) then {
             _intermediate deleteAt (count _intermediate - 1);
         };
 

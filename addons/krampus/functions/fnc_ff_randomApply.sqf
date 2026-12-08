@@ -62,7 +62,7 @@ private _takeMags = {
 private _putMags = {
     params ["_mags", "_where"];
     private _to = (_where + [4, 3, 5]) select {private _c = _lo # _x; _c isEqualType [] && {count _c > 0}};
-    if (count _to == 0) exitWith {};
+    if (_to isEqualTo []) exitWith {};
     private _c = _lo # (_to # 0);
     if (count _c < 2 || {!((_c # 1) isEqualType [])}) then {_c set [1, []]};
     {
