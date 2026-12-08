@@ -166,6 +166,40 @@ const SCENARIOS = {
       run.check('vehicle damage dealt recorded', player.totalDamageDealt > 0, player.totalDamageDealt);
     },
   },
+  uavstats: {
+    description: 'A player Reaper gunner fires a Hellfire with the UAV crew on the server, then on the HC; each machine logs the ACE event, locality and credited shooter',
+    scenario: { objects: 0, uavStats: true },
+    async run(run, ctx) {
+      const done = await waitEvent(run, 'uavDone', 300e3);
+      for (const name of ['uavSpawned', 'uavPhaseReady', 'uavTransfer', 'uavControlled', 'uavFireAttempt', 'uavFireSkip', 'uavFired', 'uavFiredEvent', 'uavBufferAfter', 'uavPhaseDone', 'entityKilled']) {
+        for (const line of events(run, name)) run.note(name, line);
+      }
+      run.check('uav script completed', done !== null, done);
+      if (done === null) return;
+      await run.stop();
+      await afterShutdown(run, ctx, { boxes: 0 });
+      await sleep(10e3);
+      const stats = ctx.db('statistics', { sessionId: sessionId(run) });
+      run.note('statistics', JSON.stringify(stats).slice(0, 4000));
+      const player = stats.players[run.playerUid];
+      run.check('player mission stats aggregated', player, Object.keys(stats.players).join(','));
+      if (!player) return;
+      run.check('both Hellfire shots credited to the gunner', player.totalShots === 2, player.totalShots);
+    },
+  },
+  uavlaser: {
+    description: 'A player Reaper gunner lases with the UAV crew on the server, then on the HC; every machine logs the Zeus UAV-laser provider state',
+    scenario: { objects: 0, uavLaser: true },
+    async run(run) {
+      const done = await waitEvent(run, 'laserDone', 300e3);
+      for (const name of ['laserPhaseReady', 'laserOnAttempt', 'laserState']) {
+        for (const line of events(run, name)) run.note(name, line);
+      }
+      run.check('laser script completed', done !== null, done);
+      const on = events(run, 'laserState').filter(l => /-on /.test(l));
+      for (const line of on) run.check(`laser provided: ${line.slice(0, 40)}`, /laserTarget=true .* provided=1 /.test(line), line);
+    },
+  },
 };
 
 module.exports = { SCENARIOS };
