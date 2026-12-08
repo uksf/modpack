@@ -26,7 +26,6 @@ uiNamespace setVariable [QGVAR(jumpInfo), [_group, [0.04, 0.12, 0.92, 0.5]] call
 [_group, [0.04, 0.64, 0.44, 0.09], [["HALO", "HALO"], ["HAHO", "HAHO"]], GVAR(jumpMode), {
     params ["_mode"];
     GVAR(jumpMode) = _mode;
-    GVAR(jumpOpening) = [JUMP_HALO_OPENING, JUMP_HAHO_OPENING] select (_mode == "HAHO");
     call FUNC(jumpCalculate);
 }] call FUNC(createCombo);
 

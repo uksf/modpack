@@ -5,6 +5,7 @@
 
     Description:
         Builds the MPU-5 talk group page: the active talk group, power, and monitored talk groups.
+        The talk group list has a Bridge entry only while the radio has a bridge, because ACRE moves a radio without a bridge from the bridge channel to TG 16.
 
     Parameter(s):
         0: App content group <CONTROL>
@@ -22,6 +23,9 @@ params ["_group"];
 private _talkgroups = [];
 for "_talkgroup" from 1 to MPU5_TALKGROUPS do {
     _talkgroups pushBack [[format ["TG %1", _talkgroup], "TG 16 emergency"] select (_talkgroup == MPU5_TALKGROUPS), _talkgroup];
+};
+if ([GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getBridge != "") then {
+    _talkgroups pushBack ["Bridge", MPU5_TALKGROUPS + 1];
 };
 uiNamespace setVariable [QGVAR(mpu5Talkgroup), [_group, [0.3, 0.12, 0.4, 0.07], _talkgroups, [GVAR(mpu5Radio)] call acre_api_fnc_getRadioChannel, {
     params ["_talkgroup"];

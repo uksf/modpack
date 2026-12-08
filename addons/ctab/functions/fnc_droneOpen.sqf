@@ -5,7 +5,7 @@
 
     Description:
         Builds the Drones app panel.
-        The list shows the friendly drones from cTab's UAV list. A click on the map sets the task point. The buttons task the selected drone.
+        The list shows the friendly drones from cTab's UAV list and updates on each cTab list update. A click on the map sets the task point. The buttons task the selected drone.
 
     Parameter(s):
         0: cTab display <DISPLAY>
@@ -46,10 +46,5 @@ APP_CTRL(droneList) ctrlAddEventHandler ["LBSelChanged", {call FUNC(droneRefresh
     call FUNC(droneRefresh);
 }] call FUNC(addMapClickHandler);
 
-GVAR(drones) = (missionNamespace getVariable ["cTabUAVlist", []]) select {alive _x};
-{
-    APP_CTRL(droneList) lbAdd format ["%1 (%2)", getText (configOf _x >> "displayName"), (cTab_player distance2D _x) call FUNC(formatDistance)];
-} forEach GVAR(drones);
-APP_CTRL(droneList) lbSetCurSel ([-1, 0] select (GVAR(drones) isNotEqualTo []));
-
-call FUNC(droneRefresh);
+GVAR(drones) = [];
+call FUNC(droneList);

@@ -6,7 +6,7 @@
     Description:
         Builds the MPU-5 TX slot and monitor audio page.
         Each TX slot holds a talk group that the matching CBA key transmits on without changing the active talk group.
-        Monitor audio sets the volume and ear of one monitored talk group.
+        Monitor audio sets the volume and ear of one monitored talk group. Mute is a volume entry, so a muted talk group shows as muted and stays muted when only the ear changes.
 
     Parameter(s):
         0: App content group <CONTROL>
@@ -56,10 +56,16 @@ private _applyAudio = {
         params ["_combo"];
         (_combo getVariable QGVAR(values)) select (0 max lbCurSel _combo)
     };
-    [GVAR(mpu5Radio), GVAR(mpu5AudioTalkgroup), [APP_CTRL(mpu5Volume)] call _value, [APP_CTRL(mpu5Ear)] call _value] call acre_sys_mpu5_fnc_setMonitorAudio;
+    ([GVAR(mpu5Radio), GVAR(mpu5AudioTalkgroup)] call acre_sys_mpu5_fnc_getMonitorAudio) params ["_volume", "_ear"];
+    if (_combo isEqualTo APP_CTRL(mpu5Volume)) then {
+        _volume = [_combo] call _value;
+    } else {
+        _ear = [_combo] call _value;
+    };
+    [GVAR(mpu5Radio), GVAR(mpu5AudioTalkgroup), _volume, _ear] call acre_sys_mpu5_fnc_setMonitorAudio;
     call FUNC(mpu5Refresh);
 };
-uiNamespace setVariable [QGVAR(mpu5Volume), [_group, [0.25, 0.38, 0.3, 0.07], [["Volume 100%", 1], ["Volume 75%", 0.75], ["Volume 50%", 0.5], ["Volume 25%", 0.25]], 1, _applyAudio] call FUNC(createCombo)];
+uiNamespace setVariable [QGVAR(mpu5Volume), [_group, [0.25, 0.38, 0.3, 0.07], [["Volume 100%", 1], ["Volume 75%", 0.75], ["Volume 50%", 0.5], ["Volume 25%", 0.25], ["Muted", 0]], 1, _applyAudio] call FUNC(createCombo)];
 uiNamespace setVariable [QGVAR(mpu5Ear), [_group, [0.57, 0.38, 0.4, 0.07], [["Ear: radio setting", -2], ["Ear: left", -1], ["Ear: both", 0], ["Ear: right", 1]], -2, _applyAudio] call FUNC(createCombo)];
 
 uiNamespace setVariable [QGVAR(mpu5Info), [_group, [0.03, 0.47, 0.94, 0.5]] call FUNC(createInfo)];

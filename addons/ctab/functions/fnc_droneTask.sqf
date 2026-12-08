@@ -4,7 +4,7 @@
         Tim Beswick
 
     Description:
-        Runs the task stored on a drone, on the machine where the drone's crew group is local.
+        Runs a drone's task on the machine where the drone's crew group is local.
         Observe and Escort circle the task point. Hold and Return stop at it when the drone can hover, and circle it otherwise. A ground drone drives to the point and stops.
         Observe goes to the point. Escort follows the requester, checked every few seconds and moved only when the requester has moved far enough. Hold stays at the current position. Return goes to where the handset holder stood when they sent it.
         When the crew group is not local, or stops being local during an escort, the task goes back to the server, which sends it to the new owner.
@@ -13,6 +13,7 @@
 
     Parameter(s):
         0: Drone <OBJECT>
+        1: Task as [task, point, requester], sent with the event because the public task variable can arrive after it; [] uses the task stored on the drone (optional) <ARRAY>
 
     Return Value:
         Nothing
@@ -20,18 +21,22 @@
     Example:
         [_drone] call uksf_ctab_fnc_droneTask
 */
-params ["_drone"];
+params ["_drone", ["_taskData", [], [[]]]];
+
+if (_taskData isEqualTo []) then {
+    _taskData = _drone getVariable [QGVAR(droneTask), []];
+};
 
 private _group = _drone call FUNC(droneGroup);
 if (!alive _drone || {isNull _group}) exitWith {};
 if (!local _group) exitWith {
-    [{[QGVAR(droneRoute), _this] call CBA_fnc_serverEvent}, [_drone], DRONE_REROUTE_DELAY] call CBA_fnc_waitAndExecute;
+    [{[QGVAR(droneRoute), _this] call CBA_fnc_serverEvent}, [_drone, _taskData], DRONE_REROUTE_DELAY] call CBA_fnc_waitAndExecute;
 };
 
 [_drone getVariable [QGVAR(droneEscort), -1]] call CBA_fnc_removePerFrameHandler;
 _drone setVariable [QGVAR(droneEscort), -1];
 
-(_drone getVariable [QGVAR(droneTask), []]) params [["_task", ""], ["_point", []], ["_requester", objNull]];
+_taskData params [["_task", ""], ["_point", []], ["_requester", objNull]];
 if (_point isEqualTo []) then {_point = getPosASL _drone};
 if (_task == "escort" && {!alive _requester || {!isPlayer _requester}}) then {
     _task = "observe";

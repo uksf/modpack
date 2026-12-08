@@ -43,7 +43,7 @@ uiNamespace setVariable [QGVAR(markerInfo), [_group, [0.04, 0.42, 0.92, 0.07]] c
 uiNamespace setVariable [QGVAR(markerList), [_group, QGVAR(listBox), [0.04, 0.6, 0.92, 0.38]] call FUNC(createCtrl)];
 APP_CTRL(markerList) ctrlAddEventHandler ["LBSelChanged", {
     params ["_list", "_index"];
-    if (_index < 0) exitWith {};
+    if (_index < 0 || {GVAR(markersRefreshing)}) exitWith {};
     [_list lbValue _index] call FUNC(markersLoad);
 }];
 

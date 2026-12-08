@@ -5,7 +5,7 @@
 
     Description:
         Builds the MPU-5 app header, with the page and radio selectors, then the selected page.
-        Pages set the talk groups and power, the TX slots and monitor audio, or the radio over IP gateway and bridge, or send video feeds to TOC screens.
+        Pages set the talk groups and power, the TX slots and monitor audio, or the radio over IP gateway and bridge, or send video feeds to TOC screens. The Feeds page is listed only when the TOC screen functions are loaded.
 
     Parameter(s):
         0: cTab display <DISPLAY>
@@ -30,7 +30,13 @@ if !(GVAR(mpu5Radio) in _radios) then {
     GVAR(mpu5Radio) = _radios select 0;
 };
 
-private _pages = [["Talk groups", "talkgroups"], ["TX slots and audio", "slots"], ["Gateway and bridge", "gateway"], ["Feeds", "feeds"]];
+private _pages = [["Talk groups", "talkgroups"], ["TX slots and audio", "slots"], ["Gateway and bridge", "gateway"]];
+if (!isNil "Iceman_fnc_toc_startStream") then {
+    _pages pushBack ["Feeds", "feeds"];
+};
+if (_pages findIf {_x select 1 == GVAR(mpu5Page)} == -1) then {
+    GVAR(mpu5Page) = "talkgroups";
+};
 [_group, [0.03, 0.02, 0.4, 0.08], _pages, GVAR(mpu5Page), {
     params ["_page", "_combo"];
     GVAR(mpu5Page) = _page;

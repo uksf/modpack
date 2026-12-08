@@ -16,7 +16,7 @@
         call uksf_ctab_fnc_messagesSend
 */
 private _text = ctrlText APP_CTRL(messagesText);
-private _recipients = [APP_CTRL(messagesRecipients)] call ctab_messaging_fnc_getSelectedRecipients;
+private _recipients = [APP_CTRL(messagesRecipients)] call FUNC(recipientsSelected);
 if (_text == "" || {_recipients isEqualTo []}) exitWith {
     ["MSG", "Write a message and select at least one recipient.", 3] call cTab_fnc_addNotification;
 };

@@ -35,12 +35,13 @@ GVAR(markerPoint) = [];
 GVAR(markerIcon) = 0;
 GVAR(markerSize) = 0;
 GVAR(markerDir) = 0;
+GVAR(markerSelected) = [];
+GVAR(markersRefreshing) = false;
 
 GVAR(jumpZone) = [];
 GVAR(jumpPlan) = [];
 GVAR(jumpMode) = "HALO";
 GVAR(jumpRelease) = 4000;
-GVAR(jumpOpening) = JUMP_HALO_OPENING;
 GVAR(jumpHeading) = -1;
 
 

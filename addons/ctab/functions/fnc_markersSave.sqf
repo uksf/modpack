@@ -6,6 +6,7 @@
     Description:
         Places a cTab user marker from the Markers app editor, or replaces an existing marker with it.
         cTab has no marker edit, so an update deletes the old marker and adds the new one. An empty text uses the current time, the same as cTab.
+        The marker is sent with an ASL position, which cTab expects, and stays selected in the list after the refresh.
 
     Parameter(s):
         0: cTab marker ID to replace, or -1 for a new marker <NUMBER>
@@ -31,5 +32,7 @@ if (_text == "") then {
 if (_replace >= 0) then {
     [_key, _replace] call cTab_fnc_deleteUserMarker;
 };
-[_key, [+GVAR(markerPoint), GVAR(markerIcon), GVAR(markerSize), GVAR(markerDir), _text, cTab_player]] call cTab_fnc_addUserMarker;
+private _position = AGLToASL [GVAR(markerPoint) select 0, GVAR(markerPoint) select 1, 0];
+GVAR(markerSelected) = [_position, _text];
+[_key, [_position, GVAR(markerIcon), GVAR(markerSize), GVAR(markerDir), _text, cTab_player]] call cTab_fnc_addUserMarker;
 [FUNC(markersRefresh), [], MARKER_REFRESH_DELAY] call CBA_fnc_waitAndExecute;

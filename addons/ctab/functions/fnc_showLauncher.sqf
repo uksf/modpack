@@ -49,7 +49,7 @@ if (GVAR(apps) isEqualTo []) exitWith {
     _button ctrlAddEventHandler ["ButtonClick", {
         params ["_button"];
 
-        [FUNC(setMode), [_button getVariable QGVAR(mode)]] call CBA_fnc_execNextFrame;
+        [FUNC(setMode), [_button getVariable QGVAR(mode), ctrlParent _button]] call CBA_fnc_execNextFrame;
     }];
     _button ctrlCommit 0;
 } forEach GVAR(apps);

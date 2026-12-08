@@ -29,6 +29,8 @@
 
 #define SPEED_FOOT 1.4
 #define SPEED_VEHICLE 11.1
+#define ROUTE_PATH_GAP 50
+#define ROUTE_PATH_PARTS 20
 
 #define COLOUR_JUMP [0, 0.8, 1, 1]
 #define COLOUR_DRONE [1, 0.85, 0, 1]
@@ -43,7 +45,7 @@
 #define COLOUR_VISIBLE [0, 1, 0, 0.35]
 
 #define REPORT_FIELDS 6
-#define MESSAGES_SHOWN 12
+#define MESSAGES_SHOWN 40
 
 #define MARKER_REFRESH_DELAY 1
 #define MARKER_ICONS [["Enemy infantry", 0], ["Enemy mechanised", 1], ["Enemy motorised", 2], ["Enemy armour", 3], ["Enemy helicopter", 4], ["Enemy plane", 5], ["Enemy unknown", 6], ["Enemy MG", 8], ["Enemy AT", 9], ["Enemy mortar", 12], ["Enemy AA", 13], ["Mine", 80], ["IED", 81], ["Waypoint", 20], ["Objective", 21], ["Medical", 22], ["Warning", 23], ["Friendly HQ", 30], ["Dot", 100], ["Circle", 101], ["Contact point", 102], ["Outpost", 104], ["Target reference point", 106], ["Checkpoint", 201], ["Rally point", 204], ["Casualty collection point", 207]]
@@ -58,7 +60,7 @@
 #define JUMP_CANOPY_SPEED 4.4
 #define JUMP_GLIDE_USED 0.8
 #define JUMP_HALO_OPENING 500
-#define JUMP_HAHO_OPENING 7500
+#define JUMP_HAHO_FALL 300
 #define JUMP_OXYGEN_ALTITUDE 3000
 
 #define DRONE_LOITER_RADIUS 300

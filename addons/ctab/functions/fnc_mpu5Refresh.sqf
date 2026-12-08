@@ -5,6 +5,8 @@
 
     Description:
         Updates the controls of the shown MPU-5 app page and the status of the selected radio.
+        Shows the volume entry nearest to the talk group's volume, and changing only the ear keeps the real volume.
+        Rebuilds the talk group page when the selected radio gained or lost a bridge, so the Bridge entry matches the radio.
 
     Parameter(s):
         None
@@ -17,6 +19,16 @@
 */
 
 if (isNull APP_CTRL(mpu5Info)) exitWith {};
+if (GVAR(mpu5Page) == "talkgroups" && {
+    (([GVAR(mpu5Radio)] call acre_sys_mpu5_fnc_getBridge) != "") isNotEqualTo ((MPU5_TALKGROUPS + 1) in (APP_CTRL(mpu5Talkgroup) getVariable [QGVAR(values), []]))
+}) exitWith {
+    [{
+        params ["_display"];
+        if (isNull _display || {GVAR(currentApp) != "mpu5"}) exitWith {};
+        [_display] call FUNC(closeContent);
+        [_display, "mpu5"] call FUNC(openApp);
+    }, [ctrlParent APP_CTRL(mpu5Info)]] call CBA_fnc_execNextFrame;
+};
 
 private _radioId = GVAR(mpu5Radio);
 private _talkgroup = [_radioId] call acre_api_fnc_getRadioChannel;
@@ -38,7 +50,10 @@ switch (GVAR(mpu5Page)) do {
             [_x, _slots select (_x getVariable QGVAR(slot))] call _selectValue;
         } forEach (uiNamespace getVariable [QGVAR(mpu5Slots), []]);
         ([_radioId, GVAR(mpu5AudioTalkgroup)] call acre_sys_mpu5_fnc_getMonitorAudio) params ["_volume", "_ear"];
-        [APP_CTRL(mpu5Volume), _volume] call _selectValue;
+        private _volumes = APP_CTRL(mpu5Volume) getVariable [QGVAR(values), []];
+        private _nearest = _volumes apply {[abs (_x - _volume), _x]};
+        _nearest sort true;
+        [APP_CTRL(mpu5Volume), (_nearest param [0, [0, 1]]) select 1] call _selectValue;
         [APP_CTRL(mpu5Ear), _ear] call _selectValue;
 
         _lines pushBack "Hold the CBA key ACRE2 > MPU-5 TX slot N to transmit on that slot's talk group.";

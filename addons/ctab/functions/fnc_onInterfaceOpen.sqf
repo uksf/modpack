@@ -32,5 +32,5 @@ if (_displayName != ANDROID_DIALOG) exitWith {};
 } forEach [IDC_MAP_SCREEN, IDC_MAP_TOPO];
 
 if (GVAR(lastMode) != "") then {
-    [FUNC(setMode), [GVAR(lastMode)]] call CBA_fnc_execNextFrame;
+    [FUNC(setMode), [GVAR(lastMode), _display]] call CBA_fnc_execNextFrame;
 };

@@ -5,6 +5,7 @@
 
     Description:
         Loads one cTab user marker into the Markers app editor, so that Update changes it.
+        An icon that is not in the editor's list is kept as it is, so Update does not change it.
 
     Parameter(s):
         0: cTab marker ID <NUMBER>
@@ -26,6 +27,10 @@ if (_marker isEqualTo []) exitWith {};
     _x params ["_combo", "_value"];
     _combo lbSetCurSel (0 max ((_combo getVariable QGVAR(values)) find _value));
 } forEach [[APP_CTRL(markerIconCombo), _icon], [APP_CTRL(markerSizeCombo), _size], [APP_CTRL(markerDirCombo), _dir]];
+GVAR(markerIcon) = _icon;
+GVAR(markerSize) = _size;
+GVAR(markerDir) = _dir;
+GVAR(markerSelected) = [_position, _text];
 APP_CTRL(markerText) ctrlSetText _text;
 GVAR(markerPoint) = _position;
 [APP_CTRL(markerInfo), [format ["Position: %1", [_position] call ctab_core_fnc_gridPosition]]] call FUNC(setInfo);
