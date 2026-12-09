@@ -48,16 +48,16 @@ class Run {
       profilesPath: ctx.vars.SERVER_PATH_PROFILES, installPath: ctx.vars.SERVER_PATH_DEV, serverName: ctx.serverName,
       hcNames: ctx.hcNames.slice(0, scenario.headlessClients), apiPort: ctx.serverApiPort, since: this.since,
     });
-    const res = await ctx.api.request('POST', `/gameservers/${this.serverId}/launch`, { missionName });
-    if (res.status !== 200) throw new Error(`launch returned ${res.status}: ${res.text.slice(0, 400)}`);
-    this.note('launched', missionName);
-    if (!await this.logs.server.waitFor(/Connected to Steam servers|sessionID:/, 240e3)) throw new Error('server RPT never showed a session');
-    this.note('server host created');
     if (scenario.player) {
       this.player = new Player({ port: ctx.gamePort, password: this.password, mods: this.mods, log: ctx.log, runToken: ctx.runToken, focusGuard: ctx.focusGuard });
       await this.player.launch();
       this.note('player started', `pid ${this.player.pid}`);
     }
+    const res = await ctx.api.request('POST', `/gameservers/${this.serverId}/launch`, { missionName });
+    if (res.status !== 200) throw new Error(`launch returned ${res.status}: ${res.text.slice(0, 400)}`);
+    this.note('launched', missionName);
+    if (!await this.logs.server.waitFor(/Connected to Steam servers|sessionID:/, 240e3)) throw new Error('server RPT never showed a session');
+    this.note('server host created');
     if (scenario.waitForMission === false) { this.watch(); return; }
     const shots = path.join(ctx.out, scenario.name);
     fs.mkdirSync(shots, { recursive: true });
