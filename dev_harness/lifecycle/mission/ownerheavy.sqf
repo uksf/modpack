@@ -1,7 +1,7 @@
 lc_ownerRows = [];
 lc_ownerFps = [];
 lc_ownerTimes = [];
-lc_ownerLast = -1;
+lc_ownerNext = 0;
 lc_ownerFpsLast = -1;
 lc_ownerWindow = "off1";
 private _role = if (isServer) then {"server"} else {if (hasInterface) then {"client"} else {"hc"}};
@@ -21,11 +21,13 @@ if (isServer) then {
         for "_g" from 0 to ((lc_ownerCapture select 4) - 1) do {
             private _group = createGroup west;
             _group setVariable ["acex_headless_blacklist", true, true];
-            private _pos = _base vectorAdd [500 * sin (_g * 360 / (lc_ownerCapture select 4)), 500 * cos (_g * 360 / (lc_ownerCapture select 4)), 0];
+            private _pos = _base vectorAdd [1000 * sin (_g * 360 / (lc_ownerCapture select 4)), 1000 * cos (_g * 360 / (lc_ownerCapture select 4)), 0];
             for "_i" from 1 to (lc_ownerCapture select 3) do {
-                _objects pushBack (_group createUnit ["B_Soldier_F", _pos, [], 5, "NONE"]);
+                private _unit = _group createUnit ["B_Soldier_F", _pos, [], 5, "NONE"];
+                _unit allowDamage false;
+                _objects pushBack _unit;
             };
-            private _wp = _group addWaypoint [_base, 0];
+            private _wp = _group addWaypoint [_pos vectorAdd [150, 150, 0], 0];
             _wp setWaypointType "MOVE";
             _wp = _group addWaypoint [_pos, 0];
             _wp setWaypointType "CYCLE";
@@ -38,6 +40,8 @@ if (isServer) then {
             private _pos = _base vectorAdd [_v * 25, 0, 0];
             private _car = createVehicle ["B_MRAP_01_F", _pos, [], 0, "NONE"];
             private _driver = _group createUnit ["B_Soldier_F", _pos, [], 0, "NONE"];
+            _car allowDamage false;
+            _driver allowDamage false;
             _driver moveInDriver _car;
             _objects append [_car, _driver];
             private _wp = _group addWaypoint [_base vectorAdd [500, 500, 0], 0];
@@ -55,11 +59,11 @@ if (isServer) then {
     missionNamespace setVariable ["lc_ownerStart", true, true];
 };
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
-lc_ownerInterval = (1 / (lc_ownerCapture select 0)) - 0.02;
+lc_ownerInterval = 1 / (lc_ownerCapture select 0);
 lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     private _now = diag_tickTime;
-    if (lc_ownerWindow == "on" && {_now - lc_ownerLast >= lc_ownerInterval}) then {
-        lc_ownerLast = _now;
+    if (lc_ownerWindow == "on" && {_now >= lc_ownerNext}) then {
+        lc_ownerNext = (lc_ownerNext + lc_ownerInterval) max _now;
         private _start = diag_tickTime;
         private _stamp = systemTimeUTC select [3, 4];
         {
@@ -74,12 +78,18 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo];
     };
 }];
+diag_log text format ["[LCOWNER] WINDOW %1 %2 0 %3", _role, _slot, diag_tickTime];
 sleep (lc_ownerCapture select 1);
+lc_ownerNext = diag_tickTime;
 lc_ownerWindow = "on";
+diag_log text format ["[LCOWNER] WINDOW %1 %2 1 %3", _role, _slot, diag_tickTime];
 sleep (lc_ownerCapture select 1);
 lc_ownerWindow = "off2";
+diag_log text format ["[LCOWNER] WINDOW %1 %2 2 %3", _role, _slot, diag_tickTime];
 sleep (lc_ownerCapture select 1);
 removeMissionEventHandler ["EachFrame", lc_ownerHandler];
+diag_log text format ["[LCOWNER] WINDOW %1 %2 3 %3", _role, _slot, diag_tickTime];
+sleep 10;
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 on", _role, _slot, count lc_ownerRows];
 {diag_log text format ["[LCOWNER] ROW %1", str _x]} forEach lc_ownerRows;
 diag_log text format ["[LCOWNER] END %1 %2 %3 on", _role, _slot, count lc_ownerRows];

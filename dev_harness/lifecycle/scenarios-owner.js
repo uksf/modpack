@@ -2,6 +2,7 @@ const fs = require('fs'), path = require('path');
 const { afterShutdown } = require('./lib/checks');
 const { Log } = require('./lib/logs');
 const { parse } = require('./lib/ownercapture');
+const { measureCpu } = require('./lib/ownercpu');
 
 module.exports = {
   'owner-capture-smoke': {
@@ -31,10 +32,12 @@ module.exports = {
 function heavy(rateHz) {
   return {
     description: `Heavy owner-local capture at ${rateHz} Hz with three FPS windows`,
-    scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { rateHz, seconds: 120, infantry: 10, groups: 8, vehicles: 2, settle: 30 } },
+    scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { rateHz, seconds: 120, infantry: 10, groups: 25, vehicles: 2, settle: 30 } },
     async run(run, ctx) {
       const logs = [run.logs.server, ...run.logs.hcs];
       if (run.player?.rpt) logs.push(new Log('client', () => run.player.rpt));
+      const cpu = await measureCpu(run, ctx);
+      run.check('CPU boundary samples present', cpu.length === 1 + run.scenario.headlessClients && cpu.every(machine => machine.boundaries.length === 4), JSON.stringify(cpu));
       for (const log of logs) await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ times/, 1200e3);
       const options = run.scenario.ownerCapture;
       const report = parse(logs.map(log => log.file), options.rateHz, options.seconds);

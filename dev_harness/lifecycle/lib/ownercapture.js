@@ -32,7 +32,10 @@ function parse(files, target, seconds) {
       const row = line.match(/\[LCOWNER\] (ROW|FPS|TIME) (\[.*\])\s*$/);
       const fields = { ROW: ['on', 'rows'], FPS: ['fps', 'fps'], TIME: ['times', 'times'] };
       if (row && current && fields[row[1]][0] === current.window) {
-        try { current.entry[fields[row[1]][1]].push(JSON.parse(row[2])); } catch { current.entry.complete.invalid = true; }
+        try {
+          const data = JSON.parse(row[2]);
+          current.entry[fields[row[1]][1]].push(row[1] === 'ROW' ? data.slice(0, 2) : data);
+        } catch { current.entry.complete.invalid = true; }
       }
     }
     for (const entry of Object.values(entries)) {
