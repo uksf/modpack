@@ -92,6 +92,7 @@ class Run {
     const dir = path.join(this.ctx.out, this.scenario.name, label);
     fs.mkdirSync(dir, { recursive: true });
     for (const log of [this.logs?.server, this.logs?.extension, ...(this.logs?.hcs ?? [])].filter(Boolean)) {
+      log.text();
       if (log.file) fs.copyFileSync(log.file, path.join(dir, `${log.name}${path.extname(log.file)}`));
     }
     if (this.player?.rpt) fs.copyFileSync(this.player.rpt, path.join(dir, 'client.rpt'));
