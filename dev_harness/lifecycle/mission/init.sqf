@@ -44,7 +44,7 @@ if (isServer) then {
         params ["_role", "_uid", "_name"];
         if (isNil "lc_hcNamesReady") then {lc_hcNamesReady = []};
         if (_role == "hc" && {_name in lc_hcNamesReady}) exitWith {};
-        if (_role == "hc") then {lc_hcNamesReady pushBack _name} else {lc_clientReady = time};
+        if (_role == "hc") then {lc_hcNamesReady pushBack _name; lc_hcReady = true} else {lc_clientReady = time};
         ["remoteReady", format ["%1 %2 %3", _role, _uid, _name]] call lc_fnc_log;
     }] call CBA_fnc_addEventHandler;
     addMissionEventHandler ["PlayerConnected", {

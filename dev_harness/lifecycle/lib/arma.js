@@ -97,6 +97,8 @@ class Player {
       await new Promise(r => setTimeout(r, 1000));
       const process = armaProcesses().find(p => p.name.toLowerCase() === 'arma3_x64.exe' && p.commandLine.includes(`-lcRun=${this.runToken}`));
       if (process) { this.pid = process.pid; this.focusGuard.track([this.pid]); }
+      this.launcherPids = armaProcesses().filter(p => p.name.toLowerCase() === 'arma3launcher.exe' && p.commandLine.includes(`-lcRun=${this.runToken}`)).map(p => p.pid);
+      this.focusGuard.track([this.pid, ...this.launcherPids].filter(Boolean));
       this.rpt = findClientRpt(this.startedAt, `-lcRun=${this.runToken}`);
     }
     this.log(`player client started (pid ${this.pid})`);
@@ -127,7 +129,10 @@ class Player {
   }
 
   kill() {
-    if (this.pid && isRunning(this.pid)) { killPid(this.pid); this.log(`player client killed (pid ${this.pid})`); }
+    const pids = new Set([this.pid, ...(this.launcherPids || []), ...armaProcesses().filter(p => p.commandLine.includes(`-lcRun=${this.runToken}`)).map(p => p.pid)]);
+    for (const pid of pids) {
+      if (pid && isRunning(pid)) { killPid(pid); this.log(`player process kill requested (pid ${pid}), alive=${isRunning(pid)}`); }
+    }
     this.pid = 0;
   }
 }

@@ -125,7 +125,7 @@ const SCENARIOS = {
       run.check('save outcome reported partial', /outcome: partial/.test(outcome), outcome);
       const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
       run.check('mission_ended reports saved=false', /saved: false/.test(ended), ended);
-      const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey) });
+      const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
       run.check('API keeps all 600 boxes after a partial capture', doc && doc.typeCounts.Box_NATO_Ammo_F === 600, JSON.stringify(doc && doc.typeCounts));
     },
   },
