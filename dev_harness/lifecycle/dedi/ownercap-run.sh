@@ -7,7 +7,6 @@ srv=$base/server
 out=$base/runs/$id
 port=2702
 api=http://127.0.0.1:9
-cores=("2,18" "3,19" "4,20")
 names=(Jarvis Ultron)
 
 mkdir -p "$out"
@@ -57,8 +56,8 @@ unpacked=$(find "$srv/mpmissions" -mindepth 1 -maxdepth 1 ! -name '*.pbo' -print
 echo "label pid boundary wall utime stime clk_tck tick" > "$out/cpu.tsv"
 server_args=(-config="$base/cfg/server.cfg" -profiles="$base/profiles/Main" -cfg="$base/cfg/perf.cfg" -name=Main
     -port=$port -apiport=7700 -apiUrl="$api" -mod="$modarg" -bandwidthAlg=2 -hugepages -loadMissionToMemory -filePatching -limitFPS=200 -autoInit)
-log "server: taskset -c ${cores[0]} ./arma3server_x64 ${server_args[*]}"
-taskset -c "${cores[0]}" ./arma3server_x64 "${server_args[@]}" > "$out/server.rpt" 2>&1 < /dev/null &
+log "server: ./arma3server_x64 ${server_args[*]}"
+./arma3server_x64 "${server_args[@]}" > "$out/server.rpt" 2>&1 < /dev/null &
 pids+=($!)
 log "server pid ${pids[0]} rate=$rate"
 waitlog "$out/server.rpt" "Mission id" "${pids[0]}" 600 || exit 1
@@ -68,9 +67,9 @@ for i in 0 1; do
     hc_args=(-profiles="$base/profiles/Main${names[$i]}" -name=${names[$i]} -port=$port -apiport=$((7701 + i)) -apiUrl="$api"
         -mod="$modarg" -password=REDACTED -localhost=127.0.0.1 -connect=localhost -client -hugepages -filePatching -limitFPS=200)
     mkdir -p "$base/profiles/Main${names[$i]}"
-    log "hc$((i + 1)): taskset -c ${cores[$((i + 1))]} ./arma3server_x64 ${hc_args[*]}"
+    log "hc$((i + 1)): ./arma3server_x64 ${hc_args[*]}"
     hc_args[6]="-password=$joinpw"
-    taskset -c "${cores[$((i + 1))]}" ./arma3server_x64 "${hc_args[@]}" > "$out/hc$((i + 1)).rpt" 2>&1 < /dev/null &
+    ./arma3server_x64 "${hc_args[@]}" > "$out/hc$((i + 1)).rpt" 2>&1 < /dev/null &
     pids+=($!)
     log "hc$((i + 1)) ${names[$i]} pid $!"
     sleep 10
@@ -86,5 +85,4 @@ for f in server hc1 hc2; do
 done
 wait "${samplers[@]}"
 samplers=()
-for i in 0 1 2; do taskset -pc "${pids[$i]}" >> "$out/driver.log"; done
 log "done"
