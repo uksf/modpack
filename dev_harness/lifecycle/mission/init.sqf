@@ -1,4 +1,5 @@
 call compile preprocessFileLineNumbers "settings.sqf";
+if (isServer) then {call compile preprocessFileLineNumbers "initServer.sqf"};
 if (lc_ownerCapture isEqualType []) then {[] spawn compile preprocessFileLineNumbers "ownercapture.sqf"};
 
 lc_fnc_freeze = {

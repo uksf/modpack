@@ -1,5 +1,10 @@
 const fs = require('fs');
 
+function stampMs(stamp) {
+  if (stamp.length >= 4) return ((stamp[0] * 60 + stamp[1]) * 60 + stamp[2]) * 1000 + stamp[3];
+  return stamp[0] * 3600000 + stamp[1];
+}
+
 function parse(files, target, seconds) {
   const machines = [];
   for (const file of files) {
@@ -27,7 +32,7 @@ function parse(files, target, seconds) {
     for (const entry of Object.values(entries)) {
       const units = {};
       for (const row of entry.rows) {
-        const time = row[0][0] * 3600000 + row[0][1];
+        const time = stampMs(row[0]);
         (units[row[1]] ||= []).push(time);
       }
       const details = Object.fromEntries(Object.entries(units).map(([id, times]) => {

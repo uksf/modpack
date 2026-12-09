@@ -30,10 +30,7 @@ if (isServer) then {
         _wp setWaypointType "MOVE";
         _wp = _group addWaypoint [_base, 0];
         _wp setWaypointType "CYCLE";
-        if (_owner != 2) then {
-            _group setGroupOwner _owner;
-            _car setOwner _owner;
-        };
+        if (_owner != 2) then {_group setGroupOwner _owner};
     } forEach _owners;
     {_objects pushBackUnique _x} forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
     missionNamespace setVariable ["lc_ownerObjects", _objects, true];
@@ -43,13 +40,12 @@ if (isServer) then {
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
 private _rate = lc_ownerCapture select 0;
 private _seconds = lc_ownerCapture select 1;
-lc_ownerInterval = 1 / _rate;
+lc_ownerInterval = (1 / _rate) - 0.02;
 lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     private _now = diag_tickTime;
     if (_now - lc_ownerLast >= lc_ownerInterval) then {
         lc_ownerLast = _now;
-        private _utc = systemTimeUTC;
-        private _stamp = [_utc select 3, (_utc select 4) * 60000 + (_utc select 5) * 1000 + (_utc select 6)];
+        private _stamp = systemTimeUTC select [3, 4];
         {
             if (local _x) then {
                 lc_ownerRows pushBack [_stamp, netId _x, (getPosASL _x) apply {_x toFixed 2}, vectorDir _x, velocity _x, animationState _x, stance _x];

@@ -9,9 +9,9 @@ test('reads capture markers and measures rows across midnight', () => {
   try {
     fs.writeFileSync(file, [
       '20:00:00 [LCOWNER] BEGIN hc HC2 3 on',
-      '20:00:00 [LCOWNER] ROW [[23,3599900],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
-      '20:00:00 [LCOWNER] ROW [[23,3599950],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
-      '20:00:00 [LCOWNER] ROW [[0,0],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
+      '20:00:00 [LCOWNER] ROW [[23,59,59,900],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
+      '20:00:00 [LCOWNER] ROW [[23,59,59,950],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
+      '20:00:00 [LCOWNER] ROW [[0,0,0,0],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
       '20:00:00 [LCOWNER] END hc HC2 3 on',
       '20:00:00 [LCOWNER] BEGIN hc HC2 2 fps',
       '20:00:00 [LCOWNER] FPS ["on",40,30,100]',
