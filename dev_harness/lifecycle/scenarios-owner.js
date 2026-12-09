@@ -1,5 +1,6 @@
 const fs = require('fs'), path = require('path');
 const { afterShutdown } = require('./lib/checks');
+const { Log } = require('./lib/logs');
 const { parse } = require('./lib/ownercapture');
 
 module.exports = {
@@ -8,11 +9,8 @@ module.exports = {
     scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { rateHz: 20, seconds: 60, off: true } },
     async run(run, ctx) {
       const logs = [run.logs.server, ...run.logs.hcs];
-      if (run.player?.rpt) logs.push({ file: run.player.rpt, text() {} });
-      for (const log of logs) {
-        if (log.waitFor) await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ fps/, 240e3);
-        else log.text();
-      }
+      if (run.player?.rpt) logs.push(new Log('client', () => run.player.rpt));
+      for (const log of logs) await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ fps/, 360e3);
       const report = parse(logs.map(log => log.file), run.scenario.ownerCapture.rateHz, run.scenario.ownerCapture.seconds);
       fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'ownercapture.json'), JSON.stringify(report, null, 2));
       run.check('capture reports all mover owners', report.filter(m => ['server', 'hc'].includes(m.role)).length === 1 + run.scenario.headlessClients, JSON.stringify(report.map(m => [m.role, m.slot])));

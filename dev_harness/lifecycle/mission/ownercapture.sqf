@@ -8,6 +8,9 @@ private _slot = if (isServer) then {"server"} else {vehicleVarName player};
 if (_slot == "") then {_slot = profileName};
 if (isServer) then {
     waitUntil {sleep 1; count (missionNamespace getVariable ["lc_hcNamesReady", []]) >= lc_headlessClients};
+    if (missionNamespace getVariable ["lc_player", false]) then {
+        waitUntil {sleep 1; {alive _x && {!(_x isKindOf "HeadlessClient_F")}} count allPlayers > 0};
+    };
     private _owners = [2];
     {_owners pushBackUnique owner _x} forEach ((entities "HeadlessClient_F") select {isPlayer _x});
     private _objects = [];
@@ -27,7 +30,10 @@ if (isServer) then {
         _wp setWaypointType "MOVE";
         _wp = _group addWaypoint [_base, 0];
         _wp setWaypointType "CYCLE";
-        if (_owner != 2) then {_group setGroupOwner _owner};
+        if (_owner != 2) then {
+            _group setGroupOwner _owner;
+            _car setOwner _owner;
+        };
     } forEach _owners;
     {_objects pushBackUnique _x} forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
     missionNamespace setVariable ["lc_ownerObjects", _objects, true];

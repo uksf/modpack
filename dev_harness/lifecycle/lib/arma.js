@@ -86,22 +86,19 @@ class Player {
 
   async launch() {
     const argv = ['-window', '-noPause', '-noSound', '-noSplash', '-skipIntro', '-world=empty', `-name=${PLAYER_PROFILE}`,
-      '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`, `-lcRun=${this.runToken}`];
+      `-lcRun=${this.runToken}`, '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`];
     this.startedAt = Date.now();
     this.rpt = null;
-    const steam = execFileSync('powershell', ['-NoProfile', '-Command', '(Get-ItemProperty "HKCU:\\Software\\Valve\\Steam").SteamExe'], { encoding: 'utf8' }).trim();
-    const child = spawn(steam, ['-applaunch', '107410', ...argv], { detached: true, stdio: 'ignore' });
+    const child = spawn(path.join(ARMA, 'arma3_x64.exe'), argv, { cwd: ARMA, detached: true, stdio: 'ignore' });
+    this.pid = child.pid;
     child.unref();
+    if (this.focusGuard) this.focusGuard.track([this.pid]);
+    this.log(`player client started (pid ${this.pid})`);
     const deadline = Date.now() + 90e3;
-    while (Date.now() < deadline && (!this.rpt || !this.pid)) {
+    while (Date.now() < deadline && !this.rpt) {
       await new Promise(r => setTimeout(r, 1000));
-      const process = armaProcesses().find(p => p.name.toLowerCase() === 'arma3_x64.exe' && p.commandLine.includes(`-lcRun=${this.runToken}`));
-      if (process) { this.pid = process.pid; this.focusGuard.track([this.pid]); }
-      this.launcherPids = armaProcesses().filter(p => p.name.toLowerCase() === 'arma3launcher.exe' && p.commandLine.includes(`-lcRun=${this.runToken}`)).map(p => p.pid);
-      this.focusGuard.track([this.pid, ...this.launcherPids].filter(Boolean));
       this.rpt = findClientRpt(this.startedAt, `-lcRun=${this.runToken}`);
     }
-    this.log(`player client started (pid ${this.pid})`);
     if (!this.rpt || !this.pid) throw new Error('player client PID or RPT not found within 90 s');
     const text = fs.readFileSync(this.rpt, 'latin1');
     if (/SteamAPI initialization failed/.test(text)) {
@@ -129,9 +126,9 @@ class Player {
   }
 
   kill() {
-    const pids = new Set([this.pid, ...(this.launcherPids || []), ...armaProcesses().filter(p => p.commandLine.includes(`-lcRun=${this.runToken}`)).map(p => p.pid)]);
+    const pids = new Set([this.pid, ...armaProcesses().filter(p => p.commandLine.includes(`-lcRun=${this.runToken}`)).map(p => p.pid)]);
     for (const pid of pids) {
-      if (pid && isRunning(pid)) { killPid(pid); this.log(`player process kill requested (pid ${pid}), alive=${isRunning(pid)}`); }
+      if (pid && isRunning(pid)) { killPid(pid); this.log(`player client killed (pid ${pid})`); }
     }
     this.pid = 0;
   }
