@@ -60,8 +60,28 @@ if (isServer) then {
 };
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
 lc_ownerInterval = 1 / (lc_ownerCapture select 0);
+lc_ownerDuration = lc_ownerCapture select 1;
+lc_ownerRole = _role;
+lc_ownerSlot = _slot;
+lc_ownerStage = 0;
+lc_ownerDone = false;
+lc_ownerWindowStart = diag_tickTime;
+diag_log text format ["[LCOWNER] WINDOW %1 %2 0 %3", _role, _slot, lc_ownerWindowStart];
 lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     private _now = diag_tickTime;
+    if (_now - lc_ownerWindowStart >= lc_ownerDuration) then {
+        lc_ownerStage = lc_ownerStage + 1;
+        lc_ownerWindowStart = _now;
+        diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now];
+        if (lc_ownerStage < 3) then {
+            lc_ownerWindow = ["off1", "on", "off2"] select lc_ownerStage;
+            if (lc_ownerStage == 1) then {lc_ownerNext = _now};
+        };
+    };
+    if (lc_ownerStage == 3) exitWith {
+        removeMissionEventHandler ["EachFrame", lc_ownerHandler];
+        lc_ownerDone = true;
+    };
     if (lc_ownerWindow == "on" && {_now >= lc_ownerNext}) then {
         lc_ownerNext = (lc_ownerNext + lc_ownerInterval) max _now;
         private _start = diag_tickTime;
@@ -78,17 +98,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo];
     };
 }];
-diag_log text format ["[LCOWNER] WINDOW %1 %2 0 %3", _role, _slot, diag_tickTime];
-sleep (lc_ownerCapture select 1);
-lc_ownerNext = diag_tickTime;
-lc_ownerWindow = "on";
-diag_log text format ["[LCOWNER] WINDOW %1 %2 1 %3", _role, _slot, diag_tickTime];
-sleep (lc_ownerCapture select 1);
-lc_ownerWindow = "off2";
-diag_log text format ["[LCOWNER] WINDOW %1 %2 2 %3", _role, _slot, diag_tickTime];
-sleep (lc_ownerCapture select 1);
-removeMissionEventHandler ["EachFrame", lc_ownerHandler];
-diag_log text format ["[LCOWNER] WINDOW %1 %2 3 %3", _role, _slot, diag_tickTime];
+waitUntil {sleep 0.1; lc_ownerDone};
 sleep 10;
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 on", _role, _slot, count lc_ownerRows];
 {diag_log text format ["[LCOWNER] ROW %1", str _x]} forEach lc_ownerRows;
