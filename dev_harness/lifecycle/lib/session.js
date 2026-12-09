@@ -9,8 +9,10 @@ class Run {
   constructor(ctx, scenario) {
     this.ctx = ctx;
     this.extraPids = [];
-    this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, legacyCopy: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, ...scenario };
-    if (this.scenario.headlessClients !== 1) throw new Error('the test server record has exactly one headless client');
+    this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, legacyCopy: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, world: "VR", ...scenario };
+    if (!Number.isInteger(this.scenario.headlessClients) || this.scenario.headlessClients < 0 || this.scenario.headlessClients > 3) throw new Error('headlessClients must be an integer from 0 to 3');
+    if (!['VR', 'Altis'].includes(this.scenario.world)) throw new Error('world must be VR or Altis');
+    if (ctx.hcNames.length < this.scenario.headlessClients) throw new Error(`SERVER_HEADLESS_NAMES needs ${this.scenario.headlessClients} names, found ${ctx.hcNames.length}`);
     this.timeline = [];
     this.checks = [];
   }
@@ -37,7 +39,7 @@ class Run {
     this.password = record.password;
     this.mods = record.mods;
     const missionName = buildMission(ctx.vars.MISSIONS_PATH, {
-      persistenceKey: scenario.persistenceKey, objects: scenario.objects, offset: scenario.offset,
+      world: scenario.world, headlessClients: scenario.headlessClients, ownerCapture: scenario.ownerCapture || false, persistenceKey: scenario.persistenceKey, objects: scenario.objects, offset: scenario.offset,
       freeze: scenario.freeze, serverFreeze: scenario.serverFreeze, legacyCopy: scenario.legacyCopy, vehicles: scenario.vehicles,
       createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze,
     });
@@ -73,8 +75,8 @@ class Run {
       this.playerUid = client[1];
       this.note('player ready', this.playerUid);
     }
-    if (scenario.headlessClients > 0 && !await this.logs.server.waitFor(/\[LC\] remoteReady server \S+ hc /, 300e3)) {
-      throw new Error('headless client never reported ready');
+    if (scenario.headlessClients > 0 && !await this.logs.server.waitForCount(/\[LC\] remoteReady server \S+ hc /, scenario.headlessClients, 300e3)) {
+      throw new Error(`not all ${scenario.headlessClients} headless clients reported ready`);
     }
     this.watch();
   }

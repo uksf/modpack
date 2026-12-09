@@ -1,7 +1,7 @@
 const fs = require('fs'), path = require('path');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const fullKey = key => `uksf_persistence_key_VR_${key}`;
+const fullKey = (key, world = 'VR') => `uksf_persistence_key_${world}_${key}`;
 
 function apiLogText(ctx) {
   return fs.readdirSync(ctx.out).filter(f => /^api-.*\.log$/.test(f)).map(f => fs.readFileSync(path.join(ctx.out, f), 'utf8')).join('\n');
@@ -21,7 +21,7 @@ async function afterShutdown(run, ctx, { boxes, saved = true, player = true }) {
   run.check(`save outcome ${saved ? 'delivered' : 'not delivered'}`, saved === /outcome: delivered/.test(outcome), outcome);
   const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
   run.check(`mission_ended reports saved=${saved}`, new RegExp(`saved: ${saved}`).test(ended), ended);
-  const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey) });
+  const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
   if (saved) {
     run.check(`API stored ${boxes} boxes`, doc && (doc.typeCounts.Box_NATO_Ammo_F ?? 0) === boxes, JSON.stringify(doc && doc.typeCounts));
     if (player) run.check('API stored the player', doc && doc.players[run.playerUid], JSON.stringify(doc && doc.players));

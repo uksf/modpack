@@ -23,13 +23,14 @@ function sqfValue(value) {
   if (typeof value === 'string') return `"${value.replace(/"/g, '""')}"`;
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) return `[${value.map(sqfValue).join(',')}]`;
+  if (value && typeof value === 'object') return sqfValue([value.rateHz, value.seconds, !!value.off, value.infantry ?? 4]);
   return String(value);
 }
 
 function buildMission(missionsPath, scenario) {
   const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-mission-'));
   try {
-    execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
+    execFileSync(process.execPath, [path.join(os.homedir(), '.pi', 'agent', 'skills', 'arma-dev-test-server', 'scripts', 'pbo-extract.mjs'), path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
     const root = path.join(unpacked, 'm');
     const files = new Map(fs.readdirSync(root).filter(f => !['properties.txt', '$PBOPREFIX$'].includes(f)).map(f => [f, fs.readFileSync(path.join(root, f))]));
     const description = files.get('description.ext').toString('latin1')
@@ -41,8 +42,9 @@ function buildMission(missionsPath, scenario) {
     files.set('description.ext', Buffer.from(description, 'latin1'));
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
-    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
-    const target = path.join(missionsPath, `${MISSION}.pbo`);
+    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    const mission = `LifecycleTest.${scenario.world || 'VR'}`;
+    const target = path.join(missionsPath, `${mission}.pbo`);
     const pbo = packPbo([...files].map(([name, data]) => [name, data]));
     for (let attempt = 0; ; attempt++) {
       try { fs.writeFileSync(target, pbo); break; } catch (error) {
@@ -50,7 +52,7 @@ function buildMission(missionsPath, scenario) {
         execFileSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 1']);
       }
     }
-    return `${MISSION}.pbo`;
+    return `${mission}.pbo`;
   } finally {
     fs.rmSync(unpacked, { recursive: true, force: true });
   }
