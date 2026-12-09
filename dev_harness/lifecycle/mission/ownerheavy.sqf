@@ -10,7 +10,9 @@ private _slot = if (isServer) then {"server"} else {vehicleVarName player};
 if (_slot == "") then {_slot = profileName};
 if (isServer) then {
     waitUntil {sleep 1; count (missionNamespace getVariable ["lc_hcNamesReady", []]) >= lc_headlessClients};
-    waitUntil {sleep 1; {alive _x && {!(_x isKindOf "HeadlessClient_F")}} count allPlayers > 0};
+    if (missionNamespace getVariable ["lc_player", false]) then {
+        waitUntil {sleep 1; {alive _x && {!(_x isKindOf "HeadlessClient_F")}} count allPlayers > 0};
+    };
     private _owners = [2];
     {_owners pushBackUnique owner _x} forEach ((entities "HeadlessClient_F") select {isPlayer _x});
     private _objects = [];
