@@ -16,12 +16,17 @@ function parse(files, target, seconds) {
     if (!file || !fs.existsSync(file)) continue;
     let current = null;
     const entries = {};
+    const entryFor = (role, slot) => entries[`${role}:${slot}`] ||= { role, slot, rows: [], fps: [], times: [], ticks: {}, complete: {} };
     for (const line of fs.readFileSync(file, 'latin1').split(/\r?\n/)) {
+      const boundary = line.match(/\[LCOWNER\] WINDOW (\S+) (\S+) ([0-3]) ([\d.]+)/);
+      if (boundary) {
+        entryFor(boundary[1], boundary[2]).ticks[boundary[3]] = +boundary[4];
+        continue;
+      }
       const marker = line.match(/\[LCOWNER\] (BEGIN|END) (\S+) (\S+) (\d+) (on|fps|times)/);
       if (marker) {
         const [, kind, role, slot, count, window] = marker;
-        const key = `${role}:${slot}`;
-        const entry = entries[key] ||= { role, slot, rows: [], fps: [], times: [], complete: {} };
+        const entry = entryFor(role, slot);
         if (kind === 'BEGIN') current = { entry, window, count: +count };
         else if (current && current.entry === entry && current.window === window && current.count === +count) {
           entry.complete[window] = entry[window === 'on' ? 'rows' : window].length === +count;
@@ -39,6 +44,7 @@ function parse(files, target, seconds) {
       }
     }
     for (const entry of Object.values(entries)) {
+      const measuredSeconds = entry.ticks[2] > entry.ticks[1] ? entry.ticks[2] - entry.ticks[1] : seconds;
       const units = {};
       for (const row of entry.rows) {
         const time = stampMs(row[0]);
@@ -46,7 +52,7 @@ function parse(files, target, seconds) {
       }
       const details = Object.fromEntries(Object.entries(units).map(([id, times]) => {
         const gaps = times.slice(1).map((time, i) => (time - times[i] + 86400000) % 86400000);
-        return [id, { rows: times.length, rate: times.length / seconds, target, monotonic: gaps.every(gap => gap > 0 && gap < 43200000), maxGapMs: gaps.length ? Math.max(...gaps) : null }];
+        return [id, { rows: times.length, rate: times.length / measuredSeconds, target, monotonic: gaps.every(gap => gap > 0 && gap < 43200000), maxGapMs: gaps.length ? Math.max(...gaps) : null }];
       }));
       const fps = {};
       for (const window of ['on', 'off', 'off1', 'off2']) {
@@ -56,9 +62,9 @@ function parse(files, target, seconds) {
       }
       const values = Object.values(details);
       const times = entry.times.map(row => row[0]);
-      const summary = { unitCount: values.length, rows: entry.rows.length, rate: values.length ? entry.rows.length / seconds / values.length : 0, maxGapMs: values.length ? Math.max(...values.map(unit => unit.maxGapMs ?? 0)) : null, monotonic: values.every(unit => unit.monotonic) };
+      const summary = { unitCount: values.length, rows: entry.rows.length, rate: values.length ? entry.rows.length / measuredSeconds / values.length : 0, maxGapMs: values.length ? Math.max(...values.map(unit => unit.maxGapMs ?? 0)) : null, monotonic: values.every(unit => unit.monotonic) };
       const handlerMs = times.length ? { samples: times.length, mean: times.reduce((a, b) => a + b, 0) / times.length, p99: percentile(times, 0.99), max: Math.max(...times) } : null;
-      machines.push({ file, role: entry.role, slot: entry.slot, units: details, summary, fps, handlerMs, complete: entry.complete });
+      machines.push({ file, role: entry.role, slot: entry.slot, units: details, summary, measuredSeconds, fps, handlerMs, complete: entry.complete });
     }
   }
   return machines;

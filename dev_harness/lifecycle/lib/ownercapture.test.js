@@ -33,6 +33,8 @@ test('summarizes heavy windows and handler cost', () => {
   const file = path.join(dir, 'server.rpt');
   try {
     fs.writeFileSync(file, [
+      '[LCOWNER] WINDOW server server 1 10',
+      '[LCOWNER] WINDOW server server 2 10.2',
       '[LCOWNER] BEGIN server server 2 on',
       '[LCOWNER] ROW [[0,0,0,0],"2:1"]',
       '[LCOWNER] ROW [[0,0,0,50],"2:1"]',
@@ -49,7 +51,12 @@ test('summarizes heavy windows and handler cost', () => {
       '[LCOWNER] END server server 2 times',
     ].join('\n'));
     const [machine] = parse([file], 20, 0.1);
-    assert.deepEqual(machine.summary, { unitCount: 1, rows: 2, rate: 20, maxGapMs: 50, monotonic: true });
+    assert.ok(Math.abs(machine.measuredSeconds - 0.2) < 1e-10);
+    assert.ok(Math.abs(machine.summary.rate - 10) < 1e-10);
+    assert.equal(machine.summary.unitCount, 1);
+    assert.equal(machine.summary.rows, 2);
+    assert.equal(machine.summary.maxGapMs, 50);
+    assert.equal(machine.summary.monotonic, true);
     assert.deepEqual(machine.fps.on, { samples: 2, mean: 45, min: 30, p5: 40 });
     assert.deepEqual(machine.fps.off1, { samples: 1, mean: 60, min: 55, p5: 60 });
     assert.deepEqual(machine.fps.off2, { samples: 1, mean: 58, min: 52, p5: 58 });
