@@ -54,7 +54,7 @@ class Run {
     if (!await this.logs.server.waitFor(/Connected to Steam servers|sessionID:/, 240e3)) throw new Error('server RPT never showed a session');
     this.note('server host created');
     if (scenario.player) {
-      this.player = new Player({ port: ctx.gamePort, password: this.password, mods: this.mods, log: ctx.log, runToken: ctx.runToken });
+      this.player = new Player({ port: ctx.gamePort, password: this.password, mods: this.mods, log: ctx.log, runToken: ctx.runToken, focusGuard: ctx.focusGuard });
       await this.player.launch();
       this.note('player started', `pid ${this.player.pid}`);
     }

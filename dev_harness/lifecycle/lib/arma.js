@@ -78,8 +78,8 @@ function findClientRpt(since, tag) {
 }
 
 class Player {
-  constructor({ port, password, mods, log, runToken }) {
-    Object.assign(this, { port, password, mods, log, runToken });
+  constructor({ port, password, mods, log, runToken, focusGuard }) {
+    Object.assign(this, { port, password, mods, log, runToken, focusGuard });
     this.pid = 0;
     this.rpt = null;
   }
@@ -89,16 +89,18 @@ class Player {
       '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`, `-lcRun=${this.runToken}`];
     this.startedAt = Date.now();
     this.rpt = null;
-    const child = spawn(path.join(ARMA, 'arma3_x64.exe'), argv, { cwd: ARMA, detached: true, stdio: 'ignore' });
-    this.pid = child.pid;
+    const steam = execFileSync('powershell', ['-NoProfile', '-Command', '(Get-ItemProperty "HKCU:\\Software\\Valve\\Steam").SteamExe'], { encoding: 'utf8' }).trim();
+    const child = spawn(steam, ['-applaunch', '107410', ...argv], { detached: true, stdio: 'ignore' });
     child.unref();
-    this.log(`player client started (pid ${this.pid})`);
     const deadline = Date.now() + 90e3;
-    while (Date.now() < deadline && !this.rpt) {
+    while (Date.now() < deadline && (!this.rpt || !this.pid)) {
       await new Promise(r => setTimeout(r, 1000));
-      this.rpt = findClientRpt(this.startedAt, `-name=${PLAYER_PROFILE}`);
+      const process = armaProcesses().find(p => p.name.toLowerCase() === 'arma3_x64.exe' && p.commandLine.includes(`-lcRun=${this.runToken}`));
+      if (process) { this.pid = process.pid; this.focusGuard.track([this.pid]); }
+      this.rpt = findClientRpt(this.startedAt, `-lcRun=${this.runToken}`);
     }
-    if (!this.rpt) throw new Error('player client wrote no RPT within 90 s');
+    this.log(`player client started (pid ${this.pid})`);
+    if (!this.rpt || !this.pid) throw new Error('player client PID or RPT not found within 90 s');
     const text = fs.readFileSync(this.rpt, 'latin1');
     if (/SteamAPI initialization failed/.test(text)) {
       throw new Error('player client could not initialise SteamAPI: Steam must run non-elevated (see concepts/arma-test-client-needs-non-elevated-steam)');

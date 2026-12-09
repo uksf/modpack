@@ -29,6 +29,7 @@ if (isServer) then {
         _wp setWaypointType "CYCLE";
         if (_owner != 2) then {_group setGroupOwner _owner};
     } forEach _owners;
+    {_objects pushBackUnique _x} forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
     missionNamespace setVariable ["lc_ownerObjects", _objects, true];
     sleep 15;
     missionNamespace setVariable ["lc_ownerStart", true, true];
