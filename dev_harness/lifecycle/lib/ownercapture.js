@@ -5,6 +5,11 @@ function stampMs(stamp) {
   return stamp[0] * 3600000 + stamp[1];
 }
 
+function percentile(values, fraction) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)];
+}
+
 function parse(files, target, seconds) {
   const machines = [];
   for (const file of files) {
@@ -12,21 +17,22 @@ function parse(files, target, seconds) {
     let current = null;
     const entries = {};
     for (const line of fs.readFileSync(file, 'latin1').split(/\r?\n/)) {
-      const marker = line.match(/\[LCOWNER\] (BEGIN|END) (\S+) (\S+) (\d+) (on|fps)/);
+      const marker = line.match(/\[LCOWNER\] (BEGIN|END) (\S+) (\S+) (\d+) (on|fps|times)/);
       if (marker) {
         const [, kind, role, slot, count, window] = marker;
         const key = `${role}:${slot}`;
-        const entry = entries[key] ||= { role, slot, rows: [], fps: [], complete: {} };
+        const entry = entries[key] ||= { role, slot, rows: [], fps: [], times: [], complete: {} };
         if (kind === 'BEGIN') current = { entry, window, count: +count };
         else if (current && current.entry === entry && current.window === window && current.count === +count) {
-          entry.complete[window] = entry[window === 'on' ? 'rows' : 'fps'].length === +count;
+          entry.complete[window] = entry[window === 'on' ? 'rows' : window].length === +count;
           current = null;
         }
         continue;
       }
-      const row = line.match(/\[LCOWNER\] (ROW|FPS) (\[.*\])\s*$/);
-      if (row && current && ((row[1] === 'ROW') === (current.window === 'on'))) {
-        try { current.entry[row[1] === 'ROW' ? 'rows' : 'fps'].push(JSON.parse(row[2])); } catch { current.entry.complete.invalid = true; }
+      const row = line.match(/\[LCOWNER\] (ROW|FPS|TIME) (\[.*\])\s*$/);
+      const fields = { ROW: ['on', 'rows'], FPS: ['fps', 'fps'], TIME: ['times', 'times'] };
+      if (row && current && fields[row[1]][0] === current.window) {
+        try { current.entry[fields[row[1]][1]].push(JSON.parse(row[2])); } catch { current.entry.complete.invalid = true; }
       }
     }
     for (const entry of Object.values(entries)) {
@@ -40,11 +46,16 @@ function parse(files, target, seconds) {
         return [id, { rows: times.length, rate: times.length / seconds, target, monotonic: gaps.every(gap => gap > 0 && gap < 43200000), maxGapMs: gaps.length ? Math.max(...gaps) : null }];
       }));
       const fps = {};
-      for (const window of ['on', 'off']) {
+      for (const window of ['on', 'off', 'off1', 'off2']) {
         const samples = entry.fps.filter(row => row[0] === window);
         fps[window] = samples.length ? { samples: samples.length, mean: samples.reduce((n, row) => n + row[1], 0) / samples.length, min: Math.min(...samples.map(row => row[2])) } : null;
+        if (samples.length && entry.times.length) fps[window].p5 = percentile(samples.map(row => row[1]), 0.05);
       }
-      machines.push({ file, role: entry.role, slot: entry.slot, units: details, fps, complete: entry.complete });
+      const values = Object.values(details);
+      const times = entry.times.map(row => row[0]);
+      const summary = { unitCount: values.length, rows: entry.rows.length, rate: values.length ? entry.rows.length / seconds / values.length : 0, maxGapMs: values.length ? Math.max(...values.map(unit => unit.maxGapMs ?? 0)) : null, monotonic: values.every(unit => unit.monotonic) };
+      const handlerMs = times.length ? { samples: times.length, mean: times.reduce((a, b) => a + b, 0) / times.length, p99: percentile(times, 0.99), max: Math.max(...times) } : null;
+      machines.push({ file, role: entry.role, slot: entry.slot, units: details, summary, fps, handlerMs, complete: entry.complete });
     }
   }
   return machines;

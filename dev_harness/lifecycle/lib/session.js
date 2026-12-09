@@ -114,7 +114,10 @@ class Run {
         const state = `${PHASES[s.stopPhase] ?? s.stopPhase} running=${s.running} launching=${s.launching} pid=${server.processId ?? '-'}`;
         if (state !== last) { this.note('state', state); last = state; }
         this.lastServer = server;
-        this.ctx.focusGuard.track([server.processId, ...(server.headlessClients ?? []).map(h => h.processId), this.player?.pid, ...this.extraPids]);
+        const pids = [server.processId, ...(server.headlessClients ?? []).map(h => h.processId), this.player?.pid, ...this.extraPids].filter(Boolean);
+        const pidList = pids.join(',');
+        if (pidList !== this.lastPidList) { this.note('processes', pidList); this.lastPidList = pidList; }
+        this.ctx.focusGuard.track(pids);
       } catch (error) {
         if (last !== 'api-unreachable') { this.note('state', `api-unreachable ${error.message}`); last = 'api-unreachable'; }
       } finally { busy = false; }
@@ -169,9 +172,10 @@ class Run {
     clearInterval(this.watcher);
     if (this.player) this.player.kill();
     if (this.ownProcesses().length > 0) {
-      try { await this.ctx.api.request('POST', '/gameservers/killall?confirmDataLoss=true'); } catch {}
-      await sleep(3000);
-      for (const p of this.ownProcesses()) require('./arma').killPid(p.pid);
+      for (const p of this.ownProcesses()) {
+        this.note('cleanup pid', String(p.pid));
+        require('./arma').killPid(p.pid);
+      }
     }
     let offline = false;
     for (let i = 0; i < 60 && !offline; i++) {

@@ -1,3 +1,4 @@
+if ((lc_ownerCapture select 4) > 0) exitWith {call compile preprocessFileLineNumbers "ownerheavy.sqf"};
 lc_ownerRows = [];
 lc_ownerFps = [];
 lc_ownerLast = -1;

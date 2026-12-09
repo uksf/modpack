@@ -28,6 +28,36 @@ test('reads capture markers and measures rows across midnight', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('summarizes heavy windows and handler cost', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-heavy-test-'));
+  const file = path.join(dir, 'server.rpt');
+  try {
+    fs.writeFileSync(file, [
+      '[LCOWNER] BEGIN server server 2 on',
+      '[LCOWNER] ROW [[0,0,0,0],"2:1"]',
+      '[LCOWNER] ROW [[0,0,0,50],"2:1"]',
+      '[LCOWNER] END server server 2 on',
+      '[LCOWNER] BEGIN server server 4 fps',
+      '[LCOWNER] FPS ["off1",60,55,100]',
+      '[LCOWNER] FPS ["on",40,35,200]',
+      '[LCOWNER] FPS ["on",50,30,250]',
+      '[LCOWNER] FPS ["off2",58,52,300]',
+      '[LCOWNER] END server server 4 fps',
+      '[LCOWNER] BEGIN server server 2 times',
+      '[LCOWNER] TIME [0.2]',
+      '[LCOWNER] TIME [0.5]',
+      '[LCOWNER] END server server 2 times',
+    ].join('\n'));
+    const [machine] = parse([file], 20, 0.1);
+    assert.deepEqual(machine.summary, { unitCount: 1, rows: 2, rate: 20, maxGapMs: 50, monotonic: true });
+    assert.deepEqual(machine.fps.on, { samples: 2, mean: 45, min: 30, p5: 40 });
+    assert.deepEqual(machine.fps.off1, { samples: 1, mean: 60, min: 55, p5: 60 });
+    assert.deepEqual(machine.fps.off2, { samples: 1, mean: 58, min: 52, p5: 58 });
+    assert.deepEqual(machine.handlerMs, { samples: 2, mean: 0.35, p99: 0.5, max: 0.5 });
+    assert.equal(machine.complete.times, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('detects duplicate timestamps and incomplete dumps', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-capture-test-'));
   const file = path.join(dir, 'server.rpt');

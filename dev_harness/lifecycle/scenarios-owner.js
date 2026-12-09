@@ -27,3 +27,31 @@ module.exports = {
     },
   },
 };
+
+function heavy(rateHz) {
+  return {
+    description: `Heavy owner-local capture at ${rateHz} Hz with three FPS windows`,
+    scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { rateHz, seconds: 120, infantry: 10, groups: 8, vehicles: 2, settle: 30 } },
+    async run(run, ctx) {
+      const logs = [run.logs.server, ...run.logs.hcs];
+      if (run.player?.rpt) logs.push(new Log('client', () => run.player.rpt));
+      for (const log of logs) await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ times/, 1200e3);
+      const options = run.scenario.ownerCapture;
+      const report = parse(logs.map(log => log.file), options.rateHz, options.seconds);
+      fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'ownercapture.json'), JSON.stringify(report, null, 2));
+      run.check('capture reports all machines', report.length === 2 + run.scenario.headlessClients, JSON.stringify(report.map(m => [m.role, m.slot])));
+      for (const machine of report) {
+        const units = Object.values(machine.units);
+        const expected = machine.role === 'client' ? 1 : options.groups * options.infantry + options.vehicles * 2;
+        run.check(`${machine.role} ${machine.slot} captured ${expected} units`, units.length === expected && machine.complete.on && machine.complete.fps && machine.complete.times && !machine.complete.invalid, JSON.stringify(machine.summary));
+        run.check(`${machine.role} ${machine.slot} capture quality`, units.length === expected && units.every(u => u.rate >= u.target * 0.9 && u.monotonic && u.maxGapMs !== null && u.maxGapMs <= 250), JSON.stringify(machine.summary));
+        run.check(`${machine.role} ${machine.slot} FPS windows and handler`, ['off1', 'on', 'off2'].every(window => machine.fps[window]) && !!machine.handlerMs, JSON.stringify({ fps: machine.fps, handlerMs: machine.handlerMs }));
+      }
+      await run.stop();
+      await afterShutdown(run, ctx, { boxes: 0, player: true });
+    },
+  };
+}
+
+module.exports['owner-capture-heavy'] = heavy(20);
+module.exports['owner-capture-heavy-10'] = heavy(10);
