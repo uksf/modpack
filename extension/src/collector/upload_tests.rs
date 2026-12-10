@@ -1,8 +1,7 @@
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use super::super::format;
 use super::super::uploader::{Tick, Uploader};
@@ -224,7 +223,7 @@ fn fresh_uploader_sends_leftover_sealed_segments() {
     seal(&root, "000001.seg", b"old-seg", 1_000);
     seal(&root, "manifest.json", b"{\"final\":true}", 2_000);
     let (port, handle) = serve(vec![Act::Commit, Act::Commit]);
-    let mut uploader = Uploader::immediate(root);
+    let mut uploader = Uploader::immediate(root.clone());
     uploader.configure("server", &format!("http://127.0.0.1:{port}"), "leftover-token");
     let now = Instant::now();
     uploader.tick(now);
