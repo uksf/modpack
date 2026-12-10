@@ -5,7 +5,8 @@ lc_ownerInterval = 1 / (lc_ownerCapture select 0);
 lc_fnc_ownerScheduleReset = {
     params ["_now"];
     private _objects = (missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x};
-    lc_ownerSchedule = _objects apply {[_x, _now + _forEachIndex * lc_ownerInterval / ((count _objects) max 1), -1]};
+    lc_ownerSchedule = [];
+    {lc_ownerSchedule pushBack [_x, _now + _forEachIndex * lc_ownerInterval / ((count _objects) max 1), -1]} forEach _objects;
     lc_ownerCursor = 0;
     diag_log text format ["[LCOWNER] SCHEDULE count=%1 now=%2 first=%3 budget=%4 interval=%5", count lc_ownerSchedule, _now, lc_ownerSchedule param [0, []], lc_ownerBudget, lc_ownerInterval];
 };

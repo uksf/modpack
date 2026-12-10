@@ -19,6 +19,7 @@ if (isServer) then {
     {_owners pushBackUnique owner _x} forEach ((entities "HeadlessClient_F") select {isPlayer _x});
     private _objects = [];
     private _groups = [];
+    private _vehicleOwners = [];
     private _truth = [];
     {
         private _first = count _objects;
@@ -50,6 +51,7 @@ if (isServer) then {
             _driver allowDamage false;
             _driver moveInDriver _car;
             _objects append [_car, _driver];
+            _vehicleOwners pushBack [_car, _owner];
             private _wp = _group addWaypoint [_base vectorAdd [500, 500, 0], 0];
             _wp setWaypointType "MOVE";
             _wp = _group addWaypoint [_pos, 0];
@@ -58,14 +60,16 @@ if (isServer) then {
             if (_owner != 2) then {_group setGroupOwner _owner};
         };
         if (lc_ownerCapture param [9, false]) then {
-            _truth append ([_owner, _base, _first, _objects, _groups] call lc_fnc_ownerTruthSpawn);
+            _truth append ([_owner, _base, _first, _objects, _groups, _vehicleOwners] call lc_fnc_ownerTruthSpawn);
         };
     } forEach _owners;
     missionNamespace setVariable ["lc_ownerTruth", _truth, true];
     {_objects pushBackUnique _x} forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
     missionNamespace setVariable ["lc_ownerObjects", _objects, true];
     waitUntil {sleep 1; {_x params ["_group", "_owner"]; groupOwner _group != _owner} count _groups == 0};
+    {_x params ["_vehicle", "_owner"]; if (owner _vehicle != _owner) then {_vehicle setOwner _owner}} forEach _vehicleOwners;
     sleep (lc_ownerCapture select 6);
+    { _x params ["_vehicle", "_owner"]; diag_log text format ["[LCOWNER] OWNER %1 expected=%2 actual=%3", netId _vehicle, _owner, owner _vehicle] } forEach _vehicleOwners;
     missionNamespace setVariable ["lc_ownerStart", true, true];
 };
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};

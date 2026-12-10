@@ -1,5 +1,5 @@
 lc_fnc_ownerTruthSpawn = {
-    params ["_owner", "_base", "_first", "_objects", "_groups"];
+    params ["_owner", "_base", "_first", "_objects", "_groups", "_vehicleOwners"];
     private _truth = [];
     private _infantry = _objects select _first;
     private _infGroup = group _infantry;
@@ -52,6 +52,7 @@ lc_fnc_ownerTruthSpawn = {
         _groups pushBack [_airGroup, _owner];
         if (_owner != 2) then {_airGroup setGroupOwner _owner};
         _objects pushBack _air;
+        _vehicleOwners pushBack [_air, _owner];
         _truth pushBack [_kind, _air];
     } forEach [["helicopter", "B_Heli_Light_01_F", 150, 1000], ["jet", "B_Plane_CAS_01_dynamicLoadout_F", 500, 5000]];
     _objects deleteAt (_first + 1);
