@@ -28,9 +28,10 @@ function estimate(a, b, time, method) {
   });
 }
 
-function score(frames, samples, kind, rate) {
+function scoreGroups(groups, kind, rate) {
   if (!targets[kind]) throw new Error(`unknown class ${kind}`);
   const errors = Object.fromEntries(methods.map(method => [method, []]));
+  for (const { frames, samples } of groups) {
   let i = 0;
   for (const frame of frames) {
     while (i + 1 < samples.length && samples[i + 1].time <= frame.time) i++;
@@ -41,12 +42,17 @@ function score(frames, samples, kind, rate) {
       errors[method].push(Math.hypot(...position.map((value, axis) => value - frame.position[axis])));
     }
   }
+  }
   return methods.map(method => {
     const values = errors[method].sort((a, b) => a - b);
     const percentile = p => values.length ? values[Math.ceil(values.length * p) - 1] : null;
     const p95 = percentile(0.95), p99 = percentile(0.99), max = values.at(-1) ?? null;
     return { class: kind, rate, method, count: values.length, p95, p99, max, pass: values.length ? p95 <= targets[kind][0] && p99 <= targets[kind][1] : null };
   });
+}
+
+function score(frames, samples, kind, rate) {
+  return scoreGroups([{ frames, samples }], kind, rate);
 }
 
 function analyze(logs) {
@@ -62,4 +68,4 @@ if (require.main === module) {
   console.log(JSON.stringify(analyze(JSON.parse(fs.readFileSync(file, 'utf8'))), null, 2));
 }
 
-module.exports = { targets, methods, decimate, estimate, score, analyze };
+module.exports = { targets, methods, decimate, estimate, score, scoreGroups, analyze };

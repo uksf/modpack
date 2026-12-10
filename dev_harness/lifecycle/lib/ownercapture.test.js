@@ -65,6 +65,33 @@ test('summarizes heavy windows and handler cost', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('pools alternating windows without counting off time as a capture gap', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-pairs-test-'));
+  const file = path.join(dir, 'server.rpt');
+  try {
+    const row = (ms, stage) => `[[0,0,0,${ms}],"2:1",[],[],[],"","",false,${ms},${stage}]`;
+    fs.writeFileSync(file, [
+      ...[0, 1, 2, 3, 4].map(n => `[LCOWNER] WINDOW server server ${n} ${n}`),
+      '[LCOWNER] BEGIN server server 4 on',
+      ...[row(0, 1), row(50, 1), row(200, 3), row(250, 3)].map(value => `[LCOWNER] ROW ${value}`),
+      '[LCOWNER] END server server 4 on',
+      '[LCOWNER] BEGIN server server 4 fps',
+      ...[['off1', 60], ['on1', 50], ['off2', 70], ['on2', 55]].map(([name, value]) => `[LCOWNER] FPS ["${name}",${value},${value},1]`),
+      '[LCOWNER] END server server 4 fps',
+      '[LCOWNER] BEGIN server server 2 times',
+      '[LCOWNER] TIME [0.1,2,1,3,1]', '[LCOWNER] TIME [0.3,4,0,2,3]',
+      '[LCOWNER] END server server 2 times',
+    ].join('\n'));
+    const [machine] = parse([file], 20, 1);
+    assert.equal(machine.measuredSeconds, 2);
+    assert.equal(machine.units['2:1'].maxGapMs, 50);
+    assert.deepEqual(machine.pooled.on, { samples: 2, mean: 52.5, p5: 50, min: 50 });
+    assert.deepEqual(machine.pooled.off, { samples: 2, mean: 65, p5: 60, min: 60 });
+    assert.deepEqual(machine.paired, { mean: -12.5, min: -15, max: -10, count: 2 });
+    assert.deepEqual(machine.scheduler, { unitsPerFrame: 3, late: 1, skipped: 5 });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('detects duplicate timestamps and incomplete dumps', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-capture-test-'));
   const file = path.join(dir, 'server.rpt');

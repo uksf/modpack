@@ -2,6 +2,8 @@ lc_ownerRows = [];
 lc_ownerFps = [];
 lc_ownerTimes = [];
 call compile preprocessFileLineNumbers "ownerschedule.sqf";
+call compile preprocessFileLineNumbers "ownertruth.sqf";
+lc_ownerTruthRows = [];
 lc_ownerNext = 0;
 lc_ownerFpsLast = -1;
 lc_ownerWindow = "off1";
@@ -18,7 +20,9 @@ if (isServer) then {
     {_owners pushBackUnique owner _x} forEach ((entities "HeadlessClient_F") select {isPlayer _x});
     private _objects = [];
     private _groups = [];
+    private _truth = [];
     {
+        private _first = count _objects;
         private _owner = _x;
         private _base = [15360 + _forEachIndex * 80, 15860, 0];
         for "_g" from 0 to ((lc_ownerCapture select 4) - 1) do {
@@ -54,7 +58,11 @@ if (isServer) then {
             _groups pushBack [_group, _owner];
             if (_owner != 2) then {_group setGroupOwner _owner};
         };
+        if (lc_ownerCapture param [9, false]) then {
+            _truth append ([_owner, _base, _first, _objects, _groups] call lc_fnc_ownerTruthSpawn);
+        };
     } forEach _owners;
+    missionNamespace setVariable ["lc_ownerTruth", _truth, true];
     {_objects pushBackUnique _x} forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
     missionNamespace setVariable ["lc_ownerObjects", _objects, true];
     waitUntil {sleep 1; {_x params ["_group", "_owner"]; groupOwner _group != _owner} count _groups == 0};
@@ -67,6 +75,9 @@ lc_ownerDuration = lc_ownerCapture select 1;
 lc_ownerRole = _role;
 lc_ownerSlot = _slot;
 lc_ownerStage = 0;
+lc_ownerPairs = lc_ownerCapture param [8, 0];
+lc_ownerStages = if (lc_ownerPairs > 0) then {lc_ownerPairs * 2} else {3};
+lc_ownerTruthLocal = (missionNamespace getVariable ["lc_ownerTruth", []]) select {local (_x select 1)};
 lc_ownerDone = false;
 lc_ownerWindowStart = diag_tickTime;
 diag_log text format ["[LCOWNER] WINDOW %1 %2 0 %3", _role, _slot, lc_ownerWindowStart];
@@ -76,17 +87,21 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         lc_ownerStage = lc_ownerStage + 1;
         lc_ownerWindowStart = _now;
         diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now];
-        if (lc_ownerStage < 3) then {
-            lc_ownerWindow = ["off1", "on", "off2"] select lc_ownerStage;
-            if (lc_ownerStage == 1) then {[_now] call lc_fnc_ownerScheduleReset};
+        if (lc_ownerStage < lc_ownerStages) then {
+            lc_ownerWindow = if (lc_ownerPairs > 0) then {if (lc_ownerStage mod 2 == 0) then {format ["off%1", 1 + floor (lc_ownerStage / 2)]} else {format ["on%1", 1 + floor (lc_ownerStage / 2)]}} else {["off1", "on", "off2"] select lc_ownerStage};
+            if (lc_ownerStage mod 2 == 1) then {[_now] call lc_fnc_ownerScheduleReset};
         };
     };
-    if (lc_ownerStage == 3) exitWith {
+    if (lc_ownerStage == lc_ownerStages) exitWith {
         removeMissionEventHandler ["EachFrame", lc_ownerHandler];
         lc_ownerDone = true;
     };
-    if (lc_ownerWindow == "on") then {[_now] call lc_fnc_ownerScheduleFrame};
-    if (_now - lc_ownerFpsLast >= 1) then {
+    if (lc_ownerStage mod 2 == 1) then {[_now] call lc_fnc_ownerScheduleFrame};
+    {
+        _x params ["_kind", "_unit"];
+        lc_ownerTruthRows pushBack [_now * 1000, _kind, netId _unit, getPosASL _unit, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage];
+    } forEach lc_ownerTruthLocal;
+    if (lc_ownerPairs > 0 || {_now - lc_ownerFpsLast >= 1}) then {
         lc_ownerFpsLast = _now;
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo];
     };
@@ -99,6 +114,9 @@ diag_log text format ["[LCOWNER] END %1 %2 %3 on", _role, _slot, count lc_ownerR
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 fps", _role, _slot, count lc_ownerFps];
 {diag_log text format ["[LCOWNER] FPS %1", str _x]} forEach lc_ownerFps;
 diag_log text format ["[LCOWNER] END %1 %2 %3 fps", _role, _slot, count lc_ownerFps];
+diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 truth", _role, _slot, count lc_ownerTruthRows];
+{diag_log text format ["[LCOWNER] TRUTH %1", str _x]} forEach lc_ownerTruthRows;
+diag_log text format ["[LCOWNER] END %1 %2 %3 truth", _role, _slot, count lc_ownerTruthRows];
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 times", _role, _slot, count lc_ownerTimes];
 {diag_log text format ["[LCOWNER] TIME %1", str _x]} forEach lc_ownerTimes;
 diag_log text format ["[LCOWNER] END %1 %2 %3 times", _role, _slot, count lc_ownerTimes];

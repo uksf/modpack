@@ -18,7 +18,7 @@ function parse(files, target, seconds) {
     const entries = {};
     const entryFor = (role, slot) => entries[`${role}:${slot}`] ||= { role, slot, rows: [], fps: [], times: [], ticks: {}, complete: {} };
     for (const line of fs.readFileSync(file, 'latin1').split(/\r?\n/)) {
-      const boundary = line.match(/\[LCOWNER\] WINDOW (\S+) (\S+) ([0-3]) ([\d.]+)/);
+      const boundary = line.match(/\[LCOWNER\] WINDOW (\S+) (\S+) (\d+) ([\d.]+)/);
       if (boundary) {
         entryFor(boundary[1], boundary[2]).ticks[boundary[3]] = +boundary[4];
         continue;
@@ -39,23 +39,25 @@ function parse(files, target, seconds) {
       if (row && current && fields[row[1]][0] === current.window) {
         try {
           const data = JSON.parse(row[2]);
-          current.entry[fields[row[1]][1]].push(row[1] === 'ROW' ? data.slice(0, 2) : data);
+          current.entry[fields[row[1]][1]].push(row[1] === 'ROW' ? [data[0], data[1], data[9] ?? null] : data);
         } catch { current.entry.complete.invalid = true; }
       }
     }
     for (const entry of Object.values(entries)) {
-      const measuredSeconds = entry.ticks[2] > entry.ticks[1] ? entry.ticks[2] - entry.ticks[1] : seconds;
+      const stages = Object.keys(entry.ticks).map(Number).sort((a, b) => a - b);
+      const alternating = stages.length > 4;
+      const measuredSeconds = alternating ? stages.filter(stage => stage % 2 === 1 && entry.ticks[stage + 1] !== undefined).reduce((sum, stage) => sum + entry.ticks[stage + 1] - entry.ticks[stage], 0) : entry.ticks[2] > entry.ticks[1] ? entry.ticks[2] - entry.ticks[1] : seconds;
       const units = {};
       for (const row of entry.rows) {
         const time = stampMs(row[0]);
-        (units[row[1]] ||= []).push(time);
+        (units[row[1]] ||= []).push([time, row[2]]);
       }
       const details = Object.fromEntries(Object.entries(units).map(([id, times]) => {
-        const gaps = times.slice(1).map((time, i) => (time - times[i] + 86400000) % 86400000);
+        const gaps = times.slice(1).map((time, i) => time[1] === times[i][1] ? (time[0] - times[i][0] + 86400000) % 86400000 : null).filter(gap => gap !== null);
         return [id, { rows: times.length, rate: times.length / measuredSeconds, target, monotonic: gaps.every(gap => gap > 0 && gap < 43200000), maxGapMs: gaps.length ? Math.max(...gaps) : null }];
       }));
       const fps = {};
-      for (const window of ['on', 'off', 'off1', 'off2']) {
+      for (const window of new Set(['on', 'off', 'off1', 'off2', ...entry.fps.map(row => row[0])])) {
         const samples = entry.fps.filter(row => row[0] === window);
         fps[window] = samples.length ? { samples: samples.length, mean: samples.reduce((n, row) => n + row[1], 0) / samples.length, min: Math.min(...samples.map(row => row[2])) } : null;
         if (samples.length && entry.times.length) fps[window].p5 = percentile(samples.map(row => row[1]), 0.05);
@@ -64,7 +66,14 @@ function parse(files, target, seconds) {
       const times = entry.times.map(row => row[0]);
       const summary = { unitCount: values.length, rows: entry.rows.length, rate: values.length ? entry.rows.length / measuredSeconds / values.length : 0, maxGapMs: values.length ? Math.max(...values.map(unit => unit.maxGapMs ?? 0)) : null, monotonic: values.every(unit => unit.monotonic) };
       const handlerMs = times.length ? { samples: times.length, mean: times.reduce((a, b) => a + b, 0) / times.length, p99: percentile(times, 0.99), max: Math.max(...times) } : null;
-      machines.push({ file, role: entry.role, slot: entry.slot, units: details, summary, measuredSeconds, fps, handlerMs, complete: entry.complete });
+      const paired = alternating ? Array.from({ length: Math.floor(stages.length / 2) }, (_, i) => fps[`on${i + 1}`] && fps[`off${i + 1}`] ? fps[`on${i + 1}`].mean - fps[`off${i + 1}`].mean : null).filter(value => value !== null) : [];
+      const pooled = {};
+      for (const window of ['on', 'off']) {
+        const samples = entry.fps.filter(row => new RegExp(`^${window}\\d+$`).test(row[0]));
+        if (samples.length) pooled[window] = { samples: samples.length, mean: samples.reduce((sum, row) => sum + row[1], 0) / samples.length, p5: percentile(samples.map(row => row[1]), 0.05), min: Math.min(...samples.map(row => row[1])) };
+      }
+      const scheduler = entry.times.length && entry.times[0].length >= 4 ? { unitsPerFrame: entry.times.reduce((sum, row) => sum + row[1], 0) / entry.times.length, late: entry.times.reduce((sum, row) => sum + row[2], 0), skipped: entry.times.reduce((sum, row) => sum + row[3], 0) } : null;
+      machines.push({ file, role: entry.role, slot: entry.slot, units: details, summary, measuredSeconds, fps, pooled, paired: paired.length ? { mean: paired.reduce((a, b) => a + b, 0) / paired.length, min: Math.min(...paired), max: Math.max(...paired), count: paired.length } : null, handlerMs, scheduler, complete: entry.complete });
     }
   }
   return machines;

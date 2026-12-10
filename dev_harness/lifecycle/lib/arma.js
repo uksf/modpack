@@ -23,7 +23,7 @@ function sqfValue(value) {
   if (typeof value === 'string') return `"${value.replace(/"/g, '""')}"`;
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) return `[${value.map(sqfValue).join(',')}]`;
-  if (value && typeof value === 'object') return sqfValue([value.rateHz, value.seconds, !!value.off, value.infantry ?? 4, value.groups ?? 0, value.vehicles ?? 0, value.settle ?? 15, value.budgetMs ?? 0.3]);
+  if (value && typeof value === 'object') return sqfValue([value.rateHz, value.seconds, !!value.off, value.infantry ?? 4, value.groups ?? 0, value.vehicles ?? 0, value.settle ?? 15, value.budgetMs ?? 0.3, value.pairs ?? 0, !!value.truth]);
   return String(value);
 }
 
@@ -42,7 +42,7 @@ function buildMission(missionsPath, scenario) {
     files.set('description.ext', Buffer.from(description, 'latin1'));
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
-    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerschedule.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerschedule.sqf', 'ownertruth.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
     const mission = `LifecycleTest.${scenario.world || 'VR'}`;
     const target = path.join(missionsPath, `${mission}.pbo`);
     const pbo = packPbo([...files].map(([name, data]) => [name, data]));

@@ -58,3 +58,14 @@ function heavy(rateHz) {
 
 module.exports['owner-capture-heavy'] = heavy(20);
 module.exports['owner-capture-heavy-10'] = heavy(10);
+
+function accuracy(rateHz) {
+  const scenario = heavy(rateHz);
+  scenario.description = `Alternating owner-capture and frame-truth measurement at ${rateHz} Hz`;
+  scenario.scenario.player = false;
+  Object.assign(scenario.scenario.ownerCapture, { seconds: 30, pairs: 6, truth: true, budgetMs: 0.3 });
+  return scenario;
+}
+
+module.exports['owner-capture-o1'] = accuracy(20);
+module.exports['owner-capture-o1-10'] = accuracy(10);
