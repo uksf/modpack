@@ -8,6 +8,9 @@ static OWNED: Mutex<Vec<(PathBuf, Arc<DirLock>)>> = Mutex::new(Vec::new());
 pub fn own(dir: &Path) -> io::Result<Arc<DirLock>> {
     let mut owned = OWNED.lock().unwrap_or_else(|error| error.into_inner());
     if let Some((_, lock)) = owned.iter().find(|(path, _)| path == dir) {
+        if Arc::strong_count(lock) > 1 {
+            return Err(io::Error::new(io::ErrorKind::WouldBlock, "spool already open"));
+        }
         return Ok(Arc::clone(lock));
     }
     let lock = Arc::new(DirLock::try_acquire(dir)?.ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "spool locked"))?);
