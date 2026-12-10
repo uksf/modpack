@@ -1,6 +1,23 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+static OWNED: Mutex<Vec<(PathBuf, Arc<DirLock>)>> = Mutex::new(Vec::new());
+
+pub fn own(dir: &Path) -> io::Result<Arc<DirLock>> {
+    let mut owned = OWNED.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some((_, lock)) = owned.iter().find(|(path, _)| path == dir) {
+        return Ok(Arc::clone(lock));
+    }
+    let lock = Arc::new(DirLock::try_acquire(dir)?.ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "spool locked"))?);
+    owned.push((dir.to_path_buf(), Arc::clone(&lock)));
+    Ok(lock)
+}
+
+pub fn is_owned(dir: &Path) -> bool {
+    OWNED.lock().unwrap_or_else(|error| error.into_inner()).iter().any(|(path, _)| path == dir)
+}
 
 use super::format;
 use super::frame;
@@ -23,33 +40,16 @@ impl Drop for DirLock {
     }
 }
 
-#[cfg(unix)]
 fn try_lock(file: &File) -> io::Result<bool> {
-    let fd = std::os::unix::io::AsRawFd::as_raw_fd(file);
-    if unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-        return Ok(true);
-    }
-    let error = io::Error::last_os_error();
-    match error.raw_os_error() {
-        Some(code) if code == libc::EWOULDBLOCK || code == libc::EAGAIN => Ok(false),
-        _ => Err(error),
+    match file.try_lock() {
+        Ok(()) => Ok(true),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(false),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
     }
 }
 
-#[cfg(not(unix))]
-fn try_lock(_file: &File) -> io::Result<bool> {
-    Ok(true)
-}
-
-#[cfg(unix)]
 fn unlock(file: &File) -> io::Result<()> {
-    let fd = std::os::unix::io::AsRawFd::as_raw_fd(file);
-    if unsafe { libc::flock(fd, libc::LOCK_UN) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
-}
-
-#[cfg(not(unix))]
-fn unlock(_file: &File) -> io::Result<()> {
-    Ok(())
+    file.unlock()
 }
 
 pub fn fsync_dir(dir: &Path) -> io::Result<()> {

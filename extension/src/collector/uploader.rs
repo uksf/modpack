@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::queue::{self, Outcome};
+use super::recover::{self, DirLock};
 
 const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
 
@@ -79,7 +80,21 @@ impl Uploader {
 
     pub fn tick(&mut self, now: Instant) -> Tick {
         let started = EPOCH.load(Ordering::Acquire);
-        let jobs = queue::list_jobs(&self.root);
+        if self.role == "server" {
+            for dir in queue::producer_dirs(&self.root) {
+                if !recover::is_owned(&dir) {
+                    if let Ok(Some(_lock)) = DirLock::try_acquire(&dir) {
+                        if let Err(error) = recover::recover_dir(&dir) {
+                            self.last_error = format!("recovery failed: {error}");
+                        }
+                    }
+                }
+            }
+        }
+        let jobs: Vec<_> = queue::list_jobs(&self.root).into_iter().filter(|job| {
+            let Some(dir) = job.path.parent() else { return false };
+            recover::is_owned(dir) || (self.role == "server" && matches!(DirLock::try_acquire(dir), Ok(Some(_))))
+        }).collect();
         if started == EPOCH.load(Ordering::Acquire) {
             self.pending = jobs.len() as u64;
             self.scan_epoch = Some(started);
@@ -98,6 +113,15 @@ impl Uploader {
         }
         let Some(job) = jobs.into_iter().find(|job| queue::ready(job, self.manifest_settle)) else {
             return Tick::Idle;
+        };
+        let Some(dir) = job.path.parent() else { return Tick::Idle };
+        let _lock = if recover::is_owned(dir) {
+            None
+        } else {
+            match DirLock::try_acquire(dir) {
+                Ok(Some(lock)) => Some(lock),
+                _ => return Tick::Idle,
+            }
         };
         let token = self.token.clone();
         let bearer = if self.role == "client" { Some(token.as_str()) } else { None };

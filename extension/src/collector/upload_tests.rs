@@ -91,6 +91,7 @@ fn serve(actions: Vec<Act>) -> (u16, std::thread::JoinHandle<Vec<Seen>>) {
 }
 
 fn uploader(root: &Path, port: u16, role: &str, token: &str) -> Uploader {
+    super::super::recover::own(&root.join("run1").join("7")).unwrap();
     let mut uploader = Uploader::immediate(root.to_path_buf());
     uploader.configure(role, &format!("http://127.0.0.1:{port}"), token);
     uploader
