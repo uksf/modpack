@@ -1,6 +1,7 @@
 lc_ownerSchedule = [];
 lc_ownerCursor = 0;
 lc_ownerInterval = 1 / (lc_ownerCapture select 0);
+lc_ownerRowMode = lc_ownerCapture param [11, "keep"];
 lc_fnc_ownerScheduleReset = {
     params ["_now"];
     private _objects = (missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x};
@@ -23,7 +24,10 @@ lc_fnc_ownerScheduleFrame = {
         private _isLate = _previous >= 0 && {_now - _previous > 1.5 * lc_ownerInterval};
         if (_isLate) then {_late = _late + 1};
         if (_due <= lc_ownerDeferredUntil && {_previous < lc_ownerDeferredUntil}) then {_deferred = _deferred + 1};
-        lc_ownerRows pushBack [_stamp, netId _unit, (getPosASL _unit) apply {_x toFixed 2}, vectorDir _unit, velocity _unit, animationState _unit, stance _unit, _isLate, _now * 1000, missionNamespace getVariable ["lc_ownerStage", 0]];
+        if (lc_ownerRowMode != "empty") then {
+            private _row = [_stamp, netId _unit, (getPosASL _unit) apply {_x toFixed 2}, vectorDir _unit, velocity _unit, animationState _unit, stance _unit, _isLate, _now * 1000, missionNamespace getVariable ["lc_ownerStage", 0]];
+            if (lc_ownerRowMode == "keep") then {lc_ownerRows pushBack _row};
+        };
         _entry set [1, (_due + lc_ownerInterval) max _now];
         _entry set [2, _now];
         lc_ownerCursor = (lc_ownerCursor + 1) mod _count;

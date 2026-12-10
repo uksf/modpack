@@ -73,6 +73,11 @@ module.exports['owner-capture-o1-10'] = accuracy(10);
 const captureOnly = accuracy(20);
 captureOnly.scenario.ownerCapture.truthLog = false;
 module.exports['owner-capture-only'] = captureOnly;
+for (const rowMode of ['discard', 'empty']) {
+  const variant = accuracy(20);
+  Object.assign(variant.scenario.ownerCapture, { truthLog: false, rowMode });
+  module.exports[`owner-capture-rows-${rowMode}`] = variant;
+}
 const schedulerCheck = accuracy(20);
 Object.assign(schedulerCheck.scenario.ownerCapture, { seconds: 5, pairs: 2 });
 module.exports['owner-capture-scheduler-check'] = schedulerCheck;
