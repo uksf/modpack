@@ -27,7 +27,7 @@ private _truth = [];
         _wp setWaypointType "MOVE";
         _wp = _group addWaypoint [_pos, 0];
         _wp setWaypointType "CYCLE";
-        _groups pushBack [_group, _owner, _kind, _side];
+        _groups pushBack [_group, _owner, _kind, _side, _pos];
         if (_owner != 2) then {_group setGroupOwner _owner};
     } forEach [["near", 80], ["far", 3500]];
 } forEach _owners;
@@ -36,15 +36,17 @@ missionNamespace setVariable ["lc_ownerObjects", _objects, true];
 waitUntil {sleep 1; {_x params ["_group", "_owner"]; groupOwner _group != _owner} count _groups == 0};
 [_groups, _player] spawn {
     params ["_groups", "_player"];
+    private _cycle = 0;
     while {alive _player} do {
         {
-            _x params ["_group", "_owner", "_kind", "_side"];
-            if (_kind == "near") then {
-                private _pos = (getPosATL _player) vectorAdd [_side * 80, 40, 0];
-                [_group, 1] setWaypointPosition [_pos, 0];
-            };
+            _x params ["_group", "_owner", "_kind", "_side", "_anchor"];
+            private _offset = if (floor (_cycle / 6) mod 2 == 0) then {1} else {-1};
+            private _pos = if (_kind == "near") then {(getPosATL _player) vectorAdd [_side * 60, _offset * 50, 0]} else {_anchor vectorAdd [_offset * 100, _offset * 100, 0]};
+            [_group, 1] setWaypointPosition [_pos, 0];
+            _group setCurrentWaypoint [_group, 1];
         } forEach _groups;
-        sleep 10;
+        _cycle = _cycle + 1;
+        sleep 5;
     };
 };
 sleep (lc_ownerCapture select 6);
