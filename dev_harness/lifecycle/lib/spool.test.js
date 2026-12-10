@@ -59,5 +59,7 @@ test('rowsFromSegment reads a row after the header strings', () => {
   const parsed = rowsFromSegment(file);
   assert.equal(parsed.rows.length, 1);
   assert.equal(parsed.rows[0].id, 'id');
+  assert.equal(parsed.rows[0].stamp, 3723004);
+  assert.deepEqual(parsed.rows[0].fields.slice(0, 4), ['id', '1.5', '2.5', '3.5']);
   assert.deepEqual(parsed.rows[0].pos, [1.5, 2.5, 3.5]);
 });

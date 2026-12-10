@@ -1,0 +1,32 @@
+#include "\u\uksf\addons\collector\script_component.hpp"
+/*
+    Author:
+        UKSF
+    Description:
+        Stop local capture and synchronously hand off buffered rows.
+    Parameter(s):
+        None
+    Return Value:
+        None
+    Example:
+        call uksf_collector_fnc_captureStop
+*/
+if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
+removeMissionEventHandler ["EachFrame", GVAR(captureFrameHandler)];
+removeMissionEventHandler ["EntityCreated", GVAR(captureCreatedHandler)];
+if (isServer) then {[20, [daytime]] call FUNC(eventEmit)};
+{
+    if (!isNull _x) then {
+        [_x] call FUNC(captureUntrack);
+        private _handlers = _x getVariable [QGVAR(captureWatchHandlers), []];
+        if (count _handlers == 2) then {
+            _x removeEventHandler ["Local", _handlers select 0];
+            _x removeEventHandler ["Deleted", _handlers select 1];
+        };
+        _x setVariable [QGVAR(captureWatched), false];
+    };
+} forEach GVAR(captureWatched);
+call FUNC(captureFlush);
+GVAR(captureActive) = false;
+GVAR(captureWatched) = [];
+GVAR(captureRings) = [];

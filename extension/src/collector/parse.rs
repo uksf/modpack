@@ -202,7 +202,28 @@ pub fn stamp_parts(stamp: &str) -> [String; 4] {
             return std::array::from_fn(|index| text(&items[index]).unwrap_or_else(|| "0".to_string()));
         }
     }
+    if let Some(Value::Num(number)) = Parser::new(stamp).parse() {
+        if let Ok(milliseconds) = number.parse::<f64>() {
+            if milliseconds.is_finite() && milliseconds >= 0.0 && milliseconds < 86_400_000.0 && milliseconds.fract() == 0.0 {
+                let milliseconds = milliseconds as u32;
+                return [milliseconds / 3_600_000, milliseconds / 60_000 % 60, milliseconds / 1_000 % 60, milliseconds % 1_000].map(|part| part.to_string());
+            }
+        }
+    }
     ["0", "0", "0", "0"].map(str::to_string)
+}
+
+#[cfg(test)]
+mod stamp_tests {
+    use super::stamp_parts;
+
+    #[test]
+    fn integer_milliseconds_and_legacy_array_are_decoded() {
+        assert_eq!(stamp_parts("45296789.0000"), ["12", "34", "56", "789"]);
+        assert_eq!(stamp_parts("[12,34,56,789]"), ["12", "34", "56", "789"]);
+        assert_eq!(stamp_parts("0"), ["0", "0", "0", "0"]);
+        assert_eq!(stamp_parts("86400000"), ["0", "0", "0", "0"]);
+    }
 }
 
 pub fn count_top(rows: &str) -> u64 {
