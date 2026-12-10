@@ -148,10 +148,15 @@ fn identity_conflict(body: &str) -> bool {
 }
 
 fn producer_matches(sent: &str, value: Option<&serde_json::Value>) -> bool {
-    match value {
-        Some(item) if item.as_str() == Some(sent) => true,
-        Some(item) => item.as_i64() == sent.parse::<i64>().ok(),
-        None => false,
+    let Some(item) = value else {
+        return false;
+    };
+    if item.as_str() == Some(sent) {
+        return true;
+    }
+    match (item.as_i64(), sent.parse::<i64>().ok()) {
+        (Some(got), Some(expected)) => got == expected,
+        _ => false,
     }
 }
 
@@ -195,5 +200,31 @@ fn quarantine(root: &Path, job: &Job) -> Outcome {
         Err(error) => Outcome::Retry {
             error: format!("quarantine failed: {error}"),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(producer: &str) -> Job {
+        Job {
+            path: PathBuf::from("000001.seg"),
+            run_id: "run1".to_string(),
+            producer_id: producer.to_string(),
+            seg_no: Some(1),
+            modified: UNIX_EPOCH,
+        }
+    }
+
+    #[test]
+    fn receipt_accepts_the_sent_producer_as_text_or_number() {
+        let text = r#"{"runId":"run1","producerId":"server-server","segNo":1,"sha256":"ab","receipt":"committed"}"#;
+        assert!(receipt_matches(&job("server-server"), "ab", text));
+        let other = r#"{"runId":"run1","producerId":"other","segNo":1,"sha256":"ab","receipt":"committed"}"#;
+        assert!(!receipt_matches(&job("server-server"), "ab", other));
+        let number = r#"{"runId":"run1","producerId":7,"segNo":1,"sha256":"ab","receipt":"committed"}"#;
+        assert!(receipt_matches(&job("7"), "ab", number));
+        assert!(!receipt_matches(&job("8"), "ab", number));
     }
 }
