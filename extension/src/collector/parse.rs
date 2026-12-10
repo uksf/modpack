@@ -204,8 +204,8 @@ pub fn stamp_parts(stamp: &str) -> [String; 4] {
     }
     if let Some(Value::Num(number)) = Parser::new(stamp).parse() {
         if let Ok(milliseconds) = number.parse::<f64>() {
-            if milliseconds.is_finite() && milliseconds >= 0.0 && milliseconds < 86_400_000.0 && milliseconds.fract() == 0.0 {
-                let milliseconds = milliseconds as u32;
+            if milliseconds.is_finite() && milliseconds >= 0.0 && milliseconds <= 86_400_000.0 && milliseconds.fract() == 0.0 {
+                let milliseconds = (milliseconds as u32).min(86_399_999);
                 return [milliseconds / 3_600_000, milliseconds / 60_000 % 60, milliseconds / 1_000 % 60, milliseconds % 1_000].map(|part| part.to_string());
             }
         }
@@ -222,7 +222,8 @@ mod stamp_tests {
         assert_eq!(stamp_parts("45296789.0000"), ["12", "34", "56", "789"]);
         assert_eq!(stamp_parts("[12,34,56,789]"), ["12", "34", "56", "789"]);
         assert_eq!(stamp_parts("0"), ["0", "0", "0", "0"]);
-        assert_eq!(stamp_parts("86400000"), ["0", "0", "0", "0"]);
+        assert_eq!(stamp_parts("86400000"), ["23", "59", "59", "999"]);
+        assert_eq!(stamp_parts("86400001"), ["0", "0", "0", "0"]);
     }
 }
 

@@ -40,4 +40,5 @@ if (GVAR(captureRows) isEqualTo []) then {GVAR(captureStamp) = _stamp};
 if (_now - GVAR(captureLastFlush) >= 0.1) then {
     call FUNC(captureFlush);
     GVAR(captureLastFlush) = _now;
+    GVAR(captureProjectiles) = GVAR(captureProjectiles) select {!isNull (_x select 0)};
 };

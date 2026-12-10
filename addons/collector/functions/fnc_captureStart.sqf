@@ -24,6 +24,7 @@ GVAR(role) = _role;
 GVAR(captureRows) = [];
 GVAR(captureRings) = [[[], 0.05], [[], 0.2]];
 GVAR(captureWatched) = [];
+GVAR(captureProjectiles) = [];
 GVAR(captureLastFlush) = diag_tickTime;
 GVAR(captureLastWorld) = diag_tickTime;
 GVAR(captureStamp) = 0;

@@ -26,7 +26,15 @@ if (isServer) then {[20, [daytime]] call FUNC(eventEmit)};
         _x setVariable [QGVAR(captureWatched), false];
     };
 } forEach GVAR(captureWatched);
+{
+    _x params ["_projectile", "_hitPartHandler", "_explosionHandler"];
+    if (!isNull _projectile) then {
+        _projectile removeEventHandler ["HitPart", _hitPartHandler];
+        _projectile removeEventHandler ["HitExplosion", _explosionHandler];
+    };
+} forEach GVAR(captureProjectiles);
 call FUNC(captureFlush);
 GVAR(captureActive) = false;
+GVAR(captureProjectiles) = [];
 GVAR(captureWatched) = [];
 GVAR(captureRings) = [];
