@@ -78,6 +78,9 @@ for (const rowMode of ['discard', 'empty']) {
   Object.assign(variant.scenario.ownerCapture, { truthLog: false, rowMode });
   module.exports[`owner-capture-rows-${rowMode}`] = variant;
 }
+const batch = accuracy(20);
+Object.assign(batch.scenario.ownerCapture, { truthLog: false, spread: false });
+module.exports['owner-capture-batch'] = batch;
 const schedulerCheck = accuracy(20);
 Object.assign(schedulerCheck.scenario.ownerCapture, { seconds: 5, pairs: 2 });
 module.exports['owner-capture-scheduler-check'] = schedulerCheck;

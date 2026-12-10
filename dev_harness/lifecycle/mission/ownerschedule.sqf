@@ -2,18 +2,19 @@ lc_ownerSchedule = [];
 lc_ownerCursor = 0;
 lc_ownerInterval = 1 / (lc_ownerCapture select 0);
 lc_ownerRowMode = lc_ownerCapture param [11, "keep"];
+lc_ownerSpread = lc_ownerCapture param [12, true];
 lc_fnc_ownerScheduleReset = {
     params ["_now"];
     private _objects = (missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x};
     lc_ownerSchedule = [];
-    {lc_ownerSchedule pushBack [_x, _now + _forEachIndex * lc_ownerInterval / ((count _objects) max 1), -1]} forEach _objects;
+    {lc_ownerSchedule pushBack [_x, _now + ([0, _forEachIndex * lc_ownerInterval / ((count _objects) max 1)] select lc_ownerSpread), -1]} forEach _objects;
     lc_ownerCursor = 0;
     lc_ownerDeferredUntil = -1;
 };
 lc_fnc_ownerScheduleFrame = {
     params ["_now", ["_benchmark", false]];
     private _count = count lc_ownerSchedule;
-    private _cap = if (_benchmark) then {_count} else {(ceil (1.5 * _count * (lc_ownerCapture select 0) * diag_deltaTime)) max 1};
+    private _cap = if (_benchmark || !lc_ownerSpread) then {_count} else {(ceil (1.5 * _count * (lc_ownerCapture select 0) * diag_deltaTime)) max 1};
     private _read = 0;
     private _late = 0;
     private _deferred = 0;
