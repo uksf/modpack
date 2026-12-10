@@ -44,7 +44,7 @@ lc_fnc_ownerExtFlush = {
 lc_fnc_ownerExtOpen = {
     if (lc_ownerExtOpen) exitWith {"ok"};
     private _run = missionNamespace getVariable ["lc_persistenceKey", "ownercap"];
-    private _producer = if (lc_ownerRole == "server" || {lc_ownerSlot == "server"}) then {1} else {if (lc_ownerSlot == "Jarvis") then {2} else {if (lc_ownerSlot == "Ultron") then {3} else {-1}}};
+    private _producer = if (lc_ownerRole == "server" || {lc_ownerSlot == "server"}) then {1} else {if (lc_ownerSlot == "Jarvis") then {2} else {if (lc_ownerSlot == "TheVision" || {lc_ownerSlot == "Ultron"}) then {3} else {-1}}};
     if (_producer < 1) exitWith {
         diag_log text format ["[LCOWNER] EXT open refused %1 %2", lc_ownerRole, lc_ownerSlot];
         "error: producer"
