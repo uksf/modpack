@@ -1,5 +1,7 @@
 if ((lc_ownerCapture select 4) > 0) exitWith {call compile preprocessFileLineNumbers "ownerheavy.sqf"};
 lc_ownerRows = [];
+lc_ownerTimes = [];
+call compile preprocessFileLineNumbers "ownerschedule.sqf";
 lc_ownerFps = [];
 lc_ownerLast = -1;
 lc_ownerFpsLast = -1;
@@ -41,18 +43,10 @@ if (isServer) then {
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
 private _rate = lc_ownerCapture select 0;
 private _seconds = lc_ownerCapture select 1;
-lc_ownerInterval = (1 / _rate) - 0.02;
+[diag_tickTime] call lc_fnc_ownerScheduleReset;
 lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     private _now = diag_tickTime;
-    if (_now - lc_ownerLast >= lc_ownerInterval) then {
-        lc_ownerLast = _now;
-        private _stamp = systemTimeUTC select [3, 4];
-        {
-            if (local _x) then {
-                lc_ownerRows pushBack [_stamp, netId _x, (getPosASL _x) apply {_x toFixed 2}, vectorDir _x, velocity _x, animationState _x, stance _x];
-            };
-        } forEach (missionNamespace getVariable ["lc_ownerObjects", []]);
-    };
+    [_now] call lc_fnc_ownerScheduleFrame;
     if (_now - lc_ownerFpsLast >= 1) then {
         lc_ownerFpsLast = _now;
         lc_ownerFps pushBack ["on", diag_fps, diag_fpsMin, diag_frameNo];

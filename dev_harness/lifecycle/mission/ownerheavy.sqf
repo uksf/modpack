@@ -1,6 +1,7 @@
 lc_ownerRows = [];
 lc_ownerFps = [];
 lc_ownerTimes = [];
+call compile preprocessFileLineNumbers "ownerschedule.sqf";
 lc_ownerNext = 0;
 lc_ownerFpsLast = -1;
 lc_ownerWindow = "off1";
@@ -77,24 +78,14 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now];
         if (lc_ownerStage < 3) then {
             lc_ownerWindow = ["off1", "on", "off2"] select lc_ownerStage;
-            if (lc_ownerStage == 1) then {lc_ownerNext = _now};
+            if (lc_ownerStage == 1) then {[_now] call lc_fnc_ownerScheduleReset};
         };
     };
     if (lc_ownerStage == 3) exitWith {
         removeMissionEventHandler ["EachFrame", lc_ownerHandler];
         lc_ownerDone = true;
     };
-    if (lc_ownerWindow == "on" && {_now >= lc_ownerNext}) then {
-        lc_ownerNext = (lc_ownerNext + lc_ownerInterval) max _now;
-        private _start = diag_tickTime;
-        private _stamp = systemTimeUTC select [3, 4];
-        {
-            if (local _x) then {
-                lc_ownerRows pushBack [_stamp, netId _x, (getPosASL _x) apply {_x toFixed 2}, vectorDir _x, velocity _x, animationState _x, stance _x];
-            };
-        } forEach (missionNamespace getVariable ["lc_ownerObjects", []]);
-        lc_ownerTimes pushBack ((diag_tickTime - _start) * 1000);
-    };
+    if (lc_ownerWindow == "on") then {[_now] call lc_fnc_ownerScheduleFrame};
     if (_now - lc_ownerFpsLast >= 1) then {
         lc_ownerFpsLast = _now;
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo];
@@ -109,5 +100,5 @@ diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 fps", _role, _slot, count lc_own
 {diag_log text format ["[LCOWNER] FPS %1", str _x]} forEach lc_ownerFps;
 diag_log text format ["[LCOWNER] END %1 %2 %3 fps", _role, _slot, count lc_ownerFps];
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 times", _role, _slot, count lc_ownerTimes];
-{diag_log text format ["[LCOWNER] TIME [%1]", _x]} forEach lc_ownerTimes;
+{diag_log text format ["[LCOWNER] TIME %1", str _x]} forEach lc_ownerTimes;
 diag_log text format ["[LCOWNER] END %1 %2 %3 times", _role, _slot, count lc_ownerTimes];
