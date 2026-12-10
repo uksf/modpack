@@ -92,6 +92,25 @@ test('pools alternating windows without counting off time as a capture gap', () 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('reports frame counts, deferred reads and benchmark cost without treating frame numbers as milliseconds', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-bench-test-'));
+  const file = path.join(dir, 'server.rpt');
+  try {
+    fs.writeFileSync(file, [
+      '[LCOWNER] BENCH server server 100 2',
+      '[LCOWNER] BEGIN server server 2 times',
+      '[LCOWNER] TIME [1000,30,2,3,1]',
+      '[LCOWNER] TIME [1001,40,1,4,1]',
+      '[LCOWNER] END server server 2 times',
+    ].join('\n'));
+    const [machine] = parse([file], 20, 30);
+    assert.deepEqual(machine.benchmark, { units: 100, iterations: 2000, elapsedSeconds: 2, microsecondsPerUnit: 10 });
+    assert.deepEqual(machine.scheduler, { unitsPerFrame: 35, late: 3, deferred: 7 });
+    assert.equal(machine.handlerMs, null);
+    assert.equal(machine.complete.times, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('detects duplicate timestamps and incomplete dumps', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-capture-test-'));
   const file = path.join(dir, 'server.rpt');

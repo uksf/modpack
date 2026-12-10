@@ -81,6 +81,7 @@ lc_ownerStage = 0;
 lc_ownerPairs = lc_ownerCapture param [8, 0];
 lc_ownerStages = if (lc_ownerPairs > 0) then {lc_ownerPairs * 2} else {3};
 lc_ownerTruthLocal = (missionNamespace getVariable ["lc_ownerTruth", []]) select {local (_x select 1)};
+isNil {call lc_fnc_ownerBenchmark};
 lc_ownerDone = false;
 lc_ownerWindowStart = diag_tickTime;
 diag_log text format ["[LCOWNER] WINDOW %1 %2 0 %3", _role, _slot, lc_ownerWindowStart];
@@ -103,7 +104,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     {
         _x params ["_kind", "_unit"];
         lc_ownerTruthRows pushBack [_now * 1000, _kind, netId _unit, (getPosASL _unit) apply {_x toFixed 4}, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage];
-    } forEach lc_ownerTruthLocal;
+    } forEach (if (lc_ownerCapture param [10, true]) then {lc_ownerTruthLocal} else {[]});
     if (lc_ownerPairs > 0 || {_now - lc_ownerFpsLast >= 1}) then {
         lc_ownerFpsLast = _now;
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo];

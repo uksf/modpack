@@ -49,7 +49,7 @@ function heavy(rateHz) {
         run.check(`${machine.role} ${machine.slot} captured ${expected} units`, units.length === expected && machine.complete.on && machine.complete.fps && machine.complete.times && !machine.complete.invalid, JSON.stringify(machine.summary));
         run.check(`${machine.role} ${machine.slot} capture quality`, units.length === expected && units.every(u => u.rate >= u.target * 0.9 && u.monotonic && u.maxGapMs !== null && u.maxGapMs <= 250), JSON.stringify(machine.summary));
         const windowsComplete = options.pairs ? machine.paired?.count === options.pairs : ['off1', 'on', 'off2'].every(window => machine.fps[window]);
-        run.check(`${machine.role} ${machine.slot} FPS windows and handler`, !!windowsComplete && !!machine.handlerMs, JSON.stringify({ fps: machine.fps, handlerMs: machine.handlerMs }));
+        run.check(`${machine.role} ${machine.slot} FPS windows and handler`, !!windowsComplete && !!machine.scheduler, JSON.stringify({ fps: machine.fps, handlerMs: machine.handlerMs }));
       }
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 0, player: run.scenario.player });
@@ -70,6 +70,9 @@ function accuracy(rateHz) {
 
 module.exports['owner-capture-o1'] = accuracy(20);
 module.exports['owner-capture-o1-10'] = accuracy(10);
+const captureOnly = accuracy(20);
+captureOnly.scenario.ownerCapture.truthLog = false;
+module.exports['owner-capture-only'] = captureOnly;
 const schedulerCheck = accuracy(20);
 Object.assign(schedulerCheck.scenario.ownerCapture, { seconds: 5, pairs: 2 });
 module.exports['owner-capture-scheduler-check'] = schedulerCheck;
