@@ -43,7 +43,7 @@ waitUntil {sleep 1; {_x params ["_group", "_owner"]; groupOwner _group != _owner
             private _offset = if (floor (_cycle / 6) mod 2 == 0) then {1} else {-1};
             private _pos = if (_kind == "near") then {(getPosATL _player) vectorAdd [_side * 60, _offset * 50, 0]} else {_anchor vectorAdd [_offset * 100, _offset * 100, 0]};
             [_group, 1] setWaypointPosition [_pos, 0];
-            _group setCurrentWaypoint [_group, 1];
+            [_group, [_group, 1]] remoteExecCall ["setCurrentWaypoint", _owner];
         } forEach _groups;
         _cycle = _cycle + 1;
         sleep 5;
