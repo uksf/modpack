@@ -75,17 +75,17 @@ impl<'a> Parser<'a> {
 
     fn string(&mut self) -> Option<Value> {
         self.bump()?;
-        let mut out = String::new();
+        let mut out = Vec::new();
         while let Some(byte) = self.bump() {
             if byte == b'"' {
                 if self.peek() == Some(b'"') {
                     self.bump();
-                    out.push('"');
+                    out.push(b'"');
                     continue;
                 }
-                return Some(Value::Str(out));
+                return String::from_utf8(out).ok().map(Value::Str);
             }
-            out.push(byte as char);
+            out.push(byte);
         }
         None
     }
@@ -215,7 +215,17 @@ pub fn stamp_parts(stamp: &str) -> [String; 4] {
 
 #[cfg(test)]
 mod stamp_tests {
-    use super::stamp_parts;
+    use super::{samples, stamp_parts};
+
+    #[test]
+    fn event_fields_preserve_unicode_and_quotes() {
+        let (rows, gaps) = samples(r#"[[14,"2:1","B_Soldier_F","WEST","Alpha","José ""Mac""","","","","","","","","",""]]"#);
+        assert_eq!(gaps, 0);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, "14");
+        assert_eq!(rows[0].id, "2:1");
+        assert_eq!(rows[0].dir[0], "José \"Mac\"");
+    }
 
     #[test]
     fn integer_milliseconds_and_legacy_array_are_decoded() {
