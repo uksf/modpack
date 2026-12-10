@@ -49,8 +49,13 @@ lc_fnc_ownerExtOpen = {
         diag_log text format ["[LCOWNER] EXT open refused %1 %2", lc_ownerRole, lc_ownerSlot];
         "error: producer"
     };
-    private _result = "uksf" callExtension ["collectOpen", [_run, _producer, lc_ownerRole]];
-    if (_result isEqualType []) then {_result = _result select 0};
+    private _result = "";
+    private _openUntil = diag_tickTime + 30;
+    waitUntil {
+        _result = "uksf" callExtension ["collectOpen", [_run, _producer, lc_ownerRole]];
+        if (_result isEqualType []) then {_result = _result select 0};
+        _result isEqualTo "ok" || {_result find "busy" < 0} || {diag_tickTime >= _openUntil}
+    };
     lc_ownerExtOpen = _result isEqualTo "ok";
     diag_log text format ["[LCOWNER] EXT open %1 producer %2", _result, _producer];
     _result
@@ -65,7 +70,7 @@ lc_fnc_ownerExtSeal = {
     waitUntil {
         _status = "uksf" callExtension ["collectStatus", []];
         if (_status isEqualType []) then {_status = _status select 0};
-        (_status find "sealed") >= 0 || {(_status find "error") >= 0} || {diag_tickTime >= _until}
+        (_status find """sealed""") == 2 || {(_status find """error""") == 2} || {diag_tickTime >= _until}
     };
     diag_log text format ["[LCOWNER] EXT %1", _status];
     lc_ownerExtOpen = false;
