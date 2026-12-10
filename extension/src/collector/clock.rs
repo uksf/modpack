@@ -3,16 +3,9 @@ use std::sync::Mutex;
 struct Sample {
     offset_ms: i64,
     rtt_ms: u32,
-    known: bool,
-    taken: u32,
 }
 
-static CLOCK: Mutex<Sample> = Mutex::new(Sample {
-    offset_ms: 0,
-    rtt_ms: 0,
-    known: false,
-    taken: 0,
-});
+static CLOCK: Mutex<Sample> = Mutex::new(Sample { offset_ms: 0, rtt_ms: 0 });
 
 pub fn snapshot() -> (i64, u32) {
     let sample = CLOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -23,8 +16,6 @@ pub fn store(offset_ms: i64, rtt_ms: u32) {
     let mut sample = CLOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     sample.offset_ms = offset_ms;
     sample.rtt_ms = rtt_ms;
-    sample.known = true;
-    sample.taken = sample.taken.saturating_add(1);
 }
 
 pub fn prefer(current: Option<(i64, u32)>, sample: (i64, u32)) -> (i64, u32) {
