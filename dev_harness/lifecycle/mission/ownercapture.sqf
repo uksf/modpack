@@ -3,7 +3,6 @@ lc_ownerRows = [];
 lc_ownerTimes = [];
 call compile preprocessFileLineNumbers "ownerschedule.sqf";
 lc_ownerFps = [];
-lc_ownerLast = -1;
 lc_ownerFpsLast = -1;
 private _role = if (isServer) then {"server"} else {if (hasInterface) then {"client"} else {"hc"}};
 waitUntil {sleep 1; isServer || {!isNull player}};
@@ -41,7 +40,6 @@ if (isServer) then {
     missionNamespace setVariable ["lc_ownerStart", true, true];
 };
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
-private _rate = lc_ownerCapture select 0;
 private _seconds = lc_ownerCapture select 1;
 [diag_tickTime] call lc_fnc_ownerScheduleReset;
 lc_ownerHandler = addMissionEventHandler ["EachFrame", {
@@ -67,3 +65,6 @@ diag_log text format ["[LCOWNER] END %1 %2 %3 on", _role, _slot, count lc_ownerR
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 fps", _role, _slot, count lc_ownerFps];
 {diag_log text format ["[LCOWNER] FPS %1", str _x]} forEach lc_ownerFps;
 diag_log text format ["[LCOWNER] END %1 %2 %3 fps", _role, _slot, count lc_ownerFps];
+diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 times", _role, _slot, count lc_ownerTimes];
+{diag_log text format ["[LCOWNER] TIME %1", str _x]} forEach lc_ownerTimes;
+diag_log text format ["[LCOWNER] END %1 %2 %3 times", _role, _slot, count lc_ownerTimes];

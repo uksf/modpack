@@ -45,13 +45,20 @@ async function analyze(files, rate) {
     }
   }
   const rows = [];
+  const motion = {};
   for (const [kind, entries] of Object.entries(groups)) {
+    let sum = 0, count = 0, stopped = 0, max = 0;
+    for (const entry of entries) for (const frame of entry.frames) {
+      const speed = Math.hypot(...frame.velocity) * 3.6;
+      sum += speed; count++; if (speed < 1) stopped++; max = Math.max(max, speed);
+    }
+    motion[kind] = { frames: count, meanKmh: count ? sum / count : null, maxKmh: count ? max : null, stoppedFraction: count ? stopped / count : null };
     for (const gridRate of [10, 20]) {
       rows.push(...scoreGroups(entries.map(entry => ({ frames: entry.frames, samples: decimate(entry.frames, gridRate) })), kind, gridRate).map(row => ({ source: 'grid', ...row })));
       if (gridRate === rate) rows.push(...scoreGroups(entries, kind, rate).map(row => ({ source: 'scheduler', ...row })));
     }
   }
-  return { rows, issues };
+  return { rows, motion, issues };
 }
 
 if (require.main === module) {

@@ -10,6 +10,21 @@ function percentile(values, fraction) {
   return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)];
 }
 
+function* lines(file) {
+  const fd = fs.openSync(file, 'r');
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
+  let pending = '';
+  try {
+    for (let n; (n = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0;) {
+      pending += buffer.toString('latin1', 0, n);
+      const parts = pending.split('\n');
+      pending = parts.pop();
+      yield* parts;
+    }
+    if (pending) yield pending;
+  } finally { fs.closeSync(fd); }
+}
+
 function parse(files, target, seconds) {
   const machines = [];
   for (const file of files) {
@@ -17,7 +32,7 @@ function parse(files, target, seconds) {
     let current = null;
     const entries = {};
     const entryFor = (role, slot) => entries[`${role}:${slot}`] ||= { role, slot, rows: [], fps: [], times: [], ticks: {}, complete: {} };
-    for (const line of fs.readFileSync(file, 'latin1').split(/\r?\n/)) {
+    for (const line of lines(file)) {
       const boundary = line.match(/\[LCOWNER\] WINDOW (\S+) (\S+) (\d+) ([\d.]+)/);
       if (boundary) {
         entryFor(boundary[1], boundary[2]).ticks[boundary[3]] = +boundary[4];

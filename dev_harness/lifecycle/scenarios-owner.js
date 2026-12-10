@@ -42,16 +42,17 @@ function heavy(rateHz) {
       const options = run.scenario.ownerCapture;
       const report = parse(logs.map(log => log.file), options.rateHz, options.seconds);
       fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'ownercapture.json'), JSON.stringify(report, null, 2));
-      run.check('capture reports all machines', report.length === 2 + run.scenario.headlessClients, JSON.stringify(report.map(m => [m.role, m.slot])));
+      run.check('capture reports all machines', report.length === 1 + run.scenario.headlessClients + Number(run.scenario.player), JSON.stringify(report.map(m => [m.role, m.slot])));
       for (const machine of report) {
         const units = Object.values(machine.units);
         const expected = machine.role === 'client' ? 1 : options.groups * options.infantry + options.vehicles * 2;
         run.check(`${machine.role} ${machine.slot} captured ${expected} units`, units.length === expected && machine.complete.on && machine.complete.fps && machine.complete.times && !machine.complete.invalid, JSON.stringify(machine.summary));
         run.check(`${machine.role} ${machine.slot} capture quality`, units.length === expected && units.every(u => u.rate >= u.target * 0.9 && u.monotonic && u.maxGapMs !== null && u.maxGapMs <= 250), JSON.stringify(machine.summary));
-        run.check(`${machine.role} ${machine.slot} FPS windows and handler`, ['off1', 'on', 'off2'].every(window => machine.fps[window]) && !!machine.handlerMs, JSON.stringify({ fps: machine.fps, handlerMs: machine.handlerMs }));
+        const windowsComplete = options.pairs ? machine.paired?.count === options.pairs : ['off1', 'on', 'off2'].every(window => machine.fps[window]);
+        run.check(`${machine.role} ${machine.slot} FPS windows and handler`, !!windowsComplete && !!machine.handlerMs, JSON.stringify({ fps: machine.fps, handlerMs: machine.handlerMs }));
       }
       await run.stop();
-      await afterShutdown(run, ctx, { boxes: 0, player: true });
+      await afterShutdown(run, ctx, { boxes: 0, player: run.scenario.player });
     },
   };
 }

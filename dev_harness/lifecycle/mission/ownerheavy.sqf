@@ -4,7 +4,6 @@ lc_ownerTimes = [];
 call compile preprocessFileLineNumbers "ownerschedule.sqf";
 call compile preprocessFileLineNumbers "ownertruth.sqf";
 lc_ownerTruthRows = [];
-lc_ownerNext = 0;
 lc_ownerFpsLast = -1;
 lc_ownerWindow = "off1";
 private _role = if (isServer) then {"server"} else {if (hasInterface) then {"client"} else {"hc"}};
