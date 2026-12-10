@@ -6,8 +6,11 @@ mod producer_id;
 mod queue;
 mod recover;
 mod spool;
+mod token;
 mod upload;
 mod uploader;
+
+pub use token::{collect_issue_token, collect_token_result};
 
 #[cfg(test)]
 #[path = "spool_tests.rs"]

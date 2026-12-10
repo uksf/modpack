@@ -1,0 +1,41 @@
+#include "script_component.hpp"
+/*
+    Author:
+        UKSF
+
+    Description:
+        Start local capture when the server admits this machine.
+
+    Parameter(s):
+        0: Run id <STRING>
+        1: Producer id <NUMBER>
+        2: Upload token, empty until the API answers <STRING>
+
+    Return Value:
+        None
+
+    Example:
+        ["run", 2, ""] call uksf_collector_fnc_clientAdmit
+*/
+params [["_runId", "", [""]], ["_producerId", 0, [0]], ["_token", "", [""]]];
+
+if (_runId isEqualTo "" || {_producerId < 1}) exitWith {};
+if (isServer && {!hasInterface}) exitWith {};
+
+private _probe = "uksf" callExtension "collectStatus";
+if (_probe isEqualTo "") exitWith {
+    [_producerId] call FUNC(alertMissing);
+    [QGVAR(admitAck), [_producerId, false]] call CBA_fnc_serverEvent;
+};
+
+private _role = "client";
+if (!hasInterface && {!isServer}) then {
+    _role = "hc";
+};
+private _started = [_runId, _producerId, _role] call FUNC(captureStart);
+if (_token isNotEqualTo "") then {
+    "uksf" callExtension ["collectToken", [_token]];
+};
+if (_started || {missionNamespace getVariable [QGVAR(captureActive), false]}) then {
+    [QGVAR(admitAck), [_producerId, _token isNotEqualTo ""]] call CBA_fnc_serverEvent;
+};
