@@ -37,7 +37,7 @@ if (t >= 12000 && t < 14000)
     keys .= "a"
 if (t >= 20000 && t < 22000)
     keys .= "d"
-if (t >= 22000 && t < 24000)
+if ((t >= 22000 && t < 24000) || (t >= 26000 && t < 26200) || (t >= 28000 && t < 28200))
     keys .= "s"
 if (t >= 25000 && t < 27000)
     keys .= "a"
@@ -53,7 +53,7 @@ for key, scan in {w:"011", a:"01E", s:"01F", d:"020", q:"02A"} {
         held.Delete(key)
     }
 }
-for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan:"02C"}, {at:21000, scan:"01F"}, {at:25000, scan:"01F"}] {
+for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan:"02C"}] {
     if (t >= action.at && !fired[i]) {
         SendInput, % "{sc" action.scan "}"
         fired[i] := 1
