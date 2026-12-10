@@ -1,0 +1,12 @@
+PREP(admitBegin);
+PREP(admitJoin);
+PREP(admitLeave);
+PREP(admitOwner);
+PREP(admitDeliver);
+PREP(admitWatch);
+PREP(admitAck);
+PREP(admitExtension);
+PREP(clientAdmit);
+PREP(alertMissing);
+PREP(alertRaise);
+PREP(alertHint);
