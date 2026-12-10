@@ -9,10 +9,8 @@ for spec in "$@"; do
     unit="flops-perf-ownercap-r2-$id"
     sudo -u uksf cp "$base/inputs/$pbo" "$base/inputs/owner20.pbo"
     echo "START $id $(date -Is)"
-    systemd-run --wait --unit="$unit" -p User=uksf -p Group=uksf -p KillMode=control-group -p RuntimeMaxSec=1100 -p WorkingDirectory="$base" /bin/bash "$base/ownercap-run.sh" "r2-$id" 20 || exit 1
-    code=$(systemctl show "$unit" -p ExecMainCode --value)
-    status=$(systemctl show "$unit" -p ExecMainStatus --value)
-    result=$(systemctl show "$unit" -p Result --value)
-    echo "END $id result=$result code=$code status=$status $(date -Is)"
-    [[ $result == success && $code == 1 && $status == 0 ]] || exit 1
+    output=$(systemd-run --wait --collect --unit="$unit" -p User=uksf -p Group=uksf -p KillMode=control-group -p RuntimeMaxSec=1100 -p WorkingDirectory="$base" /bin/bash "$base/ownercap-run.sh" "r2-$id" 20 2>&1) || { printf '%s\n' "$output"; exit 1; }
+    printf '%s\n' "$output"
+    [[ $output == *"Main processes terminated with: code=exited, status=0/SUCCESS"* ]] || exit 1
+    echo "END $id $(date -Is)"
 done
