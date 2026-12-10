@@ -14,6 +14,7 @@ mod raw;
 #[cfg(windows)]
 mod client_commands;
 mod commands;
+mod collector;
 mod config;
 mod delivery;
 mod file_export;
