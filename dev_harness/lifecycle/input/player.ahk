@@ -9,6 +9,8 @@ parent := A_Args[2]
 stopFile := A_Args[3]
 started := A_TickCount
 held := {}
+fired := {}
+lastT := 0
 OnExit, Release
 WinActivate, ahk_pid %pid%
 SetTimer, Drive, 20
@@ -23,6 +25,9 @@ if !WinActive("ahk_pid " pid) {
     return
 }
 t := Mod(A_TickCount - started, 30000)
+if (t < lastT)
+    fired := {}
+lastT := t
 keys := ""
 if (t < 12000 || (t >= 14000 && t < 20000) || (t >= 25000 && t < 29000))
     keys .= "w"
@@ -48,9 +53,11 @@ for key, scan in {w:"011", a:"01E", s:"01F", d:"020", q:"02A"} {
         held.Delete(key)
     }
 }
-for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan:"02E"}] {
-    if (t >= action.at && t < action.at + 20)
+for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan:"02E"}, {at:15500, scan:"02E"}] {
+    if (t >= action.at && !fired[i]) {
         SendInput, % "{sc" action.scan "}"
+        fired[i] := 1
+    }
 }
 if ((t >= 2000 && t < 2200) || (t >= 16000 && t < 16200))
     DllCall("mouse_event", "UInt", 1, "Int", 600, "Int", 0, "UInt", 0, "UPtr", 0)
