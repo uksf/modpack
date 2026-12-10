@@ -90,3 +90,10 @@ module.exports['owner-capture-infantry5'] = infantry5;
 const schedulerCheck = accuracy(20);
 Object.assign(schedulerCheck.scenario.ownerCapture, { seconds: 5, pairs: 2 });
 module.exports['owner-capture-scheduler-check'] = schedulerCheck;
+
+for (const rowMode of ['keep', 'ext', 'ext100']) {
+  const variant = accuracy(20);
+  Object.assign(variant.scenario.ownerCapture, { truthLog: true, infantryHz: 5, rowMode });
+  variant.description = 'Collector hand-off ' + rowMode;
+  module.exports['owner-capture-collector-' + rowMode] = variant;
+}

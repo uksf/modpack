@@ -91,7 +91,11 @@ fn init() -> Extension {
         .command("devRunOpen", commands::dev_run_open)
         .command("devRunChunk", commands::dev_run_chunk)
         .command("devRunLog", commands::dev_run_log)
-        .command("devRunFinish", commands::dev_run_finish);
+        .command("devRunFinish", commands::dev_run_finish)
+        .command("collectOpen", collector::collect_open)
+        .command("collect", collector::collect)
+        .command("collectSeal", collector::collect_seal)
+        .command("collectStatus", collector::collect_status);
     #[cfg(windows)]
     let builder = client_commands::register(builder);
     builder.finish()

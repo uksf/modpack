@@ -87,6 +87,10 @@ lc_ownerStages = if (lc_ownerPairs > 0) then {lc_ownerPairs * 2} else {3};
 lc_ownerTruthLocal = (missionNamespace getVariable ["lc_ownerTruth", []]) select {local (_x select 1)};
 if (hasInterface && {lc_ownerCapture param [13, false]}) then {lc_ownerTruthLocal pushBack ["player", player]};
 isNil {call lc_fnc_ownerBenchmark};
+if (lc_ownerExt) then {
+    call lc_fnc_ownerExtSeal;
+    call lc_fnc_ownerExtOpen;
+};
 lc_ownerDone = false;
 lc_ownerWindowStart = diag_tickTime;
 diag_log text format ["[LCOWNER] WINDOW %1 %2 0 %3", _role, _slot, lc_ownerWindowStart];
@@ -98,7 +102,8 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now];
         if (lc_ownerStage < lc_ownerStages) then {
             lc_ownerWindow = if (lc_ownerPairs > 0) then {if (lc_ownerStage mod 2 == 0) then {format ["off%1", 1 + floor (lc_ownerStage / 2)]} else {format ["on%1", 1 + floor (lc_ownerStage / 2)]}} else {["off1", "on", "off2"] select lc_ownerStage};
-            if (lc_ownerStage mod 2 == 1) then {[_now] call lc_fnc_ownerScheduleReset};
+            if (lc_ownerExt && {lc_ownerStage mod 2 == 0}) then {call lc_fnc_ownerExtFlush};
+        if (lc_ownerStage mod 2 == 1) then {[_now] call lc_fnc_ownerScheduleReset};
         };
     };
     if (lc_ownerStage == lc_ownerStages) exitWith {
@@ -116,6 +121,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     };
 }];
 waitUntil {sleep 0.1; lc_ownerDone};
+if (lc_ownerExt) then {call lc_fnc_ownerExtSeal};
 sleep 10;
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 on", _role, _slot, count lc_ownerRows];
 {diag_log text format ["[LCOWNER] ROW %1", str _x]} forEach lc_ownerRows;
