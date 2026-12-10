@@ -75,7 +75,7 @@ pub fn begin_flush(timeout: Duration) {
 }
 
 pub fn flush_label(writer_state: &str) -> String {
-    let deadline = lock(&FLUSH).clone();
+    let deadline = *lock(&FLUSH);
     judge(deadline, writer_state, PENDING.load(Ordering::Relaxed), scan_current(), Instant::now()).to_string()
 }
 

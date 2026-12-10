@@ -56,12 +56,14 @@ impl Uploader {
         Self::new(root, Duration::ZERO)
     }
 
+    #[cfg(test)]
     pub fn configure(&mut self, role: &str, base_url: &str, token: &str) {
         self.role = role.to_string();
         self.base_url = base_url.trim_end_matches('/').to_string();
         self.token = token.trim().to_string();
     }
 
+    #[cfg(test)]
     pub fn token_state(&self) -> &'static str {
         token_label(&self.role, &self.token, self.auth_failed)
     }
@@ -70,6 +72,7 @@ impl Uploader {
         &self.last_error
     }
 
+    #[cfg(test)]
     pub fn acknowledged(&self) -> u64 {
         self.acknowledged
     }
