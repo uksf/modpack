@@ -44,23 +44,26 @@ if (!isServer) exitWith {};
 
     private _origin = [14620, 16820, 0];
     private _group = createGroup west;
-    _group setVariable ["acex_headless_blacklist", true, true];
     private _shooter = _group createUnit ["B_Soldier_F", _origin, [], 0, "NONE"];
     private _mate = _group createUnit ["B_Soldier_F", _origin vectorAdd [2, 0, 0], [], 0, "NONE"];
     _shooter allowDamage false;
     _mate allowDamage false;
-    private _vehicle = createVehicle ["C_Offroad_01_F", _origin vectorAdd [8, 0, 0], [], 0, "NONE"];
+    private _vehicle = createVehicle ["B_MRAP_01_F", _origin vectorAdd [8, 0, 0], [], 0, "NONE"];
     missionNamespace setVariable ["m5m7_vehicle", _vehicle, true];
     _shooter moveInDriver _vehicle;
-    _mate moveInCargo _vehicle;
+    _mate moveInGunner _vehicle;
     sleep 1;
-    _shooter action ["MoveToCargo", _vehicle, 1];
+    _shooter moveInGunner _vehicle;
+    _mate moveInDriver _vehicle;
     sleep 1;
     moveOut _shooter;
     sleep 1;
     _shooter addMagazine "HandGrenade";
+    _shooter addMagazine "1Rnd_HE_Grenade_shell";
+    _shooter addWeapon "arifle_MX_GL_F";
     _shooter selectWeapon "Throw";
     _shooter forceWeaponFire ["Throw", "HandGrenadeMuzzle"];
+    _shooter fire ["arifle_MX_GL_F", "EGLM", "1Rnd_HE_Grenade_shell"];
     sleep 8;
     ["ace_vehicle_damage_damageApplied", [_vehicle, "hitengine", 0.4, 0.1, objNull, _shooter]] call CBA_fnc_localEvent;
     ["ace_cardiacArrest", [_shooter, true]] call CBA_fnc_localEvent;
@@ -76,19 +79,30 @@ if (!isServer) exitWith {};
         diag_log "[M5M7] building none";
     };
     sleep 2;
-    private _clients = (entities "HeadlessClient_F") select {isPlayer _x};
-    if (_clients isNotEqualTo []) then {
-        private _owner = owner (_clients select 0);
-        _group setGroupOwner _owner;
-        sleep 3;
-        diag_log format ["[M5M7] handoff %1", groupOwner _group];
-        private _back = diag_tickTime + 180;
-        waitUntil {sleep 1; groupOwner _group == 2 || {diag_tickTime > _back}};
-        diag_log format ["[M5M7] handoff back %1", groupOwner _group];
-    } else {
-        diag_log "[M5M7] handoff none";
+    private _ready = diag_tickTime + 120;
+    waitUntil {sleep 1; count (missionNamespace getVariable ["lc_hcNamesReady", []]) >= 1 || {diag_tickTime > _ready}};
+    private _owner = 2;
+    {
+        private _id = owner _x;
+        if (_id > 2) then {_owner = _id};
+    } forEach ((entities "HeadlessClient_F") select {isPlayer _x});
+    diag_log format ["[M5M7] hc owner %1 ready %2", _owner, count (missionNamespace getVariable ["lc_hcNamesReady", []])];
+    if (_owner > 2) then {
+        private _moved = false;
+        private _give = diag_tickTime + 30;
+        while {groupOwner _group == 2 && {diag_tickTime < _give}} do {
+            _moved = _group setGroupOwner _owner;
+            sleep 1;
+        };
+        diag_log format ["[M5M7] handoff %1 moved %2", groupOwner _group, _moved];
     };
-    sleep 15;
+    private _playerDeadline = diag_tickTime + 360;
+    waitUntil {
+        sleep 1;
+        ({alive _x && {!(_x isKindOf "HeadlessClient_F")}} count allPlayers > 0) || {diag_tickTime > _playerDeadline}
+    };
+    diag_log format ["[M5M7] players %1", {alive _x && {!(_x isKindOf "HeadlessClient_F")}} count allPlayers];
+    sleep 90;
     ["uksf_persistence_shutdownStarted"] call CBA_fnc_globalEvent;
     sleep 3;
     ["uksf_api_missionEnding"] call CBA_fnc_globalEvent;
