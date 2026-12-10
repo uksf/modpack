@@ -48,9 +48,9 @@ private _sealReply = ("uksf" callExtension ["collectSeal", []])#0;
 
     if (_sealStatus != "sealed" && {diag_tickTime < _deadline}) exitWith {};
     if (_sealStatus != "sealed") then {
-        _sealStatus = if (_sealStatus == "error") then {_sealReply} else {"timeout"};
+        _sealStatus = if ((_sealReply select [0, 5]) == "error") then {_sealReply} else {"timeout"};
     };
-    if (_flushState == "pending") exitWith {};
+    if (_role == "client" && {_sealStatus == "sealed"} && {_flushState != "acked"} && {diag_tickTime < _flushDeadline}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
     [QGVAR(sealResult), [_producerId, _sealStatus, _flushState, _dropped]] call CBA_fnc_serverEvent;
