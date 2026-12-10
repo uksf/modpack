@@ -15,6 +15,9 @@ if (isServer) then {
     if (missionNamespace getVariable ["lc_player", false]) then {
         waitUntil {sleep 1; {alive _x && {!(_x isKindOf "HeadlessClient_F")}} count allPlayers > 0};
     };
+    if (lc_ownerCapture param [13, false]) then {
+        call compile preprocessFileLineNumbers "ownerplayer.sqf";
+    } else {
     private _owners = [2];
     {_owners pushBackUnique owner _x} forEach ((entities "HeadlessClient_F") select {isPlayer _x});
     private _objects = [];
@@ -71,6 +74,7 @@ if (isServer) then {
     sleep (lc_ownerCapture select 6);
     { _x params ["_vehicle", "_owner"]; diag_log text format ["[LCOWNER] OWNER %1 expected=%2 actual=%3", netId _vehicle, _owner, owner _vehicle] } forEach _vehicleOwners;
     missionNamespace setVariable ["lc_ownerStart", true, true];
+    };
 };
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
 lc_ownerInterval = 1 / (lc_ownerCapture select 0);
@@ -81,6 +85,7 @@ lc_ownerStage = 0;
 lc_ownerPairs = lc_ownerCapture param [8, 0];
 lc_ownerStages = if (lc_ownerPairs > 0) then {lc_ownerPairs * 2} else {3};
 lc_ownerTruthLocal = (missionNamespace getVariable ["lc_ownerTruth", []]) select {local (_x select 1)};
+if (hasInterface && {lc_ownerCapture param [13, false]}) then {lc_ownerTruthLocal pushBack ["player", player]};
 isNil {call lc_fnc_ownerBenchmark};
 lc_ownerDone = false;
 lc_ownerWindowStart = diag_tickTime;
@@ -103,11 +108,11 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     if (lc_ownerStage mod 2 == 1) then {[_now] call lc_fnc_ownerScheduleFrame};
     {
         _x params ["_kind", "_unit"];
-        lc_ownerTruthRows pushBack [_now * 1000, _kind, netId _unit, (getPosASL _unit) apply {_x toFixed 4}, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage];
+        lc_ownerTruthRows pushBack [_now * 1000, _kind, netId _unit, (getPosASL _unit) apply {_x toFixed 4}, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage, if (lc_ownerCapture param [13, false]) then {_unit distance2D (missionNamespace getVariable ["lc_ownerPlayer", _unit])} else {-1}];
     } forEach (if (lc_ownerCapture param [10, true]) then {lc_ownerTruthLocal} else {[]});
     if (lc_ownerPairs > 0 || {_now - lc_ownerFpsLast >= 1}) then {
         lc_ownerFpsLast = _now;
-        lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo];
+        lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo, diag_deltaTime * 1000];
     };
 }];
 waitUntil {sleep 0.1; lc_ownerDone};

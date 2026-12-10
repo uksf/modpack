@@ -1,0 +1,29 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { proof, steps, fpsReport, analyze } = require('./player-report');
+
+const frame = (time, x, animation = 'amovpercmstpsraswrfldnon', direction = [0, 1, 0]) => ({ time, position: [x, 0, 0], velocity: [0, 0, 0], direction, animation, stage: 1, playerDistance: 80, kind: 'player', id: 'p' });
+
+test('refuses to score a stationary player', () => {
+  const complete = { truth: { ended: true, expected: 2, actual: 2 }, on: { ended: true, expected: 0, actual: 0 }, fps: { ended: true, expected: 0, actual: 0 } };
+  const report = analyze([{ role: 'client', truth: [frame(0, 0), frame(100, 0)], rows: [], fps: [], complete }]);
+  assert.equal(report.inputProof.pass, false);
+  assert.deepEqual(report.scores, []);
+  assert.equal(report.steps[0].zeroShare, 1);
+});
+
+test('proves disjoint sharp turns, stance changes and distance', () => {
+  const frames = Array.from({ length: 24 }, (_, i) => frame(i * 300, i * 20, i === 0 ? 'AmovPercMevaSrasWrflDf' : i === 1 ? 'AmovPknlMstp' : i === 2 ? 'AmovPpneMstp' : 'standing', i % 2 ? [0, -1, 0] : [0, 1, 0]));
+  const result = proof(frames);
+  assert.equal(result.pass, true);
+  assert.equal(result.metres, 460);
+  assert.equal(result.turnsOver90InHalfSecond, 12);
+  assert.equal(steps(frames).median, 20);
+});
+
+test('uses actual frame time and two adjacent off windows', () => {
+  const report = fpsReport([['off1', 50, 40, 1, 20], ['on1', 40, 30, 2, 25], ['off2', 50, 40, 3, 20]]);
+  assert.equal(report.pooled.off.mean, 50);
+  assert.equal(report.pooled.on.p5, 40);
+  assert.equal(report.pairedMeanMs, 5);
+});

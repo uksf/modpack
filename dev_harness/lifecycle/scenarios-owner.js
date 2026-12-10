@@ -57,6 +57,7 @@ function heavy(rateHz) {
   };
 }
 
+module.exports['owner-capture-player'] = require('./scenario-player');
 module.exports['owner-capture-heavy'] = heavy(20);
 module.exports['owner-capture-heavy-10'] = heavy(10);
 
