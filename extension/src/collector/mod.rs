@@ -2,6 +2,7 @@ mod clock;
 mod format;
 mod frame;
 mod parse;
+mod producer_id;
 mod queue;
 mod recover;
 mod spool;
@@ -87,13 +88,14 @@ fn drop_rows(shared: &Shared, rows: &str) -> String {
     shared.dropped.load(Ordering::Relaxed).to_string()
 }
 
-pub fn collect_open(run_id: Raw, producer_id: Raw, role: Raw) -> String {
-    if !parse::safe_id(&run_id.0) || !parse::safe_id(&producer_id.0) || !parse::safe_id(&role.0) {
+pub fn collect_open(run_id: Raw, producer_id: producer_id::ProducerId, role: Raw) -> String {
+    let producer_name = producer_id.path_name();
+    if !parse::safe_id(&run_id.0) || !parse::safe_id(&role.0) {
         return "error: invalid id".to_string();
     }
     let root = base_dir();
     upload::ensure_started(&root, &role.0);
-    let dir = root.join(&run_id.0).join(&producer_id.0);
+    let dir = root.join(&run_id.0).join(&producer_name);
     let mut guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(runtime) = guard.as_ref() {
         let state = runtime.shared.state();
@@ -111,7 +113,7 @@ pub fn collect_open(run_id: Raw, producer_id: Raw, role: Raw) -> String {
     let thread_shared = Arc::clone(&shared);
     let thread_root = root;
     let run = run_id.0.clone();
-    let producer = producer_id.0.clone();
+    let producer = producer_name;
     let role_name = role.0.clone();
     std::thread::spawn(move || writer_main(rx, thread_root, run, producer, role_name, thread_shared, ready_tx));
     match ready_rx.recv_timeout(Duration::from_secs(10)) {

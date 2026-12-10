@@ -23,7 +23,7 @@ function sqfValue(value) {
   if (typeof value === 'string') return `"${value.replace(/"/g, '""')}"`;
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) return `[${value.map(sqfValue).join(',')}]`;
-  if (value && typeof value === 'object') return sqfValue([value.rateHz, value.seconds, !!value.off, value.infantry ?? 4, value.groups ?? 0, value.vehicles ?? 0, value.settle ?? 15, value.budgetMs ?? 0.3, value.pairs ?? 0, !!value.truth, value.truthLog !== false, value.rowMode ?? 'keep', value.spread !== false, !!value.playerTest, value.infantryHz ?? 0]);
+  if (value && typeof value === 'object') return sqfValue([value.rateHz, value.seconds, !!value.off, value.infantry ?? 4, value.groups ?? 0, value.vehicles ?? 0, value.settle ?? 15, value.budgetMs ?? 0.3, value.pairs ?? 0, !!value.truth, value.truthLog !== false, value.rowMode ?? 'ext100', value.spread !== false, !!value.playerTest, value.infantryHz ?? 0]);
   return String(value);
 }
 

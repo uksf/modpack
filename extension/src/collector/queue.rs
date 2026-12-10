@@ -35,7 +35,7 @@ pub fn list_jobs(root: &Path) -> Vec<Job> {
         };
         for producer in producers.flatten() {
             let producer_id = producer.file_name().to_string_lossy().into_owned();
-            if !parse::safe_id(&producer_id) || !is_dir(&producer) {
+            if !super::producer_id::integer_dir_name(&producer_id) || !is_dir(&producer) {
                 continue;
             }
             push_files(&mut jobs, &producer, &run_id, &producer_id);

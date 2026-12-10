@@ -5,6 +5,7 @@ call compile preprocessFileLineNumbers "ownerschedule.sqf";
 call compile preprocessFileLineNumbers "ownertruth.sqf";
 lc_ownerTruthRows = [];
 lc_ownerFpsLast = -1;
+lc_ownerStatusLast = -1;
 lc_ownerWindow = "off1";
 private _role = if (isServer) then {"server"} else {if (hasInterface) then {"client"} else {"hc"}};
 waitUntil {sleep 1; isServer || {!isNull player}};
@@ -123,6 +124,12 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     if (lc_ownerPairs > 0 || {_now - lc_ownerFpsLast >= 1}) then {
         lc_ownerFpsLast = _now;
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo, diag_deltaTime * 1000];
+    };
+    if (lc_ownerExt && {_now - lc_ownerStatusLast >= 5}) then {
+        lc_ownerStatusLast = _now;
+        private _status = "uksf" callExtension ["collectStatus", []];
+        if (_status isEqualType []) then {_status = _status select 0};
+        diag_log text format ["[LCOWNER] STATUS %1 %2 %3", lc_ownerRole, lc_ownerSlot, _status];
     };
 }];
 waitUntil {sleep 0.1; lc_ownerDone};

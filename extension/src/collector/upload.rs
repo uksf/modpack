@@ -240,3 +240,7 @@ fn sqf_string(value: &str) -> String {
 #[cfg(test)]
 #[path = "upload_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "upload_id_tests.rs"]
+mod id_tests;

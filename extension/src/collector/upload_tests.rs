@@ -252,16 +252,17 @@ fn clock_offset_aligns_local_time_to_the_server_sample() {
 }
 
 #[test]
-fn string_producer_id_matches_a_string_receipt() {
+fn string_producer_directory_is_not_uploaded() {
     let root = spool("textid");
     let dir = root.join("run1").join("server-server");
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("000001.seg");
     fs::write(&path, b"text-id").unwrap();
-    let (port, handle) = serve(vec![Act::Commit]);
-    uploader(&root, port, "server", "").tick(Instant::now());
-    handle.join().unwrap();
-    assert!(!path.exists());
+    let mut uploader = Uploader::immediate(root);
+    uploader.configure("server", "http://127.0.0.1:9", "");
+    uploader.tick(Instant::now());
+    assert!(path.exists());
+    assert_eq!(uploader.acknowledged(), 0);
 }
 
 #[test]

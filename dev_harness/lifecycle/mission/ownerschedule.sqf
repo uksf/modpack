@@ -1,7 +1,7 @@
 lc_ownerRings = [];
 lc_ownerInterval = 1 / (lc_ownerCapture select 0);
 lc_ownerInfantryHz = lc_ownerCapture param [14, 0];
-lc_ownerRowMode = lc_ownerCapture param [11, "keep"];
+lc_ownerRowMode = lc_ownerCapture param [11, "ext100"];
 lc_ownerSpread = lc_ownerCapture param [12, true];
 lc_ownerExt = lc_ownerRowMode in ["ext", "ext100"];
 lc_ownerExtRows = [];
@@ -44,11 +44,15 @@ lc_fnc_ownerExtFlush = {
 lc_fnc_ownerExtOpen = {
     if (lc_ownerExtOpen) exitWith {"ok"};
     private _run = missionNamespace getVariable ["lc_persistenceKey", "ownercap"];
-    private _producer = format ["%1-%2", lc_ownerRole, lc_ownerSlot];
+    private _producer = if (lc_ownerRole == "server" || {lc_ownerSlot == "server"}) then {1} else {if (lc_ownerSlot == "Jarvis") then {2} else {if (lc_ownerSlot == "Ultron") then {3} else {-1}}};
+    if (_producer < 1) exitWith {
+        diag_log text format ["[LCOWNER] EXT open refused %1 %2", lc_ownerRole, lc_ownerSlot];
+        "error: producer"
+    };
     private _result = "uksf" callExtension ["collectOpen", [_run, _producer, lc_ownerRole]];
     if (_result isEqualType []) then {_result = _result select 0};
     lc_ownerExtOpen = _result isEqualTo "ok";
-    diag_log text format ["[LCOWNER] EXT open %1", _result];
+    diag_log text format ["[LCOWNER] EXT open %1 producer %2", _result, _producer];
     _result
 };
 lc_fnc_ownerExtSeal = {

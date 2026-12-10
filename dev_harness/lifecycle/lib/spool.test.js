@@ -23,10 +23,11 @@ test('max error is the nearest truth position for each spooled id', () => {
 test('readRun sums sealed segment bytes and ignores a missing directory', () => {
   assert.deepEqual(readRun(path.join(os.tmpdir(), 'uksf-spool-missing')), []);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-spool-'));
-  fs.mkdirSync(path.join(root, 'run', 'server-server'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'run', 'server-server', 'manifest.json'), JSON.stringify({ rows: 0, dropped: 2, maxArgumentBytes: 40 }));
+  fs.mkdirSync(path.join(root, 'run', '1'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'run', '1', 'manifest.json'), JSON.stringify({ rows: 0, dropped: 2, maxArgumentBytes: 40 }));
   const producers = readRun(root);
   assert.equal(producers.length, 1);
+  assert.equal(producers[0].producerId, '1');
   assert.equal(producers[0].manifest.dropped, 2);
   assert.equal(producers[0].bytes, 0);
 });
@@ -45,7 +46,7 @@ test('rowsFromSegment reads a row after the header strings', () => {
   const header = Buffer.alloc(8 + 16);
   header.write('UKSFCOL1');
   header.writeUInt16LE(1, 8);
-  const strings = Buffer.concat(['run', 'server-server', 'server'].map(value => {
+  const strings = Buffer.concat(['run', '1', 'server'].map(value => {
     const body = Buffer.from(value);
     const len = Buffer.alloc(2);
     len.writeUInt16LE(body.length);
