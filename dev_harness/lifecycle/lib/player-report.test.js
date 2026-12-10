@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { proof, steps, fpsReport, analyze } = require('./player-report');
+const { proof, steps, phases, fpsReport, analyze } = require('./player-report');
 
 const frame = (time, x, animation = 'amovpercmstpsraswrfldnon', direction = [0, 1, 0]) => ({ time, position: [x, 0, 0], velocity: [0, 0, 0], direction, animation, stage: 1, playerDistance: 80, kind: 'player', id: 'p' });
 
@@ -19,6 +19,17 @@ test('proves disjoint sharp turns, stance changes and distance', () => {
   assert.equal(result.metres, 460);
   assert.equal(result.turnsOver90InHalfSecond, 12);
   assert.equal(steps(frames).median, 20);
+});
+
+test('separates movement phases and filters near steps by actual distance', () => {
+  const a = frame(0, 0, 'AmovPercMevaSrasWrflDf');
+  const b = frame(100, 1, 'AmovPknlMstp', [1, 0, 0]);
+  const c = { ...frame(200, 3, 'AmovPknlMstp'), playerDistance: 200 };
+  const tagged = phases([a, b, c]);
+  assert.equal(tagged[0].sprint, true);
+  assert.equal(tagged[1].turn, true);
+  assert.equal(tagged[1].stanceChange, true);
+  assert.equal(steps([a, b, c], f => f.playerDistance <= 150).median, 1);
 });
 
 test('uses actual frame time and two adjacent off windows', () => {

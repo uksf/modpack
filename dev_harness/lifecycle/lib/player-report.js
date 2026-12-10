@@ -48,10 +48,22 @@ function proof(frames) {
   return { metres, turnsOver90InHalfSecond: turns, maxTurnInHalfSecond: maxTurn, sprint, crouch, prone, animations: states, pass: metres > 300 && turns >= 10 && sprint && crouch && prone };
 }
 
-function steps(frames) {
+function steps(frames, within = () => true) {
   const values = [];
-  for (let i = 1; i < frames.length; i++) if (frames[i].stage === frames[i - 1].stage) values.push(distance(frames[i].position, frames[i - 1].position));
+  for (let i = 1; i < frames.length; i++) if (frames[i].stage === frames[i - 1].stage && within(frames[i]) && within(frames[i - 1])) values.push(distance(frames[i].position, frames[i - 1].position));
   return { frames: values.length, median: percentile(values, 0.5), p99: percentile(values, 0.99), zeroShare: values.length ? values.filter(x => x < 0.00005).length / values.length : null, distanceMedian: percentile(frames.map(f => f.playerDistance).filter(Number.isFinite), 0.5), distanceP99: percentile(frames.map(f => f.playerDistance).filter(Number.isFinite), 0.99) };
+}
+
+function phases(frames) {
+  let lastStance = '', lastChange = -Infinity, start = 0;
+  return frames.map((f, i) => {
+    const stance = f.animation.toLowerCase().match(/p(erc|knl|pne)/)?.[0] || '';
+    if (stance && lastStance && stance !== lastStance) lastChange = f.time;
+    if (stance) lastStance = stance;
+    while (start < i && (frames[start].stage !== f.stage || f.time - frames[start].time > 500)) start++;
+    const turn = angle(f.direction, frames[start].direction) > 30;
+    return { ...f, sprint: /sprint|meva/i.test(f.animation), turn, stanceChange: f.time - lastChange <= 500 };
+  });
 }
 
 function fpsReport(fps) {
@@ -78,17 +90,29 @@ function analyze(machines) {
   const stepRows = [];
   for (const machine of machines) for (const id of new Set(machine.truth.map(f => f.id))) {
     const frames = machine.truth.filter(f => f.id === id);
-    stepRows.push({ owner: machine.role, id, kind: frames[0].kind, ...steps(frames) });
+    const kind = frames[0].kind;
+    const within = kind === 'near' ? f => f.playerDistance >= 30 && f.playerDistance <= 150 : kind === 'far' ? f => f.playerDistance >= 2000 : () => true;
+    stepRows.push({ owner: machine.role, id, kind, ...steps(frames, within), allFrames: frames.length });
   }
   const result = { complete, inputProof, steps: stepRows, fps: client ? fpsReport(client.fps) : null, scores: [] };
   if (!inputProof.pass || !complete) return result;
-  const groups = [...new Set(player.filter(f => f.stage % 2).map(f => f.stage))].map(stage => ({ frames: player.filter(f => f.stage === stage), samples: client.rows.filter(r => r.id === player[0].id && r.stage === stage) }));
+  const tagged = phases(player);
+  const groups = [...new Set(player.filter(f => f.stage % 2).map(f => f.stage))].map(stage => ({ frames: tagged.filter(f => f.stage === stage), samples: client.rows.filter(r => r.id === player[0].id && r.stage === stage) }));
   for (const rate of [10, 20]) {
     result.scores.push(...scoreGroups(groups.map(g => ({ frames: g.frames, samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
     const samples = groups.map(g => ({ frames: g.frames, samples: rate === 20 ? g.samples : decimate(g.samples, 10) }));
     result.scores.push(...scoreGroups(samples, 'infantry', rate).map(row => ({ source: rate === 20 ? 'scheduler' : 'scheduler-decimated', ...row })));
   }
+  result.phaseScores = {};
+  for (const phase of ['sprint', 'turn', 'stanceChange']) {
+    const rows = [];
+    for (const rate of [10, 20]) {
+      rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
+      rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: rate === 20 ? g.samples : decimate(g.samples, 10) })), 'infantry', rate).map(row => ({ source: rate === 20 ? 'scheduler' : 'scheduler-decimated', ...row })));
+    }
+    result.phaseScores[phase] = rows;
+  }
   return result;
 }
 
-module.exports = { read, proof, steps, fpsReport, analyze };
+module.exports = { read, proof, steps, phases, fpsReport, analyze };
