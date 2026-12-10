@@ -147,6 +147,7 @@ impl Session {
             return Ok(());
         }
         self.seg_no = recover::next_seg(&self.dir);
+        recover::note_seg(&self.dir, self.seg_no);
         let path = self.dir.join(format!("{:06}.open", self.seg_no));
         let mut file = OpenOptions::new().create(true).truncate(true).read(true).write(true).open(path)?;
         let opened_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_millis() as u64).unwrap_or(0);

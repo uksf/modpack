@@ -64,9 +64,17 @@ pub fn fsync_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+pub fn note_seg(dir: &Path, number: u32) {
+    let path = dir.join("segno");
+    let current = fs::read_to_string(&path).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(0);
+    if number > current {
+        let _ = fs::write(&path, number.to_string());
+    }
+}
+
 pub fn next_seg(dir: &Path) -> u32 {
-    let mut max = 0_u32;
-    let Ok(entries) = fs::read_dir(dir) else { return 1 };
+    let mut max = fs::read_to_string(dir.join("segno")).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(0);
+    let Ok(entries) = fs::read_dir(dir) else { return max + 1 };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let stem = name.split('.').next().unwrap_or("");

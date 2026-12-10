@@ -124,6 +124,26 @@ fn truncated_open_recovers_the_valid_block() {
 }
 
 #[test]
+fn a_deleted_segment_does_not_reuse_its_number() {
+    let root = temp("segno");
+    let mut session = open(&root, limits(4 * 1024 * 1024, Duration::from_secs(3600)));
+    session.push("1", &rows("a")).unwrap();
+    session.seal(0, 0).unwrap();
+    let dir = root.join("run1").join("server-server");
+    for entry in fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|ext| ext.to_str()) == Some("seg") {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    let mut again = open(&root, limits(4 * 1024 * 1024, Duration::from_secs(3600)));
+    again.push("2", &rows("b")).unwrap();
+    again.seal(0, 0).unwrap();
+    let names = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).filter(|name| name.ends_with(".seg")).collect::<Vec<_>>();
+    assert_eq!(names, vec!["000002.seg".to_string()]);
+}
+
+#[test]
 fn full_channel_reports_dropped_rows_without_waiting() {
     let (tx, _rx) = crossbeam_channel::bounded(1);
     let rows = rows("drop");
