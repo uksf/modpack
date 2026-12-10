@@ -42,7 +42,7 @@ function proof(frames) {
     }
   }
   const states = [...animations];
-  const sprint = states.some(a => /sprint|meva/.test(a));
+  const sprint = states.some(a => /sprint|amovpercmeva/.test(a));
   const crouch = states.some(a => /pknl/.test(a));
   const prone = states.some(a => /ppne/.test(a));
   return { metres, turnsOver90InHalfSecond: turns, maxTurnInHalfSecond: maxTurn, sprint, crouch, prone, animations: states, pass: metres > 300 && turns >= 10 && sprint && crouch && prone };
@@ -62,7 +62,7 @@ function phases(frames) {
     if (stance) lastStance = stance;
     while (start < i && (frames[start].stage !== f.stage || f.time - frames[start].time > 500)) start++;
     const turn = angle(f.direction, frames[start].direction) > 30;
-    return { ...f, sprint: /sprint|meva/i.test(f.animation), turn, stanceChange: f.time - lastChange <= 500 };
+    return { ...f, sprint: /sprint|amovpercmeva/i.test(f.animation), turn, stanceChange: f.time - lastChange <= 500 };
   });
 }
 
@@ -92,7 +92,7 @@ function analyze(machines) {
     const frames = machine.truth.filter(f => f.id === id);
     const kind = frames[0].kind;
     const within = kind === 'near' ? f => f.playerDistance >= 30 && f.playerDistance <= 150 : kind === 'far' ? f => f.playerDistance >= 2000 : () => true;
-    stepRows.push({ owner: machine.role, id, kind, ...steps(frames, within), allFrames: frames.length });
+    stepRows.push({ owner: machine.role, id, kind, ...steps(frames, within), allFrames: frames.length, moving: steps(frames, f => within(f) && Math.hypot(...f.velocity) >= 0.5) });
   }
   const result = { complete, inputProof, steps: stepRows, fps: client ? fpsReport(client.fps) : null, scores: [] };
   if (!inputProof.pass || !complete) return result;

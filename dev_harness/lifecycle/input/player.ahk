@@ -52,8 +52,10 @@ for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan
     if (t >= action.at && t < action.at + 20)
         SendInput, % "{sc" action.scan "}"
 }
-if ((t >= 2000 && t < 2200) || (t >= 5000 && t < 5200) || (t >= 16000 && t < 16200) || (t >= 18000 && t < 18200))
-    DllCall("mouse_event", "UInt", 1, "Int", 120, "Int", 0, "UInt", 0, "UPtr", 0)
+if ((t >= 2000 && t < 2200) || (t >= 16000 && t < 16200))
+    DllCall("mouse_event", "UInt", 1, "Int", 600, "Int", 0, "UInt", 0, "UPtr", 0)
+else if ((t >= 5000 && t < 5200) || (t >= 18000 && t < 18200))
+    DllCall("mouse_event", "UInt", 1, "Int", -1000, "Int", 0, "UInt", 0, "UPtr", 0)
 else if (t >= 25000 && t < 29000)
     DllCall("mouse_event", "UInt", 1, "Int", 3, "Int", 0, "UInt", 0, "UPtr", 0)
 return
