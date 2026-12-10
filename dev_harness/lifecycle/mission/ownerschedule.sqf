@@ -70,7 +70,7 @@ lc_fnc_ownerExtSeal = {
     waitUntil {
         _status = "uksf" callExtension ["collectStatus", []];
         if (_status isEqualType []) then {_status = _status select 0};
-        (_status find """sealed""") == 2 || {(_status find """error""") == 2} || {diag_tickTime >= _until}
+        (_status find """sealed""") == 1 || {(_status find """error""") == 1} || {diag_tickTime >= _until}
     };
     diag_log text format ["[LCOWNER] EXT %1", _status];
     lc_ownerExtOpen = false;
