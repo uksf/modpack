@@ -33,6 +33,8 @@ pub struct SegmentRecord {
     pub bytes: u64,
     pub sha256: String,
     pub recovered: bool,
+    pub clock_offset_ms: i64,
+    pub clock_rtt_ms: u32,
 }
 
 pub struct Manifest {
@@ -58,6 +60,8 @@ pub struct Session {
     buf: Vec<u8>,
     pending_rows: u64,
     segment_rows: u64,
+    segment_clock_offset_ms: i64,
+    segment_clock_rtt_ms: u32,
     rows: u64,
     bytes: u64,
     gaps: u64,
@@ -85,6 +89,8 @@ impl Session {
             buf: Vec::new(),
             pending_rows: 0,
             segment_rows: 0,
+            segment_clock_offset_ms: 0,
+            segment_clock_rtt_ms: 0,
             rows: 0,
             bytes: 0,
             gaps: 0,
@@ -144,6 +150,9 @@ impl Session {
         let path = self.dir.join(format!("{:06}.open", self.seg_no));
         let mut file = OpenOptions::new().create(true).truncate(true).read(true).write(true).open(path)?;
         let opened_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_millis() as u64).unwrap_or(0);
+        let (clock_offset_ms, clock_rtt_ms) = super::clock::snapshot();
+        self.segment_clock_offset_ms = clock_offset_ms;
+        self.segment_clock_rtt_ms = clock_rtt_ms;
         format::write_header(&mut file, &Header {
             flags: FLAG_LZ4,
             seg_no: self.seg_no,
@@ -221,9 +230,12 @@ impl Session {
             bytes,
             sha256: format::hex(&sha),
             recovered,
+            clock_offset_ms: self.segment_clock_offset_ms,
+            clock_rtt_ms: self.segment_clock_rtt_ms,
         });
         self.opened = None;
         self.segment_rows = 0;
+        super::uploader::note_spooled();
         Ok(())
     }
 }
@@ -236,6 +248,8 @@ fn write_manifest(dir: &Path, session: &Session, manifest: &Manifest, dropped: u
             "bytes": segment.bytes,
             "sha256": segment.sha256,
             "recovered": segment.recovered,
+            "clockOffsetMs": segment.clock_offset_ms,
+            "clockRttMs": segment.clock_rtt_ms,
         })
     }).collect::<Vec<_>>();
     let body = serde_json::json!({
@@ -256,6 +270,7 @@ fn write_manifest(dir: &Path, session: &Session, manifest: &Manifest, dropped: u
     let path = dir.join("manifest.json");
     fs::write(&path, serde_json::to_vec_pretty(&body).map_err(|error| io::Error::other(error))?)?;
     OpenOptions::new().write(true).open(&path)?.sync_all()?;
+    super::uploader::note_spooled();
     recover::fsync_dir(dir)
 }
 
