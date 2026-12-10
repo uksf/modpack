@@ -60,6 +60,8 @@ fn locked_spool() -> PathBuf {
 #[test]
 fn server_takes_over_free_lock_and_leaves_held_lock_alone() {
     let root = locked_spool();
+    let abandoned = DirLock::try_acquire(&root.join("run1").join("7")).unwrap().unwrap();
+    drop(abandoned);
     let held = DirLock::try_acquire(&root.join("run1").join("8")).unwrap().unwrap();
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();

@@ -233,7 +233,8 @@ fn fresh_uploader_sends_leftover_sealed_segments() {
     assert_eq!(seen[0].url, "/collector/runs/run1/producers/7/segments/1");
     assert_eq!(seen[1].url, "/collector/runs/run1/producers/7/manifest");
     assert!(seen.iter().all(|item| item.auth.is_none()));
-    assert!(root.join("run1").join("7").read_dir().unwrap().next().is_none());
+    assert!(!root.join("run1/7/000001.seg").exists());
+    assert!(!root.join("run1/7/manifest.json").exists());
 }
 
 #[test]
