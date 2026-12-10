@@ -95,7 +95,9 @@ fn init() -> Extension {
         .command("collectOpen", collector::collect_open)
         .command("collect", collector::collect)
         .command("collectSeal", collector::collect_seal)
-        .command("collectStatus", collector::collect_status);
+        .command("collectStatus", collector::collect_status)
+        .command("collectToken", collector::collect_token)
+        .command("collectFlush", collector::collect_flush);
     #[cfg(windows)]
     let builder = client_commands::register(builder);
     builder.finish()

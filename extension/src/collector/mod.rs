@@ -1,8 +1,12 @@
+mod clock;
 mod format;
 mod frame;
 mod parse;
+mod queue;
 mod recover;
 mod spool;
+mod upload;
+mod uploader;
 
 #[cfg(test)]
 #[path = "spool_tests.rs"]
@@ -88,6 +92,7 @@ pub fn collect_open(run_id: Raw, producer_id: Raw, role: Raw) -> String {
         return "error: invalid id".to_string();
     }
     let root = base_dir();
+    upload::ensure_started(&root, &role.0);
     let dir = root.join(&run_id.0).join(&producer_id.0);
     let mut guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(runtime) = guard.as_ref() {
@@ -148,22 +153,46 @@ pub fn collect_seal() -> String {
     "ok".to_string()
 }
 
-pub fn collect_status() -> String {
+pub fn collect_token(token: Raw) -> String {
+    upload::set_token(&token.0);
+    "ok".to_string()
+}
+
+pub fn collect_flush(timeout_ms: Raw) -> String {
+    let Ok(timeout) = upload::parse_timeout(&timeout_ms.0) else {
+        return "error: invalid timeout".to_string();
+    };
     let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(runtime) = guard.as_ref() else {
-        return "[\"idle\",0,0,\"\",0,0,0]".to_string();
+        return "error: not open".to_string();
     };
-    let shared = &runtime.shared;
-    format!(
-        "[\"{}\",{},{},\"{}\",{},{},{}]",
-        shared.state(),
-        shared.segments.load(Ordering::Relaxed),
-        shared.bytes.load(Ordering::Relaxed),
-        shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
-        shared.rows.load(Ordering::Relaxed),
-        shared.dropped.load(Ordering::Relaxed),
-        shared.segments.load(Ordering::Relaxed)
-    )
+    if runtime.shared.state() == "open" {
+        runtime.shared.set_state("sealing");
+        runtime.shared.seal.store(true, Ordering::Relaxed);
+    }
+    let state = runtime.shared.state();
+    drop(guard);
+    upload::begin_flush(timeout);
+    upload::flush_label(&state)
+}
+
+pub fn collect_status() -> String {
+    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (state, segments, bytes, sha, rows, dropped) = if let Some(runtime) = guard.as_ref() {
+        let shared = &runtime.shared;
+        (
+            shared.state(),
+            shared.segments.load(Ordering::Relaxed),
+            shared.bytes.load(Ordering::Relaxed),
+            shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone(),
+            shared.rows.load(Ordering::Relaxed),
+            shared.dropped.load(Ordering::Relaxed),
+        )
+    } else {
+        ("idle".to_string(), 0, 0, String::new(), 0, 0)
+    };
+    drop(guard);
+    upload::format_status(&state, segments, bytes, &sha, rows, dropped)
 }
 
 fn publish(session: &spool::Session, shared: &Shared) {
