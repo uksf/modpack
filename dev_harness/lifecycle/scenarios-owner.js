@@ -70,3 +70,6 @@ function accuracy(rateHz) {
 
 module.exports['owner-capture-o1'] = accuracy(20);
 module.exports['owner-capture-o1-10'] = accuracy(10);
+const schedulerCheck = accuracy(20);
+Object.assign(schedulerCheck.scenario.ownerCapture, { seconds: 5, pairs: 2 });
+module.exports['owner-capture-scheduler-check'] = schedulerCheck;
