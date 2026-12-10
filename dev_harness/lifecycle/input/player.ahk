@@ -37,13 +37,15 @@ if (t >= 12000 && t < 14000)
     keys .= "a"
 if (t >= 20000 && t < 22000)
     keys .= "d"
-if ((t >= 22000 && t < 24000) || (t >= 26000 && t < 26200) || (t >= 28000 && t < 28200))
+if (t >= 22000 && t < 24000)
     keys .= "s"
+if ((t >= 25000 && t < 25300) || (t >= 28000 && t < 28300))
+    keys .= "h"
 if (t >= 25000 && t < 27000)
     keys .= "a"
 if (t >= 27000 && t < 29000)
     keys .= "d"
-for key, scan in {w:"011", a:"01E", s:"01F", d:"020", q:"02A"} {
+for key, scan in {w:"011", a:"01E", s:"01F", d:"020", q:"02A", h:"01D"} {
     want := InStr(keys, key)
     if (want && !held[key]) {
         SendInput, {sc%scan% down}
@@ -53,7 +55,7 @@ for key, scan in {w:"011", a:"01E", s:"01F", d:"020", q:"02A"} {
         held.Delete(key)
     }
 }
-for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan:"02C"}] {
+for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan:"02C"}, {at:25100, scan:"02E"}, {at:28100, scan:"02E"}] {
     if (t >= action.at && !fired[i]) {
         SendInput, % "{sc" action.scan "}"
         fired[i] := 1
@@ -68,7 +70,7 @@ else if (t >= 25000 && t < 29000)
 return
 
 ReleaseKeys:
-for key, scan in {w:"011", a:"01E", s:"01F", d:"020", q:"02A"} {
+for key, scan in {w:"011", a:"01E", s:"01F", d:"020", q:"02A", h:"01D"} {
     if (held[key])
         SendInput, {sc%scan% up}
 }
