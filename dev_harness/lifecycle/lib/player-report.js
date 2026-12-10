@@ -82,7 +82,7 @@ function fpsReport(fps) {
   return { pooled, pairedFrameTimeMs: pairs, pairedMeanMs: pairs.length ? pairs.reduce((a, b) => a + b, 0) / pairs.length : null };
 }
 
-function analyze(machines) {
+function analyze(machines, schedulerRate = 20) {
   const client = machines.find(m => m.role === 'client');
   const player = client?.truth.filter(f => f.kind === 'player') || [];
   const inputProof = proof(player);
@@ -100,15 +100,17 @@ function analyze(machines) {
   const groups = [...new Set(player.filter(f => f.stage % 2).map(f => f.stage))].map(stage => ({ frames: tagged.filter(f => f.stage === stage), samples: client.rows.filter(r => r.id === player[0].id && r.stage === stage) }));
   for (const rate of [10, 20]) {
     result.scores.push(...scoreGroups(groups.map(g => ({ frames: g.frames, samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
-    const samples = groups.map(g => ({ frames: g.frames, samples: rate === 20 ? g.samples : decimate(g.samples, 10) }));
-    result.scores.push(...scoreGroups(samples, 'infantry', rate).map(row => ({ source: rate === 20 ? 'scheduler' : 'scheduler-decimated', ...row })));
+    if (rate <= schedulerRate) {
+      const samples = groups.map(g => ({ frames: g.frames, samples: rate === schedulerRate ? g.samples : decimate(g.samples, rate) }));
+      result.scores.push(...scoreGroups(samples, 'infantry', rate).map(row => ({ source: rate === schedulerRate ? 'scheduler' : 'scheduler-decimated', ...row })));
+    }
   }
   result.phaseScores = {};
   for (const phase of ['sprint', 'turn', 'stanceChange']) {
     const rows = [];
     for (const rate of [10, 20]) {
       rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
-      rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: rate === 20 ? g.samples : decimate(g.samples, 10) })), 'infantry', rate).map(row => ({ source: rate === 20 ? 'scheduler' : 'scheduler-decimated', ...row })));
+      if (rate <= schedulerRate) rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: rate === schedulerRate ? g.samples : decimate(g.samples, rate) })), 'infantry', rate).map(row => ({ source: rate === schedulerRate ? 'scheduler' : 'scheduler-decimated', ...row })));
     }
     result.phaseScores[phase] = rows;
   }

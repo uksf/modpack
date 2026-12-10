@@ -57,7 +57,9 @@ function heavy(rateHz) {
   };
 }
 
-module.exports['owner-capture-player'] = require('./scenario-player');
+const playerCapture = require('./scenario-player');
+module.exports['owner-capture-player'] = playerCapture;
+module.exports['owner-capture-player-10'] = { ...playerCapture, description: 'Player input and near/far owner-local frame truth at 10 Hz', scenario: { ...playerCapture.scenario, ownerCapture: { ...playerCapture.scenario.ownerCapture, rateHz: 10 } } };
 module.exports['owner-capture-heavy'] = heavy(20);
 module.exports['owner-capture-heavy-10'] = heavy(10);
 

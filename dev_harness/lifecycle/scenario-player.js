@@ -32,11 +32,11 @@ module.exports = {
     }
     const machines = [];
     for (const log of logs) machines.push({ role: log === client ? 'client' : log === run.logs.server ? 'server' : 'hc', ...await read(log.file) });
-    const report = analyze(machines);
+    const report = analyze(machines, run.scenario.ownerCapture.rateHz);
     fs.writeFileSync(path.join(dir, 'player-report.json'), JSON.stringify(report, null, 2));
     run.check('complete truth, capture and FPS logs', report.complete);
     run.check('scripted input proven before scoring', report.inputProof.pass, JSON.stringify(report.inputProof));
-    run.check('player scores available', report.scores.length === 16);
+    run.check('player scores available', report.scores.length === (run.scenario.ownerCapture.rateHz === 20 ? 16 : 12));
     await run.stop();
     await run.waitForExit(240e3);
   },
