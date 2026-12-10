@@ -37,7 +37,8 @@ private _entries = _ring select 0;
 private _due = diag_tickTime;
 if (_entries isNotEqualTo []) then {_due = _due max ((_entries select -1) select 1)};
 _entries pushBack [_unit, _due, -1];
-[14, [netId _unit, typeOf _unit, str side group _unit, str group _unit, name _unit, getPlayerUID _unit]] call FUNC(eventEmit);
+private _unitName = if (_unit isKindOf "CAManBase") then {name _unit} else {""};
+[14, [netId _unit, typeOf _unit, str side group _unit, str group _unit, _unitName, getPlayerUID _unit]] call FUNC(eventEmit);
 private _handlers = [];
 if (_unit isKindOf "CAManBase") then {
     _handlers pushBack ["FiredMan", _unit addEventHandler ["FiredMan", {_this call FUNC(eventFired)}]];
