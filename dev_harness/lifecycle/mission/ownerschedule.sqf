@@ -29,7 +29,11 @@ lc_fnc_ownerExtChunk = {
             _size = _size + _next;
             _sent = _sent + 1;
         };
-        "uksf" callExtension ["collect", [_stamp, _chunk]];
+        isNil {
+            toFixed 4;
+            "uksf" callExtension ["collect", [_stamp, _chunk]];
+            toFixed -1;
+        };
     };
 };
 lc_fnc_ownerExtFlush = {
