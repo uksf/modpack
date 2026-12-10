@@ -39,9 +39,10 @@ test('lz4 size-prepended block round-trips literals', () => {
 });
 
 test('rowsFromSegment reads a row after the header strings', () => {
-  const text = 'S\t1\t2\t3\t4\nR\tk\tid\t1.5\t2.5\t3.5\t0\t0\t0\t0\t0\t0\ta\ts\t\t0\n';
+  const text = 'S\t1\t2\t3\t4\nR\tk\tid\t1.5\t2.5\t3.5\t0\t0\t0\t0\t0\t0\ta\ts\t\t0\nS\t1234\nR\t14.0000\t2:1\tSoldier\tWEST\tAlpha\tJosé\t\t\t\t\t\t\t\t\t\t\n';
   const plain = Buffer.from(text);
-  const token = Buffer.from([0xf0, plain.length - 15]);
+  const length = plain.length - 15;
+  const token = Buffer.from([0xf0, ...Array(Math.floor(length / 255)).fill(255), length % 255]);
   const compressed = Buffer.concat([Buffer.from([plain.length, 0, 0, 0]), token, plain]);
   const header = Buffer.alloc(8 + 16);
   header.write('UKSFCOL1');
@@ -57,7 +58,10 @@ test('rowsFromSegment reads a row after the header strings', () => {
   const file = path.join(os.tmpdir(), 'uksf-spool-row.seg');
   fs.writeFileSync(file, Buffer.concat([header, strings, frame, compressed, Buffer.alloc(52)]));
   const parsed = rowsFromSegment(file);
-  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.rows[1].stamp, 1234);
+  assert.equal(parsed.rows[1].kind, 14);
+  assert.deepEqual(parsed.rows[1].fields.slice(0, 5), ['2:1', 'Soldier', 'WEST', 'Alpha', 'José']);
   assert.equal(parsed.rows[0].id, 'id');
   assert.equal(parsed.rows[0].stamp, 3723004);
   assert.deepEqual(parsed.rows[0].fields.slice(0, 4), ['id', '1.5', '2.5', '3.5']);

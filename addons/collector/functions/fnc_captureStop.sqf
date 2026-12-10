@@ -14,6 +14,8 @@
 if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
 removeMissionEventHandler ["EachFrame", GVAR(captureFrameHandler)];
 removeMissionEventHandler ["EntityCreated", GVAR(captureCreatedHandler)];
+{_x call CBA_fnc_removeEventHandler} forEach GVAR(captureEventHandlers);
+GVAR(captureEventHandlers) = [];
 if (isServer) then {[20, [daytime]] call FUNC(eventEmit)};
 {
     if (!isNull _x) then {

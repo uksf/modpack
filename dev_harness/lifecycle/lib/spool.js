@@ -71,8 +71,9 @@ function rowsFromSegment(file) {
       }
       if (line.startsWith('R\t')) {
         const field = line.split('\t');
+        const numericKind = Number(field[1]);
         rows.push({
-          stamp, kind: field[1], id: field[2], fields: field.slice(2),
+          stamp, kind: Number.isFinite(numericKind) ? numericKind : field[1], id: field[2], fields: field.slice(2),
           pos: [+field[3], +field[4], +field[5]],
           dir: [+field[6], +field[7], +field[8]],
           vel: [+field[9], +field[10], +field[11]],

@@ -29,6 +29,7 @@ GVAR(captureLastFlush) = diag_tickTime;
 GVAR(captureLastWorld) = diag_tickTime;
 GVAR(captureStamp) = 0;
 GVAR(captureActive) = true;
+call GVAR(captureRegisterEvents);
 GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
 {[_x] call FUNC(captureTrack)} forEach (allUnits + vehicles);
 if (isServer) then {
