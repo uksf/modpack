@@ -53,7 +53,7 @@ for key, scan in {w:"011", a:"01E", s:"01F", d:"020", q:"02A"} {
         held.Delete(key)
     }
 }
-for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan:"02E"}, {at:15500, scan:"02E"}] {
+for i, action in [{at:8000, scan:"02D"}, {at:10000, scan:"02C"}, {at:14000, scan:"02C"}, {at:21000, scan:"01F"}, {at:25000, scan:"01F"}] {
     if (t >= action.at && !fired[i]) {
         SendInput, % "{sc" action.scan "}"
         fired[i] := 1
