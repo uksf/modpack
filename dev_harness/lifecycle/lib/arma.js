@@ -27,6 +27,15 @@ function sqfValue(value) {
   return String(value);
 }
 
+function playerSpawnMission(sqm) {
+  for (const [from, to] of [['2990,5,2995', '14500,0.5,16700'], ['2992,5,2995', '14502,0.5,16700'], ['2994,5,2995', '14504,0.5,16700']]) {
+    const original = `position[]={${from}}`;
+    if (!sqm.includes(original)) throw new Error(`missing player spawn ${from}`);
+    sqm = sqm.replace(original, `position[]={${to}}`);
+  }
+  return sqm;
+}
+
 function buildMission(missionsPath, scenario) {
   const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-mission-'));
   try {
@@ -43,6 +52,9 @@ function buildMission(missionsPath, scenario) {
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
     for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerplayer.sqf', 'ownerschedule.sqf', 'ownertruth.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    if (scenario.ownerCapture?.playerTest) {
+      files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
+    }
     const mission = `LifecycleTest.${scenario.world || 'VR'}`;
     const target = path.join(missionsPath, `${mission}.pbo`);
     const pbo = packPbo([...files].map(([name, data]) => [name, data]));
@@ -134,4 +146,4 @@ class Player {
   }
 }
 
-module.exports = { ARMA, MISSION, buildMission, armaProcesses, isRunning, killPid, Player };
+module.exports = { ARMA, MISSION, buildMission, playerSpawnMission, armaProcesses, isRunning, killPid, Player };

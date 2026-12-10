@@ -1,8 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { proof, steps, phases, fpsReport, analyze } = require('./player-report');
+const { playerSpawnMission } = require('./arma');
 
 const frame = (time, x, animation = 'amovpercmstpsraswrfldnon', direction = [0, 1, 0]) => ({ time, position: [x, 0, 0], velocity: [0, 0, 0], direction, animation, stage: 1, playerDistance: 80, kind: 'player', id: 'p' });
+
+test('places all playable mission slots on the Altis airfield', () => {
+  const original = 'position[]={2990,5,2995};position[]={2992,5,2995};position[]={2994,5,2995};';
+  assert.equal(playerSpawnMission(original), 'position[]={14500,0.5,16700};position[]={14502,0.5,16700};position[]={14504,0.5,16700};');
+  assert.throws(() => playerSpawnMission(''), /missing player spawn/);
+});
 
 test('refuses to score a stationary player', () => {
   const complete = { truth: { ended: true, expected: 2, actual: 2 }, on: { ended: true, expected: 0, actual: 0 }, fps: { ended: true, expected: 0, actual: 0 } };
