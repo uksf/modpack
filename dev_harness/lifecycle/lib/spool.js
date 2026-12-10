@@ -45,7 +45,10 @@ function readHeader(buf, offset) {
     cursor += len;
     return text;
   };
-  return { end: cursor, runId: readStr(), producerId: readStr(), role: readStr() };
+  const runId = readStr();
+  const producerId = readStr();
+  const role = readStr();
+  return { end: cursor, runId, producerId, role };
 }
 
 function rowsFromSegment(file) {

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { decompress, maxError, readRun } = require('./spool');
+const { decompress, maxError, readRun, rowsFromSegment } = require('./spool');
 
 test('max error is the nearest truth position for each spooled id', () => {
   const spool = [
@@ -35,4 +35,28 @@ test('lz4 size-prepended block round-trips literals', () => {
   const plain = Buffer.from('hello');
   const block = Buffer.concat([Buffer.from([5, 0, 0, 0, 0x50]), plain]);
   assert.equal(decompress(block).toString(), 'hello');
+});
+
+test('rowsFromSegment reads a row after the header strings', () => {
+  const text = 'S\t1\t2\t3\t4\nR\tk\tid\t1.5\t2.5\t3.5\t0\t0\t0\t0\t0\t0\ta\ts\t\t0\n';
+  const plain = Buffer.from(text);
+  const token = Buffer.from([0xf0, plain.length - 15]);
+  const compressed = Buffer.concat([Buffer.from([plain.length, 0, 0, 0]), token, plain]);
+  const header = Buffer.alloc(8 + 16);
+  header.write('UKSFCOL1');
+  header.writeUInt16LE(1, 8);
+  const strings = Buffer.concat(['run', 'server-server', 'server'].map(value => {
+    const body = Buffer.from(value);
+    const len = Buffer.alloc(2);
+    len.writeUInt16LE(body.length);
+    return Buffer.concat([len, body]);
+  }));
+  const frame = Buffer.alloc(8);
+  frame.writeUInt32LE(compressed.length, 0);
+  const file = path.join(os.tmpdir(), 'uksf-spool-row.seg');
+  fs.writeFileSync(file, Buffer.concat([header, strings, frame, compressed, Buffer.alloc(52)]));
+  const parsed = rowsFromSegment(file);
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.rows[0].id, 'id');
+  assert.deepEqual(parsed.rows[0].pos, [1.5, 2.5, 3.5]);
 });
