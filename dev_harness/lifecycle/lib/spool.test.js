@@ -67,3 +67,27 @@ test('rowsFromSegment reads a row after the header strings', () => {
   assert.deepEqual(parsed.rows[0].fields.slice(0, 4), ['id', '1.5', '2.5', '3.5']);
   assert.deepEqual(parsed.rows[0].pos, [1.5, 2.5, 3.5]);
 });
+
+test('decoded row times match the frame times', () => {
+  const text = 'S\t20000\t1\nR\t0\ta\t1\t2\t3\t0\t0\t1\t0\t0\t0\tamov\tSTAND\t\t0\nS\t5\t33\t20\t40\nR\t0\tb\t1\t2\t3\t0\t0\t1\t0\t0\t0\tamov\tSTAND\t\t0\n';
+  const plain = Buffer.from(text);
+  const length = plain.length - 15;
+  const token = Buffer.from([0xf0, ...Array(Math.floor(length / 255)).fill(255), length % 255]);
+  const compressed = Buffer.concat([Buffer.from([plain.length, 0, 0, 0]), token, plain]);
+  const header = Buffer.alloc(8 + 16);
+  header.write('UKSFCOL1');
+  header.writeUInt16LE(1, 8);
+  const strings = Buffer.concat(['run', '1', 'server'].map(value => {
+    const body = Buffer.from(value);
+    const len = Buffer.alloc(2);
+    len.writeUInt16LE(body.length);
+    return Buffer.concat([len, body]);
+  }));
+  const frame = Buffer.alloc(8);
+  frame.writeUInt32LE(compressed.length, 0);
+  const file = path.join(os.tmpdir(), 'uksf-spool-frames.seg');
+  fs.writeFileSync(file, Buffer.concat([header, strings, frame, compressed, Buffer.alloc(52)]));
+  const parsed = rowsFromSegment(file);
+  assert.deepEqual(parsed.rows.map(row => row.stamp), [20000001, 20000040]);
+  assert.deepEqual(parsed.rows.map(row => row.id), ['a', 'b']);
+});

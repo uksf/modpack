@@ -2,6 +2,12 @@ GVAR(sealStarted) = false;
 
 [QGVAR(sealRequest), {call FUNC(seal)}] call CBA_fnc_addEventHandler;
 
+[QEGVAR(persistence,missionTransitionStarted), {
+    if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
+    call FUNC(captureFlush);
+    "uksf" callExtension ["collectRotate", []];
+}] call CBA_fnc_addEventHandler;
+
 if (isServer) then {
     [QGVAR(sealResult), {
         params ["_producerId", "_sealStatus", "_flushState", "_dropped"];

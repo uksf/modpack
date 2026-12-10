@@ -157,7 +157,7 @@ fn text(value: &Value) -> Option<String> {
     }
 }
 
-fn sample(value: Value) -> Option<Sample> {
+pub(crate) fn sample(value: Value) -> Option<Sample> {
     let Value::Arr(fields) = value else { return None };
     if fields.len() < 15 {
         return None;
@@ -195,46 +195,33 @@ pub fn samples(rows: &str) -> (Vec<Sample>, u64) {
     (parsed, gaps)
 }
 
+pub(crate) fn whole_number(value: &Value) -> Option<u32> {
+    let Value::Num(token) = value else { return None };
+    let (head, tail) = token.split_once('.').unwrap_or((token.as_str(), "0"));
+    if head.is_empty() || !head.bytes().all(|byte| byte.is_ascii_digit()) || tail.bytes().any(|byte| byte != b'0') {
+        return None;
+    }
+    head.parse().ok()
+}
+
 pub fn stamp_parts(stamp: &str) -> [String; 4] {
     let mut parser = Parser::new(stamp);
     if let Some(Value::Arr(items)) = parser.parse() {
+        if items.len() == 2 {
+            if let (Some(seconds), Some(millis)) = (whole_number(&items[0]), whole_number(&items[1])) {
+                if seconds <= 86_399 && millis <= 999 {
+                    let hour = seconds / 3600;
+                    let minute = (seconds % 3600) / 60;
+                    let second = seconds % 60;
+                    return [hour, minute, second, millis].map(|part| part.to_string());
+                }
+            }
+        }
         if items.len() >= 4 {
             return std::array::from_fn(|index| text(&items[index]).unwrap_or_else(|| "0".to_string()));
         }
     }
-    if let Some(Value::Num(number)) = Parser::new(stamp).parse() {
-        if let Ok(milliseconds) = number.parse::<f64>() {
-            if milliseconds.is_finite() && milliseconds >= 0.0 && milliseconds <= 86_400_000.0 && milliseconds.fract() == 0.0 {
-                let milliseconds = (milliseconds as u32).min(86_399_999);
-                return [milliseconds / 3_600_000, milliseconds / 60_000 % 60, milliseconds / 1_000 % 60, milliseconds % 1_000].map(|part| part.to_string());
-            }
-        }
-    }
     ["0", "0", "0", "0"].map(str::to_string)
-}
-
-#[cfg(test)]
-mod stamp_tests {
-    use super::{samples, stamp_parts};
-
-    #[test]
-    fn event_fields_preserve_unicode_and_quotes() {
-        let (rows, gaps) = samples(r#"[[14,"2:1","B_Soldier_F","WEST","Alpha","José ""Mac""","","","","","","","","",""]]"#);
-        assert_eq!(gaps, 0);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].kind, "14");
-        assert_eq!(rows[0].id, "2:1");
-        assert_eq!(rows[0].dir[0], "José \"Mac\"");
-    }
-
-    #[test]
-    fn integer_milliseconds_and_legacy_array_are_decoded() {
-        assert_eq!(stamp_parts("45296789.0000"), ["12", "34", "56", "789"]);
-        assert_eq!(stamp_parts("[12,34,56,789]"), ["12", "34", "56", "789"]);
-        assert_eq!(stamp_parts("0"), ["0", "0", "0", "0"]);
-        assert_eq!(stamp_parts("86400000"), ["23", "59", "59", "999"]);
-        assert_eq!(stamp_parts("86400001"), ["0", "0", "0", "0"]);
-    }
 }
 
 pub fn count_top(rows: &str) -> u64 {

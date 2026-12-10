@@ -99,7 +99,8 @@ fn init() -> Extension {
         .command("collectToken", collector::collect_token)
         .command("collectFlush", collector::collect_flush)
         .command("collectIssueToken", collector::collect_issue_token)
-        .command("collectTokenResult", collector::collect_token_result);
+        .command("collectTokenResult", collector::collect_token_result)
+        .command("collectRotate", collector::collect_rotate);
     #[cfg(windows)]
     let builder = client_commands::register(builder);
     builder.finish()

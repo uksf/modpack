@@ -5,7 +5,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::format::{self, Header, FLAG_LZ4};
 use super::frame;
-use super::parse;
 use super::recover::{self, DirLock};
 
 pub struct Limits {
@@ -99,14 +98,28 @@ impl Session {
     }
 
     pub fn push(&mut self, stamp: &str, rows: &str) -> io::Result<u64> {
-        let (samples, gaps) = parse::samples(rows);
+        let (decoded, gaps) = super::frames::groups(stamp, rows);
         self.gaps += gaps;
-        if samples.is_empty() {
-            return Ok(0);
+        let mut count = 0_u64;
+        for group in decoded {
+            if group.rows.is_empty() {
+                continue;
+            }
+            self.buf.extend(format::encode_batch(&group.stamp, &group.rows));
+            count += group.rows.len() as u64;
         }
-        self.buf.extend(format::encode_batch(stamp, &samples));
-        self.pending_rows += samples.len() as u64;
-        Ok(samples.len() as u64)
+        self.pending_rows += count;
+        Ok(count)
+    }
+
+    pub fn cut(&mut self) -> io::Result<()> {
+        if !self.buf.is_empty() {
+            self.flush_block()?;
+        }
+        if self.file.is_some() {
+            self.rotate(Instant::now(), false)?;
+        }
+        Ok(())
     }
 
     pub fn poll(&mut self, now: Instant) -> io::Result<()> {

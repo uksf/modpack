@@ -27,7 +27,7 @@ diag_log text format ["[uksf_collector] Missing extension: %1 (%2) producer %3",
 private _safeName = (_name splitString ("""" + toString [9, 10, 13])) joinString " ";
 private _safeUid = (_uid splitString ("""" + toString [9, 10, 13])) joinString "";
 private _utc = systemTimeUTC;
-private _stamp = [_utc select 3, _utc select 4, _utc select 5, _utc select 6];
+private _stamp = [(_utc select 3) * 3600 + (_utc select 4) * 60 + (_utc select 5), _utc select 6];
 private _row = [900, _safeUid, "", "", "", "", "", "", "", "", "", _safeName, "missing-extension", "", ""];
 "uksf" callExtension ["collect", [_stamp, [_row]]];
 

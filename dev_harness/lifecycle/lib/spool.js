@@ -67,7 +67,9 @@ function rowsFromSegment(file) {
     for (const line of text.split('\n')) {
       if (line.startsWith('S\t')) {
         const parts = line.split('\t').slice(1).map(Number);
-        stamp = parts.length === 1 ? parts[0] : ((parts[0] * 60 + parts[1]) * 60 + parts[2]) * 1000 + parts[3];
+        if (parts.length === 1) stamp = parts[0];
+        else if (parts.length === 2) stamp = parts[0] * 1000 + parts[1];
+        else stamp = ((parts[0] * 60 + parts[1]) * 60 + parts[2]) * 1000 + parts[3];
       }
       if (line.startsWith('R\t')) {
         const field = line.split('\t');

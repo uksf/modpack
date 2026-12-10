@@ -1,6 +1,7 @@
 mod clock;
 mod format;
 mod frame;
+mod frames;
 mod parse;
 mod producer_id;
 mod queue;
@@ -16,6 +17,10 @@ pub use token::{collect_issue_token, collect_token_result};
 #[path = "spool_tests.rs"]
 mod spool_tests;
 
+#[cfg(test)]
+#[path = "parse_stamp_tests.rs"]
+mod parse_stamp_tests;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -29,6 +34,7 @@ const CHANNEL_CAP: usize = 256;
 
 enum Msg {
     Batch { stamp: String, rows: String },
+    Rotate,
 }
 
 struct Shared {
@@ -142,6 +148,21 @@ pub fn collect(stamp: Raw, rows: Raw) -> String {
     match runtime.tx.try_send(Msg::Batch { stamp: stamp.0, rows: rows.0 }) {
         Ok(()) => runtime.shared.dropped.load(Ordering::Relaxed).to_string(),
         Err(TrySendError::Full(Msg::Batch { rows, .. }) | TrySendError::Disconnected(Msg::Batch { rows, .. })) => drop_rows(&runtime.shared, &rows),
+        Err(_) => runtime.shared.dropped.load(Ordering::Relaxed).to_string(),
+    }
+}
+
+pub fn collect_rotate() -> String {
+    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(runtime) = guard.as_ref() else {
+        return "error: not open".to_string();
+    };
+    if runtime.shared.state() != "open" {
+        return format!("error: {}", runtime.shared.state());
+    }
+    match runtime.tx.try_send(Msg::Rotate) {
+        Ok(()) => "ok".to_string(),
+        Err(_) => "error: full".to_string(),
     }
 }
 
@@ -226,6 +247,11 @@ fn writer_main(rx: Receiver<Msg>, root: PathBuf, run_id: String, producer_id: St
             Ok(Msg::Batch { stamp, rows }) => {
                 if let Err(error) = session.push(&stamp, &rows) {
                     log::error!("collector push failed: {error}");
+                }
+            }
+            Ok(Msg::Rotate) => {
+                if let Err(error) = session.cut() {
+                    log::error!("collector rotate failed: {error}");
                 }
             }
             Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}

@@ -14,12 +14,16 @@
 */
 params ["_kind", "_fields"];
 if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
-if (GVAR(captureRows) isEqualTo []) then {
-    private _utc = systemTimeUTC;
-    GVAR(captureStamp) = (_utc select 3) * 3600000 + (_utc select 4) * 60000 + (_utc select 5) * 1000 + (_utc select 6);
-};
+private _utc = systemTimeUTC;
+private _stamp = [(_utc select 3) * 3600 + (_utc select 4) * 60 + (_utc select 5), _utc select 6];
 private _row = [_kind];
 _row append _fields;
 _row resize 15;
 for "_index" from (count _fields + 1) to 14 do {_row set [_index, ""]};
-GVAR(captureRows) pushBack _row;
+private _frames = GVAR(captureFrames);
+if (_frames isEqualTo [] || {(_frames select -1 select 0) isNotEqualTo _stamp}) then {
+    _frames pushBack [_stamp, [_row]];
+} else {
+    (_frames select -1 select 1) pushBack _row;
+};
+GVAR(captureFrames) = _frames;

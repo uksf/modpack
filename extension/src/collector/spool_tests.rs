@@ -74,6 +74,23 @@ fn rotation_splits_at_the_byte_cap() {
 }
 
 #[test]
+fn cut_seals_the_open_segment_and_capture_continues() {
+    let root = temp("cut");
+    let mut session = open(&root, limits(4 * 1024 * 1024, Duration::from_secs(3600)));
+    session.push("[100,0]", &rows("before")).unwrap();
+    session.poll(Instant::now()).unwrap();
+    session.cut().unwrap();
+    let dir = root.join("run1").join("server-server");
+    assert!(dir.join("000001.seg").exists());
+    session.push("[100,50]", &rows("after")).unwrap();
+    session.poll(Instant::now()).unwrap();
+    assert!(dir.join("000002.open").exists());
+    let manifest = session.seal(0, 1).unwrap();
+    assert_eq!(manifest.segments.len(), 2);
+    assert_eq!(manifest.rows, 2);
+}
+
+#[test]
 fn age_rotation_seals_an_open_segment() {
     let root = temp("age");
     let mut session = open(&root, limits(4 * 1024 * 1024, Duration::ZERO));
