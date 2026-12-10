@@ -12,5 +12,9 @@ for spec in "$@"; do
     output=$(systemd-run --wait --collect --unit="$unit" -p User=uksf -p Group=uksf -p KillMode=control-group -p RuntimeMaxSec=1100 -p WorkingDirectory="$base" /bin/bash "$base/ownercap-run.sh" "r2-$id" 20 2>&1) || { printf '%s\n' "$output"; exit 1; }
     printf '%s\n' "$output"
     [[ $output == *"Main processes terminated with: code=exited, status=0/SUCCESS"* ]] || exit 1
+    if sudo -u uksf grep -aq '\[LCOWNER\] SETTLE_TIMEOUT' "$base/runs/r2-$id/server.rpt"; then
+        echo "SETTLE_TIMEOUT $id"
+        exit 1
+    fi
     echo "END $id $(date -Is)"
 done
