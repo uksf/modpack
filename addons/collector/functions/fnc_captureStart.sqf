@@ -32,8 +32,24 @@ GVAR(captureActive) = true;
 call GVAR(captureRegisterEvents);
 GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
 {[_x] call FUNC(captureTrack)} forEach (allUnits + vehicles);
+GVAR(captureWorldHandlers) = [];
 if (isServer) then {
     [18, [worldName, date select 0, date select 1, date select 2, date select 3, date select 4]] call FUNC(eventEmit);
+    {
+        private _event = _x;
+        private _handler = addMissionEventHandler [_event, {
+            params ["_marker"];
+            private _kind = switch (_thisEvent) do {case "MarkerCreated": {21}; case "MarkerUpdated": {22}; default {23}};
+            if (_kind isEqualTo 23) exitWith {[23, [_marker]] call FUNC(eventEmit)};
+            [_kind, [_marker, markerType _marker, markerShape _marker, markerColor _marker, markerText _marker] + markerPos _marker] call FUNC(eventEmit);
+        }];
+        GVAR(captureWorldHandlers) pushBack [_event, _handler];
+    } forEach ["MarkerCreated", "MarkerUpdated", "MarkerDeleted"];
+    private _handler = addMissionEventHandler ["BuildingChanged", {
+        params ["_oldObject", "_newObject", "_isRuin"];
+        [24, [netId _oldObject, netId _newObject, typeOf _oldObject, typeOf _newObject, [0, 1] select _isRuin] + getPosASL _newObject] call FUNC(eventEmit);
+    }];
+    GVAR(captureWorldHandlers) pushBack ["BuildingChanged", _handler];
 };
 GVAR(captureFrameHandler) = addMissionEventHandler ["EachFrame", {
     call FUNC(captureFrame);
