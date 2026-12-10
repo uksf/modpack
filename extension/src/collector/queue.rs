@@ -20,6 +20,24 @@ pub enum Outcome {
     Retry { error: String },
 }
 
+pub fn producer_dirs(root: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let Ok(runs) = fs::read_dir(root) else { return dirs };
+    for run in runs.flatten() {
+        let run_id = run.file_name().to_string_lossy().into_owned();
+        if !parse::safe_id(&run_id) || run_id == "quarantine" || !is_dir(&run) {
+            continue;
+        }
+        let Ok(producers) = fs::read_dir(run.path()) else { continue };
+        for producer in producers.flatten() {
+            if super::producer_id::integer_dir_name(&producer.file_name().to_string_lossy()) && is_dir(&producer) {
+                dirs.push(producer.path());
+            }
+        }
+    }
+    dirs
+}
+
 pub fn list_jobs(root: &Path) -> Vec<Job> {
     let mut jobs = Vec::new();
     let Ok(runs) = fs::read_dir(root) else {

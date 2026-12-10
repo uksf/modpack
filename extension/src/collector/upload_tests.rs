@@ -91,6 +91,7 @@ fn serve(actions: Vec<Act>) -> (u16, std::thread::JoinHandle<Vec<Seen>>) {
 }
 
 fn uploader(root: &Path, port: u16, role: &str, token: &str) -> Uploader {
+    super::super::recover::own(&root.join("run1").join("7")).unwrap();
     let mut uploader = Uploader::immediate(root.to_path_buf());
     uploader.configure(role, &format!("http://127.0.0.1:{port}"), token);
     uploader
@@ -232,7 +233,8 @@ fn fresh_uploader_sends_leftover_sealed_segments() {
     assert_eq!(seen[0].url, "/collector/runs/run1/producers/7/segments/1");
     assert_eq!(seen[1].url, "/collector/runs/run1/producers/7/manifest");
     assert!(seen.iter().all(|item| item.auth.is_none()));
-    assert!(root.join("run1").join("7").read_dir().unwrap().next().is_none());
+    assert!(!root.join("run1/7/000001.seg").exists());
+    assert!(!root.join("run1/7/manifest.json").exists());
 }
 
 #[test]

@@ -51,7 +51,7 @@ pub struct Session {
     producer_id: String,
     role: String,
     limits: Limits,
-    lock: Option<DirLock>,
+    lock: Option<std::sync::Arc<DirLock>>,
     file: Option<File>,
     seg_no: u32,
     opened: Option<Instant>,
@@ -71,7 +71,7 @@ pub struct Session {
 impl Session {
     pub fn open(root: &Path, run_id: &str, producer_id: &str, role: &str, limits: Limits) -> io::Result<Self> {
         let dir = root.join(run_id).join(producer_id);
-        let lock = DirLock::try_acquire(&dir)?.ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "spool locked"))?;
+        let lock = recover::own(&dir)?;
         recover::recover_dir(&dir)?;
         let now = Instant::now();
         Ok(Self {
