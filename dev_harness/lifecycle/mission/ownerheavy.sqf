@@ -102,7 +102,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     if (lc_ownerStage mod 2 == 1) then {[_now] call lc_fnc_ownerScheduleFrame};
     {
         _x params ["_kind", "_unit"];
-        lc_ownerTruthRows pushBack [_now * 1000, _kind, netId _unit, getPosASL _unit, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage];
+        lc_ownerTruthRows pushBack [_now * 1000, _kind, netId _unit, (getPosASL _unit) apply {_x toFixed 4}, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage];
     } forEach lc_ownerTruthLocal;
     if (lc_ownerPairs > 0 || {_now - lc_ownerFpsLast >= 1}) then {
         lc_ownerFpsLast = _now;

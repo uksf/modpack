@@ -13,7 +13,7 @@ test('reads frame truth and actual scheduler samples in separate dumps', async (
       const id = `2:${index}`;
       for (let i = 0; i <= 10; i++) {
         const time = stage * 1000 + i * 10;
-        truth.push(`[LCOWNER] TRUTH ${JSON.stringify([time, kind, id, [i, 0, 0], [100, 0, 0], [1, 0, 0], '', stage])}`);
+        truth.push(`[LCOWNER] TRUTH ${JSON.stringify([time, kind, id, [String(i), '0', '0'], [100, 0, 0], [1, 0, 0], '', stage])}`);
         if (i === 0 || i === 10) rows.push(`[LCOWNER] ROW ${JSON.stringify([[0, 0, 0, 0], id, [String(i), '0', '0'], [1, 0, 0], [100, 0, 0], '', '', false, time, stage])}`);
       }
     }

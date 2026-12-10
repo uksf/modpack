@@ -25,7 +25,7 @@ async function analyze(files, rate) {
       if (!targets[kind] || stage % 2 !== 1) return;
       const key = `${id}:${stage}`;
       if (!entries.has(key)) entries.set(key, { id, kind, stage, frames: [], samples: [] });
-      entries.get(key).frames.push({ time, position, velocity });
+      entries.get(key).frames.push({ time, position: position.map(Number), velocity });
     });
     if (!ended || actual !== expected) issues.push(`${file}: incomplete truth dump (${actual}/${expected})`);
     await lines(file, line => {
