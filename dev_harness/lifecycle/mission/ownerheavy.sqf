@@ -69,7 +69,12 @@ if (isServer) then {
     missionNamespace setVariable ["lc_ownerTruth", _truth, true];
     {_objects pushBackUnique _x} forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
     missionNamespace setVariable ["lc_ownerObjects", _objects, true];
-    waitUntil {sleep 1; {_x params ["_group", "_owner"]; groupOwner _group != _owner} count _groups == 0};
+    private _settleDeadline = diag_tickTime + 120;
+    waitUntil {sleep 1; diag_tickTime >= _settleDeadline || {{_x params ["_group", "_owner"]; groupOwner _group != _owner} count _groups == 0}};
+    private _unsettledGroups = _groups select {_x params ["_group", "_owner"]; groupOwner _group != _owner};
+    if (_unsettledGroups isNotEqualTo []) then {
+        diag_log text format ["[LCOWNER] SETTLE_TIMEOUT %1", _unsettledGroups apply {_x params ["_group", "_owner"]; [_owner, groupOwner _group, count units _group]}];
+    };
     {_x params ["_vehicle", "_owner"]; if (owner _vehicle != _owner) then {_vehicle setOwner _owner}} forEach _vehicleOwners;
     sleep (lc_ownerCapture select 6);
     { _x params ["_vehicle", "_owner"]; diag_log text format ["[LCOWNER] OWNER %1 expected=%2 actual=%3", netId _vehicle, _owner, owner _vehicle] } forEach _vehicleOwners;
