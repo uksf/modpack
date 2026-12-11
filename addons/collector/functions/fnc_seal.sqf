@@ -22,11 +22,13 @@ GVAR(sealStarted) = true;
 call FUNC(captureStop);
 private _producerId = missionNamespace getVariable [QGVAR(producerId), -1];
 private _role = missionNamespace getVariable [QGVAR(role), ""];
+private _sealBegun = diag_tickTime;
+diag_log format ["[UKSF collector] seal begin producer %1 tick %2", _producerId, _sealBegun];
 private _sealReply = ("uksf" callExtension ["collectSeal", []])#0;
 
 [{
     params ["_args", "_idPFH"];
-    _args params ["_producerId", "_role", "_deadline", "_flushDeadline", "_sealReply"];
+    _args params ["_producerId", "_role", "_deadline", "_flushDeadline", "_sealReply", "_sealBegun"];
 
     private _raw = ("uksf" callExtension ["collectStatus", []])#0;
     private _status = if ((_raw select [0, 1]) == "[") then {parseSimpleArray _raw} else {[]};
@@ -53,5 +55,6 @@ private _sealReply = ("uksf" callExtension ["collectSeal", []])#0;
     if (_role == "client" && {_sealStatus == "sealed"} && {_flushState != "acked"} && {diag_tickTime < _flushDeadline}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
+    diag_log format ["[UKSF collector] seal done producer %1 status %2 ms %3", _producerId, _sealStatus, round ((diag_tickTime - _sealBegun) * 1000)];
     [QGVAR(sealResult), [_producerId, _sealStatus, _flushState, _dropped]] call CBA_fnc_serverEvent;
-}, 0.1, [_producerId, _role, diag_tickTime + 10, 0, _sealReply]] call CBA_fnc_addPerFrameHandler;
+}, 0.1, [_producerId, _role, diag_tickTime + 10, 0, _sealReply, _sealBegun]] call CBA_fnc_addPerFrameHandler;
