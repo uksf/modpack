@@ -137,6 +137,15 @@ function readRun(dir) {
   return producers;
 }
 
+function stateAt(rows, id, stamp, intervalMs) {
+  if (!Number.isFinite(intervalMs) || intervalMs <= 0) throw new RangeError('intervalMs must be positive');
+  let state = null;
+  for (const row of rows) {
+    if (row.kind === 0 && row.id === id && row.stamp <= stamp && (!state || row.stamp > state.stamp)) state = row;
+  }
+  return { state, gap: state === null || stamp - state.stamp > 5000 + intervalMs };
+}
+
 function maxError(spoolRows, truthRows) {
   const truth = new Map();
   for (const row of truthRows) {
@@ -164,4 +173,4 @@ function maxError(spoolRows, truthRows) {
   return { maxMetres: max, compared };
 }
 
-module.exports = { decompress, rowsFromSegment, readRun, maxError };
+module.exports = { decompress, rowsFromSegment, readRun, stateAt, maxError };

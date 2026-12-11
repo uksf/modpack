@@ -4,6 +4,7 @@ PREP(captureTrack);
 PREP(captureUntrack);
 PREP(captureRespawn);
 PREP(captureFrame);
+PREP(captureSample);
 PREP(captureFlush);
 PREP(eventEmit);
 PREP(eventFired);

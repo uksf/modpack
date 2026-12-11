@@ -3,7 +3,39 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { decompress, maxError, readRun, rowsFromSegment } = require('./spool');
+const { decompress, maxError, readRun, rowsFromSegment, stateAt } = require('./spool');
+
+test('reader holds decoded samples, including anchors and keep-alives, and exposes gaps', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-held-'));
+  const dir = path.join(root, 'run', '1');
+  fs.mkdirSync(dir, { recursive: true });
+  const sample = (stamp, x) => `S\t${stamp}\nR\t0\tunit\t${x}\t0\t0\t0\t1\t0\t0\t0\t0\tidle\tSTAND\t\t0\n`;
+  const plain = Buffer.from(sample(1000, 0) + sample(6000, 0) + sample(6800, 0) + sample(7000, 10));
+  const extra = plain.length - 15;
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(plain.length);
+  const compressed = Buffer.concat([size, Buffer.from([0xf0, ...Array(Math.floor(extra / 255)).fill(255), extra % 255]), plain]);
+  const header = Buffer.alloc(24);
+  header.write('UKSFCOL1');
+  const strings = Buffer.concat(['run', '1', 'server'].map(value => {
+    const body = Buffer.from(value);
+    const length = Buffer.alloc(2);
+    length.writeUInt16LE(body.length);
+    return Buffer.concat([length, body]);
+  }));
+  const frame = Buffer.alloc(8);
+  frame.writeUInt32LE(compressed.length);
+  fs.writeFileSync(path.join(dir, '000001.seg'), Buffer.concat([header, strings, frame, compressed, Buffer.alloc(52)]));
+  const rows = readRun(root)[0].rows;
+  assert.equal(stateAt(rows, 'unit', 5999, 200).state.stamp, 1000);
+  assert.equal(stateAt(rows, 'unit', 6000, 200).state.stamp, 6000);
+  assert.equal(stateAt(rows, 'unit', 6900, 200).state.pos[0], 0);
+  assert.equal(stateAt(rows, 'unit', 7000, 200).state.pos[0], 10);
+  assert.equal(stateAt(rows, 'unit', 12200, 200).gap, false);
+  assert.equal(stateAt(rows, 'unit', 12201, 200).gap, true);
+  assert.equal(stateAt(rows, 'missing', 7000, 200).gap, true);
+  fs.rmSync(root, { recursive: true, force: true });
+});
 
 test('max error is the nearest truth position for each spooled id', () => {
   const spool = [

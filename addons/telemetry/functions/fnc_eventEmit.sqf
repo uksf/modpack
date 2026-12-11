@@ -7,15 +7,18 @@
     Parameter(s):
         0: Event kind <NUMBER>
         1: Event fields <ARRAY>
+        2: UTC event stamp <ARRAY> (Optional)
     Return Value:
         None
     Example:
         [1, [netId player]] call uksf_telemetry_fnc_eventEmit
 */
-params ["_kind", "_fields"];
+params ["_kind", "_fields", ["_stamp", []]];
 if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
-private _utc = systemTimeUTC;
-private _stamp = [(_utc select 3) * 3600 + (_utc select 4) * 60 + (_utc select 5), _utc select 6];
+if (_stamp isEqualTo []) then {
+    private _utc = systemTimeUTC;
+    _stamp = [(_utc select 3) * 3600 + (_utc select 4) * 60 + (_utc select 5), _utc select 6];
+};
 private _row = [_kind];
 _row append _fields;
 _row resize 15;
