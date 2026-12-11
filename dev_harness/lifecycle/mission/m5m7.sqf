@@ -2,6 +2,10 @@ if (!isNil "m5m7_started") exitWith {};
 m5m7_started = true;
 
 if (hasInterface) then {
+    ["uksf_collector_alertHint", {
+        params ["_message"];
+        diag_log format ["[M5M7] client hint event %1 zeus %2", _message, !isNull (getAssignedCuratorLogic player)];
+    }] call CBA_fnc_addEventHandler;
     [] spawn {
         for "_sample" from 1 to 300 do {
             diag_log format ["[M5M7] client frame active %1 fps %2 min %3", missionNamespace getVariable ["uksf_collector_captureActive", false], diag_fps, diag_fpsMin];
@@ -26,6 +30,7 @@ if (hasInterface) then {
         waitUntil {sleep 0.5; !isNull (missionNamespace getVariable ["m5m7_vehicle", objNull]) || {diag_tickTime > _vehicleDeadline}};
         private _vehicle = missionNamespace getVariable ["m5m7_vehicle", objNull];
         if (!isNull _vehicle) then {
+            diag_log format ["[M5M7] client entering %1 local %2", typeOf _vehicle, local _vehicle];
             player moveInCargo _vehicle;
             sleep 2;
             diag_log format ["[M5M7] client in vehicle %1", !isNull objectParent player];
@@ -49,6 +54,25 @@ if (hasInterface) then {
 };
 
 if (!isServer) exitWith {};
+
+[] spawn {
+    private _curators = createHashMap;
+    while {true} do {
+        {
+            private _uid = getPlayerUID _x;
+            if (alive _x && {isNull (getAssignedCuratorLogic _x)}) then {
+                private _curator = _curators getOrDefault [_uid, objNull];
+                if (isNull _curator) then {
+                    _curator = (createGroup sideLogic) createUnit ["ModuleCurator_F", [0, 0, 0], [], 0, "NONE"];
+                    _curators set [_uid, _curator];
+                };
+                _x assignCurator _curator;
+                diag_log format ["[M5M7] curator assign %1 unit %2", name _x, getAssignedCuratorUnit _curator];
+            };
+        } forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
+        sleep 1;
+    };
+};
 
 [] spawn {
     private _admitDeadline = diag_tickTime + 30;

@@ -49,8 +49,11 @@ if (_unit isKindOf "CAManBase") then {
             private _kind = switch (_thisEvent) do {case "GetInMan": {9}; case "GetOutMan": {10}; default {11}};
             private _detail = if (_seat isEqualType objNull) then {netId _seat} else {_seat};
             [_kind, [netId _unit, netId _vehicle, _detail]] call FUNC(eventEmit);
-            [_unit] call FUNC(captureUntrack);
-            [_unit] call FUNC(captureTrack);
+            [{
+                params ["_unit"];
+                [_unit] call FUNC(captureUntrack);
+                [_unit] call FUNC(captureTrack);
+            }, [_unit]] call CBA_fnc_execNextFrame;
         }];
         _handlers pushBack [_event, _handler];
     } forEach ["GetInMan", "GetOutMan", "SeatSwitchedMan"];
