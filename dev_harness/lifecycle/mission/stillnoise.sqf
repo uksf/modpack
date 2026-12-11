@@ -3,8 +3,7 @@ waitUntil {sleep 0.1; !isNil "lc_ownerHandler" && {missionNamespace getVariable 
 lc_fnc_ownerScheduleFrame = {};
 lc_stillNoiseCounts = [0, 0, 0, 0, 0];
 lc_stillNoisePrevious = createHashMap;
-lc_stillOriginalSample = uksf_telemetry_fnc_captureSample;
-uksf_telemetry_fnc_captureSample = {
+lc_stillMeasuredSample = {
     params ["_entry", "_fields", "_now", "_stamp"];
     private _precise = "";
     private _rounded = "";
@@ -30,8 +29,17 @@ uksf_telemetry_fnc_captureSample = {
         lc_stillNoiseCounts set [4, (lc_stillNoiseCounts select 4) + 1];
     };
     lc_stillNoisePrevious set [_fields select 0, [_precise, _rounded]];
-    _this call lc_stillOriginalSample;
+    _this call uksf_telemetry_fnc_captureSample;
 };
+private _frameCode = preprocessFileLineNumbers "\u\uksf\addons\telemetry\functions\fnc_captureFrame.sqf";
+private _sampleName = "uksf_telemetry_fnc_captureSample";
+if ((_frameCode find _sampleName) < 0) exitWith {diag_log "[STILLNOISE] frame instrumentation unavailable"};
+lc_stillMeasuredFrame = compile ([_frameCode, _sampleName, "lc_stillMeasuredSample"] call BIS_fnc_replaceString);
+removeMissionEventHandler ["EachFrame", uksf_telemetry_captureFrameHandler];
+uksf_telemetry_captureFrameHandler = addMissionEventHandler ["EachFrame", {
+    call lc_stillMeasuredFrame;
+    if (isServer && {!isNil "uksf_telemetry_fnc_eventWeather"}) then {call uksf_telemetry_fnc_eventWeather};
+}];
 private _eligible = (missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x && {_x isKindOf "CAManBase"} && {isNull objectParent _x}};
 private _unit = _eligible select 0;
 _unit disableAI "MOVE";
@@ -44,7 +52,6 @@ _unit setPosATL (_before vectorAdd [2, 0, 0]);
 diag_log format ["[STILLNOISE] moved role=%1 owner=%2 id=%3 utc=%4 position=%5", _role, clientOwner, netId _unit, systemTimeUTC, getPosASL _unit];
 sleep 12;
 isNil {
-    uksf_telemetry_fnc_captureSample = lc_stillOriginalSample;
     call uksf_telemetry_fnc_captureStop;
     diag_log format ["[STILLNOISE] result role=%1 owner=%2 counts=%3", _role, clientOwner, lc_stillNoiseCounts];
 };
