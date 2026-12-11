@@ -17,7 +17,7 @@ if (_unit isKindOf "CAManBase") exitWith {};
 if (_now < (_unit getVariable [QGVAR(statusDue), 0])) exitWith {};
 _unit setVariable [QGVAR(statusDue), _now + 10];
 private _fuel = fuel _unit;
-private _engine = [0, 1] select (isEngineOn _unit);
+private _engine = parseNumber (isEngineOn _unit);
 private _damage = damage _unit;
 private _last = _unit getVariable [QGVAR(status), []];
 private _changed = _last isEqualTo [];

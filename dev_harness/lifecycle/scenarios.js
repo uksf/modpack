@@ -194,6 +194,6 @@ const SCENARIOS = {
   },
 };
 
-Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS, require('./scenarios-owner'));
+Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS, require('./scenarios-owner'), require('./scenarios-capture'));
 
 module.exports = { SCENARIOS, fullKey };

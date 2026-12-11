@@ -23,7 +23,7 @@ private _tuple = [
     if (_person) then {name _unit} else {""},
     if (_person) then {getPlayerUID _unit} else {""},
     if (_person) then {roleDescription _unit} else {""},
-    [0, 1] select (captive _unit)
+    parseNumber (captive _unit)
 ];
 if (_tuple isEqualTo (_unit getVariable [QGVAR(identity), []])) exitWith {};
 _unit setVariable [QGVAR(identity), _tuple];

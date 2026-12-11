@@ -6,6 +6,7 @@ if (isServer && {missionNamespace getVariable ["lc_stillCheck", false]}) then {c
 if (missionNamespace getVariable ["lc_stillCombat", false]) then {[] spawn compile preprocessFileLineNumbers "stillcombat.sqf"};
 if (missionNamespace getVariable ["lc_stillBenchmark", false]) then {[] spawn compile preprocessFileLineNumbers "stillbench.sqf"};
 if (missionNamespace getVariable ["lc_stillNoise", false]) then {[] spawn compile preprocessFileLineNumbers "stillnoise.sqf"};
+if (missionNamespace getVariable ["lc_captureSpec", false]) then {[] spawn compile preprocessFileLineNumbers "capturespec.sqf"};
 
 lc_fnc_freeze = {
     params ["_seconds"];
