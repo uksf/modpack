@@ -117,35 +117,43 @@ _victim disableAI "TARGET";
 _victim disableAI "AUTOTARGET";
 _victim setUnitPos "UP";
 _victim allowDamage true;
-missionNamespace setVariable ["cap_spec_victim", _victim];
-["ace_medical_woundReceived", {
-    params ["_unit", "_damages", "_shooter", "_damageType"];
-    if (_unit isNotEqualTo (missionNamespace getVariable ["cap_spec_victim", objNull])) exitWith {};
-    private _instigator = objNull;
-    if (_shooter isEqualTo (_unit getVariable ["ace_medical_lastDamageSource", objNull])) then {
-        _instigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
-    };
-    missionNamespace setVariable ["cap_spec_woundSeen", true];
-    diag_log format ["[CAPTURESPEC] wound %1 %2 %3 %4", netId _unit, if (isNull _shooter) then {""} else {netId _shooter}, if (isNull _instigator) then {""} else {netId _instigator}, _damageType];
-}] call CBA_fnc_addEventHandler;
-private _aimShot = {
-    if (missionNamespace getVariable ["cap_spec_woundSeen", false]) exitWith {};
-    private _aim = weaponDirection _shooter;
-    _victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
-    _victim setDir (_victim getDir _shooter);
-    _shooter doWatch (ASLToAGL (eyePos _victim));
-    sleep 0.2;
-    _shooter forceWeaponFire [_weapon, "Single"];
-    private _hitDeadline = diag_tickTime + 1.2;
-    waitUntil {sleep 0.1; missionNamespace getVariable ["cap_spec_woundSeen", false] || {diag_tickTime > _hitDeadline}};
+private _aim = weaponDirection _shooter;
+_victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
+_victim setDir (_victim getDir _shooter);
+_shooter doWatch (ASLToAGL (eyePos _victim));
+sleep 0.2;
+_shooter forceWeaponFire [_weapon, "Single"];
+sleep 1.2;
+private _source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
+private _instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
+diag_log format ["[CAPTURESPEC] woundTry %1 %2", if (isNull _source) then {""} else {netId _source}, if (isNull _instigator) then {""} else {netId _instigator}];
+if (!isNull _source && {!isNull _instigator}) then {
+    diag_log format ["[CAPTURESPEC] wound %1 %2 %3 bullet", netId _victim, netId _source, netId _instigator];
 };
-call _aimShot;
-if !(missionNamespace getVariable ["cap_spec_woundSeen", false]) then {call _aimShot};
-if !(missionNamespace getVariable ["cap_spec_woundSeen", false]) then {call _aimShot};
-if !(missionNamespace getVariable ["cap_spec_woundSeen", false]) then {
-    private _source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
-    private _instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
-    diag_log format ["[CAPTURESPEC] woundMiss source=%1 instigator=%2 dmg=%3", if (isNull _source) then {""} else {netId _source}, if (isNull _instigator) then {""} else {netId _instigator}, damage _victim];
+_aim = weaponDirection _shooter;
+_victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
+_victim setDir (_victim getDir _shooter);
+_shooter doWatch (ASLToAGL (eyePos _victim));
+sleep 0.2;
+_shooter forceWeaponFire [_weapon, "Single"];
+sleep 1.2;
+_source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
+_instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
+if (!isNull _source && {!isNull _instigator}) then {
+    diag_log format ["[CAPTURESPEC] wound %1 %2 %3 bullet", netId _victim, netId _source, netId _instigator];
+};
+_aim = weaponDirection _shooter;
+_victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
+_victim setDir (_victim getDir _shooter);
+_shooter doWatch (ASLToAGL (eyePos _victim));
+sleep 0.2;
+_shooter forceWeaponFire [_weapon, "Single"];
+sleep 1.2;
+_source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
+_instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
+diag_log format ["[CAPTURESPEC] woundMiss source=%1 instigator=%2 dmg=%3", if (isNull _source) then {""} else {netId _source}, if (isNull _instigator) then {""} else {netId _instigator}, damage _victim];
+if (!isNull _source && {!isNull _instigator}) then {
+    diag_log format ["[CAPTURESPEC] wound %1 %2 %3 bullet", netId _victim, netId _source, netId _instigator];
 };
 [_group, _vehicle] call compile preprocessFileLineNumbers "capturespec_boom.sqf";
 
