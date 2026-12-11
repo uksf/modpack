@@ -4,116 +4,100 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::format;
 use super::parse;
+use super::producer_id;
 
 pub struct Job {
     pub path: PathBuf,
     pub run_id: String,
     pub producer_id: String,
-    pub seg_no: Option<u32>,
+    pub seg_no: u32,
     pub modified: SystemTime,
 }
 
 pub enum Outcome {
-    Acked,
-    Quarantined,
+    Acked { receipt: String },
     Auth { status: u16 },
     Retry { error: String },
 }
 
-pub fn producer_dirs(root: &Path) -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    let Ok(runs) = fs::read_dir(root) else { return dirs };
-    for run in runs.flatten() {
-        let run_id = run.file_name().to_string_lossy().into_owned();
-        if !parse::safe_id(&run_id) || run_id == "quarantine" || !is_dir(&run) {
+pub fn list_jobs(slot_dir: &Path, launch: &str, producer_dir: &Path) -> Vec<Job> {
+    let mut jobs = Vec::new();
+    push_dir(&mut jobs, producer_dir);
+    let current = slot_dir.join(launch);
+    let current_mtime = fs::metadata(&current).and_then(|meta| meta.modified()).unwrap_or_else(|_| SystemTime::now());
+    let Ok(entries) = fs::read_dir(slot_dir) else { return finish(jobs) };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == launch || !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
             continue;
         }
-        let Ok(producers) = fs::read_dir(run.path()) else { continue };
-        for producer in producers.flatten() {
-            if super::producer_id::integer_dir_name(&producer.file_name().to_string_lossy()) && is_dir(&producer) {
-                dirs.push(producer.path());
-            }
+        let modified = entry.metadata().and_then(|meta| meta.modified()).unwrap_or(UNIX_EPOCH);
+        if modified > current_mtime {
+            continue;
         }
+        walk_launch(&mut jobs, &entry.path());
     }
-    dirs
+    finish(jobs)
 }
 
-pub fn list_jobs(root: &Path) -> Vec<Job> {
-    let mut jobs = Vec::new();
-    let Ok(runs) = fs::read_dir(root) else {
-        return jobs;
-    };
-    for run in runs.flatten() {
-        let run_id = run.file_name().to_string_lossy().into_owned();
-        if run_id == "quarantine" || !parse::safe_id(&run_id) || !is_dir(&run) {
-            continue;
-        }
-        let Ok(producers) = fs::read_dir(run.path()) else {
-            continue;
-        };
-        for producer in producers.flatten() {
-            let producer_id = producer.file_name().to_string_lossy().into_owned();
-            if !super::producer_id::integer_dir_name(&producer_id) || !is_dir(&producer) {
-                continue;
-            }
-            push_files(&mut jobs, &producer, &run_id, &producer_id);
-        }
-    }
+fn finish(mut jobs: Vec<Job>) -> Vec<Job> {
     jobs.sort_by(|left, right| left.modified.cmp(&right.modified).then_with(|| left.path.cmp(&right.path)));
     jobs
 }
 
-fn push_files(jobs: &mut Vec<Job>, producer: &fs::DirEntry, run_id: &str, producer_id: &str) {
-    let Ok(files) = fs::read_dir(producer.path()) else {
-        return;
-    };
-    for file in files.flatten() {
-        let name = file.file_name().to_string_lossy().into_owned();
-        let seg_no = segment_number(&name);
-        if seg_no.is_none() && name != "manifest.json" {
+fn walk_launch(jobs: &mut Vec<Job>, launch_dir: &Path) {
+    let Ok(runs) = fs::read_dir(launch_dir) else { return };
+    for run in runs.flatten() {
+        if !run.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
             continue;
         }
+        let Ok(producers) = fs::read_dir(run.path()) else { continue };
+        for producer in producers.flatten() {
+            if producer.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                push_dir(jobs, &producer.path());
+            }
+        }
+    }
+}
+
+fn push_dir(jobs: &mut Vec<Job>, dir: &Path) {
+    let Some(producer_id) = dir.file_name().and_then(|name| name.to_str()).map(str::to_string) else { return };
+    if !producer_id::integer_dir_name(&producer_id) {
+        return;
+    }
+    let Some(run_id) = dir.parent().and_then(|path| path.file_name()).and_then(|name| name.to_str()) else { return };
+    if !parse::safe_id(run_id) {
+        return;
+    }
+    let Ok(files) = fs::read_dir(dir) else { return };
+    for file in files.flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        let Some(seg_no) = segment_number(&name) else { continue };
         let modified = file.metadata().and_then(|meta| meta.modified()).unwrap_or(UNIX_EPOCH);
         jobs.push(Job {
             path: file.path(),
             run_id: run_id.to_string(),
-            producer_id: producer_id.to_string(),
+            producer_id: producer_id.clone(),
             seg_no,
             modified,
         });
     }
 }
 
-fn is_dir(entry: &fs::DirEntry) -> bool {
-    entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false)
-}
-
 fn segment_number(name: &str) -> Option<u32> {
-    let stem = name.strip_suffix(".seg")?;
+    let stem = name.strip_suffix(".seg.gz")?;
     if stem.len() == 6 && stem.bytes().all(|byte| byte.is_ascii_digit()) { stem.parse().ok() } else { None }
-}
-
-pub fn ready(job: &Job, settle: Duration) -> bool {
-    if job.seg_no.is_some() || settle.is_zero() {
-        return true;
-    }
-    job.modified.elapsed().unwrap_or(settle) >= settle
 }
 
 pub fn endpoint(base: &str, job: &Job) -> String {
     let base = base.trim_end_matches('/');
-    match job.seg_no {
-        Some(seg) => format!("{base}/telemetry/runs/{}/producers/{}/segments/{seg}", job.run_id, job.producer_id),
-        None => format!("{base}/telemetry/runs/{}/producers/{}/manifest", job.run_id, job.producer_id),
-    }
+    format!("{base}/telemetry/runs/{}/producers/{}/segments/{}", job.run_id, job.producer_id, job.seg_no)
 }
 
-pub fn send(base: &str, root: &Path, job: &Job, bearer: Option<&str>) -> Outcome {
+pub fn send(base: &str, job: &Job, bearer: Option<&str>) -> Outcome {
     let bytes = match fs::read(&job.path) {
         Ok(bytes) => bytes,
-        Err(error) => {
-            return Outcome::Retry { error: format!("read failed: {error}") };
-        }
+        Err(error) => return Outcome::Retry { error: format!("read failed: {error}") },
     };
     let sha = format::hex(&format::sha256(&bytes));
     let reply = match put(&endpoint(base, job), &bytes, &sha, bearer) {
@@ -123,19 +107,13 @@ pub fn send(base: &str, root: &Path, job: &Job, bearer: Option<&str>) -> Outcome
     if reply.status == 401 || reply.status == 403 {
         return Outcome::Auth { status: reply.status };
     }
-    if reply.status == 409 && identity_conflict(&reply.body) {
-        return quarantine(root, job);
-    }
-    if (200..300).contains(&reply.status) && receipt_matches(job, &sha, &reply.body) {
+    if reply.status == 200 && receipt_matches(job, &sha, &reply.body) {
         return match fs::remove_file(&job.path) {
-            Ok(()) => Outcome::Acked,
+            Ok(()) => Outcome::Acked { receipt: reply.body },
             Err(error) => Outcome::Retry { error: format!("delete failed: {error}") },
         };
     }
-    if (200..300).contains(&reply.status) {
-        return Outcome::Retry { error: "receipt mismatch".into() };
-    }
-    Outcome::Retry { error: format!("http {}", reply.status) }
+    Outcome::Retry { error: if reply.status == 200 { "receipt mismatch".into() } else { format!("http {}", reply.status) } }
 }
 
 struct Reply {
@@ -153,22 +131,29 @@ fn put(url: &str, bytes: &[u8], sha: &str, bearer: Option<&str>) -> Result<Reply
         Err(ureq::Error::Status(_, response)) => response,
         Err(error) => return Err(error.to_string()),
     };
-    let status = response.status();
-    let body = response.into_string().unwrap_or_default();
-    Ok(Reply { status, body })
+    Ok(Reply { status: response.status(), body: response.into_string().unwrap_or_default() })
 }
 
-fn identity_conflict(body: &str) -> bool {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
+fn receipt_matches(job: &Job, sha: &str, body: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else { return false };
+    let status = value.get("status").and_then(serde_json::Value::as_str);
+    if !matches!(status, Some("committed" | "duplicate")) {
         return false;
-    };
-    value.get("error").and_then(serde_json::Value::as_str) == Some("identityConflict")
+    }
+    if value.get("sha256").and_then(serde_json::Value::as_str) != Some(sha) {
+        return false;
+    }
+    if value.get("run").and_then(serde_json::Value::as_str) != Some(job.run_id.as_str()) {
+        return false;
+    }
+    if !producer_matches(&job.producer_id, value.get("producer")) {
+        return false;
+    }
+    value.get("segNo").and_then(serde_json::Value::as_i64) == Some(i64::from(job.seg_no))
 }
 
 fn producer_matches(sent: &str, value: Option<&serde_json::Value>) -> bool {
-    let Some(item) = value else {
-        return false;
-    };
+    let Some(item) = value else { return false };
     if item.as_str() == Some(sent) {
         return true;
     }
@@ -178,71 +163,30 @@ fn producer_matches(sent: &str, value: Option<&serde_json::Value>) -> bool {
     }
 }
 
-fn receipt_matches(job: &Job, sha: &str, body: &str) -> bool {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
-        return false;
-    };
-    if value.get("runId").and_then(serde_json::Value::as_str) != Some(job.run_id.as_str()) {
-        return false;
-    }
-    if !producer_matches(&job.producer_id, value.get("producerId")) {
-        return false;
-    }
-    let Some(seg_value) = value.get("segNo") else {
-        return false;
-    };
-    let seg_ok = match job.seg_no {
-        None => seg_value.is_null(),
-        Some(seg) => seg_value.as_i64() == Some(i64::from(seg)),
-    };
-    seg_ok && value.get("sha256").and_then(serde_json::Value::as_str) == Some(sha) && matches!(value.get("receipt").and_then(serde_json::Value::as_str), Some("committed" | "duplicate"))
-}
-
-fn quarantine(root: &Path, job: &Job) -> Outcome {
-    let dir = root.join("quarantine");
-    if let Err(error) = fs::create_dir_all(&dir) {
-        return Outcome::Retry {
-            error: format!("quarantine failed: {error}"),
-        };
-    }
-    let name = job.path.file_name().unwrap_or_default().to_string_lossy();
-    let prefix = format!("{}_{}", job.run_id, job.producer_id);
-    let mut dest = dir.join(format!("{prefix}_{name}"));
-    let mut index = 1_u32;
-    while dest.exists() {
-        dest = dir.join(format!("{prefix}_{index}_{name}"));
-        index += 1;
-    }
-    match fs::rename(&job.path, &dest) {
-        Ok(()) => Outcome::Quarantined,
-        Err(error) => Outcome::Retry {
-            error: format!("quarantine failed: {error}"),
-        },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn job(producer: &str) -> Job {
+    fn job() -> Job {
         Job {
-            path: PathBuf::from("000001.seg"),
+            path: PathBuf::from("000001.seg.gz"),
             run_id: "run1".to_string(),
-            producer_id: producer.to_string(),
-            seg_no: Some(1),
+            producer_id: "7".to_string(),
+            seg_no: 1,
             modified: UNIX_EPOCH,
         }
     }
 
     #[test]
-    fn receipt_accepts_the_sent_producer_as_text_or_number() {
-        let text = r#"{"runId":"run1","producerId":"server-server","segNo":1,"sha256":"ab","receipt":"committed"}"#;
-        assert!(receipt_matches(&job("server-server"), "ab", text));
-        let other = r#"{"runId":"run1","producerId":"other","segNo":1,"sha256":"ab","receipt":"committed"}"#;
-        assert!(!receipt_matches(&job("server-server"), "ab", other));
-        let number = r#"{"runId":"run1","producerId":7,"segNo":1,"sha256":"ab","receipt":"committed"}"#;
-        assert!(receipt_matches(&job("7"), "ab", number));
-        assert!(!receipt_matches(&job("8"), "ab", number));
+    fn receipt_requires_a_matching_hash_and_status() {
+        let sha = "ab";
+        let ok = r#"{"status":"committed","sha256":"ab","run":"run1","producer":7,"segNo":1}"#;
+        assert!(receipt_matches(&job(), sha, ok));
+        let dup = r#"{"status":"duplicate","sha256":"ab","run":"run1","producer":"7","segNo":1}"#;
+        assert!(receipt_matches(&job(), sha, dup));
+        let wrong = r#"{"status":"committed","sha256":"ff","run":"run1","producer":7,"segNo":1}"#;
+        assert!(!receipt_matches(&job(), sha, wrong));
+        let old = r#"{"receipt":"committed","sha256":"ab","runId":"run1","producerId":7,"segNo":1}"#;
+        assert!(!receipt_matches(&job(), sha, old));
     }
 }

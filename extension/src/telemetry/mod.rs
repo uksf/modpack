@@ -1,19 +1,21 @@
 mod clock;
+mod credential;
+mod disk;
 mod format;
-mod frame;
 mod frames;
+mod identity;
+mod lock;
 mod parse;
-mod row;
 mod producer_id;
 mod queue;
-mod recover;
+mod retain;
+mod row;
 mod spool;
 mod spool_types;
 mod token;
 mod upload;
 mod uploader;
 mod writer;
-mod credential;
 
 pub use token::{telemetry_issue_token, telemetry_token_result};
 
@@ -107,8 +109,12 @@ pub fn telemetry_open(run_id: Raw, producer_id: producer_id::ProducerId, role: R
         return "error: invalid id".to_string();
     }
     let root = base_dir();
-    upload::ensure_started(&root, &role.0);
-    let dir = root.join(&run_id.0).join(&producer_name);
+    let slot = match identity::for_role(&role.0) {
+        Ok(slot) => slot,
+        Err(error) => return format!("error: {error}"),
+    };
+    upload::set_place(&root, &role.0, &slot, &run_id.0, &producer_name);
+    let dir = identity::producer_dir(&root, &slot, &run_id.0, &producer_name);
     let mut guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(runtime) = guard.as_ref() {
         let state = runtime.shared.state();
@@ -125,10 +131,11 @@ pub fn telemetry_open(run_id: Raw, producer_id: producer_id::ProducerId, role: R
     let shared = Arc::new(Shared::new());
     let thread_shared = Arc::clone(&shared);
     let thread_root = root;
+    let thread_slot = slot;
     let run = run_id.0.clone();
     let producer = producer_name;
     let role_name = role.0.clone();
-    std::thread::spawn(move || writer::writer_main(rx, thread_root, run, producer, role_name, thread_shared, ready_tx));
+    std::thread::spawn(move || writer::writer_main(rx, thread_root, thread_slot, run, producer, role_name, thread_shared, ready_tx));
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(())) => {
             *guard = Some(Runtime { tx, shared, dir });
@@ -240,7 +247,7 @@ pub fn telemetry_status() -> String {
 }
 
 fn publish(session: &spool::Session, shared: &Shared) {
-    let (rows, bytes, segments, _) = session.snapshot();
+    let (rows, bytes, segments) = session.snapshot();
     shared.rows.store(rows, Ordering::Relaxed);
     shared.bytes.store(bytes, Ordering::Relaxed);
     shared.segments.store(segments, Ordering::Relaxed);

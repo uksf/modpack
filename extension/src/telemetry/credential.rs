@@ -19,7 +19,7 @@ pub fn write(dir: &Path, token: &str) -> io::Result<()> {
     let result = result.and_then(|()| fs::hard_link(&temporary, &path));
     let _ = fs::remove_file(temporary);
     result?;
-    super::recover::fsync_dir(dir)
+    super::disk::fsync_dir(dir)
 }
 
 #[cfg(test)]

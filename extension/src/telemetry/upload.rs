@@ -15,6 +15,11 @@ struct Config {
     base_url: String,
     token: String,
     token_gen: u64,
+    server: String,
+    slot: String,
+    launch: String,
+    run: String,
+    producer: String,
 }
 
 struct Snap {
@@ -23,6 +28,11 @@ struct Snap {
     base_url: String,
     token: String,
     token_gen: u64,
+    server: String,
+    slot: String,
+    launch: String,
+    run: String,
+    producer: String,
 }
 
 static CONFIG: Mutex<Config> = Mutex::new(Config {
@@ -31,21 +41,48 @@ static CONFIG: Mutex<Config> = Mutex::new(Config {
     base_url: String::new(),
     token: String::new(),
     token_gen: 0,
+    server: String::new(),
+    slot: String::new(),
+    launch: String::new(),
+    run: String::new(),
+    producer: String::new(),
 });
+static RECEIPT: Mutex<String> = Mutex::new(String::new());
 static LAST_ERROR: Mutex<String> = Mutex::new(String::new());
-static FLUSH: Mutex<Option<Instant>> = Mutex::new(None);
 static STARTED: AtomicBool = AtomicBool::new(false);
-static SCANNED: AtomicU64 = AtomicU64::new(0);
 static PENDING: AtomicU64 = AtomicU64::new(0);
 static AUTH_FAILED: AtomicBool = AtomicBool::new(false);
 
 pub fn ensure_started(root: &std::path::Path, role: &str) {
+    if let Ok(slot) = super::identity::for_role(role) {
+        set_place(root, role, &slot, "", "");
+        return;
+    }
     {
         let mut config = lock(&CONFIG);
         config.root = root.to_path_buf();
         config.role = role.to_string();
         config.base_url = resolve_base(role);
     }
+    start_thread();
+}
+
+pub fn set_place(root: &std::path::Path, role: &str, slot: &super::identity::Slot, run: &str, producer: &str) {
+    {
+        let mut config = lock(&CONFIG);
+        config.root = root.to_path_buf();
+        config.role = role.to_string();
+        config.base_url = resolve_base(role);
+        config.server = slot.server.clone();
+        config.slot = slot.slot.clone();
+        config.launch = slot.launch.clone();
+        config.run = run.to_string();
+        config.producer = producer.to_string();
+    }
+    start_thread();
+}
+
+fn start_thread() {
     if STARTED.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
         return;
     }
@@ -70,23 +107,10 @@ pub fn parse_timeout(raw: &str) -> Result<Duration, ()> {
     text.parse::<u64>().map(Duration::from_millis).map_err(|_| ())
 }
 
-pub fn begin_flush(timeout: Duration) {
-    *lock(&FLUSH) = Some(Instant::now() + timeout);
-}
+pub fn begin_flush(_timeout: Duration) {}
 
-pub fn flush_label(writer_state: &str) -> String {
-    let deadline = *lock(&FLUSH);
-    judge(deadline, writer_state, PENDING.load(Ordering::Relaxed), scan_current(), Instant::now()).to_string()
-}
-
-pub fn judge(deadline: Option<Instant>, writer_state: &str, pending: u64, scan_current: bool, now: Instant) -> &'static str {
-    let Some(deadline) = deadline else {
-        return "idle";
-    };
-    if writer_state == "sealed" && pending == 0 && scan_current {
-        return "acked";
-    }
-    if now >= deadline { "timeout" } else { "pending" }
+pub fn flush_label(_writer_state: &str) -> String {
+    lock(&RECEIPT).clone()
 }
 
 pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u64, dropped: u64) -> String {
@@ -111,17 +135,13 @@ pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u6
     )
 }
 
-fn scan_current() -> bool {
-    SCANNED.load(Ordering::Acquire) == uploader::epoch()
-}
-
 fn publish(uploader: &Uploader) {
     PENDING.store(uploader.pending, Ordering::Relaxed);
-    if let Some(epoch) = uploader.scan_epoch {
-        SCANNED.store(epoch, Ordering::Release);
-    }
     *lock(&LAST_ERROR) = uploader.last_error().to_string();
     AUTH_FAILED.store(uploader.auth_failed, Ordering::Relaxed);
+    if !uploader.delivery().is_empty() {
+        *lock(&RECEIPT) = uploader.delivery().to_string();
+    }
 }
 
 fn run() {
@@ -135,6 +155,13 @@ fn run() {
         uploader.root = snap.root;
         uploader.role = snap.role;
         uploader.base_url = snap.base_url;
+        uploader.server = snap.server;
+        uploader.slot = snap.slot;
+        uploader.launch = snap.launch;
+        if !snap.run.is_empty() && !snap.producer.is_empty() {
+            let place = super::identity::Slot { server: snap.server.clone(), slot: snap.slot.clone(), launch: snap.launch.clone() };
+            uploader.producer_dir = super::identity::producer_dir(&snap.root, &place, &snap.run, &snap.producer);
+        }
         if snap.token_gen != seen_gen {
             seen_gen = snap.token_gen;
             uploader.token = snap.token;
@@ -193,6 +220,11 @@ fn snapshot() -> Snap {
         base_url: config.base_url.clone(),
         token: config.token.clone(),
         token_gen: config.token_gen,
+        server: config.server.clone(),
+        slot: config.slot.clone(),
+        launch: config.launch.clone(),
+        run: config.run.clone(),
+        producer: config.producer.clone(),
     }
 }
 
@@ -241,6 +273,4 @@ fn sqf_string(value: &str) -> String {
 #[path = "upload_tests.rs"]
 mod tests;
 
-#[cfg(test)]
-#[path = "upload_id_tests.rs"]
-mod id_tests;
+

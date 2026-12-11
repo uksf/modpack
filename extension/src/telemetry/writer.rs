@@ -1,7 +1,7 @@
 use super::*;
 
-pub(super) fn writer_main(rx: Receiver<Msg>, root: PathBuf, run_id: String, producer_id: String, role: String, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
-    let mut session = match spool::Session::open(&root, &run_id, &producer_id, &role, spool::Limits::for_role(&role)) {
+pub(super) fn writer_main(rx: Receiver<Msg>, root: PathBuf, slot: identity::Slot, run_id: String, producer_id: String, role: String, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
+    let mut session = match spool::Session::open(&root, &slot, &run_id, &producer_id, &role, spool::Limits::for_role(&role)) {
         Ok(session) => session,
         Err(error) => {
             shared.set_state("error");
@@ -11,6 +11,7 @@ pub(super) fn writer_main(rx: Receiver<Msg>, root: PathBuf, run_id: String, prod
     };
     shared.set_state("open");
     let _ = ready.send(Ok(()));
+    let mut applied = 0_u64;
     loop {
         if shared.seal.load(Ordering::Relaxed) && rx.is_empty() {
             break;
@@ -34,19 +35,19 @@ pub(super) fn writer_main(rx: Receiver<Msg>, root: PathBuf, run_id: String, prod
             shared.set_state("error");
             return;
         }
+        note_dropped(&shared, session.dropped(), &mut applied);
         publish(&session, &shared);
         if shared.seal.load(Ordering::Relaxed) && rx.is_empty() {
             break;
         }
     }
-    let dropped = shared.dropped.load(Ordering::Relaxed);
-    let max_arg = shared.max_arg.load(Ordering::Relaxed);
-    match session.seal(dropped, max_arg) {
-        Ok(manifest) => {
-            *shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = manifest.sha256;
-            shared.rows.store(manifest.rows, Ordering::Relaxed);
-            shared.bytes.store(manifest.bytes, Ordering::Relaxed);
-            shared.segments.store(manifest.segments.len() as u64, Ordering::Relaxed);
+    match session.seal() {
+        Ok(done) => {
+            note_dropped(&shared, done.dropped, &mut applied);
+            *shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = done.sha256;
+            shared.rows.store(done.rows, Ordering::Relaxed);
+            shared.bytes.store(done.bytes, Ordering::Relaxed);
+            shared.segments.store(done.segments, Ordering::Relaxed);
             shared.set_state("sealed");
         }
         Err(error) => {
@@ -56,3 +57,9 @@ pub(super) fn writer_main(rx: Receiver<Msg>, root: PathBuf, run_id: String, prod
     }
 }
 
+pub(super) fn note_dropped(shared: &Shared, dropped: u64, applied: &mut u64) {
+    if dropped > *applied {
+        shared.dropped.fetch_add(dropped - *applied, Ordering::Relaxed);
+        *applied = dropped;
+    }
+}

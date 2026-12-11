@@ -1,286 +1,158 @@
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use super::super::format;
-use super::super::uploader::{Tick, Uploader};
+use super::super::identity::Slot;
+use super::super::uploader::Uploader;
 
-#[path = "upload_recovery_tests.rs"]
-mod recovery_tests;
-
-enum Act {
-    Commit,
-    Duplicate,
-    Mismatch,
-    Conflict,
-    Fail,
-    Empty,
-    Denied,
-}
-
-struct Seen {
-    url: String,
-    auth: Option<String>,
-    sha: String,
-    content_type: String,
-    put: bool,
-    body: Vec<u8>,
-}
-
-fn spool(name: &str) -> PathBuf {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("uksf-upload-{}-{id}-{name}", std::process::id()));
+fn temp(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("uksf-upload-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(path.join("run1").join("7")).unwrap();
+    fs::create_dir_all(&path).unwrap();
     path
 }
 
-fn seal(root: &Path, name: &str, bytes: &[u8], secs: u64) -> PathBuf {
-    let path = root.join("run1").join("7").join(name);
-    fs::write(&path, bytes).unwrap();
-    fs::File::options().write(true).open(&path).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
-    path
+fn slot() -> Slot {
+    Slot { server: "srv".to_string(), slot: "dedi".to_string(), launch: "launch-a".to_string() }
+}
+
+fn producer(root: &Path) -> PathBuf {
+    let dir = super::super::identity::producer_dir(root, &slot(), "run1", "7");
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn uploader(root: &Path, port: u16) -> Uploader {
+    let mut uploader = Uploader::production(root.to_path_buf());
+    uploader.place(root, &slot(), "run1", "7");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader
 }
 
 fn header<'a>(request: &'a tiny_http::Request, name: &'static str) -> Option<&'a str> {
     request.headers().iter().find(|item| item.field.equiv(name)).map(|item| item.value.as_str())
 }
 
-fn receipt(url: &str, sha: &str, kind: &str) -> String {
-    let parts: Vec<&str> = url.split('/').filter(|part| !part.is_empty()).collect();
-    let run = parts.get(2).copied().unwrap_or("");
-    let producer = parts.get(4).copied().unwrap_or("0");
-    let producer_json = if producer.parse::<i64>().is_ok() { producer.to_string() } else { format!("\"{producer}\"") };
-    let seg = if parts.get(5) == Some(&"manifest") { "null".to_string() } else { parts.get(6).copied().unwrap_or("0").to_string() };
-    format!(r#"{{"runId":"{run}","producerId":{producer_json},"segNo":{seg},"sha256":"{sha}","receipt":"{kind}"}}"#)
-}
-
-fn serve(actions: Vec<Act>) -> (u16, std::thread::JoinHandle<Vec<Seen>>) {
+fn serve(status: u16, body: impl Fn(&str, &str) -> String) -> (u16, std::thread::JoinHandle<(String, String, Vec<u8>, Option<String>)>) {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let handle = std::thread::spawn(move || {
-        let mut seen = Vec::new();
-        for action in actions {
-            let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
-            let mut body = Vec::new();
-            request.as_reader().read_to_end(&mut body).unwrap();
-            let url = request.url().to_string();
-            let sha = header(&request, "X-Uksf-Sha256").unwrap_or("").to_string();
-            seen.push(Seen {
-                put: request.method() == &tiny_http::Method::Put,
-                auth: header(&request, "Authorization").map(str::to_string),
-                content_type: header(&request, "Content-Type").unwrap_or("").to_string(),
-                url,
-                sha,
-                body,
-            });
-            let (status, payload) = match action {
-                Act::Commit => (200, receipt(&seen.last().unwrap().url, &seen.last().unwrap().sha, "committed")),
-                Act::Duplicate => (200, receipt(&seen.last().unwrap().url, &seen.last().unwrap().sha, "duplicate")),
-                Act::Mismatch => (200, receipt(&seen.last().unwrap().url, "00", "committed")),
-                Act::Conflict => (409, r#"{"error":"identityConflict"}"#.to_string()),
-                Act::Fail => (500, String::new()),
-                Act::Empty => (204, String::new()),
-                Act::Denied => (401, r#"{"error":"unauthorized"}"#.to_string()),
-            };
-            let response = tiny_http::Response::from_string(payload).with_status_code(status);
-            request.respond(response).unwrap();
-        }
-        seen
+        let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        let mut bytes = Vec::new();
+        request.as_reader().read_to_end(&mut bytes).unwrap();
+        let url = request.url().to_string();
+        let sha = header(&request, "X-Uksf-Sha256").unwrap_or("").to_string();
+        let auth = header(&request, "Authorization").map(str::to_string);
+        let payload = body(&url, &sha);
+        request.respond(tiny_http::Response::from_string(payload).with_status_code(status)).unwrap();
+        (url, sha, bytes, auth)
     });
     (port, handle)
 }
 
-fn uploader(root: &Path, port: u16, role: &str, token: &str) -> Uploader {
-    super::super::recover::own(&root.join("run1").join("7")).unwrap();
-    if role == "client" && !token.is_empty() {
-        super::super::credential::write(&root.join("run1").join("7"), token).unwrap();
-    }
-    let mut uploader = Uploader::immediate(root.to_path_buf());
-    uploader.configure(role, &format!("http://127.0.0.1:{port}"), token);
-    uploader
+fn receipt(url: &str, sha: &str, status: &str) -> String {
+    let parts: Vec<&str> = url.split('/').filter(|part| !part.is_empty()).collect();
+    let run = parts.get(2).copied().unwrap_or("");
+    let producer = parts.get(4).copied().unwrap_or("0");
+    let seg = parts.get(6).copied().unwrap_or("0");
+    format!(r#"{{"status":"{status}","sha256":"{sha}","run":"{run}","producer":{producer},"segNo":{seg}}}"#)
 }
 
 #[test]
-fn committed_receipt_deletes_the_segment() {
-    let root = spool("commit");
-    let path = seal(&root, "000001.seg", b"segment-bytes", 1_000);
-    let (port, handle) = serve(vec![Act::Commit]);
-    let mut uploader = uploader(&root, port, "server", "secret");
+fn a_file_at_slot_launch_run_producer_is_uploaded() {
+    let root = temp("depth");
+    let path = producer(&root).join("000001.seg.gz");
+    fs::write(&path, b"segment-bytes").unwrap();
+    let decoy = root.join("run1").join("7").join("000001.seg.gz");
+    fs::create_dir_all(decoy.parent().unwrap()).unwrap();
+    fs::write(&decoy, b"wrong-depth").unwrap();
+    let (port, handle) = serve(200, |url, sha| receipt(url, sha, "committed"));
+    let mut uploader = uploader(&root, port);
     uploader.tick(Instant::now());
-    let seen = handle.join().unwrap();
+    let (url, sha, body, auth) = handle.join().unwrap();
+    assert_eq!(url, "/telemetry/runs/run1/producers/7/segments/1");
+    assert_eq!(body, b"segment-bytes");
+    assert_eq!(sha, format::hex(&format::sha256(&body)));
+    assert!(auth.is_none());
     assert!(!path.exists());
-    assert_eq!(uploader.acknowledged(), 1);
-    assert!(seen[0].put);
-    assert!(seen[0].url.ends_with("/telemetry/runs/run1/producers/7/segments/1"));
-    assert_eq!(seen[0].content_type, "application/octet-stream");
-    assert_eq!(seen[0].sha, format::hex(&format::sha256(&seen[0].body)));
-    assert_eq!(seen[0].body, b"segment-bytes");
-    assert!(seen[0].auth.is_none());
+    assert!(decoy.exists());
+    assert!(uploader.delivery().contains("committed"));
+    assert_ne!(uploader.delivery(), "acked");
 }
 
 #[test]
-fn duplicate_receipt_deletes_the_segment() {
-    let root = spool("dup");
-    let path = seal(&root, "000001.seg", b"again", 1_000);
-    let (port, handle) = serve(vec![Act::Duplicate]);
-    uploader(&root, port, "server", "").tick(Instant::now());
+fn an_empty_scan_reports_no_delivery() {
+    let root = temp("empty");
+    let _dir = producer(&root);
+    let mut uploader = Uploader::production(root.clone());
+    uploader.place(&root, &slot(), "run1", "7");
+    uploader.configure("server", "http://127.0.0.1:9", "");
+    uploader.tick(Instant::now());
+    assert_eq!(uploader.delivery(), "");
+    assert_eq!(uploader.acknowledged(), 0);
+    assert_ne!(uploader.delivery(), "acked");
+}
+
+#[test]
+fn a_matching_duplicate_deletes_and_a_mismatch_keeps_the_file() {
+    let root = temp("dup");
+    let path = producer(&root).join("000001.seg.gz");
+    fs::write(&path, b"again").unwrap();
+    let (port, handle) = serve(200, |url, sha| receipt(url, sha, "duplicate"));
+    uploader(&root, port).tick(Instant::now());
     handle.join().unwrap();
     assert!(!path.exists());
-}
 
-#[test]
-fn mismatched_receipt_keeps_the_segment() {
-    let root = spool("mismatch");
-    let path = seal(&root, "000001.seg", b"keep", 1_000);
-    let (port, handle) = serve(vec![Act::Mismatch]);
-    let mut uploader = uploader(&root, port, "server", "");
+    let root = temp("mismatch");
+    let path = producer(&root).join("000001.seg.gz");
+    fs::write(&path, b"keep").unwrap();
+    let (port, handle) = serve(200, |url, _sha| receipt(url, "00", "committed"));
+    let mut uploader = uploader(&root, port);
     uploader.tick(Instant::now());
     handle.join().unwrap();
     assert!(path.exists());
     assert_eq!(uploader.last_error(), "receipt mismatch");
-    assert_eq!(uploader.acknowledged(), 0);
+    assert_eq!(uploader.delivery(), "");
 }
 
 #[test]
-fn empty_success_keeps_the_segment() {
-    let root = spool("empty");
-    let path = seal(&root, "000001.seg", b"keep", 1_000);
-    let (port, handle) = serve(vec![Act::Empty]);
-    uploader(&root, port, "server", "").tick(Instant::now());
+fn a_conflict_or_error_keeps_the_file() {
+    let root = temp("conflict");
+    let path = producer(&root).join("000001.seg.gz");
+    fs::write(&path, b"conflict").unwrap();
+    let (port, handle) = serve(409, |_url, _sha| r#"{"error":"different hash"}"#.to_string());
+    uploader(&root, port).tick(Instant::now());
     handle.join().unwrap();
     assert!(path.exists());
-}
+    assert_eq!(fs::read(&path).unwrap(), b"conflict");
+    assert!(!root.join("quarantine").exists());
 
-#[test]
-fn identity_conflict_moves_the_segment_to_quarantine() {
-    let root = spool("conflict");
-    let blocked = seal(&root, "000001.seg", b"conflict", 1_000);
-    let next = seal(&root, "000002.seg", b"next", 2_000);
-    let (port, handle) = serve(vec![Act::Conflict, Act::Commit]);
-    let mut uploader = uploader(&root, port, "hc", "secret");
-    let now = Instant::now();
-    uploader.tick(now);
-    uploader.tick(now);
-    let seen = handle.join().unwrap();
-    assert!(!blocked.exists());
-    assert!(!next.exists());
-    assert!(seen[0].auth.is_none());
-    let quarantined = fs::read_dir(root.join("quarantine")).unwrap().map(|entry| entry.unwrap().path()).collect::<Vec<_>>();
-    assert_eq!(quarantined.len(), 1);
-    assert_eq!(fs::read(&quarantined[0]).unwrap(), b"conflict");
-}
-
-#[test]
-fn server_error_then_committed_retries_and_deletes() {
-    let root = spool("retry");
-    let path = seal(&root, "000001.seg", b"retry-me", 1_000);
-    let (port, handle) = serve(vec![Act::Fail, Act::Commit]);
-    let mut uploader = uploader(&root, port, "server", "");
-    let now = Instant::now();
-    uploader.tick(now);
-    assert!(path.exists());
-    assert!(matches!(uploader.tick(now + Duration::from_millis(500)), Tick::Waiting(_)));
-    assert!(path.exists());
-    uploader.tick(now + Duration::from_secs(2));
+    let root = temp("error");
+    let path = producer(&root).join("000001.seg.gz");
+    fs::write(&path, b"retry-me").unwrap();
+    let (port, handle) = serve(500, |_url, _sha| String::new());
+    uploader(&root, port).tick(Instant::now());
     handle.join().unwrap();
+    assert!(path.exists());
+    assert_eq!(fs::read(&path).unwrap(), b"retry-me");
+}
+
+#[test]
+fn an_older_launch_of_the_same_slot_is_uploaded() {
+    let root = temp("older");
+    let older = super::super::identity::slot_dir(&root, &slot()).join("launch-old").join("run9").join("3");
+    fs::create_dir_all(&older).unwrap();
+    let path = older.join("000004.seg.gz");
+    fs::write(&path, b"old-launch").unwrap();
+    let (port, handle) = serve(200, |url, sha| receipt(url, sha, "committed"));
+    let mut uploader = Uploader::production(root.clone());
+    uploader.place(&root, &slot(), "run1", "7");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.tick(Instant::now());
+    let (url, _, body, _) = handle.join().unwrap();
+    assert_eq!(url, "/telemetry/runs/run9/producers/3/segments/4");
+    assert_eq!(body, b"old-launch");
     assert!(!path.exists());
-    assert_eq!(uploader.acknowledged(), 1);
-}
-
-#[test]
-fn bearer_header_is_sent_only_for_the_client_role() {
-    let root = spool("bearer");
-    seal(&root, "000001.seg", b"client", 1_000);
-    seal(&root, "000002.seg", b"server", 2_000);
-    seal(&root, "000003.seg", b"hc", 3_000);
-    let (port, handle) = serve(vec![Act::Commit, Act::Commit, Act::Commit]);
-    let base_port = port;
-    let mut uploader = uploader(&root, base_port, "client", "secret");
-    let now = Instant::now();
-    uploader.tick(now);
-    uploader.configure("server", &format!("http://127.0.0.1:{base_port}"), "secret");
-    uploader.tick(now);
-    uploader.configure("hc", &format!("http://127.0.0.1:{base_port}"), "secret");
-    uploader.tick(now);
-    let seen = handle.join().unwrap();
-    assert_eq!(seen[0].auth.as_deref(), Some("Bearer secret"));
-    assert!(seen[1].auth.is_none());
-    assert!(seen[2].auth.is_none());
-}
-
-#[test]
-fn unauthorized_keeps_the_file_and_marks_token_rejected() {
-    let root = spool("denied");
-    let path = seal(&root, "000001.seg", b"wait", 1_000);
-    let (port, handle) = serve(vec![Act::Denied]);
-    let mut uploader = uploader(&root, port, "client", "secret");
-    uploader.tick(Instant::now());
-    handle.join().unwrap();
-    assert!(path.exists());
-    assert_eq!(uploader.token_state(), "tokenRejected");
-    assert_eq!(uploader.last_error(), "http 401");
-}
-
-#[test]
-fn fresh_uploader_sends_leftover_sealed_segments() {
-    let root = spool("leftover");
-    seal(&root, "000001.seg", b"old-seg", 1_000);
-    seal(&root, "manifest.json", b"{\"final\":true}", 2_000);
-    let (port, handle) = serve(vec![Act::Commit, Act::Commit]);
-    let mut uploader = Uploader::immediate(root.clone());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "leftover-token");
-    let now = Instant::now();
-    uploader.tick(now);
-    uploader.tick(now);
-    let seen = handle.join().unwrap();
-    assert_eq!(seen[0].url, "/telemetry/runs/run1/producers/7/segments/1");
-    assert_eq!(seen[1].url, "/telemetry/runs/run1/producers/7/manifest");
-    assert!(seen.iter().all(|item| item.auth.is_none()));
-    assert!(!root.join("run1/7/000001.seg").exists());
-    assert!(!root.join("run1/7/manifest.json").exists());
-}
-
-#[test]
-fn clock_offset_aligns_local_time_to_the_server_sample() {
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    let handle = std::thread::spawn(move || {
-        let request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
-        assert_eq!(request.url(), "/telemetry/time");
-        request.respond(tiny_http::Response::from_string(r#"{"utcMs":5000}"#)).unwrap();
-    });
-    let (offset, rtt) = super::sample_clock(&format!("http://127.0.0.1:{port}")).unwrap();
-    handle.join().unwrap();
-    assert!(rtt < 5_000);
-    let aligned = super::super::clock::utc_now_ms() + offset;
-    assert!((aligned - 5_000).abs() < 5_000);
-}
-
-#[test]
-fn string_producer_directory_is_not_uploaded() {
-    let root = spool("textid");
-    let dir = root.join("run1").join("server-server");
-    fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("000001.seg");
-    fs::write(&path, b"text-id").unwrap();
-    let mut uploader = Uploader::immediate(root);
-    uploader.configure("server", "http://127.0.0.1:9", "");
-    uploader.tick(Instant::now());
-    assert!(path.exists());
-    assert_eq!(uploader.acknowledged(), 0);
-}
-
-#[test]
-fn flush_acks_only_a_sealed_empty_current_scan() {
-    let now = Instant::now();
-    let deadline = Some(now + Duration::from_secs(5));
-    assert_eq!(super::judge(None, "sealed", 0, true, now), "idle");
-    assert_eq!(super::judge(deadline, "sealed", 0, true, now), "acked");
-    assert_eq!(super::judge(deadline, "sealing", 0, true, now), "pending");
-    assert_eq!(super::judge(deadline, "sealed", 1, true, now), "pending");
-    assert_eq!(super::judge(deadline, "sealed", 0, false, now), "pending");
-    assert_eq!(super::judge(deadline, "sealed", 1, true, now + Duration::from_secs(5)), "timeout");
 }

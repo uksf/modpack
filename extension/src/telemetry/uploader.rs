@@ -1,14 +1,13 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 
+use super::identity::Slot;
 use super::queue::{self, Outcome};
-use super::recover::{self, DirLock};
+use super::retain;
+use super::spool_types;
 
 const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
-
-static EPOCH: AtomicU64 = AtomicU64::new(1);
 
 pub enum Tick {
     Progress,
@@ -21,43 +20,40 @@ pub struct Uploader {
     pub base_url: String,
     pub role: String,
     pub token: String,
+    pub server: String,
+    pub slot: String,
+    pub launch: String,
+    pub producer_dir: PathBuf,
     pub backoff_index: usize,
     pub not_before: Instant,
-    manifest_settle: Duration,
     pub pending: u64,
     acknowledged: u64,
     last_error: String,
     pub auth_failed: bool,
-    pub scan_epoch: Option<u64>,
+    pub receipt: String,
     rejected: HashMap<PathBuf, Instant>,
 }
 
 impl Uploader {
-    fn new(root: PathBuf, settle: Duration) -> Self {
+    pub fn production(root: PathBuf) -> Self {
         Self {
             root,
             base_url: String::new(),
             role: "server".to_string(),
             token: String::new(),
+            server: String::new(),
+            slot: String::new(),
+            launch: String::new(),
+            producer_dir: PathBuf::new(),
             backoff_index: 0,
             not_before: Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
-            manifest_settle: settle,
             pending: 0,
             acknowledged: 0,
             last_error: String::new(),
             auth_failed: false,
-            scan_epoch: None,
+            receipt: String::new(),
             rejected: HashMap::new(),
         }
-    }
-
-    pub fn production(root: PathBuf) -> Self {
-        Self::new(root, Duration::from_secs(1))
-    }
-
-    #[cfg(test)]
-    pub fn immediate(root: PathBuf) -> Self {
-        Self::new(root, Duration::ZERO)
     }
 
     #[cfg(test)]
@@ -65,6 +61,15 @@ impl Uploader {
         self.role = role.to_string();
         self.base_url = base_url.trim_end_matches('/').to_string();
         self.token = token.trim().to_string();
+    }
+
+    #[cfg(test)]
+    pub fn place(&mut self, root: &Path, slot: &Slot, run: &str, producer: &str) {
+        self.root = root.to_path_buf();
+        self.server = slot.server.clone();
+        self.slot = slot.slot.clone();
+        self.launch = slot.launch.clone();
+        self.producer_dir = super::identity::producer_dir(root, slot, run, producer);
     }
 
     #[cfg(test)]
@@ -81,41 +86,19 @@ impl Uploader {
         self.acknowledged
     }
 
+    pub fn delivery(&self) -> &str {
+        &self.receipt
+    }
+
     pub fn tick(&mut self, now: Instant) -> Tick {
-        let started = EPOCH.load(Ordering::Acquire);
-        let mut missing_open = 0;
-        for dir in queue::producer_dirs(&self.root) {
-            if self.role == "hc" {
-                continue;
-            }
-            if self.role == "client" && super::credential::read(&dir).is_err() {
-                let count = std::fs::read_dir(&dir).into_iter().flatten().flatten()
-                    .filter(|entry| entry.path().extension().is_some_and(|extension| extension == "open"))
-                    .count() as u64;
-                if count > 0 {
-                    missing_open += count;
-                    self.last_error = "missing producer token".to_string();
-                }
-                continue;
-            }
-            if !recover::is_owned(&dir) {
-                if let Ok(Some(_lock)) = DirLock::try_acquire(&dir) {
-                    if let Err(error) = recover::recover_dir(&dir) {
-                        self.last_error = format!("recovery failed: {error}");
-                    }
-                }
-            }
+        self.retain();
+        if self.slot.is_empty() || self.launch.is_empty() {
+            self.pending = 0;
+            return Tick::Idle;
         }
-        let jobs: Vec<_> = queue::list_jobs(&self.root).into_iter().filter(|job| {
-            let Some(dir) = job.path.parent() else { return false };
-            recover::is_owned(dir) || (self.role != "hc" && matches!(DirLock::try_acquire(dir), Ok(Some(_))))
-        }).collect();
-        if started == EPOCH.load(Ordering::Acquire) {
-            self.pending = jobs.len() as u64 + missing_open;
-            self.scan_epoch = Some(started);
-        } else {
-            self.scan_epoch = None;
-        }
+        let slot_dir = self.root.join("v3").join(&self.server).join(&self.slot);
+        let jobs = queue::list_jobs(&slot_dir, &self.launch, &self.producer_dir);
+        self.pending = jobs.len() as u64;
         if now < self.not_before {
             return Tick::Waiting(self.not_before);
         }
@@ -124,7 +107,7 @@ impl Uploader {
             return Tick::Idle;
         }
         let mut selected = None;
-        for job in jobs.into_iter().filter(|job| queue::ready(job, self.manifest_settle)) {
+        for job in jobs {
             let Some(dir) = job.path.parent() else { continue };
             if self.role == "client" {
                 if self.rejected.get(dir).is_some_and(|until| *until > now) {
@@ -133,39 +116,34 @@ impl Uploader {
                     continue;
                 }
                 match super::credential::read(dir) {
-                    Ok(token) => { selected = Some((job, Some(token))); break; }
-                    Err(_) => { self.last_error = "missing producer token".to_string(); continue; }
+                    Ok(token) => {
+                        selected = Some((job, Some(token)));
+                        break;
+                    }
+                    Err(_) => {
+                        self.last_error = "missing producer token".to_string();
+                        continue;
+                    }
                 }
             }
             selected = Some((job, None));
             break;
         }
         let Some((job, token)) = selected else { return Tick::Idle };
-        let Some(dir) = job.path.parent() else { return Tick::Idle };
-        let _lock = if recover::is_owned(dir) {
-            None
-        } else {
-            match DirLock::try_acquire(dir) {
-                Ok(Some(lock)) => Some(lock),
-                _ => return Tick::Idle,
-            }
-        };
-        match queue::send(&self.base_url, &self.root, &job, token.as_deref()) {
-            Outcome::Acked => {
-                self.rejected.remove(dir);
+        match queue::send(&self.base_url, &job, token.as_deref()) {
+            Outcome::Acked { receipt } => {
+                if let Some(dir) = job.path.parent() {
+                    self.rejected.remove(dir);
+                }
+                self.receipt = receipt;
                 self.finish_ack(now)
-            },
-            Outcome::Quarantined => {
-                self.pending = self.pending.saturating_sub(1);
-                self.last_error = "identityConflict".to_string();
-                self.backoff_index = 0;
-                self.not_before = now;
-                Tick::Progress
             }
             Outcome::Auth { status } => {
                 self.auth_failed = true;
                 self.last_error = format!("http {status}");
-                self.rejected.insert(dir.to_path_buf(), now + Duration::from_secs(60));
+                if let Some(dir) = job.path.parent() {
+                    self.rejected.insert(dir.to_path_buf(), now + Duration::from_secs(60));
+                }
                 Tick::Progress
             }
             Outcome::Retry { error } => {
@@ -173,6 +151,14 @@ impl Uploader {
                 self.arm_backoff(now)
             }
         }
+    }
+
+    fn retain(&self) {
+        if self.server.is_empty() || self.slot.is_empty() {
+            return;
+        }
+        let slot_dir = self.root.join("v3").join(&self.server).join(&self.slot);
+        let _ = retain::pass(&self.root, &slot_dir, spool_types::role_cap(&self.role), SystemTime::now());
     }
 
     fn finish_ack(&mut self, now: Instant) -> Tick {
@@ -205,14 +191,6 @@ pub fn token_label(role: &str, token: &str, auth_failed: bool) -> &'static str {
         return "none";
     }
     if token.is_empty() { "missing" } else { "ready" }
-}
-
-pub fn note_spooled() {
-    EPOCH.fetch_add(1, Ordering::Release);
-}
-
-pub fn epoch() -> u64 {
-    EPOCH.load(Ordering::Acquire)
 }
 
 fn clip(error: &str) -> String {
