@@ -41,7 +41,17 @@ function buildMission(missionsPath, scenario) {
   try {
     execFileSync(process.execPath, [path.join(os.homedir(), '.pi', 'agent', 'skills', 'arma-dev-test-server', 'scripts', 'pbo-extract.mjs'), path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
     const root = path.join(unpacked, 'm');
-    const files = new Map(fs.readdirSync(root).filter(f => !['properties.txt', '$PBOPREFIX$'].includes(f)).map(f => [f, fs.readFileSync(path.join(root, f))]));
+    const files = new Map();
+    function readFiles(directory, prefix = '') {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        if (!prefix && ['properties.txt', '$PBOPREFIX$'].includes(entry.name)) continue;
+        const name = prefix ? `${prefix}\\${entry.name}` : entry.name;
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory()) readFiles(file, name);
+        else if (entry.isFile()) files.set(name, fs.readFileSync(file));
+      }
+    }
+    readFiles(root);
     const description = files.get('description.ext').toString('latin1')
       .replace(/persistenceKey\s*=\s*"[^"]*";/, `persistenceKey = "${scenario.persistenceKey}";`)
       .replace(/onLoadName\s*=\s*"[^"]*";/, 'onLoadName = "UKSF: Lifecycle Test";')
