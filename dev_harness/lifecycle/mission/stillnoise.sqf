@@ -33,12 +33,17 @@ lc_stillMeasuredSample = {
 };
 private _frameCode = preprocessFileLineNumbers "\u\uksf\addons\telemetry\functions\fnc_captureFrame.sqf";
 private _sampleName = "uksf_telemetry_fnc_captureSample";
-if ((_frameCode find _sampleName) < 0) exitWith {diag_log "[STILLNOISE] frame instrumentation unavailable"};
-lc_stillMeasuredFrame = compile ([_frameCode, _sampleName, "lc_stillMeasuredSample"] call BIS_fnc_replaceString);
+private _sampleOffset = _frameCode find _sampleName;
+if (_sampleOffset < 0) exitWith {diag_log "[STILLNOISE] frame instrumentation unavailable"};
+private _measuredCode = (_frameCode select [0, _sampleOffset]) + "lc_stillMeasuredSample" + (_frameCode select [_sampleOffset + count _sampleName]);
+lc_stillMeasuredFrame = compile _measuredCode;
 removeMissionEventHandler ["EachFrame", uksf_telemetry_captureFrameHandler];
 uksf_telemetry_captureFrameHandler = addMissionEventHandler ["EachFrame", {
     call lc_stillMeasuredFrame;
-    if (isServer && {!isNil "uksf_telemetry_fnc_eventWeather"}) then {call uksf_telemetry_fnc_eventWeather};
+    if (isServer && {diag_tickTime - uksf_telemetry_captureLastWorld >= 10}) then {
+        uksf_telemetry_captureLastWorld = diag_tickTime;
+        [19, [daytime, overcast, rain, fog, wind select 0, wind select 1]] call uksf_telemetry_fnc_eventEmit;
+    };
 }];
 private _eligible = (missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x && {_x isKindOf "CAManBase"} && {isNull objectParent _x}};
 private _unit = _eligible select 0;
