@@ -21,20 +21,28 @@ module.exports = {
     description: 'Revised telemetry capture kinds on a server, one HC and one player',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureSpec: true },
     async run(run, ctx) {
-      const done = await run.logs.server.waitFor(/\[CAPTURESPEC\] DONE/, 360e3);
+      const done = await run.logs.server.waitFor(/\[CAPTURESPEC\] DONE/, 480e3);
       run.check('capture spec mission finished', !!done);
       if (!done) return;
       const text = run.logs.server.text();
       const clean = value => String(value || '').replace(/["']/g, '');
       const runId = clean((text.match(/\[CAPTURESPEC\] run (\S+)/) || [])[1]);
       const ids = text.match(/\[CAPTURESPEC\] ids man=(\S+) rider=(\S+) veh=(\S+)/);
-      let root = path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry');
-      let producers = readRun(root).filter(producer => producer.runId === runId);
-      if (!producers.some(producer => producer.rows.length)) {
-        const exe = (text.match(/"([^"]+arma3server_x64.exe)"/) || [])[1];
-        if (exe) {
-          root = path.join(path.dirname(exe), 'uksf_telemetry');
-          producers = readRun(root).filter(producer => producer.runId === runId);
+      const exe = (text.match(/"([^"]+arma3server_x64.exe)"/) || [])[1];
+      const roots = [
+        path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry'),
+        exe ? path.join(path.dirname(exe), 'uksf_telemetry') : '',
+        path.join(process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3', 'uksf_telemetry'),
+      ];
+      const seen = new Set();
+      const producers = [];
+      for (const dir of roots) {
+        if (!dir || !fs.existsSync(dir)) continue;
+        for (const producer of readRun(dir).filter(item => item.runId === runId)) {
+          const key = `${producer.runId}/${producer.producerId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          producers.push(producer);
         }
       }
       const rows = producers.flatMap(producer => producer.rows);
@@ -104,6 +112,53 @@ module.exports = {
       const fuels = of(33, vehicle).map(row => num(row.fields[1]));
       run.check('T-33 a 0.005 fuel change is written and a smaller change is not', fuels.some(fuel => Math.abs(fuel - 1) < 0.002) && fuels.some(fuel => Math.abs(fuel - 0.98) < 0.01) && !fuels.some(fuel => Math.abs(fuel - 0.996) < 0.002), fuels.map(fuel => fuel.toFixed(4)).join(','));
       run.check('T-26 a client admit writes kind 26', rows.some(row => row.kind === 26 && row.fields[4] === 'client'), String(rows.filter(row => row.kind === 26).length));
+      const sameNum = (a, b) => Math.abs(num(a) - num(b)) < 0.001;
+      const impact = text.match(/\[CAPTURESPEC\] impact seq=(\S+) ammo=(\S+) x=(\S+) y=(\S+) z=(\S+)/);
+      const explosions = rows.filter(row => row.kind === 3);
+      const explosion = impact && explosions.find(row => sameNum(row.fields[0], impact[1]) && row.fields.length === 6 && Array.isArray(row.fields[5]) && Math.hypot(num(row.fields[2]) - num(impact[3]), num(row.fields[3]) - num(impact[4]), num(row.fields[4]) - num(impact[5])) <= 1);
+      run.check('T-3 explosion row matches the logged impact', !!explosion, JSON.stringify((explosion || explosions[0] || {}).fields));
+      const paths = impact ? rows.filter(row => row.kind === 32 && sameNum(row.fields[0], impact[1])) : [];
+      run.check('T-32 projectile path is shotSeq and position', paths.length >= 1 && paths.every(row => row.fields.length === 4), JSON.stringify(paths[0] && paths[0].fields));
+      const wound = text.match(/\[CAPTURESPEC\] wound (\S+) (\S+) (\S+) (\S+)/);
+      const woundRow = wound && rows.find(row => row.kind === 5 && row.fields[0] === wound[1] && row.fields[1] === wound[2] && row.fields[2] === wound[3] && row.fields[3] === wound[4] && row.fields.length >= 6);
+      run.check('T-5 wound has shooter and instigator', !!woundRow, JSON.stringify(woundRow ? woundRow.fields : rows.filter(row => row.kind === 5).map(row => row.fields)));
+      const placed = text.match(/\[CAPTURESPEC\] explosive (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+)/);
+      const placeRow = placed && rows.find(row => row.kind === 16 && row.fields[0] === placed[1] && row.fields[1] === placed[2] && row.fields[2] === placed[3] && sameNum(row.fields[3], placed[4]) && sameNum(row.fields[4], placed[5]) && row.fields.length === 8 && Math.hypot(num(row.fields[5]) - num(placed[6]), num(row.fields[6]) - num(placed[7]), num(row.fields[7]) - num(placed[8])) <= 1);
+      const defuseRow = placed && rows.find(row => row.kind === 17 && row.fields[0] === placed[1] && row.fields[1] === placed[2] && row.fields[2] === placed[3] && row.fields.length === 3);
+      run.check('T-16 explosive placed', !!placeRow, JSON.stringify(placeRow && placeRow.fields));
+      run.check('T-17 explosive defused', !!defuseRow, JSON.stringify(defuseRow && defuseRow.fields));
+      const opened = rows.find(row => row.kind === 18);
+      run.check('T-18 run start', !!opened && opened.fields.length === 10 && opened.fields[0] === 'Altis' && opened.fields[1] === 'LifecycleTest' && opened.fields[2] === 'UKSF', JSON.stringify(opened && opened.fields));
+      const weatherLog = text.match(/\[CAPTURESPEC\] weather (\S+) (\S+) (\S+) (\S+) (\S+)/);
+      const weather = rows.filter(row => row.kind === 19);
+      const gaps = [];
+      for (let i = 1; i < weather.length; i++) gaps.push(weather[i].t - weather[i - 1].t);
+      const weatherChanged = weatherLog ? weather.filter(row => row.fields.length === 5 && Math.abs(num(row.fields[0]) - num(weatherLog[1])) < 0.05) : [];
+      run.check('T-19 weather fields and ten-second interval', weather.length >= 1 && weather.every(row => row.fields.length === 5) && gaps.every(gap => gap >= 8000) && weatherChanged.length === 1, `${JSON.stringify(weatherChanged[0] && weatherChanged[0].fields)} gaps=${gaps.join(',')}`);
+      const ended = rows.filter(row => row.kind === 20);
+      run.check('T-20 run end has no fields', ended.length === 1 && ended[0].fields.length === 0, JSON.stringify(ended.map(row => row.fields)));
+      const rifleman = rows.find(row => row.kind === 25 && row.fields[0] === 'B_Soldier_F');
+      run.check('T-25 class definition', !!rifleman && rifleman.fields.join('|') === 'B_Soldier_F|CfgVehicles|Rifleman|EdSubcat_Personnel|', JSON.stringify(rifleman && rifleman.fields));
+      const hcJoin = rows.find(row => row.kind === 26 && row.fields[4] === 'hc');
+      const left = rows.filter(row => row.kind === 27);
+      run.check('T-27 producer left', !!hcJoin && left.some(row => row.fields.length === 1 && sameNum(row.fields[0], hcJoin.fields[0])), `${JSON.stringify(left.map(row => row.fields))} ${(text.match(/\[CAPTURESPEC\] kick[^\n]*/) || [])[0] || ''}`);
+      const controlLog = text.match(/\[CAPTURESPEC\] control (\S+) (\S+) (\d+)/);
+      const controls = rows.filter(row => row.kind === 28);
+      const engaged = controlLog && num(controlLog[3]) > 0 && controls.find(row => row.fields.length === 3 && row.fields[0] === controlLog[1] && row.fields[1] === controlLog[2] && sameNum(row.fields[2], controlLog[3]));
+      const released = controlLog && controls.find(row => row.fields.length === 3 && row.fields[0] === controlLog[1] && row.fields[1] === controlLog[2] && sameNum(row.fields[2], 0));
+      run.check('T-28 control interval', !!engaged && !!released, JSON.stringify(controls.map(row => row.fields)));
+      const perf = rows.find(row => row.kind === 36 && row.fields.length === 2 && Number.isFinite(num(row.fields[0])) && Number.isFinite(num(row.fields[1])));
+      run.check('T-36 performance', !!perf, JSON.stringify(perf && perf.fields));
+      const timeLog = text.match(/\[CAPTURESPEC\] time (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+)/);
+      const clock = timeLog && rows.find(row => row.kind === 37 && row.fields.length === 7 && sameNum(row.fields[5], timeLog[1]) && sameNum(row.fields[0], timeLog[2]));
+      run.check('T-37 mission time', !!clock, JSON.stringify(clock ? clock.fields : rows.filter(row => row.kind === 37).map(row => row.fields)));
+      const sizeLog = text.match(/\[CAPTURESPEC\] size (\S+) (\S+)/);
+      const spanMs = rows.length >= 2 ? rows[rows.length - 1].t - rows[0].t : 0;
+      const hours = spanMs / 3600000;
+      const bytes = producers.reduce((sum, producer) => sum + producer.bytes, 0);
+      const shotCount = rows.filter(row => row.kind === 1 && row.fields.length < 20).length;
+      const shotsPerMin = spanMs > 0 ? shotCount / (spanMs / 60000) : 0;
+      run.check('T-SIZE bytes per operation-hour', hours > 0 && bytes > 0, `bytes=${bytes} perHour=${hours ? Math.round(bytes / hours) : 0} units=${sizeLog ? sizeLog[1] : '?'} vehicles=${sizeLog ? sizeLog[2] : '?'} shotsPerMin=${shotsPerMin.toFixed(2)} minutes=${(spanMs / 60000).toFixed(1)}`);
       fs.writeFileSync(path.join(ctx.out, 'capture-spec-rows.json'), JSON.stringify(rows.map(row => ({ t: row.t, kind: row.kind, fields: row.fields })), null, 2));
     },
   },

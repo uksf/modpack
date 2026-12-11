@@ -50,7 +50,7 @@ private _kept = [];
     _x params ["_projectile", "_hitPart", "_explosion", ["_seq", 0], ["_next", 0], ["_track", false]];
     if (!isNull _projectile) then {
         if (_track && {_now >= _next}) then {
-            [32, [_seq] + (getPosASL _projectile) + (velocity _projectile)] call FUNC(eventEmit);
+            [32, [_seq] + (getPosASL _projectile)] call FUNC(eventEmit);
             _x set [4, _now + 0.1];
         };
         _kept pushBack _x;
