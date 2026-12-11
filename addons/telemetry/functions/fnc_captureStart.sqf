@@ -49,10 +49,13 @@ if (hasInterface) then {
         params ["_newUnit"];
         if (isNull _newUnit) exitWith {};
         if (_newUnit isEqualTo player) then {
-            if (!isNil QGVAR(zeusSeen)) then {[28, [0, netId player]] call FUNC(eventEmit)};
+            if (!isNil QGVAR(zeusControlledId)) then {
+                [28, [netId player, GVAR(zeusControlledId), 0]] call FUNC(eventEmit);
+                GVAR(zeusControlledId) = nil;
+            };
         } else {
-            GVAR(zeusSeen) = true;
-            [28, [1, netId _newUnit]] call FUNC(eventEmit);
+            GVAR(zeusControlledId) = netId _newUnit;
+            [28, [netId player, GVAR(zeusControlledId), 1]] call FUNC(eventEmit);
         };
     }] call CBA_fnc_addPlayerEventHandler;
 };
