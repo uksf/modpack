@@ -125,38 +125,33 @@ _victim allowDamage true;
     if (_shooter isEqualTo (_unit getVariable ["ace_medical_lastDamageSource", objNull])) then {
         _instigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
     };
-    if (!isNull _shooter && {!isNull _instigator}) then {
+    if (!isNull _shooter && {!isNull _instigator} && {_damageType isEqualTo "B_65x39_Caseless"}) then {
         diag_log format ["[CAPTURESPEC] wound %1 %2 %3 %4", netId _unit, netId _shooter, netId _instigator, _damageType];
     };
 }] call CBA_fnc_addEventHandler;
-private _aim = _shooter weaponDirection (currentWeapon _shooter);
-_victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
-_victim setDir (_victim getDir _shooter);
+_shooter disableAI "AIMINGERROR";
+_shooter setSkill ["aimingAccuracy", 1];
+_shooter setUnitPos "UP";
+private _facing = getDir _shooter;
+private _feet = getPosATL _shooter;
+_victim setPosATL [(_feet select 0) + (sin _facing) * 4, (_feet select 1) + (cos _facing) * 4, 0];
+_victim setDir (_facing + 180);
 _shooter doWatch (ASLToAGL (eyePos _victim));
-sleep 0.2;
+private _lineDeadline = diag_tickTime + 4;
+waitUntil {
+    sleep 0.1;
+    private _aim = _shooter weaponDirection (currentWeapon _shooter);
+    private _to = vectorNormalized ((eyePos _victim) vectorDiff (eyePos _shooter));
+    (_aim vectorDotProduct _to) > 0.95 || {diag_tickTime > _lineDeadline}
+};
+_shooter forceWeaponFire [_weapon, "Single"];
+sleep 0.4;
+_shooter forceWeaponFire [_weapon, "Single"];
+sleep 0.4;
 _shooter forceWeaponFire [_weapon, "Single"];
 sleep 1.2;
 private _source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
 private _instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
-diag_log format ["[CAPTURESPEC] woundTry %1 %2", if (isNull _source) then {""} else {netId _source}, if (isNull _instigator) then {""} else {netId _instigator}];
-_aim = _shooter weaponDirection (currentWeapon _shooter);
-_victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
-_victim setDir (_victim getDir _shooter);
-_shooter doWatch (ASLToAGL (eyePos _victim));
-sleep 0.2;
-_shooter forceWeaponFire [_weapon, "Single"];
-sleep 1.2;
-_source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
-_instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
-_aim = _shooter weaponDirection (currentWeapon _shooter);
-_victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
-_victim setDir (_victim getDir _shooter);
-_shooter doWatch (ASLToAGL (eyePos _victim));
-sleep 0.2;
-_shooter forceWeaponFire [_weapon, "Single"];
-sleep 1.2;
-_source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
-_instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
 diag_log format ["[CAPTURESPEC] woundMiss source=%1 instigator=%2 dmg=%3", if (isNull _source) then {""} else {netId _source}, if (isNull _instigator) then {""} else {netId _instigator}, damage _victim];
 [_group, _vehicle] call compile preprocessFileLineNumbers "capturespec_boom.sqf";
 
