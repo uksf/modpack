@@ -27,7 +27,7 @@ GVAR(nextProducer) = 2;
 [_runId, 1, "server"] call FUNC(captureStart);
 
 addMissionEventHandler ["PlayerConnected", {call FUNC(admitJoin)}];
-addMissionEventHandler ["PlayerDisconnected", {call FUNC(admitLeave)}];
+addMissionEventHandler ["PlayerDisconnected", {_this call FUNC(admitLeave)}];
 
 if (GVAR(admitWatchId) < 0) then {
     GVAR(admitWatchId) = [FUNC(admitWatch), 0.5, []] call CBA_fnc_addPerFrameHandler;

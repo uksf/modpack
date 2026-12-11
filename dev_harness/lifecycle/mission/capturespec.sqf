@@ -9,9 +9,10 @@ if (hasInterface) then {
             ["cap_spec_control", ["", "", "none"]] call CBA_fnc_serverEvent;
         };
         player linkItem "B_UavTerminal";
-        sleep 5;
+        sleep 2;
         player connectTerminalToUAV _uav;
-        sleep 3;
+        player remoteControl _uav;
+        sleep 2;
         private _control = UAVControl _uav;
         private _mode = 0;
         private _index = 0;
@@ -23,8 +24,24 @@ if (hasInterface) then {
             };
             _index = _index + 2;
         };
+        if (_mode isEqualTo 0) then {
+            player action ["SwitchToUAVGunner", _uav];
+            sleep 2;
+            _control = UAVControl _uav;
+            _index = 0;
+            while {_index < count _control} do {
+                if ((_control select _index) isEqualTo player) then {
+                    private _seat = _control param [_index + 1, ""];
+                    if (_seat isEqualTo "DRIVER") then {_mode = 2};
+                    if (_seat isEqualTo "GUNNER") then {_mode = 3};
+                };
+                _index = _index + 2;
+            };
+        };
+        diag_log format ["[CAPTURESPEC] uavState %1 %2", netId (getConnectedUAV player), _control];
         ["cap_spec_control", [netId player, netId _uav, _mode]] call CBA_fnc_serverEvent;
         sleep 2;
+        objNull remoteControl _uav;
         player connectTerminalToUAV objNull;
         sleep 3;
         call uksf_telemetry_fnc_captureStop;
@@ -166,6 +183,11 @@ _rocketeer addEventHandler ["FiredMan", {
     params ["", "", "", "", "_ammo", "", "_projectile"];
     if (isNull _projectile) exitWith {};
     if ((getText (configFile >> "CfgAmmo" >> _ammo >> "simulation")) in ["shotBullet", "shotSpread", ""]) exitWith {};
+    _projectile addEventHandler ["HitExplosion", {
+        params ["_proj", "", "", "_indirectHit", "_indirectHitRange", "_explosive"];
+        private _pos = getPosASL _proj;
+        diag_log format ["[CAPTURESPEC] boom seq=%1 x=%2 y=%3 z=%4 hit=%5 range=%6 explosive=%7", _proj getVariable ["uksf_telemetry_shotSeq", 0], _pos select 0, _pos select 1, _pos select 2, _indirectHit, _indirectHitRange, _explosive];
+    }];
     [_projectile, _ammo] spawn {
         params ["_projectile", "_ammo"];
         private _seq = _projectile getVariable ["uksf_telemetry_shotSeq", 0];
@@ -181,14 +203,19 @@ _rocketeer addEventHandler ["FiredMan", {
     };
 }];
 sleep 1;
-private _launcher = secondaryWeapon _rocketeer;
-if (_rocketeer ammo _launcher < 1) then {_rocketeer addMagazine "RPG32_F"};
-_rocketeer selectWeapon _launcher;
+_rocketeer removeWeapon (secondaryWeapon _rocketeer);
+_rocketeer addWeapon "launch_RPG32_F";
+_rocketeer addMagazine "RPG32_HE_F";
+_rocketeer selectWeapon "launch_RPG32_F";
 sleep 0.5;
-diag_log format ["[CAPTURESPEC] preRocket weapon=%1 ammo=%2", currentWeapon _rocketeer, _rocketeer ammo _launcher];
-_rocketeer forceWeaponFire [_launcher, "Single"];
+private _aim = _rocketeer getPos [20, getDir _rocketeer];
+_aim set [2, 0];
+_rocketeer setDir (_rocketeer getDir _aim);
+_rocketeer doWatch _aim;
+diag_log format ["[CAPTURESPEC] preRocket weapon=%1 ammo=%2", currentWeapon _rocketeer, _rocketeer ammo "launch_RPG32_F"];
+_rocketeer forceWeaponFire ["launch_RPG32_F", "Single"];
 sleep 0.4;
-_rocketeer fire _launcher;
+_rocketeer fire "launch_RPG32_F";
 private _impactDeadline = diag_tickTime + 8;
 waitUntil {sleep 0.2; missionNamespace getVariable ["cap_spec_impactLogged", false] || {diag_tickTime > _impactDeadline}};
 if !(missionNamespace getVariable ["cap_spec_impactLogged", false]) then {diag_log "[CAPTURESPEC] impact none"};
@@ -213,8 +240,7 @@ diag_log format ["[CAPTURESPEC] time %1 %2 %3 %4 %5 %6 %7", timeMultiplier, _clo
     missionNamespace setVariable ["cap_spec_control", [_playerId, _uavId, _role]];
     diag_log format ["[CAPTURESPEC] control %1 %2 %3", _playerId, _uavId, _role];
 }] call CBA_fnc_addEventHandler;
-private _uav = createVehicle ["B_UAV_01_F", [14700, 16740, 8], [], 0, "FLY"];
-createVehicleCrew _uav;
+private _uav = createVehicle ["B_UAV_01_F", [14700, 16740, 30], [], 0, "FLY"];
 missionNamespace setVariable ["cap_spec_uav", _uav, true];
 private _controlDeadline = diag_tickTime + 30;
 waitUntil {sleep 0.5; (missionNamespace getVariable ["cap_spec_control", []]) param [2, ""] isEqualTo "sealed" || {diag_tickTime > _controlDeadline}};

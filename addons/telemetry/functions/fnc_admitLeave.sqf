@@ -18,7 +18,7 @@
         None
 
     Example:
-        call uksf_telemetry_fnc_admitLeave
+        addMissionEventHandler ["PlayerDisconnected", {_this call uksf_telemetry_fnc_admitLeave}]
 */
 params ["_id", "_uid", "_name", "_jip", "_owner"];
 

@@ -28,10 +28,12 @@ if (!isNull _uav) then {
     };
 };
 private _state = [_mode, netId _target];
+if (isNil QGVAR(controlSeen)) then {
+    GVAR(controlSeen) = true;
+    GVAR(controlState) = _state;
+};
 private _previous = missionNamespace getVariable [QGVAR(controlState), []];
 if (_state isEqualTo _previous) exitWith {};
-if (_mode isEqualTo 0 && {isNil QGVAR(controlSeen)}) exitWith {GVAR(controlSeen) = true};
-GVAR(controlSeen) = true;
 GVAR(controlState) = _state;
 private _controlledId = if (_mode isEqualTo 0 && {count _previous == 2}) then {_previous select 1} else {netId _target};
 [28, [netId player, _controlledId, _mode]] call FUNC(eventEmit);
