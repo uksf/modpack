@@ -26,6 +26,7 @@ GVAR(admitted) deleteAt _owner;
 private _finished = [];
 {
     if ((_y select 0) isEqualTo _owner) then {
+        [27, [_x]] call FUNC(eventEmit);
         _finished pushBack _x;
     };
 } forEach GVAR(admitState);

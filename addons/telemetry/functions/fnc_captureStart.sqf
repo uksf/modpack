@@ -22,7 +22,15 @@ GVAR(runId) = _runId;
 GVAR(producerId) = _producerId;
 GVAR(role) = _role;
 GVAR(captureFrames) = [];
-GVAR(captureRings) = [[[], 0.05], [[], 0.2]];
+GVAR(captureRings) = [[[], 0.05], [[], 0.2], [[], 0.2]];
+GVAR(shotSeq) = 0;
+GVAR(captureClasses) = createHashMap;
+GVAR(timeMult) = timeMultiplier;
+GVAR(timePredicted) = daytime;
+GVAR(timePredictedAt) = diag_tickTime;
+GVAR(captureNextWorld) = diag_tickTime;
+GVAR(captureNextFps) = diag_tickTime + 10;
+GVAR(captureNextControl) = diag_tickTime;
 GVAR(captureWatched) = [];
 GVAR(captureProjectiles) = [];
 GVAR(captureLastFlush) = diag_tickTime;
@@ -33,29 +41,44 @@ GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params [
 GVAR(captureRespawnedHandler) = addMissionEventHandler ["EntityRespawned", {call FUNC(captureRespawn)}];
 {[_x] call FUNC(captureTrack)} forEach (allUnits + vehicles);
 GVAR(captureWorldHandlers) = [];
+if (_role isEqualTo "server") then {
+    [26, [_producerId, clientOwner, "", "__SERVER__", "server"]] call FUNC(eventEmit);
+};
+if (hasInterface) then {
+    ["unit", {
+        params ["_newUnit"];
+        if (isNull _newUnit) exitWith {};
+        if (_newUnit isEqualTo player) then {
+            if (!isNil QGVAR(zeusSeen)) then {[28, [0, netId player]] call FUNC(eventEmit)};
+        } else {
+            GVAR(zeusSeen) = true;
+            [28, [1, netId _newUnit]] call FUNC(eventEmit);
+        };
+    }] call CBA_fnc_addPlayerEventHandler;
+};
 if (isServer) then {
-    [18, [worldName, date select 0, date select 1, date select 2, date select 3, date select 4]] call FUNC(eventEmit);
-    {
-        private _event = _x;
-        private _handler = addMissionEventHandler [_event, {
-            params ["_marker"];
-            private _kind = switch (_thisEvent) do {case "MarkerCreated": {21}; case "MarkerUpdated": {22}; default {23}};
-            if (_kind isEqualTo 23) exitWith {[23, [_marker]] call FUNC(eventEmit)};
-            [_kind, [_marker, markerType _marker, markerShape _marker, markerColor _marker, markerText _marker] + markerPos _marker] call FUNC(eventEmit);
-        }];
-        GVAR(captureWorldHandlers) pushBack [_event, _handler];
-    } forEach ["MarkerCreated", "MarkerUpdated", "MarkerDeleted"];
+    private _date = date;
+    private _author = "";
+    if (isText (missionConfigFile >> "author")) then {_author = getText (missionConfigFile >> "author")};
+    [18, [worldName, missionName, _author, _date select 0, _date select 1, _date select 2, _date select 3, _date select 4, timeMultiplier, daytime]] call FUNC(eventEmit);
+    call FUNC(captureMarkers);
     private _handler = addMissionEventHandler ["BuildingChanged", {
         params ["_oldObject", "_newObject", "_isRuin"];
-        [24, [netId _oldObject, netId _newObject, typeOf _oldObject, typeOf _newObject, [0, 1] select _isRuin] + getPosASL _newObject] call FUNC(eventEmit);
+        private _position = if (isNull _newObject) then {[0, 0, 0]} else {getPosASL _newObject};
+        [24, [netId _oldObject, netId _newObject, typeOf _oldObject, typeOf _newObject, [0, 1] select _isRuin] + _position] call FUNC(eventEmit);
+        [typeOf _oldObject, "CfgVehicles"] call FUNC(captureClass);
+        [typeOf _newObject, "CfgVehicles"] call FUNC(captureClass);
     }];
     GVAR(captureWorldHandlers) pushBack ["BuildingChanged", _handler];
 };
+GVAR(captureEndedHandler) = addMissionEventHandler ["Ended", {
+    if (isServer && {isNil QGVAR(missionEnded)}) then {
+        GVAR(missionEnded) = true;
+        [20, []] call FUNC(eventEmit);
+    };
+}];
 GVAR(captureFrameHandler) = addMissionEventHandler ["EachFrame", {
     call FUNC(captureFrame);
-    if (isServer && {diag_tickTime - GVAR(captureLastWorld) >= 10}) then {
-        GVAR(captureLastWorld) = diag_tickTime;
-        [19, [daytime, overcast, rain, fog, wind select 0, wind select 1]] call FUNC(eventEmit);
-    };
+    call FUNC(captureWorld);
 }];
 true

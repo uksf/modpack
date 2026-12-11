@@ -25,53 +25,52 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
             [_unit] call FUNC(captureUntrack);
         };
     }];
-    private _deletedHandler = _unit addEventHandler ["Deleted", {params ["_unit"]; [_unit] call FUNC(captureUntrack)}];
+    private _deletedHandler = _unit addEventHandler ["Deleted", {
+        params ["_unit"];
+        if (local _unit || {owner _unit isEqualTo clientOwner}) then {
+            [29, [netId _unit]] call FUNC(eventEmit);
+        };
+        [_unit] call FUNC(captureUntrack);
+    }];
     _unit setVariable [QGVAR(captureWatchHandlers), [_localHandler, _deletedHandler]];
     GVAR(captureWatched) pushBack _unit;
 };
 if (!local _unit || {_unit getVariable [QGVAR(captureTracked), false]}) exitWith {};
 _unit setVariable [QGVAR(captureTracked), true];
-private _ringIndex = parseNumber (_unit isKindOf "CAManBase" && {isNull objectParent _unit});
-private _ring = GVAR(captureRings) select _ringIndex;
-private _entries = _ring select 0;
+private _ringIndex = 0;
+if (_unit isKindOf "CAManBase") then {
+    _ringIndex = [2, 1] select (isNull objectParent _unit);
+};
+private _entries = (GVAR(captureRings) select _ringIndex) select 0;
 private _due = diag_tickTime;
 if (_entries isNotEqualTo []) then {_due = _due max ((_entries select -1) select 1)};
 _entries pushBack [_unit, _due, -1, "", -1, []];
-private _unitName = if (_unit isKindOf "CAManBase") then {name _unit} else {""};
-[14, [netId _unit, typeOf _unit, str side group _unit, str group _unit, _unitName, getPlayerUID _unit]] call FUNC(eventEmit);
+[_unit] call FUNC(captureIdentity);
+if (_unit isKindOf "CAManBase" && {!isNull objectParent _unit}) then {[_unit] call FUNC(captureSeat)};
 private _handlers = [];
 if (_unit isKindOf "CAManBase") then {
     _handlers pushBack ["FiredMan", _unit addEventHandler ["FiredMan", {_this call FUNC(eventFired)}]];
-    {
-        private _event = _x;
-        private _handler = _unit addEventHandler [_event, {
-            params ["_unit", "_role", "_vehicle"];
-            private _kind = [10, 9] select ("GetInMan" isEqualTo _thisEvent);
-            [_kind, [netId _unit, netId _vehicle, _role]] call FUNC(eventEmit);
-            [{
-                params ["_unit"];
-                [_unit] call FUNC(captureUntrack);
-                [_unit] call FUNC(captureTrack);
-            }, [_unit]] call CBA_fnc_execNextFrame;
-        }];
-        _handlers pushBack [_event, _handler];
-    } forEach ["GetInMan", "GetOutMan"];
-    _handlers pushBack ["SeatSwitchedMan", _unit addEventHandler ["SeatSwitchedMan", {
-        params ["_unit", "_other", "_vehicle"];
-        [11, [netId _unit, netId _vehicle, netId _other]] call FUNC(eventEmit);
+    _handlers pushBack ["GetInMan", _unit addEventHandler ["GetInMan", {
+        params ["_unit", "_role", "_vehicle", "_turret"];
+        if (_role isEqualTo "driver") then {_turret = [-1]};
+        if (_role isEqualTo "gunner" || {_role isEqualTo "commander"}) then {_role = "turret"};
+        private _seat = [netId _vehicle, _role, _turret];
+        _unit setVariable [QGVAR(seat), _seat];
+        [9, [netId _unit, netId _vehicle, _role, _turret]] call FUNC(eventEmit);
+        [_unit] call FUNC(captureMove);
     }]];
-} else {
-    _handlers pushBack ["SeatSwitched", _unit addEventHandler ["SeatSwitched", {
-        params ["_vehicle", "_unit", "_other"];
-        [11, [netId _unit, netId _vehicle, netId _other]] call FUNC(eventEmit);
+    _handlers pushBack ["GetOutMan", _unit addEventHandler ["GetOutMan", {
+        params ["_unit"];
+        [10, [netId _unit]] call FUNC(eventEmit);
+        _unit setVariable [QGVAR(seat), []];
+        [_unit] call FUNC(captureMove);
     }]];
 };
-_handlers pushBack ["Explosion", _unit addEventHandler ["Explosion", {
-    params ["_object", "_damage", "_explosionSource"];
-    [3, [netId _explosionSource, netId _object, _damage]] call FUNC(eventEmit);
-}]];
 _handlers pushBack ["Killed", _unit addEventHandler ["Killed", {
     params ["_unit", "_killer", "_instigator"];
+    if (!local _unit) exitWith {};
     [4, [netId _unit, netId _killer, netId _instigator]] call FUNC(eventEmit);
+    [_unit] call FUNC(captureFinal);
+    [_unit] call FUNC(captureUntrack);
 }]];
 _unit setVariable [QGVAR(captureHandlers), _handlers];

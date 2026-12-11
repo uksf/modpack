@@ -3,35 +3,36 @@
     Author:
         UKSF
     Description:
-        Write changed samples, periodic keep-alives and movement anchors.
+        Write a sample when its compare key changes, and at least every five seconds.
+        A skipped sample is written first so a later change keeps its anchor.
     Parameter(s):
         0: Sampler entry <ARRAY>
-        1: Sample fields <ARRAY>
-        2: Monotonic sample time <NUMBER>
-        3: UTC sample stamp <ARRAY>
+        1: Fields <ARRAY>
+        2: Time <NUMBER>
+        3: Stamp <ARRAY>
+        4: Compare key <STRING>
+        5: Kind <NUMBER>
     Return Value:
         None
     Example:
         [_entry, _fields, diag_tickTime, _stamp] call uksf_telemetry_fnc_captureSample
 */
-params ["_entry", "_fields", "_now", "_stamp"];
-private _state = "";
-isNil {
-    toFixed 4;
-    _state = str (_fields select [0, 13]);
-    toFixed -1;
-};
-private _lastState = _entry select 3;
-private _lastWritten = _entry select 4;
-private _skipped = _entry select 5;
-if (_state isNotEqualTo _lastState || {_now - _lastWritten >= 5}) then {
-    if (_state isNotEqualTo _lastState && {_skipped isNotEqualTo []}) then {
-        [0, _skipped select 0, _skipped select 1] call FUNC(eventEmit);
+params ["_entry", "_fields", "_now", "_stamp", ["_compare", ""], ["_kind", 0]];
+if (_compare isEqualTo "") then {
+    isNil {
+        toFixed 4;
+        _compare = str (_fields select [0, (count _fields) - 1]);
+        toFixed -1;
     };
-    [0, _fields, _stamp] call FUNC(eventEmit);
-    _entry set [3, _state];
-    _entry set [4, _now];
-    _entry set [5, []];
-} else {
+};
+if (_compare isEqualTo (_entry select 3) && {_now - (_entry select 4) < 5}) exitWith {
     _entry set [5, [_fields, _stamp]];
 };
+if (_compare isNotEqualTo (_entry select 3) && {(_entry select 5) isNotEqualTo []}) then {
+    (_entry select 5) params ["_anchorFields", "_anchorStamp"];
+    [_kind, _anchorFields, _anchorStamp] call FUNC(eventEmit);
+};
+[_kind, _fields, _stamp] call FUNC(eventEmit);
+_entry set [3, _compare];
+_entry set [4, _now];
+_entry set [5, []];

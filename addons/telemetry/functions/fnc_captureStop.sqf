@@ -12,14 +12,19 @@
         call uksf_telemetry_fnc_captureStop
 */
 if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
+if (isServer && {isNil QGVAR(missionEnded)}) then {
+    GVAR(missionEnded) = true;
+    [20, []] call FUNC(eventEmit);
+};
 removeMissionEventHandler ["EachFrame", GVAR(captureFrameHandler)];
+removeMissionEventHandler ["Ended", GVAR(captureEndedHandler)];
 removeMissionEventHandler ["EntityCreated", GVAR(captureCreatedHandler)];
 removeMissionEventHandler ["EntityRespawned", GVAR(captureRespawnedHandler)];
 {_x call CBA_fnc_removeEventHandler} forEach GVAR(captureEventHandlers);
 GVAR(captureEventHandlers) = [];
 {removeMissionEventHandler _x} forEach GVAR(captureWorldHandlers);
 GVAR(captureWorldHandlers) = [];
-if (isServer) then {[20, [daytime]] call FUNC(eventEmit)};
+
 {
     if (!isNull _x) then {
         [_x] call FUNC(captureUntrack);

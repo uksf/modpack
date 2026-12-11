@@ -49,4 +49,5 @@ if (!_headless) then {
     };
 };
 GVAR(admitState) set [_producerId, [_owner, _headless, _token, false, false, false, -1]];
+[26, [_producerId, _owner, _uid, _name, ["client", "hc"] select _headless]] call FUNC(eventEmit);
 call FUNC(admitDeliver);

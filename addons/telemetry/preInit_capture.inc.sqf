@@ -7,13 +7,18 @@ GVAR(captureRegisterOne) = {
 GVAR(captureRegisterEvents) = {
 GVAR(captureEventHandlers) = [];
 ["ace_medical_woundReceived", {
-    params ["_unit", "_damages", "_instigator", "_ammo"];
+    params ["_unit", "_damages", "_shooter", "_damageType"];
     if (!local _unit) exitWith {};
+    private _instigator = objNull;
+    if (_shooter isEqualTo (_unit getVariable ["ace_medical_lastDamageSource", objNull])) then {
+        _instigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
+    };
+    private _fields = [netId _unit, if (isNull _shooter) then {""} else {netId _shooter}, if (isNull _instigator) then {""} else {netId _instigator}, _damageType];
     {
         _x params ["_damage", "_bodyPart"];
-        if (_damage <= 0) then {continue};
-        [5, [netId _unit, netId _instigator, _ammo, _bodyPart, _damage]] call FUNC(eventEmit);
+        if (_damage > 0) then {_fields append [_bodyPart, _damage]};
     } forEach _damages;
+    if (count _fields > 4) then {[5, _fields] call FUNC(eventEmit)};
 }] call GVAR(captureRegisterOne);
 ["ace_vehicle_damage_damageApplied", {
     params ["_unit", "_hitPoint", "_damage", "_currentDamage", "_source", "_instigator"];
@@ -35,7 +40,10 @@ GVAR(captureEventHandlers) = [];
 }] call GVAR(captureRegisterOne);
 ["ace_explosives_place", {
     params ["_explosive", "_direction", "_pitch", "_unit"];
-    if (local _unit) then {[16, [netId _unit, netId _explosive, typeOf _explosive, _direction, _pitch]] call FUNC(eventEmit)};
+    if (local _unit) then {
+        [16, [netId _unit, netId _explosive, typeOf _explosive, _direction, _pitch] + getPosASL _explosive] call FUNC(eventEmit);
+        [typeOf _explosive, "CfgVehicles"] call FUNC(captureClass);
+    };
 }] call GVAR(captureRegisterOne);
 ["ace_explosives_defuse", {
     params ["_explosive", "_unit"];

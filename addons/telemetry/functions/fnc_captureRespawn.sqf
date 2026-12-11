@@ -23,4 +23,6 @@ if (count _watchHandlers == 2) then {
 };
 _unit setVariable [QGVAR(captureWatchHandlers), []];
 _unit setVariable [QGVAR(captureWatched), false];
+_unit setVariable [QGVAR(identity), []];
+_unit setVariable [QGVAR(seat), []];
 [_unit] call FUNC(captureTrack);
