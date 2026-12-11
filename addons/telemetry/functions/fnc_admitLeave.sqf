@@ -25,11 +25,13 @@ params ["_id", "_uid", "_name", "_jip", "_owner"];
 GVAR(admitted) deleteAt _owner;
 private _finished = [];
 {
-    if ((_y select 0) isEqualTo _owner) then {
+    private _state = GVAR(admitState) get _x;
+    if ((_state select 0) isEqualTo _owner) then {
         [27, [_x]] call FUNC(eventEmit);
         _finished pushBack _x;
     };
-} forEach GVAR(admitState);
+} forEach (keys GVAR(admitState));
+diag_log format ["[uksf_telemetry] leave owner=%1 type=%2 matched=%3", _owner, typeName _owner, _finished];
 {
     GVAR(admitState) deleteAt _x;
 } forEach _finished;
