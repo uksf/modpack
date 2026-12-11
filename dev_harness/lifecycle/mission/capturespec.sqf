@@ -130,7 +130,7 @@ missionNamespace setVariable ["cap_spec_victim", _victim];
 }] call CBA_fnc_addEventHandler;
 private _placed = false;
 private _shots = 0;
-while {_shots < 3 && {!_placed}} do {
+while {_shots < 3 && !_placed} do {
     private _aim = weaponDirection _shooter;
     _victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
     _victim setDir (_victim getDir _shooter);
