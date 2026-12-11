@@ -33,6 +33,20 @@ fn new_uploader_uses_each_old_and_new_producer_token() {
 }
 
 #[test]
+fn missing_token_for_open_segment_is_reported_and_retained() {
+    let root = spool("missing-open-token");
+    let sealed = producer(&root, "7", None, 1000);
+    let open = sealed.with_extension("open");
+    fs::rename(sealed, &open).unwrap();
+    let mut uploader = Uploader::immediate(root);
+    uploader.configure("client", "http://127.0.0.1:1", "current");
+    uploader.tick(Instant::now());
+    assert!(open.exists());
+    assert_eq!(uploader.pending, 1);
+    assert_eq!(uploader.last_error(), "missing producer token");
+}
+
+#[test]
 fn missing_and_rejected_tokens_retain_old_data_without_blocking_new_data() {
     let root = spool("unavailable-token");
     let missing = producer(&root, "7", None, 1000);

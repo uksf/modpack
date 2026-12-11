@@ -83,8 +83,19 @@ impl Uploader {
 
     pub fn tick(&mut self, now: Instant) -> Tick {
         let started = EPOCH.load(Ordering::Acquire);
+        let mut missing_open = 0;
         for dir in queue::producer_dirs(&self.root) {
-            if self.role == "hc" || (self.role == "client" && super::credential::read(&dir).is_err()) {
+            if self.role == "hc" {
+                continue;
+            }
+            if self.role == "client" && super::credential::read(&dir).is_err() {
+                let count = std::fs::read_dir(&dir).into_iter().flatten().flatten()
+                    .filter(|entry| entry.path().extension().is_some_and(|extension| extension == "open"))
+                    .count() as u64;
+                if count > 0 {
+                    missing_open += count;
+                    self.last_error = "missing producer token".to_string();
+                }
                 continue;
             }
             if !recover::is_owned(&dir) {
@@ -100,7 +111,7 @@ impl Uploader {
             recover::is_owned(dir) || (self.role != "hc" && matches!(DirLock::try_acquire(dir), Ok(Some(_))))
         }).collect();
         if started == EPOCH.load(Ordering::Acquire) {
-            self.pending = jobs.len() as u64;
+            self.pending = jobs.len() as u64 + missing_open;
             self.scan_epoch = Some(started);
         } else {
             self.scan_epoch = None;
