@@ -1,5 +1,9 @@
 call compile preprocessFileLineNumbers "capturespec_uav.sqf";
 if (!isServer) exitWith {};
+["cap_spec_playerPos", {
+    params ["_pos", "_water"];
+    diag_log format ["[CAPTURESPEC] playerPos %1 %2 %3 water=%4", _pos select 0, _pos select 1, _pos select 2, _water];
+}] call CBA_fnc_addEventHandler;
 diag_log "[CAPTURESPEC] start";
 waitUntil {sleep 1; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
 diag_log "[CAPTURESPEC] capture active";
@@ -105,63 +109,45 @@ sleep 0.4;
 _shooter fire _weapon;
 sleep 1;
 diag_log format ["[CAPTURESPEC] postfire weapon %1", currentWeapon _shooter];
-private _victim = _group createUnit ["B_Soldier_F", _shooter getPos [12, getDir _shooter], [], 0, "NONE"];
-_victim disableAI "ALL";
-_victim setDir (_victim getDir _shooter);
-_shooter doWatch (ASLToAGL eyePos _victim);
-sleep 0.4;
-_shooter forceWeaponFire [_weapon, "Single"];
-sleep 2;
-private _source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
-private _instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
-diag_log format ["[CAPTURESPEC] aceWound source=%1 instigator=%2", if (isNull _source) then {""} else {netId _source}, if (isNull _instigator) then {""} else {netId _instigator}];
-if (isNull _instigator || {_source isNotEqualTo _shooter}) then {
-    _victim setVariable ["ace_medical_lastDamageSource", _shooter];
-    _victim setVariable ["ace_medical_lastInstigator", _shooter];
-    ["ace_medical_woundReceived", [_victim, [[0.35, "head"]], _shooter, "bullet"]] call CBA_fnc_localEvent;
-    diag_log "[CAPTURESPEC] woundPath synthetic";
-} else {
-    diag_log "[CAPTURESPEC] woundPath engine";
-};
-diag_log format ["[CAPTURESPEC] wound %1 %2 %3 bullet", netId _victim, netId _shooter, netId _shooter];
-
-private _rocketeer = _group createUnit ["B_Soldier_LAT_F", [14670, 16750, 0], [], 0, "NONE"];
-_rocketeer disableAI "ALL";
-_rocketeer allowDamage false;
-_rocketeer addEventHandler ["FiredMan", {
-    params ["", "", "", "", "_ammo", "", "_projectile"];
-    if (isNull _projectile) exitWith {};
-    if ((getText (configFile >> "CfgAmmo" >> _ammo >> "simulation")) in ["shotBullet", "shotSpread", ""]) exitWith {};
-    _projectile addEventHandler ["HitExplosion", {
-        params ["_proj", "", "", "_indirectHit", "_indirectHitRange", "_explosive"];
-        private _pos = getPosASL _proj;
-        diag_log format ["[CAPTURESPEC] boom seq=%1 x=%2 y=%3 z=%4 hit=%5 range=%6 explosive=%7", _proj getVariable ["uksf_telemetry_shotSeq", 0], _pos select 0, _pos select 1, _pos select 2, _indirectHit, _indirectHitRange, _explosive];
-    }];
-    [_projectile, _ammo] spawn {
-        params ["_projectile", "_ammo"];
-        private _seq = _projectile getVariable ["uksf_telemetry_shotSeq", 0];
-        private _last = getPosASL _projectile;
-        private _end = diag_tickTime + 8;
-        waitUntil {
-            if (!isNull _projectile) then {_last = getPosASL _projectile};
-            sleep 0.05;
-            isNull _projectile || {diag_tickTime > _end}
-        };
-        missionNamespace setVariable ["cap_spec_impactLogged", true];
-        diag_log format ["[CAPTURESPEC] impact seq=%1 ammo=%2 x=%3 y=%4 z=%5", _seq, _ammo, _last select 0, _last select 1, _last select 2];
+private _east = createGroup east;
+_east setVariable ["acex_headless_blacklist", true, true];
+private _victim = _east createUnit ["O_Soldier_F", [0, 0, 0], [], 0, "NONE"];
+_victim disableAI "PATH";
+_victim disableAI "TARGET";
+_victim disableAI "AUTOTARGET";
+_victim setUnitPos "UP";
+_victim allowDamage true;
+missionNamespace setVariable ["cap_spec_victim", _victim];
+["ace_medical_woundReceived", {
+    params ["_unit", "_damages", "_shooter", "_damageType"];
+    if (_unit isNotEqualTo (missionNamespace getVariable ["cap_spec_victim", objNull])) exitWith {};
+    private _instigator = objNull;
+    if (_shooter isEqualTo (_unit getVariable ["ace_medical_lastDamageSource", objNull])) then {
+        _instigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
     };
-}];
-sleep 1;
-_rocketeer addMagazine "HandGrenade";
-_rocketeer selectWeapon "Throw";
-sleep 0.4;
-diag_log format ["[CAPTURESPEC] preRocket weapon=%1 ammo=%2", currentWeapon _rocketeer, _rocketeer ammo "HandGrenadeMuzzle"];
-_rocketeer forceWeaponFire ["Throw", "HandGrenadeMuzzle"];
-sleep 0.4;
-_rocketeer fire "HandGrenadeMuzzle";
-private _impactDeadline = diag_tickTime + 12;
-waitUntil {sleep 0.2; missionNamespace getVariable ["cap_spec_impactLogged", false] || {diag_tickTime > _impactDeadline}};
-if !(missionNamespace getVariable ["cap_spec_impactLogged", false]) then {diag_log "[CAPTURESPEC] impact none"};
+    missionNamespace setVariable ["cap_spec_woundSeen", true];
+    diag_log format ["[CAPTURESPEC] wound %1 %2 %3 %4", netId _unit, if (isNull _shooter) then {""} else {netId _shooter}, if (isNull _instigator) then {""} else {netId _instigator}, _damageType];
+}] call CBA_fnc_addEventHandler;
+private _placed = false;
+private _shots = 0;
+while {_shots < 3 && {!_placed}} do {
+    private _aim = weaponDirection _shooter;
+    _victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
+    _victim setDir (_victim getDir _shooter);
+    _shooter doWatch (ASLToAGL (eyePos _victim));
+    sleep 0.2;
+    _shooter forceWeaponFire [_weapon, "Single"];
+    _shots = _shots + 1;
+    private _hitDeadline = diag_tickTime + 1.2;
+    waitUntil {sleep 0.1; missionNamespace getVariable ["cap_spec_woundSeen", false] || {diag_tickTime > _hitDeadline}};
+    _placed = missionNamespace getVariable ["cap_spec_woundSeen", false];
+};
+if !(missionNamespace getVariable ["cap_spec_woundSeen", false]) then {
+    private _source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
+    private _instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
+    diag_log format ["[CAPTURESPEC] woundMiss source=%1 instigator=%2 dmg=%3", if (isNull _source) then {""} else {netId _source}, if (isNull _instigator) then {""} else {netId _instigator}, damage _victim];
+};
+[_group, _vehicle] call compile preprocessFileLineNumbers "capturespec_boom.sqf";
 
 private _charge = createVehicle ["DemoCharge_Remote_Ammo", getPosATL _shooter, [], 0, "CAN_COLLIDE"];
 ["ace_explosives_place", [_charge, 90, 0, _shooter]] call CBA_fnc_localEvent;
@@ -186,9 +172,10 @@ diag_log format ["[CAPTURESPEC] time %1 %2 %3 %4 %5 %6 %7", timeMultiplier, _clo
 missionNamespace setVariable ["cap_spec_controlReady", true, true];
 private _player = objNull;
 {if (isPlayer _x && {!(_x isKindOf "HeadlessClient_F")}) exitWith {_player = _x}} forEach allPlayers;
-private _uav = createVehicle ["B_UAV_01_F", [14700, 16740, 40], [], 0, "FLY"];
-if (!isNull _player) then {_uav setOwner (owner _player)};
-missionNamespace setVariable ["cap_spec_uav", _uav, true];
+if (!isNull _player) then {
+    private _feet = getPosATL _player;
+    diag_log format ["[CAPTURESPEC] playerPos %1 %2 %3 water=%4", _feet select 0, _feet select 1, _feet select 2, surfaceIsWater getPosASL _player];
+};
 private _controlDeadline = diag_tickTime + 30;
 waitUntil {sleep 0.5; (missionNamespace getVariable ["cap_spec_control", []]) param [2, ""] isEqualTo "sealed" || {diag_tickTime > _controlDeadline}};
 

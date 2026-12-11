@@ -113,16 +113,16 @@ module.exports = {
       run.check('T-33 a 0.005 fuel change is written and a smaller change is not', fuels.some(fuel => Math.abs(fuel - 1) < 0.002) && fuels.some(fuel => Math.abs(fuel - 0.98) < 0.01) && !fuels.some(fuel => Math.abs(fuel - 0.996) < 0.002), fuels.map(fuel => fuel.toFixed(4)).join(','));
       run.check('T-26 a client admit writes kind 26', rows.some(row => row.kind === 26 && row.fields[4] === 'client'), String(rows.filter(row => row.kind === 26).length));
       const sameNum = (a, b) => Math.abs(num(a) - num(b)) < 0.001;
-      const boom = text.match(/\[CAPTURESPEC\] boom seq=([^\s"]+) x=([^\s"]+) y=([^\s"]+) z=([^\s"]+) hit=([^\s"]+) range=([^\s"]+) explosive=([^\s"]+)/);
+      const booms = [...text.matchAll(/\[CAPTURESPEC\] boom seq=([^\s"]+) target=([^\s"]+) x=([^\s"]+) y=([^\s"]+) z=([^\s"]+) nsel=([^\s"]+)/g)];
       const explosions = rows.filter(row => row.kind === 3);
-      const explosion = boom && explosions.find(row => sameNum(row.fields[0], boom[1]) && row.fields[1] && row.fields.length === 6 && Array.isArray(row.fields[5]) && row.fields[5].length === 3 && Math.hypot(num(row.fields[2]) - num(boom[2]), num(row.fields[3]) - num(boom[3]), num(row.fields[4]) - num(boom[4])) <= 1 && sameNum(row.fields[5][0], boom[5]) && sameNum(row.fields[5][1], boom[6]) && sameNum(row.fields[5][2], boom[7]));
+      const explosion = explosions.find(row => booms.some(boom => sameNum(row.fields[0], boom[1]) && row.fields.length === 6 && (boom[2] === 'none' ? row.fields[1] === '' : row.fields[1] === boom[2]) && Math.hypot(num(row.fields[2]) - num(boom[3]), num(row.fields[3]) - num(boom[4]), num(row.fields[4]) - num(boom[5])) <= 1 && Array.isArray(row.fields[5]) && row.fields[5].length === num(boom[6])));
       run.check('T-3 explosion row matches the logged impact', !!explosion, JSON.stringify(explosion ? explosion.fields : explosions.map(row => row.fields)) || 'none');
       const impact = text.match(/\[CAPTURESPEC\] impact seq=([^\s"]+)/);
       const paths = impact ? rows.filter(row => row.kind === 32 && sameNum(row.fields[0], impact[1])) : [];
       run.check('T-32 projectile path is shotSeq and position', paths.length >= 1 && paths.every(row => row.fields.length === 4), JSON.stringify(paths[0] && paths[0].fields));
       const wound = text.match(/\[CAPTURESPEC\] wound ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+)/);
       const woundRow = wound && rows.find(row => row.kind === 5 && row.fields[0] === wound[1] && row.fields[1] === wound[2] && row.fields[2] === wound[3] && row.fields[3] === wound[4] && row.fields.length >= 6);
-      run.check('T-5 wound has shooter and instigator', !!woundRow, JSON.stringify(woundRow ? woundRow.fields : rows.filter(row => row.kind === 5).map(row => row.fields)));
+      run.check('T-5 wound has shooter and instigator', !!woundRow && wound[2] !== '' && wound[3] !== '', JSON.stringify(woundRow ? woundRow.fields : rows.filter(row => row.kind === 5).map(row => row.fields)));
       const placed = text.match(/\[CAPTURESPEC\] explosive ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+)/);
       const placeRow = placed && rows.find(row => row.kind === 16 && row.fields[0] === placed[1] && row.fields[1] === placed[2] && row.fields[2] === placed[3] && sameNum(row.fields[3], placed[4]) && sameNum(row.fields[4], placed[5]) && row.fields.length === 8 && Math.hypot(num(row.fields[5]) - num(placed[6]), num(row.fields[6]) - num(placed[7]), num(row.fields[7]) - num(placed[8])) <= 1);
       const defuseRow = placed && rows.find(row => row.kind === 17 && row.fields[0] === placed[1] && row.fields[1] === placed[2] && row.fields[2] === placed[3] && row.fields.length === 3);
@@ -148,6 +148,8 @@ module.exports = {
       const engaged = controlLog && num(controlLog[3]) > 0 && controls.find(row => row.fields.length === 3 && row.fields[0] === controlLog[1] && row.fields[1] === controlLog[2] && sameNum(row.fields[2], controlLog[3]));
       const released = controlLog && controls.find(row => row.fields.length === 3 && row.fields[0] === controlLog[1] && row.fields[1] === controlLog[2] && sameNum(row.fields[2], 0));
       run.check('T-28 control interval', !!engaged && !!released, JSON.stringify(controls.map(row => row.fields)));
+      const playerPos = text.match(/\[CAPTURESPEC\] playerPos ([^\s"]+) ([^\s"]+) ([^\s"]+) water=(true|false)/);
+      run.check('player stands on dry ground', !!playerPos && playerPos[4] === 'false' && num(playerPos[3]) > -0.5, playerPos ? playerPos[0] : 'none');
       const perf = rows.find(row => row.kind === 36 && row.fields.length === 2 && Number.isFinite(num(row.fields[0])) && Number.isFinite(num(row.fields[1])));
       run.check('T-36 performance', !!perf, JSON.stringify(perf && perf.fields));
       const timeLog = text.match(/\[CAPTURESPEC\] time ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+)/);
