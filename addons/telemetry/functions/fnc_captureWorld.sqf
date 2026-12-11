@@ -23,17 +23,20 @@ if (_now >= (missionNamespace getVariable [QGVAR(captureNextFps), 0])) then {
     [36, [diag_fps, diag_fpsMin]] call FUNC(eventEmit);
 };
 if (!isServer) exitWith {};
-private _weather = [overcast, rain, fog, lightnings, wind select 0, wind select 1, gusts, waves];
-private _last = missionNamespace getVariable [QGVAR(lastWeather), []];
-private _weatherChanged = _last isEqualTo [];
-if (!_weatherChanged) then {
-    {
-        if (abs (_x - (_last select _forEachIndex)) >= 0.01) exitWith {_weatherChanged = true};
-    } forEach _weather;
-};
-if (_weatherChanged) then {
-    GVAR(lastWeather) = _weather;
-    [19, _weather] call FUNC(eventEmit);
+if (_now >= GVAR(captureNextWeather)) then {
+    GVAR(captureNextWeather) = _now + 10;
+    private _weather = [overcast, rain, fog, wind select 0, wind select 1];
+    private _last = GVAR(lastWeather);
+    private _weatherChanged = _last isEqualTo [];
+    if (!_weatherChanged) then {
+        {
+            if (abs (_x - (_last select _forEachIndex)) >= 0.01) exitWith {_weatherChanged = true};
+        } forEach _weather;
+    };
+    if (_weatherChanged) then {
+        GVAR(lastWeather) = _weather;
+        [19, _weather] call FUNC(eventEmit);
+    };
 };
 private _multiplier = timeMultiplier;
 private _day = daytime;
