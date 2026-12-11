@@ -19,6 +19,15 @@ private _arm = {
         private _simulation = getText (configFile >> "CfgAmmo" >> _ammo >> "simulation");
         if (_simulation in ["shotBullet", "shotSpread", ""]) exitWith {};
         diag_log format ["[CAPTURESPEC] proj ammo=%1 sim=%2", _ammo, _simulation];
+        private _mark = missionNamespace getVariable ["cap_spec_boomTarget", objNull];
+        if (!isNull _mark) then {
+            private _aim = (getPosASL _mark) vectorAdd [0, 0, 1.2];
+            private _from = _aim vectorAdd [0, -12, 0.4];
+            private _dir = vectorNormalized (_aim vectorDiff _from);
+            _projectile setPosASL _from;
+            _projectile setVectorDirAndUp [_dir, [0, 0, 1]];
+            _projectile setVelocity (_dir vectorMultiply 40);
+        };
         _projectile addEventHandler ["HitExplosion", {
             params ["_proj", "_hitEntity", "", "_hitSelections"];
             private _pos = getPosASL _proj;
