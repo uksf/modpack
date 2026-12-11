@@ -3,6 +3,12 @@ m5m7_started = true;
 
 if (hasInterface) then {
     [] spawn {
+        for "_sample" from 1 to 300 do {
+            diag_log format ["[M5M7] client frame active %1 fps %2 min %3", missionNamespace getVariable ["uksf_collector_captureActive", false], diag_fps, diag_fpsMin];
+            sleep 1;
+        };
+    };
+    [] spawn {
         waitUntil {sleep 1; !isNull player && {alive player}};
         private _deadline = diag_tickTime + 180;
         waitUntil {sleep 1; missionNamespace getVariable ["uksf_collector_captureActive", false] || {diag_tickTime > _deadline}};
@@ -102,7 +108,7 @@ if (!isServer) exitWith {};
         ({alive _x && {!(_x isKindOf "HeadlessClient_F")}} count allPlayers > 0) || {diag_tickTime > _playerDeadline}
     };
     diag_log format ["[M5M7] players %1", {alive _x && {!(_x isKindOf "HeadlessClient_F")}} count allPlayers];
-    sleep 90;
+    sleep 300;
     ["uksf_persistence_shutdownStarted"] call CBA_fnc_globalEvent;
     sleep 3;
     ["uksf_api_missionEnding"] call CBA_fnc_globalEvent;
