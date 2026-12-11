@@ -31,8 +31,11 @@ test('reader holds decoded samples, including anchors and keep-alives, and expos
   assert.equal(stateAt(rows, 'unit', 6000, 200).state.stamp, 6000);
   assert.equal(stateAt(rows, 'unit', 6900, 200).state.pos[0], 0);
   assert.equal(stateAt(rows, 'unit', 7000, 200).state.pos[0], 10);
-  assert.equal(stateAt(rows, 'unit', 12200, 200).gap, false);
-  assert.equal(stateAt(rows, 'unit', 12201, 200).gap, true);
+  assert.equal(stateAt(rows, 'unit', 12204, 200).gap, false);
+  assert.equal(stateAt(rows, 'unit', 12400, 200).gap, false);
+  assert.equal(stateAt(rows, 'unit', 12401, 200).gap, true);
+  assert.equal(stateAt(rows, 'unit', 12500, 250).gap, false);
+  assert.equal(stateAt(rows, 'unit', 12501, 250).gap, true);
   assert.equal(stateAt(rows, 'missing', 7000, 200).gap, true);
   fs.rmSync(root, { recursive: true, force: true });
 });

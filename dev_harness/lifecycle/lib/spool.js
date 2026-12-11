@@ -143,7 +143,7 @@ function stateAt(rows, id, stamp, intervalMs) {
   for (const row of rows) {
     if (row.kind === 0 && row.id === id && row.stamp <= stamp && (!state || row.stamp > state.stamp)) state = row;
   }
-  return { state, gap: state === null || stamp - state.stamp > 5000 + intervalMs };
+  return { state, gap: state === null || stamp - state.stamp > 5000 + 2 * intervalMs };
 }
 
 function maxError(spoolRows, truthRows) {
