@@ -7,6 +7,7 @@ mod producer_id;
 mod queue;
 mod recover;
 mod spool;
+mod spool_types;
 mod token;
 mod upload;
 mod uploader;
@@ -229,7 +230,7 @@ fn publish(session: &spool::Session, shared: &Shared) {
 }
 
 fn writer_main(rx: Receiver<Msg>, root: PathBuf, run_id: String, producer_id: String, role: String, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
-    let mut session = match spool::Session::open(&root, &run_id, &producer_id, &role, spool::Limits::default()) {
+    let mut session = match spool::Session::open(&root, &run_id, &producer_id, &role, spool::Limits::for_role(&role)) {
         Ok(session) => session,
         Err(error) => {
             shared.set_state("error");

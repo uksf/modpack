@@ -170,3 +170,18 @@ fn full_channel_reports_dropped_rows_without_waiting() {
     assert!(started.elapsed() < Duration::from_millis(200));
     assert_eq!(dropped, 1);
 }
+
+#[test]
+fn production_rotation_age_depends_on_role() {
+    for (role, age) in [("client", 10), ("server", 60), ("hc", 60)] {
+        let root = temp(role);
+        let mut session = Session::open(&root, "run", "1", role, Limits::for_role(role)).unwrap();
+        session.push("1", &rows("age")).unwrap();
+        session.poll(Instant::now() + Duration::from_secs(1)).unwrap();
+        let dir = root.join("run").join("1");
+        session.poll(Instant::now() + Duration::from_secs(age - 1)).unwrap();
+        assert!(dir.join("000001.open").exists(), "{role}");
+        session.poll(Instant::now() + Duration::from_secs(age + 1)).unwrap();
+        assert!(dir.join("000001.seg").exists(), "{role}");
+    }
+}
