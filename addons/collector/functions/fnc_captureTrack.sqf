@@ -45,10 +45,9 @@ if (_unit isKindOf "CAManBase") then {
     {
         private _event = _x;
         private _handler = _unit addEventHandler [_event, {
-            params ["_unit", "_seat", "_vehicle"];
-            private _kind = switch (_thisEvent) do {case "GetInMan": {9}; case "GetOutMan": {10}; default {11}};
-            private _detail = if (_seat isEqualType objNull) then {netId _seat} else {_seat};
-            [_kind, [netId _unit, netId _vehicle, _detail]] call FUNC(eventEmit);
+            params ["_unit", "_role", "_vehicle"];
+            private _kind = [10, 9] select ("GetInMan" isEqualTo _thisEvent);
+            [_kind, [netId _unit, netId _vehicle, _role]] call FUNC(eventEmit);
             [{
                 params ["_unit"];
                 [_unit] call FUNC(captureUntrack);
@@ -56,8 +55,21 @@ if (_unit isKindOf "CAManBase") then {
             }, [_unit]] call CBA_fnc_execNextFrame;
         }];
         _handlers pushBack [_event, _handler];
-    } forEach ["GetInMan", "GetOutMan", "SeatSwitchedMan"];
+    } forEach ["GetInMan", "GetOutMan"];
+    _handlers pushBack ["SeatSwitchedMan", _unit addEventHandler ["SeatSwitchedMan", {
+        params ["_unit", "_other", "_vehicle"];
+        [11, [netId _unit, netId _vehicle, netId _other]] call FUNC(eventEmit);
+    }]];
+} else {
+    _handlers pushBack ["SeatSwitched", _unit addEventHandler ["SeatSwitched", {
+        params ["_vehicle", "_unit", "_other"];
+        [11, [netId _unit, netId _vehicle, netId _other]] call FUNC(eventEmit);
+    }]];
 };
+_handlers pushBack ["Explosion", _unit addEventHandler ["Explosion", {
+    params ["_object", "_damage", "_explosionSource"];
+    [3, [netId _explosionSource, netId _object, _damage]] call FUNC(eventEmit);
+}]];
 _handlers pushBack ["Killed", _unit addEventHandler ["Killed", {
     params ["_unit", "_killer", "_instigator"];
     [4, [netId _unit, netId _killer, netId _instigator]] call FUNC(eventEmit);
