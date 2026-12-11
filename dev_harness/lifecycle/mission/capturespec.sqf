@@ -1,5 +1,7 @@
 if (!isServer) exitWith {};
+diag_log "[CAPTURESPEC] start";
 waitUntil {sleep 1; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
+diag_log "[CAPTURESPEC] capture active";
 private _ready = diag_tickTime + 180;
 waitUntil {sleep 1; missionNamespace getVariable ["lc_clientReady", -1] >= 0 || {diag_tickTime > _ready}};
 diag_log format ["[CAPTURESPEC] run %1", missionNamespace getVariable ["uksf_telemetry_runId", ""]];

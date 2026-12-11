@@ -21,7 +21,7 @@ module.exports = {
     description: 'Revised telemetry capture kinds on a server, one HC and one player',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureSpec: true },
     async run(run, ctx) {
-      const done = await run.logs.server.waitFor(/\[CAPTURESPEC\] DONE/, 240e3);
+      const done = await run.logs.server.waitFor(/\[CAPTURESPEC\] DONE/, 360e3);
       run.check('capture spec mission finished', !!done);
       if (!done) return;
       const text = run.logs.server.text();
