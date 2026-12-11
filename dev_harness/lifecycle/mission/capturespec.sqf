@@ -152,18 +152,14 @@ _rocketeer addEventHandler ["FiredMan", {
     };
 }];
 sleep 1;
-private _gun = createVehicle ["B_GMG_01_high_F", [14680, 16760, 0], [], 0, "NONE"];
-_rocketeer moveInGunner _gun;
-sleep 0.5;
-private _state = weaponState _rocketeer;
-diag_log format ["[CAPTURESPEC] preRocket weapon=%1 ammo=%2", _state, _rocketeer ammo (_state param [1, ""])];
-private _aim = _gun getPos [12, getDir _gun];
-_aim set [2, 0];
-_rocketeer doWatch _aim;
-_rocketeer forceWeaponFire [_state param [1, ""], _state param [2, "manual"]];
+_rocketeer addMagazine "HandGrenade";
+_rocketeer selectWeapon "Throw";
 sleep 0.4;
-_rocketeer fire (_state param [1, ""]);
-private _impactDeadline = diag_tickTime + 8;
+diag_log format ["[CAPTURESPEC] preRocket weapon=%1 ammo=%2", currentWeapon _rocketeer, _rocketeer ammo "HandGrenadeMuzzle"];
+_rocketeer forceWeaponFire ["Throw", "HandGrenadeMuzzle"];
+sleep 0.4;
+_rocketeer fire "HandGrenadeMuzzle";
+private _impactDeadline = diag_tickTime + 12;
 waitUntil {sleep 0.2; missionNamespace getVariable ["cap_spec_impactLogged", false] || {diag_tickTime > _impactDeadline}};
 if !(missionNamespace getVariable ["cap_spec_impactLogged", false]) then {diag_log "[CAPTURESPEC] impact none"};
 
@@ -187,6 +183,7 @@ diag_log format ["[CAPTURESPEC] time %1 %2 %3 %4 %5 %6 %7", timeMultiplier, _clo
     missionNamespace setVariable ["cap_spec_control", [_playerId, _uavId, _role]];
     diag_log format ["[CAPTURESPEC] control %1 %2 %3", _playerId, _uavId, _role];
 }] call CBA_fnc_addEventHandler;
+missionNamespace setVariable ["cap_spec_controlReady", true, true];
 private _player = objNull;
 {if (isPlayer _x && {!(_x isKindOf "HeadlessClient_F")}) exitWith {_player = _x}} forEach allPlayers;
 private _uav = createVehicle ["B_UAV_01_F", [14700, 16740, 40], [], 0, "FLY"];

@@ -3,14 +3,12 @@ if (hasInterface) then {
         waitUntil {sleep 0.5; !isNull player && {alive player}};
         waitUntil {sleep 0.5; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
         private _deadline = diag_tickTime + 240;
-        waitUntil {sleep 0.5; !isNull (missionNamespace getVariable ["cap_spec_uav", objNull]) || {diag_tickTime > _deadline}};
-        private _uav = missionNamespace getVariable ["cap_spec_uav", objNull];
-        if (isNull _uav) exitWith {
-            ["cap_spec_control", ["", "", "none"]] call CBA_fnc_serverEvent;
-        };
+        waitUntil {sleep 0.5; missionNamespace getVariable ["cap_spec_controlReady", false] || {diag_tickTime > _deadline}};
         player addItem "B_UavTerminal";
         player linkItem "B_UavTerminal";
         player assignItem "B_UavTerminal";
+        private _uav = createVehicle ["B_UAV_01_F", [0, 0, 0], [], 0, "NONE"];
+        _uav setPosASL (AGLToASL (player getPos [30, getDir player]) vectorAdd [0, 0, 40]);
         sleep 1;
         private _linked = player connectTerminalToUAV _uav;
         player remoteControl _uav;
@@ -26,7 +24,7 @@ if (hasInterface) then {
             };
             _index = _index + 2;
         };
-        diag_log format ["[CAPTURESPEC] uavLink %1 %2 %3", _linked, _mode, assignedItems player];
+        diag_log format ["[CAPTURESPEC] uavLink %1 %2 %3 %4", _linked, _mode, unitIsUAV _uav, typeOf _uav];
         ["cap_spec_control", [netId player, netId _uav, _mode]] call CBA_fnc_serverEvent;
         sleep 2;
         objNull remoteControl _uav;

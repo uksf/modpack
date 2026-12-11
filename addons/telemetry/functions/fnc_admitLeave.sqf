@@ -22,16 +22,18 @@
 */
 params ["_id", "_uid", "_name", "_jip", "_owner"];
 
+private _known = GVAR(admitted) getOrDefault [_owner, []];
 GVAR(admitted) deleteAt _owner;
+if (_known isNotEqualTo []) then {
+    [27, [_known select 0]] call FUNC(eventEmit);
+};
 private _finished = [];
 {
     private _state = GVAR(admitState) get _x;
     if ((_state select 0) isEqualTo _owner) then {
-        [27, [_x]] call FUNC(eventEmit);
         _finished pushBack _x;
     };
 } forEach (keys GVAR(admitState));
-diag_log format ["[uksf_telemetry] leave owner=%1 type=%2 matched=%3", _owner, typeName _owner, _finished];
 {
     GVAR(admitState) deleteAt _x;
 } forEach _finished;
