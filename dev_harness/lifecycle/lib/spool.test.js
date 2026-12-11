@@ -115,11 +115,11 @@ test('readRun drops old owner samples after each handoff without crossing runs',
     frame.writeUInt32LE(compressed.length);
     fs.writeFileSync(path.join(dir, '000001.seg'), Buffer.concat([header, strings, frame, compressed, Buffer.alloc(52)]));
   };
-  write('run', '1', 'S\t90\nR\t0\tcar\nS\t110\nR\t0\tcar\nS\t210\nR\t0\tcar\n');
-  write('run', '2', 'S\t100\nR\t12\tcar\nS\t120\nR\t0\tcar\nS\t200\nR\t12\tcar2\n');
+  write('run', '1', 'S\t90\nR\t0\tcar\nS\t110\nR\t0\tcar\nS\t200\nR\t12\tcar\nS\t210\nR\t0\tcar\n');
+  write('run', '2', 'S\t100\nR\t12\tcar\nS\t120\nR\t0\tcar\nS\t210\nR\t0\tcar\nS\t200\nR\t12\tcar2\n');
   write('other', '1', 'S\t110\nR\t0\tcar\n');
   const producers = readRun(root);
-  assert.deepEqual(producers.find(p => p.runId === 'run' && p.producerId === '1').rows.map(r => r.stamp), [90]);
+  assert.deepEqual(producers.find(p => p.runId === 'run' && p.producerId === '1').rows.map(r => r.stamp), [90, 200, 210]);
   assert.deepEqual(producers.find(p => p.runId === 'run' && p.producerId === '2').rows.map(r => r.kind), [12, 0, 12]);
   assert.deepEqual(producers.find(p => p.runId === 'other').rows.map(r => r.stamp), [110]);
   fs.rmSync(root, { recursive: true, force: true });
