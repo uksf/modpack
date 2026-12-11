@@ -77,7 +77,7 @@ fn a_sealed_gzip_is_the_fsynced_open_bytes() {
 fn seal_writes_header_and_capture_lines() {
     let root = temp("lines");
     let mut session = open(&root, "launch-a", HOST_CAP);
-    assert_eq!(session.push("[1,2,3,4]", &rows("2:9")).unwrap().accepted, 1);
+    session.push("[1,2,3,4]", &rows("2:9")).unwrap();
     let done = session.seal().unwrap();
     assert_eq!(done.rows, 1);
     assert_eq!(done.segments, 1);
@@ -98,9 +98,9 @@ fn a_tiny_cap_drops_the_next_row_and_keeps_the_file() {
     let planted = dir.join("000001.seg.gz");
     fs::write(&planted, vec![7_u8; 64]).unwrap();
     let mut session = open(&root, "launch-a", 64);
-    let pushed = session.push("[1,2,3,4]", &rows("next")).unwrap();
+    session.push("[1,2,3,4]", &rows("next")).unwrap();
+    assert_eq!(session.dropped(), 1);
     session.poll(Instant::now()).unwrap();
-    assert_eq!(pushed.dropped, 1);
     assert_eq!(session.dropped(), 1);
     assert_eq!(fs::read(&planted).unwrap(), vec![7_u8; 64]);
     assert!(!dir.join("000002.open").exists());

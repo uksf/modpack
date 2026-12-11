@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -35,7 +34,9 @@ fn header<'a>(request: &'a tiny_http::Request, name: &'static str) -> Option<&'a
     request.headers().iter().find(|item| item.field.equiv(name)).map(|item| item.value.as_str())
 }
 
-fn serve(status: u16, body: impl Fn(&str, &str) -> String) -> (u16, std::thread::JoinHandle<(String, String, Vec<u8>, Option<String>)>) {
+type Captured = (String, String, Vec<u8>, Option<String>);
+
+fn serve(status: u16, kind: &'static str) -> (u16, std::thread::JoinHandle<Captured>) {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let handle = std::thread::spawn(move || {
@@ -45,7 +46,15 @@ fn serve(status: u16, body: impl Fn(&str, &str) -> String) -> (u16, std::thread:
         let url = request.url().to_string();
         let sha = header(&request, "X-Uksf-Sha256").unwrap_or("").to_string();
         let auth = header(&request, "Authorization").map(str::to_string);
-        let payload = body(&url, &sha);
+        let payload = if kind == "fixed-409" {
+            r#"{"error":"different hash"}"#.to_string()
+        } else if kind == "fixed-500" {
+            String::new()
+        } else if kind == "mismatch" {
+            receipt(&url, "00", "committed")
+        } else {
+            receipt(&url, &sha, kind)
+        };
         request.respond(tiny_http::Response::from_string(payload).with_status_code(status)).unwrap();
         (url, sha, bytes, auth)
     });
@@ -68,7 +77,7 @@ fn a_file_at_slot_launch_run_producer_is_uploaded() {
     let decoy = root.join("run1").join("7").join("000001.seg.gz");
     fs::create_dir_all(decoy.parent().unwrap()).unwrap();
     fs::write(&decoy, b"wrong-depth").unwrap();
-    let (port, handle) = serve(200, |url, sha| receipt(url, sha, "committed"));
+    let (port, handle) = serve(200, "committed");
     let mut uploader = uploader(&root, port);
     uploader.tick(Instant::now());
     let (url, sha, body, auth) = handle.join().unwrap();
@@ -100,7 +109,7 @@ fn a_matching_duplicate_deletes_and_a_mismatch_keeps_the_file() {
     let root = temp("dup");
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"again").unwrap();
-    let (port, handle) = serve(200, |url, sha| receipt(url, sha, "duplicate"));
+    let (port, handle) = serve(200, "duplicate");
     uploader(&root, port).tick(Instant::now());
     handle.join().unwrap();
     assert!(!path.exists());
@@ -108,7 +117,7 @@ fn a_matching_duplicate_deletes_and_a_mismatch_keeps_the_file() {
     let root = temp("mismatch");
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"keep").unwrap();
-    let (port, handle) = serve(200, |url, _sha| receipt(url, "00", "committed"));
+    let (port, handle) = serve(200, "mismatch");
     let mut uploader = uploader(&root, port);
     uploader.tick(Instant::now());
     handle.join().unwrap();
@@ -122,7 +131,7 @@ fn a_conflict_or_error_keeps_the_file() {
     let root = temp("conflict");
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"conflict").unwrap();
-    let (port, handle) = serve(409, |_url, _sha| r#"{"error":"different hash"}"#.to_string());
+    let (port, handle) = serve(409, "fixed-409");
     uploader(&root, port).tick(Instant::now());
     handle.join().unwrap();
     assert!(path.exists());
@@ -132,7 +141,7 @@ fn a_conflict_or_error_keeps_the_file() {
     let root = temp("error");
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"retry-me").unwrap();
-    let (port, handle) = serve(500, |_url, _sha| String::new());
+    let (port, handle) = serve(500, "fixed-500");
     uploader(&root, port).tick(Instant::now());
     handle.join().unwrap();
     assert!(path.exists());
@@ -146,7 +155,7 @@ fn an_older_launch_of_the_same_slot_is_uploaded() {
     fs::create_dir_all(&older).unwrap();
     let path = older.join("000004.seg.gz");
     fs::write(&path, b"old-launch").unwrap();
-    let (port, handle) = serve(200, |url, sha| receipt(url, sha, "committed"));
+    let (port, handle) = serve(200, "committed");
     let mut uploader = Uploader::production(root.clone());
     uploader.place(&root, &slot(), "run1", "7");
     uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");

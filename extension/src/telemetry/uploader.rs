@@ -1,7 +1,10 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
+#[cfg(test)]
+use std::path::Path;
+#[cfg(test)]
 use super::identity::Slot;
 use super::queue::{self, Outcome};
 use super::retain;
@@ -70,11 +73,6 @@ impl Uploader {
         self.slot = slot.slot.clone();
         self.launch = slot.launch.clone();
         self.producer_dir = super::identity::producer_dir(root, slot, run, producer);
-    }
-
-    #[cfg(test)]
-    pub fn token_state(&self) -> &'static str {
-        token_label(&self.role, &self.token, self.auth_failed)
     }
 
     pub fn last_error(&self) -> &str {

@@ -86,10 +86,8 @@ struct Runtime {
 static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
 
 fn base_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("UKSF_TELEMETRY_DIR") {
-        if !dir.is_empty() {
-            return PathBuf::from(dir);
-        }
+    if let Ok(dir) = std::env::var("UKSF_TELEMETRY_DIR") && !dir.is_empty() {
+        return PathBuf::from(dir);
     }
     std::env::current_exe()
         .ok()
@@ -131,11 +129,10 @@ pub fn telemetry_open(run_id: Raw, producer_id: producer_id::ProducerId, role: R
     let shared = Arc::new(Shared::new());
     let thread_shared = Arc::clone(&shared);
     let thread_root = root;
-    let thread_slot = slot;
     let run = run_id.0.clone();
     let producer = producer_name;
     let role_name = role.0.clone();
-    std::thread::spawn(move || writer::writer_main(rx, thread_root, thread_slot, run, producer, role_name, thread_shared, ready_tx));
+    std::thread::spawn(move || writer::writer_main(rx, (thread_root, slot), run, producer, role_name, thread_shared, ready_tx));
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(())) => {
             *guard = Some(Runtime { tx, shared, dir });
@@ -195,10 +192,8 @@ pub fn telemetry_token(token: Raw) -> String {
     let Some(runtime) = guard.as_ref() else { return "error: not open".to_string() };
     let trimmed = token.0.trim();
     let value = trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed).replace("\"\"", "\"");
-    if credential::read(&runtime.dir).ok().as_deref() != Some(value.as_str()) {
-        if credential::write(&runtime.dir, &value).is_err() {
-            return "error: token persistence".to_string();
-        }
+    if credential::read(&runtime.dir).ok().as_deref() != Some(value.as_str()) && credential::write(&runtime.dir, &value).is_err() {
+        return "error: token persistence".to_string();
     }
     upload::set_token(&token.0);
     "ok".to_string()
@@ -254,9 +249,4 @@ fn publish(session: &spool::Session, shared: &Shared) {
 }
 
 
-fn enqueue(tx: &Sender<Msg>, stamp: String, rows: String) -> Result<(), u64> {
-    match tx.try_send(Msg::Batch { stamp, rows: rows.clone() }) {
-        Ok(()) => Ok(()),
-        Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => Err(parse::count_top(&rows)),
-    }
-}
+

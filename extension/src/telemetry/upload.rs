@@ -152,14 +152,14 @@ fn run() {
     let mut burst_best: Option<(i64, u32)> = None;
     loop {
         let snap = snapshot();
-        uploader.root = snap.root;
+        uploader.root = snap.root.clone();
         uploader.role = snap.role;
         uploader.base_url = snap.base_url;
-        uploader.server = snap.server;
-        uploader.slot = snap.slot;
-        uploader.launch = snap.launch;
+        uploader.server = snap.server.clone();
+        uploader.slot = snap.slot.clone();
+        uploader.launch = snap.launch.clone();
         if !snap.run.is_empty() && !snap.producer.is_empty() {
-            let place = super::identity::Slot { server: snap.server.clone(), slot: snap.slot.clone(), launch: snap.launch.clone() };
+            let place = super::identity::Slot { server: snap.server, slot: snap.slot, launch: snap.launch };
             uploader.producer_dir = super::identity::producer_dir(&snap.root, &place, &snap.run, &snap.producer);
         }
         if snap.token_gen != seen_gen {

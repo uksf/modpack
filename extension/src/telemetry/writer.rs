@@ -1,6 +1,7 @@
 use super::*;
 
-pub(super) fn writer_main(rx: Receiver<Msg>, root: PathBuf, slot: identity::Slot, run_id: String, producer_id: String, role: String, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
+pub(super) fn writer_main(rx: Receiver<Msg>, place: (PathBuf, identity::Slot), run_id: String, producer_id: String, role: String, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
+    let (root, slot) = place;
     let mut session = match spool::Session::open(&root, &slot, &run_id, &producer_id, &role, spool::Limits::for_role(&role)) {
         Ok(session) => session,
         Err(error) => {

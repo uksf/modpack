@@ -1,9 +1,9 @@
 use std::fs;
 use std::time::{Duration, SystemTime};
 
-use super::identity::Slot;
-use super::retain;
-use super::spool::{Limits, Session};
+use crate::telemetry::identity::{self, Slot};
+use crate::telemetry::retain;
+use crate::telemetry::spool::{Limits, Session};
 
 fn temp(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("uksf-retain-{}-{name}", std::process::id()));
@@ -17,7 +17,7 @@ fn slot() -> Slot {
 }
 
 fn plant(root: &std::path::Path, name: &str, bytes: usize, age: Duration) -> std::path::PathBuf {
-    let dir = super::identity::producer_dir(root, &slot(), "run1", "1");
+    let dir = identity::producer_dir(root, &slot(), "run1", "1");
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
     fs::write(&path, vec![9_u8; bytes]).unwrap();
@@ -33,7 +33,7 @@ fn aged_files_move_and_a_young_unsent_file_stays() {
     let stayed = plant(&root, "000002.seg.gz", 40, day * 29);
     let young = plant(&root, "000003.seg.gz", 40, day);
     let older = plant(&root, "000004.seg.gz", 40, day * 40);
-    let slot_dir = super::identity::slot_dir(&root, &slot());
+    let slot_dir = identity::slot_dir(&root, &slot());
     retain::pass(&root, &slot_dir, 50, SystemTime::now()).unwrap();
     assert!(!moved.exists());
     assert!(stayed.exists());
@@ -55,8 +55,8 @@ fn aged_files_move_and_a_young_unsent_file_stays() {
         disk_cap: 1,
     };
     let mut session = Session::open(&root, &slot(), "run1", "1", "server", limits).unwrap();
-    let dropped = session.push("[1,2,3,4]", r#"[[0,"next",1]]"#).unwrap().dropped;
-    assert_eq!(dropped, 1);
+    session.push("[1,2,3,4]", r#"[[0,"next",1]]"#).unwrap();
+    assert_eq!(session.dropped(), 1);
     assert!(young.exists());
     assert_eq!(fs::read(&young).unwrap(), vec![9_u8; 40]);
 }

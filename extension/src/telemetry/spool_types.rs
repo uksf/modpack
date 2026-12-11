@@ -29,12 +29,11 @@ impl Default for Limits {
 
 impl Limits {
     pub fn for_role(role: &str) -> Self {
-        let mut limits = Self::default();
-        limits.disk_cap = role_cap(role);
-        if role == "client" {
-            limits.max_age = Duration::from_secs(10);
+        Self {
+            disk_cap: role_cap(role),
+            max_age: if role == "client" { Duration::from_secs(10) } else { Duration::from_secs(60) },
+            ..Self::default()
         }
-        limits
     }
 }
 

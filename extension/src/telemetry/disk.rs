@@ -1,7 +1,10 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+use std::io::Read;
+#[cfg(test)]
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
@@ -95,6 +98,7 @@ pub fn seal_open(open: &Path) -> io::Result<PathBuf> {
     Ok(dest)
 }
 
+#[cfg(test)]
 pub fn gunzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
     let mut decoder = GzDecoder::new(bytes);
     let mut out = Vec::new();
@@ -107,7 +111,7 @@ fn gzip_file(src: &Path, dest: &Path) -> io::Result<()> {
     let output = File::create(dest)?;
     let mut encoder = GzEncoder::new(output, Compression::default());
     io::copy(&mut input, &mut encoder)?;
-    let mut output = encoder.finish()?;
+    let output = encoder.finish()?;
     output.sync_all()?;
     Ok(())
 }

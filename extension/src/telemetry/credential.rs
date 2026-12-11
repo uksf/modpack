@@ -22,27 +22,6 @@ pub fn write(dir: &Path, token: &str) -> io::Result<()> {
     super::disk::fsync_dir(dir)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn persists_a_token_without_replacing_an_existing_one() {
-        let dir = std::env::temp_dir().join(format!("uksf-token-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        write(&dir, "first").unwrap();
-        assert!(write(&dir, "second").is_err());
-        assert_eq!(read(&dir).unwrap(), "first");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(dir.join("upload.token")).unwrap().permissions().mode() & 0o777, 0o600);
-        }
-        fs::remove_dir_all(dir).unwrap();
-    }
-}
-
 #[cfg(unix)]
 fn create(path: &Path) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
@@ -72,5 +51,26 @@ fn create(path: &Path) -> io::Result<File> {
         let _ = LocalFree(HLOCAL(descriptor.0));
         let handle = handle.map_err(|error| io::Error::other(error.to_string()))?;
         Ok(File::from_raw_handle(handle.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persists_a_token_without_replacing_an_existing_one() {
+        let dir = std::env::temp_dir().join(format!("uksf-token-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        write(&dir, "first").unwrap();
+        assert!(write(&dir, "second").is_err());
+        assert_eq!(read(&dir).unwrap(), "first");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(dir.join("upload.token")).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 }

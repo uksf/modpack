@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -11,7 +11,7 @@ pub fn pass(root: &Path, slot_dir: &Path, cap: u64, now: SystemTime) -> io::Resu
     for path in aged {
         move_to_quarantine(root, &path)?;
     }
-    trim(root.join("quarantine"), cap)
+    trim(&root.join("quarantine"), cap)
 }
 
 fn collect_aged(dir: &Path, now: SystemTime, out: &mut Vec<PathBuf>) -> io::Result<()> {
@@ -96,7 +96,8 @@ fn collect_files(dir: &Path, out: &mut Vec<AgedFile>) -> io::Result<()> {
 #[path = "retain_tests.rs"]
 mod tests;
 
+#[cfg(test)]
 pub fn set_age(path: &Path, age: Duration) -> io::Result<()> {
     let when = SystemTime::now().checked_sub(age).unwrap_or(SystemTime::UNIX_EPOCH);
-    File::options().write(true).open(path)?.set_modified(when)
+    std::fs::File::options().write(true).open(path)?.set_modified(when)
 }

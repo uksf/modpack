@@ -7,12 +7,7 @@ use super::disk;
 use super::format;
 use super::identity::Slot;
 use super::lock::SlotLock;
-use super::spool_types::{Done, Limits};
-
-pub struct Pushed {
-    pub accepted: u64,
-    pub dropped: u64,
-}
+pub use super::spool_types::{Done, Limits};
 
 pub struct Session {
     dir: PathBuf,
@@ -71,8 +66,9 @@ impl Session {
         })
     }
 
-    pub fn push(&mut self, stamp: &str, rows: &str) -> io::Result<Pushed> {
-        let (decoded, _) = super::frames::groups(stamp, rows);
+    pub fn push(&mut self, stamp: &str, rows: &str) -> io::Result<()> {
+        let (decoded, gaps) = super::frames::groups(stamp, rows);
+        self.dropped += gaps;
         let mut encoded = Vec::new();
         let mut count = 0_u64;
         for group in decoded {
@@ -83,17 +79,16 @@ impl Session {
             count += group.rows.len() as u64;
         }
         if count == 0 {
-            return Ok(Pushed { accepted: 0, dropped: 0 });
+            return Ok(());
         }
         let slot_bytes = disk::tree_bytes(&self.slot_dir)?;
         if slot_bytes.saturating_add(self.buf.len() as u64).saturating_add(encoded.len() as u64) > self.limits.disk_cap {
-            let dropped = super::parse::count_top(rows);
-            self.dropped += dropped;
-            return Ok(Pushed { accepted: 0, dropped });
+            self.dropped += count;
+            return Ok(());
         }
         self.buf.extend(encoded);
         self.pending_rows += count;
-        Ok(Pushed { accepted: count, dropped: 0 })
+        Ok(())
     }
 
     pub fn dropped(&self) -> u64 {
@@ -228,10 +223,8 @@ fn next_seg(dir: &Path) -> u32 {
         let name = entry.file_name().to_string_lossy().into_owned();
         let stem = name.strip_suffix(".seg.gz").or_else(|| name.strip_suffix(".open"));
         let Some(stem) = stem else { continue };
-        if stem.len() == 6 && stem.bytes().all(|byte| byte.is_ascii_digit()) {
-            if let Ok(number) = stem.parse::<u32>() {
-                max = max.max(number);
-            }
+        if stem.len() == 6 && stem.bytes().all(|byte| byte.is_ascii_digit()) && let Ok(number) = stem.parse::<u32>() {
+            max = max.max(number);
         }
     }
     max + 1
