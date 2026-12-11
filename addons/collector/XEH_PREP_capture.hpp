@@ -2,6 +2,7 @@ PREP(captureStart);
 PREP(captureStop);
 PREP(captureTrack);
 PREP(captureUntrack);
+PREP(captureRespawn);
 PREP(captureFrame);
 PREP(captureFlush);
 PREP(eventEmit);
