@@ -11,6 +11,7 @@ GVAR(captureEventHandlers) = [];
     if (!local _unit) exitWith {};
     {
         _x params ["_damage", "_bodyPart"];
+        if (_damage <= 0) then {continue};
         [5, [netId _unit, netId _instigator, _ammo, _bodyPart, _damage]] call FUNC(eventEmit);
     } forEach _damages;
 }] call GVAR(captureRegisterOne);
