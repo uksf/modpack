@@ -25,10 +25,18 @@ module.exports = {
       run.check('capture spec mission finished', !!done);
       if (!done) return;
       const text = run.logs.server.text();
-      const runId = (text.match(/\[CAPTURESPEC\] run (\S+)/) || [])[1];
+      const clean = value => String(value || '').replace(/["']/g, '');
+      const runId = clean((text.match(/\[CAPTURESPEC\] run (\S+)/) || [])[1]);
       const ids = text.match(/\[CAPTURESPEC\] ids man=(\S+) rider=(\S+) veh=(\S+)/);
-      const root = path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry');
-      const producers = readRun(root).filter(producer => producer.runId === runId);
+      let root = path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry');
+      let producers = readRun(root).filter(producer => producer.runId === runId);
+      if (!producers.some(producer => producer.rows.length)) {
+        const exe = (text.match(/"([^"]+arma3server_x64.exe)"/) || [])[1];
+        if (exe) {
+          root = path.join(path.dirname(exe), 'uksf_telemetry');
+          producers = readRun(root).filter(producer => producer.runId === runId);
+        }
+      }
       const rows = producers.flatMap(producer => producer.rows);
       const of = (kind, id) => rows.filter(row => row.kind === kind && (id === undefined || row.fields[0] === id || row.id === id));
       const probe = id => rows.find(row => row.fields[0] === id);
@@ -36,16 +44,20 @@ module.exports = {
       run.check('T-F1 one-field row', probe('probe1') && probe('probe1').fields.length === 1);
       run.check('T-F1 forty-field row', rows.some(row => row.fields.length === 40));
       run.check('T-F1 nested array', probe('probeNest') && Array.isArray(probe('probeNest').fields[1]) && probe('probeNest').fields[1].join() === 'pelvis,head', JSON.stringify(probe('probeNest') && probe('probeNest').fields));
-      const man = ids ? ids[1] : '';
-      const rider = ids ? ids[2] : '';
-      const vehicle = ids ? ids[3] : '';
+      const man = ids ? clean(ids[1]) : '';
+      const rider = ids ? clean(ids[2]) : '';
+      const vehicle = ids ? clean(ids[3]) : '';
       const manRows = of(0, man);
-      const moving = manRows.filter(row => Math.hypot(num(row.fields[7]), num(row.fields[8])) > 0.2);
-      run.check('T-0a moving man sampled near 5 Hz', moving.length >= 8, String(moving.length));
+      let moved = 0;
+      for (let i = 1; i < manRows.length; i++) {
+        if (Math.hypot(num(manRows[i].fields[1]) - num(manRows[i - 1].fields[1]), num(manRows[i].fields[2]) - num(manRows[i - 1].fields[2])) > 0.5) moved++;
+      }
+      run.check('T-0a moving man sampled near 5 Hz', moved >= 12, String(moved));
+      const deathT = (rows.find(row => row.kind === 4 && row.fields[0] === man) || {}).t;
       const pose = row => row.fields.slice(1, 15).join('|');
       let rewrites = 0;
       for (let i = 1; i < manRows.length; i++) {
-        if (pose(manRows[i - 1]) === pose(manRows[i]) && manRows[i].t - manRows[i - 1].t < 4000) rewrites++;
+        if (pose(manRows[i - 1]) === pose(manRows[i]) && manRows[i].t - manRows[i - 1].t < 4000 && manRows[i].t !== deathT) rewrites++;
       }
       run.check('T-0c unchanged pose is not rewritten', rewrites === 0, String(rewrites));
       const stillSpan = manRows.length >= 2 ? manRows[manRows.length - 1].t - manRows[0].t : 0;

@@ -19,9 +19,9 @@ _unit setVariable [QGVAR(turretDue), _now + 0.2];
 private _entries = _unit getVariable [QGVAR(turretEntries), createHashMap];
 {
     _x params ["_crew", "_role", "", "_path"];
-    if (toLower _role isEqualTo "turret" && {!isNull _crew}) then {
+    private _weapon = if (_path isEqualTo []) then {""} else {_unit currentWeaponTurret _path};
+    if (_path isNotEqualTo [] && {_weapon isNotEqualTo ""} && {!isNull _crew} && {toLower _role in ["turret", "gunner", "commander"]}) then {
         private _key = str _path;
-        private _weapon = _unit currentWeaponTurret _path;
         private _aim = if (_weapon isEqualTo "") then {[0, 0, 0]} else {_unit weaponDirection _weapon};
         private _fields = [netId _unit, _path, netId _crew, _weapon, _aim select 0, _aim select 1, _aim select 2];
         private _compare = str [netId _unit, _key, netId _crew, _weapon, [_aim] call FUNC(aimKey)];
@@ -29,5 +29,5 @@ private _entries = _unit getVariable [QGVAR(turretEntries), createHashMap];
         [_entry, _fields, _now, _stamp, _compare, 41] call FUNC(captureSample);
         _entries set [_key, _entry];
     };
-} forEach fullCrew [_unit, "turret", false];
+} forEach fullCrew [_unit, "", false];
 _unit setVariable [QGVAR(turretEntries), _entries];

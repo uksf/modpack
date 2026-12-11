@@ -25,7 +25,12 @@ if (_compare isEqualTo "") then {
         toFixed -1;
     };
 };
-if (_compare isEqualTo (_entry select 3) && {_now - (_entry select 4) < 5}) exitWith {
+private _unit = _entry select 0;
+private _gateCompare = str [_kind, _compare];
+private _gate = if (_unit isEqualType objNull) then {_unit getVariable [QGVAR(poseGate), ["", -1]]} else {["", -1]};
+private _entryRecent = _compare isEqualTo (_entry select 3) && {_now - (_entry select 4) < 5};
+private _gateRecent = _gateCompare isEqualTo (_gate select 0) && {_now - (_gate select 1) < 5};
+if (_entryRecent || {_gateRecent}) exitWith {
     _entry set [5, [_fields, _stamp]];
 };
 if (_compare isNotEqualTo (_entry select 3) && {(_entry select 5) isNotEqualTo []}) then {
@@ -36,3 +41,4 @@ if (_compare isNotEqualTo (_entry select 3) && {(_entry select 5) isNotEqualTo [
 _entry set [3, _compare];
 _entry set [4, _now];
 _entry set [5, []];
+if (_unit isEqualType objNull) then {_unit setVariable [QGVAR(poseGate), [_gateCompare, _now]]};
