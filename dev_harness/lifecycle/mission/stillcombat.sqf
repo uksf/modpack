@@ -40,6 +40,28 @@ lc_stillCombatShots = 0;
     }];
 } forEach _owned;
 waitUntil {sleep 0.5; missionNamespace getVariable ["lc_stillCombatStart", false]};
+if (isServer && {_owned isNotEqualTo []}) then {
+    private _shooter = _owned select 0;
+    _shooter addMagazine "HandGrenade";
+    _shooter addMagazine "1Rnd_HE_Grenade_shell";
+    _shooter addWeapon "arifle_MX_GL_F";
+    _shooter selectWeapon "arifle_MX_GL_F";
+    sleep 1;
+    private _before = lc_stillCombatShots;
+    _shooter forceWeaponFire ["arifle_MX_GL_F", "EGLM"];
+    sleep 1;
+    diag_log format ["[STILLCOMBAT] forced EGLM shots=%1", lc_stillCombatShots - _before];
+    _before = lc_stillCombatShots;
+    _shooter fire ["arifle_MX_GL_F", "EGLM", "1Rnd_HE_Grenade_shell"];
+    sleep 1;
+    diag_log format ["[STILLCOMBAT] fire EGLM shots=%1", lc_stillCombatShots - _before];
+    _shooter selectWeapon "Throw";
+    _before = lc_stillCombatShots;
+    _shooter forceWeaponFire ["Throw", "HandGrenadeMuzzle"];
+    sleep 1;
+    diag_log format ["[STILLCOMBAT] forced grenade shots=%1", lc_stillCombatShots - _before];
+    _shooter selectWeapon "arifle_MX_GL_F";
+};
 {
     private _unit = _x;
     private _enemies = lc_stillCombatUnits select {side group _x != side group _unit};
@@ -50,4 +72,10 @@ waitUntil {sleep 0.5; missionNamespace getVariable ["lc_stillCombatStart", false
     _unit doFire (_enemies select 0);
 } forEach _owned;
 sleep 60;
-diag_log format ["[STILLCOMBAT] result role=%1 owner=%2 units=%3 shots=%4", _role, clientOwner, count _owned, lc_stillCombatShots];
+isNil {
+    {_x disableAI "TARGET"; _x disableAI "AUTOTARGET"} forEach _owned;
+    call uksf_telemetry_fnc_captureStop;
+    diag_log format ["[STILLCOMBAT] result role=%1 owner=%2 units=%3 shots=%4", _role, clientOwner, count _owned, lc_stillCombatShots];
+};
+private _seal = "uksf" callExtension ["telemetrySeal", []];
+diag_log format ["[STILLCOMBAT] seal role=%1 result=%2", _role, _seal];
