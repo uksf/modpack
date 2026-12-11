@@ -109,6 +109,31 @@ function readRun(dir) {
       });
     }
   }
+  for (const runId of new Set(producers.map(producer => producer.runId))) {
+    const run = producers.filter(producer => producer.runId === runId);
+    const handoffs = new Map();
+    for (const producer of run) {
+      for (const row of producer.rows) {
+        if (row.kind !== 12) continue;
+        const list = handoffs.get(row.id) || [];
+        list.push({ stamp: row.stamp, producerId: producer.producerId });
+        handoffs.set(row.id, list);
+      }
+    }
+    for (const list of handoffs.values()) list.sort((a, b) => a.stamp - b.stamp);
+    for (const producer of run) {
+      producer.rows = producer.rows.filter(row => {
+        if (row.kind !== 0) return true;
+        const list = handoffs.get(row.id) || [];
+        let owner;
+        for (const handoff of list) {
+          if (handoff.stamp >= row.stamp) break;
+          owner = handoff.producerId;
+        }
+        return owner === undefined || owner === producer.producerId;
+      });
+    }
+  }
   return producers;
 }
 

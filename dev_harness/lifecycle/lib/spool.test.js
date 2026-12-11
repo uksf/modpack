@@ -91,3 +91,36 @@ test('decoded row times match the frame times', () => {
   assert.deepEqual(parsed.rows.map(row => row.stamp), [20000001, 20000040]);
   assert.deepEqual(parsed.rows.map(row => row.id), ['a', 'b']);
 });
+
+test('readRun drops old owner samples after each handoff without crossing runs', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-handoff-'));
+  const write = (run, producer, text) => {
+    const dir = path.join(root, run, producer);
+    fs.mkdirSync(dir, { recursive: true });
+    const plain = Buffer.from(text);
+    const extra = plain.length - 15;
+    const token = extra < 0 ? [plain.length << 4] : [0xf0, ...Array(Math.floor(extra / 255)).fill(255), extra % 255];
+    const size = Buffer.alloc(4);
+    size.writeUInt32LE(plain.length);
+    const compressed = Buffer.concat([size, Buffer.from(token), plain]);
+    const header = Buffer.alloc(24);
+    header.write('UKSFCOL1');
+    const strings = Buffer.concat([run, producer, 'client'].map(value => {
+      const body = Buffer.from(value);
+      const len = Buffer.alloc(2);
+      len.writeUInt16LE(body.length);
+      return Buffer.concat([len, body]);
+    }));
+    const frame = Buffer.alloc(8);
+    frame.writeUInt32LE(compressed.length);
+    fs.writeFileSync(path.join(dir, '000001.seg'), Buffer.concat([header, strings, frame, compressed, Buffer.alloc(52)]));
+  };
+  write('run', '1', 'S\t90\nR\t0\tcar\nS\t110\nR\t0\tcar\nS\t210\nR\t0\tcar\n');
+  write('run', '2', 'S\t100\nR\t12\tcar\nS\t120\nR\t0\tcar\nS\t200\nR\t12\tcar2\n');
+  write('other', '1', 'S\t110\nR\t0\tcar\n');
+  const producers = readRun(root);
+  assert.deepEqual(producers.find(p => p.runId === 'run' && p.producerId === '1').rows.map(r => r.stamp), [90]);
+  assert.deepEqual(producers.find(p => p.runId === 'run' && p.producerId === '2').rows.map(r => r.kind), [12, 0, 12]);
+  assert.deepEqual(producers.find(p => p.runId === 'other').rows.map(r => r.stamp), [110]);
+  fs.rmSync(root, { recursive: true, force: true });
+});
