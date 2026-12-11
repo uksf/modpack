@@ -77,6 +77,7 @@ const captureOnly = accuracy(20);
 captureOnly.scenario.ownerCapture.truthLog = false;
 module.exports['owner-capture-only'] = captureOnly;
 module.exports['owner-capture-still-check'] = { ...captureOnly, scenario: { ...captureOnly.scenario, stillCheck: true } };
+module.exports['owner-capture-still-combat'] = { ...captureOnly, scenario: { ...captureOnly.scenario, ownerCapture: false, stillCombat: true, stillCheck: true } };
 for (const rowMode of ['discard', 'empty']) {
   const variant = accuracy(20);
   Object.assign(variant.scenario.ownerCapture, { truthLog: false, rowMode });
