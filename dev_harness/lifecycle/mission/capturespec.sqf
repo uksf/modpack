@@ -49,6 +49,7 @@ for "_step" from 1 to 20 do {
 sleep 0.5;
 private _manId = netId _man;
 _man allowDamage true;
+_man setPosASL ((getPosASL _man) vectorAdd [3, 0, 0]);
 [_man, "", _man, _man] call ace_common_fnc_setDead;
 sleep 1;
 deleteVehicle _man;
@@ -92,6 +93,7 @@ waitUntil {
     if (_delta > 180) then {_delta = 360 - _delta};
     _delta >= 70 || {diag_tickTime > _turretDeadline}
 };
+sleep 1;
 _gunner moveOut _vehicle;
 _rider moveOut _vehicle;
 sleep 1;
