@@ -28,6 +28,7 @@ test('buildMission preserves nested template functions', () => {
     const extracted = path.join(directory, 'extracted');
     execFileSync(process.execPath, [path.join(os.homedir(), '.pi', 'agent', 'skills', 'arma-dev-test-server', 'scripts', 'pbo-extract.mjs'), path.join(directory, output), extracted]);
     assert.equal(fs.readFileSync(path.join(extracted, 'functions', 'operation', 'fn_preInit.sqf'), 'utf8'), 'nested function content');
+    assert.equal(fs.readFileSync(path.join(extracted, 'functions', 'operation', 'fn_postInit.sqf'), 'utf8'), '\n');
     assert.match(fs.readFileSync(path.join(extracted, 'description.ext'), 'utf8'), /persistenceKey = "test";/);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });

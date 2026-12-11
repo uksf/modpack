@@ -52,6 +52,10 @@ function buildMission(missionsPath, scenario) {
       }
     }
     readFiles(root);
+    for (const hook of ['preInit', 'postInit']) {
+      const file = `functions\\operation\\fn_${hook}.sqf`;
+      if (!files.has(file)) files.set(file, Buffer.from('\n'));
+    }
     const description = files.get('description.ext').toString('latin1')
       .replace(/persistenceKey\s*=\s*"[^"]*";/, `persistenceKey = "${scenario.persistenceKey}";`)
       .replace(/onLoadName\s*=\s*"[^"]*";/, 'onLoadName = "UKSF: Lifecycle Test";')
