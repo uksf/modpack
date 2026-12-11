@@ -6,6 +6,9 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use super::super::format;
 use super::super::uploader::{Tick, Uploader};
 
+#[path = "upload_recovery_tests.rs"]
+mod recovery_tests;
+
 enum Act {
     Commit,
     Duplicate,
@@ -92,6 +95,9 @@ fn serve(actions: Vec<Act>) -> (u16, std::thread::JoinHandle<Vec<Seen>>) {
 
 fn uploader(root: &Path, port: u16, role: &str, token: &str) -> Uploader {
     super::super::recover::own(&root.join("run1").join("7")).unwrap();
+    if role == "client" && !token.is_empty() {
+        super::super::credential::write(&root.join("run1").join("7"), token).unwrap();
+    }
     let mut uploader = Uploader::immediate(root.to_path_buf());
     uploader.configure(role, &format!("http://127.0.0.1:{port}"), token);
     uploader

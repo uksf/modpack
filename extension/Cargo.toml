@@ -33,6 +33,7 @@ windows = { version = "0.58", features = [
     "Win32_Storage_FileSystem",
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Security_Authorization",
 ] }
 whisper-rs = "0.16"
 alto = "3.0.4"

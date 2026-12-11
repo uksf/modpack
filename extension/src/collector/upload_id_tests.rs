@@ -84,13 +84,13 @@ fn server_takes_over_free_lock_and_leaves_held_lock_alone() {
 }
 
 #[test]
-fn client_scans_only_its_owned_producer() {
+fn client_scans_old_and_owned_producers() {
     let root = locked_spool();
     let _owned = recover::own(&root.join("run1").join("7")).unwrap();
     let mut uploader = Uploader::immediate(root.clone());
     uploader.configure("client", "", "token");
     uploader.tick(Instant::now());
-    assert_eq!(uploader.pending, 1);
+    assert_eq!(uploader.pending, 2);
     assert!(root.join("run1/8/000001.seg").exists());
 }
 

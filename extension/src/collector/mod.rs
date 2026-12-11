@@ -11,6 +11,8 @@ mod spool_types;
 mod token;
 mod upload;
 mod uploader;
+mod writer;
+mod credential;
 
 pub use token::{collect_issue_token, collect_token_result};
 
@@ -125,7 +127,7 @@ pub fn collect_open(run_id: Raw, producer_id: producer_id::ProducerId, role: Raw
     let run = run_id.0.clone();
     let producer = producer_name;
     let role_name = role.0.clone();
-    std::thread::spawn(move || writer_main(rx, thread_root, run, producer, role_name, thread_shared, ready_tx));
+    std::thread::spawn(move || writer::writer_main(rx, thread_root, run, producer, role_name, thread_shared, ready_tx));
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(())) => {
             *guard = Some(Runtime { tx, shared, dir });
@@ -181,8 +183,22 @@ pub fn collect_seal() -> String {
 }
 
 pub fn collect_token(token: Raw) -> String {
+    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(runtime) = guard.as_ref() else { return "error: not open".to_string() };
+    let trimmed = token.0.trim();
+    let value = trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed).replace("\"\"", "\"");
+    if credential::read(&runtime.dir).ok().as_deref() != Some(value.as_str()) {
+        if credential::write(&runtime.dir, &value).is_err() {
+            return "error: token persistence".to_string();
+        }
+    }
     upload::set_token(&token.0);
     "ok".to_string()
+}
+
+#[cfg(windows)]
+pub fn start_client_recovery() {
+    upload::ensure_started(&base_dir(), "client");
 }
 
 pub fn collect_flush(timeout_ms: Raw) -> String {
@@ -229,61 +245,6 @@ fn publish(session: &spool::Session, shared: &Shared) {
     shared.segments.store(segments, Ordering::Relaxed);
 }
 
-fn writer_main(rx: Receiver<Msg>, root: PathBuf, run_id: String, producer_id: String, role: String, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
-    let mut session = match spool::Session::open(&root, &run_id, &producer_id, &role, spool::Limits::for_role(&role)) {
-        Ok(session) => session,
-        Err(error) => {
-            shared.set_state("error");
-            let _ = ready.send(Err(error.to_string()));
-            return;
-        }
-    };
-    shared.set_state("open");
-    let _ = ready.send(Ok(()));
-    loop {
-        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() {
-            break;
-        }
-        match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(Msg::Batch { stamp, rows }) => {
-                if let Err(error) = session.push(&stamp, &rows) {
-                    log::error!("collector push failed: {error}");
-                }
-            }
-            Ok(Msg::Rotate) => {
-                if let Err(error) = session.cut() {
-                    log::error!("collector rotate failed: {error}");
-                }
-            }
-            Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
-            Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
-        }
-        if let Err(error) = session.poll(std::time::Instant::now()) {
-            log::error!("collector poll failed: {error}");
-            shared.set_state("error");
-            return;
-        }
-        publish(&session, &shared);
-        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() {
-            break;
-        }
-    }
-    let dropped = shared.dropped.load(Ordering::Relaxed);
-    let max_arg = shared.max_arg.load(Ordering::Relaxed);
-    match session.seal(dropped, max_arg) {
-        Ok(manifest) => {
-            *shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = manifest.sha256;
-            shared.rows.store(manifest.rows, Ordering::Relaxed);
-            shared.bytes.store(manifest.bytes, Ordering::Relaxed);
-            shared.segments.store(manifest.segments.len() as u64, Ordering::Relaxed);
-            shared.set_state("sealed");
-        }
-        Err(error) => {
-            log::error!("collector seal failed: {error}");
-            shared.set_state("error");
-        }
-    }
-}
 
 fn enqueue(tx: &Sender<Msg>, stamp: String, rows: String) -> Result<(), u64> {
     match tx.try_send(Msg::Batch { stamp, rows: rows.clone() }) {

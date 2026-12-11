@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -28,6 +29,7 @@ pub struct Uploader {
     last_error: String,
     pub auth_failed: bool,
     pub scan_epoch: Option<u64>,
+    rejected: HashMap<PathBuf, Instant>,
 }
 
 impl Uploader {
@@ -45,6 +47,7 @@ impl Uploader {
             last_error: String::new(),
             auth_failed: false,
             scan_epoch: None,
+            rejected: HashMap::new(),
         }
     }
 
@@ -80,20 +83,21 @@ impl Uploader {
 
     pub fn tick(&mut self, now: Instant) -> Tick {
         let started = EPOCH.load(Ordering::Acquire);
-        if self.role == "server" {
-            for dir in queue::producer_dirs(&self.root) {
-                if !recover::is_owned(&dir) {
-                    if let Ok(Some(_lock)) = DirLock::try_acquire(&dir) {
-                        if let Err(error) = recover::recover_dir(&dir) {
-                            self.last_error = format!("recovery failed: {error}");
-                        }
+        for dir in queue::producer_dirs(&self.root) {
+            if self.role == "hc" || (self.role == "client" && super::credential::read(&dir).is_err()) {
+                continue;
+            }
+            if !recover::is_owned(&dir) {
+                if let Ok(Some(_lock)) = DirLock::try_acquire(&dir) {
+                    if let Err(error) = recover::recover_dir(&dir) {
+                        self.last_error = format!("recovery failed: {error}");
                     }
                 }
             }
         }
         let jobs: Vec<_> = queue::list_jobs(&self.root).into_iter().filter(|job| {
             let Some(dir) = job.path.parent() else { return false };
-            recover::is_owned(dir) || (self.role == "server" && matches!(DirLock::try_acquire(dir), Ok(Some(_))))
+            recover::is_owned(dir) || (self.role != "hc" && matches!(DirLock::try_acquire(dir), Ok(Some(_))))
         }).collect();
         if started == EPOCH.load(Ordering::Acquire) {
             self.pending = jobs.len() as u64;
@@ -108,12 +112,24 @@ impl Uploader {
             self.last_error = "no base url".to_string();
             return Tick::Idle;
         }
-        if self.role == "client" && self.token.is_empty() {
-            return Tick::Idle;
+        let mut selected = None;
+        for job in jobs.into_iter().filter(|job| queue::ready(job, self.manifest_settle)) {
+            let Some(dir) = job.path.parent() else { continue };
+            if self.role == "client" {
+                if self.rejected.get(dir).is_some_and(|until| *until > now) {
+                    self.last_error = "producer token rejected".to_string();
+                    self.auth_failed = true;
+                    continue;
+                }
+                match super::credential::read(dir) {
+                    Ok(token) => { selected = Some((job, Some(token))); break; }
+                    Err(_) => { self.last_error = "missing producer token".to_string(); continue; }
+                }
+            }
+            selected = Some((job, None));
+            break;
         }
-        let Some(job) = jobs.into_iter().find(|job| queue::ready(job, self.manifest_settle)) else {
-            return Tick::Idle;
-        };
+        let Some((job, token)) = selected else { return Tick::Idle };
         let Some(dir) = job.path.parent() else { return Tick::Idle };
         let _lock = if recover::is_owned(dir) {
             None
@@ -123,10 +139,11 @@ impl Uploader {
                 _ => return Tick::Idle,
             }
         };
-        let token = self.token.clone();
-        let bearer = if self.role == "client" { Some(token.as_str()) } else { None };
-        match queue::send(&self.base_url, &self.root, &job, bearer) {
-            Outcome::Acked => self.finish_ack(now),
+        match queue::send(&self.base_url, &self.root, &job, token.as_deref()) {
+            Outcome::Acked => {
+                self.rejected.remove(dir);
+                self.finish_ack(now)
+            },
             Outcome::Quarantined => {
                 self.pending = self.pending.saturating_sub(1);
                 self.last_error = "identityConflict".to_string();
@@ -137,7 +154,8 @@ impl Uploader {
             Outcome::Auth { status } => {
                 self.auth_failed = true;
                 self.last_error = format!("http {status}");
-                self.arm_backoff(now)
+                self.rejected.insert(dir.to_path_buf(), now + Duration::from_secs(60));
+                Tick::Progress
             }
             Outcome::Retry { error } => {
                 self.last_error = clip(&error);
@@ -149,8 +167,10 @@ impl Uploader {
     fn finish_ack(&mut self, now: Instant) -> Tick {
         self.acknowledged += 1;
         self.pending = self.pending.saturating_sub(1);
-        self.last_error.clear();
-        self.auth_failed = false;
+        if self.rejected.is_empty() {
+            self.last_error.clear();
+            self.auth_failed = false;
+        }
         self.backoff_index = 0;
         self.not_before = now;
         Tick::Progress
