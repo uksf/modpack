@@ -14,6 +14,7 @@
 if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
 removeMissionEventHandler ["EachFrame", GVAR(captureFrameHandler)];
 removeMissionEventHandler ["EntityCreated", GVAR(captureCreatedHandler)];
+removeMissionEventHandler ["EntityRespawned", GVAR(captureRespawnedHandler)];
 {_x call CBA_fnc_removeEventHandler} forEach GVAR(captureEventHandlers);
 GVAR(captureEventHandlers) = [];
 {removeMissionEventHandler _x} forEach GVAR(captureWorldHandlers);

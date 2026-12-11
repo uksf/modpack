@@ -44,7 +44,7 @@ if (hasInterface) then {
         private _before = netId player;
         forceRespawn player;
         sleep 8;
-        diag_log format ["[M5M7] client respawn %1 %2", _before, netId player];
+        diag_log format ["[M5M7] client respawn %1 %2 tracked %3", _before, netId player, player getVariable ["uksf_collector_captureTracked", false]];
         player addMagazine "HandGrenade";
         player selectWeapon "Throw";
         sleep 1;
@@ -56,18 +56,11 @@ if (hasInterface) then {
 if (!isServer) exitWith {};
 
 [] spawn {
-    private _curators = createHashMap;
     while {true} do {
         {
-            private _uid = getPlayerUID _x;
             if (alive _x && {isNull (getAssignedCuratorLogic _x)}) then {
-                private _curator = _curators getOrDefault [_uid, objNull];
-                if (isNull _curator) then {
-                    _curator = (createGroup sideLogic) createUnit ["ModuleCurator_F", [0, 0, 0], [], 0, "NONE"];
-                    _curators set [_uid, _curator];
-                };
-                _x assignCurator _curator;
-                diag_log format ["[M5M7] curator assign %1 unit %2", name _x, getAssignedCuratorUnit _curator];
+                [_x] call uksf_curator_fnc_curatorAssign;
+                diag_log format ["[M5M7] curator assign %1 logic %2 curators %3", name _x, getAssignedCuratorLogic _x, uksf_curator_curatorPlayers];
             };
         } forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
         sleep 1;

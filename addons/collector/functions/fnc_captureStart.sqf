@@ -30,6 +30,7 @@ GVAR(captureLastWorld) = diag_tickTime;
 GVAR(captureActive) = true;
 call GVAR(captureRegisterEvents);
 GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
+GVAR(captureRespawnedHandler) = addMissionEventHandler ["EntityRespawned", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
 {[_x] call FUNC(captureTrack)} forEach (allUnits + vehicles);
 GVAR(captureWorldHandlers) = [];
 if (isServer) then {
