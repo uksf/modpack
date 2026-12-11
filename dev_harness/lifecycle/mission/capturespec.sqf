@@ -128,9 +128,8 @@ missionNamespace setVariable ["cap_spec_victim", _victim];
     missionNamespace setVariable ["cap_spec_woundSeen", true];
     diag_log format ["[CAPTURESPEC] wound %1 %2 %3 %4", netId _unit, if (isNull _shooter) then {""} else {netId _shooter}, if (isNull _instigator) then {""} else {netId _instigator}, _damageType];
 }] call CBA_fnc_addEventHandler;
-private _placed = false;
-for "_shot" from 1 to 3 do {
-    if (_placed) exitWith {};
+private _aimShot = {
+    if (missionNamespace getVariable ["cap_spec_woundSeen", false]) exitWith {};
     private _aim = weaponDirection _shooter;
     _victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
     _victim setDir (_victim getDir _shooter);
@@ -139,8 +138,10 @@ for "_shot" from 1 to 3 do {
     _shooter forceWeaponFire [_weapon, "Single"];
     private _hitDeadline = diag_tickTime + 1.2;
     waitUntil {sleep 0.1; missionNamespace getVariable ["cap_spec_woundSeen", false] || {diag_tickTime > _hitDeadline}};
-    _placed = missionNamespace getVariable ["cap_spec_woundSeen", false];
 };
+call _aimShot;
+if !(missionNamespace getVariable ["cap_spec_woundSeen", false]) then {call _aimShot};
+if !(missionNamespace getVariable ["cap_spec_woundSeen", false]) then {call _aimShot};
 if !(missionNamespace getVariable ["cap_spec_woundSeen", false]) then {
     private _source = _victim getVariable ["ace_medical_lastDamageSource", objNull];
     private _instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
