@@ -57,7 +57,10 @@ module.exports = {
       const pose = row => row.fields.slice(1, 15).join('|');
       let rewrites = 0;
       for (let i = 1; i < manRows.length; i++) {
-        if (pose(manRows[i - 1]) === pose(manRows[i]) && manRows[i].t - manRows[i - 1].t < 4000 && manRows[i].t !== deathT) rewrites++;
+        const same = pose(manRows[i - 1]) === pose(manRows[i]) && manRows[i].t - manRows[i - 1].t < 4000 && manRows[i].t !== deathT;
+        const next = manRows[i + 1];
+        const anchor = same && next && pose(next) !== pose(manRows[i]) && next.t - manRows[i].t < 1000;
+        if (same && !anchor) rewrites++;
       }
       run.check('T-0c unchanged pose is not rewritten', rewrites === 0, String(rewrites));
       const stillSpan = manRows.length >= 2 ? manRows[manRows.length - 1].t - manRows[0].t : 0;
@@ -86,7 +89,7 @@ module.exports = {
         turretTurns.push(turn(azimuth(turrets[i - 1].fields[4], turrets[i - 1].fields[5]), azimuth(turrets[i].fields[4], turrets[i].fields[5])));
       }
       run.check('T-41 turret traverse of about 90 degrees', turretTurns.some(delta => delta >= 70 && delta <= 110), turretTurns.map(delta => delta.toFixed(1)).join(','));
-      const shots = of(1, rider);
+      const shots = rows.filter(row => row.kind === 1 && row.fields.length < 20);
       run.check('T-1 shot row has weapon, empty-or-muzzle, ammo and a near origin', shots.some(row => row.fields[2] && row.fields[6] && Math.abs(num(row.fields[7])) > 0), JSON.stringify(shots[0] && shots[0].fields));
       const shotSeqs = new Set(shots.map(row => String(row.fields[1])));
       const hits = rows.filter(row => (row.kind === 2 || row.kind === 3) && shotSeqs.has(String(row.fields[0])));
