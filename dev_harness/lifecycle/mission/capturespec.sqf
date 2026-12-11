@@ -117,7 +117,7 @@ _victim disableAI "TARGET";
 _victim disableAI "AUTOTARGET";
 _victim setUnitPos "UP";
 _victim allowDamage true;
-private _aim = weaponDirection _shooter;
+private _aim = _shooter weaponDirection (currentWeapon _shooter);
 _victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
 _victim setDir (_victim getDir _shooter);
 _shooter doWatch (ASLToAGL (eyePos _victim));
@@ -130,7 +130,7 @@ diag_log format ["[CAPTURESPEC] woundTry %1 %2", if (isNull _source) then {""} e
 if (!isNull _source && {!isNull _instigator}) then {
     diag_log format ["[CAPTURESPEC] wound %1 %2 %3 bullet", netId _victim, netId _source, netId _instigator];
 };
-_aim = weaponDirection _shooter;
+_aim = _shooter weaponDirection (currentWeapon _shooter);
 _victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
 _victim setDir (_victim getDir _shooter);
 _shooter doWatch (ASLToAGL (eyePos _victim));
@@ -142,7 +142,7 @@ _instigator = _victim getVariable ["ace_medical_lastInstigator", objNull];
 if (!isNull _source && {!isNull _instigator}) then {
     diag_log format ["[CAPTURESPEC] wound %1 %2 %3 bullet", netId _victim, netId _source, netId _instigator];
 };
-_aim = weaponDirection _shooter;
+_aim = _shooter weaponDirection (currentWeapon _shooter);
 _victim setPosASL ((getPosASL _shooter) vectorAdd [(_aim select 0) * 4, (_aim select 1) * 4, 0]);
 _victim setDir (_victim getDir _shooter);
 _shooter doWatch (ASLToAGL (eyePos _victim));
