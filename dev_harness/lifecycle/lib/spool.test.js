@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { decompress, maxError, readRun, rowsFromSegment, stateAt } = require('./spool');
+const { correctTime, decodeField, decompress, maxError, readRun, rowsFromSegment, stateAt } = require('./spool');
 
 test('reader holds decoded samples, including anchors and keep-alives, and exposes gaps', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-held-'));
@@ -158,4 +158,40 @@ test('readRun drops old owner samples after each handoff without crossing runs',
   assert.deepEqual(producers.find(p => p.runId === 'run' && p.producerId === '2').rows.map(r => r.kind), [12, 0, 12]);
   assert.deepEqual(producers.find(p => p.runId === 'other').rows.map(r => r.stamp), [110]);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('variable rows keep every field and nested arrays', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spool-var-'));
+  const header = Buffer.alloc(24);
+  header.write('UKSFCOL1');
+  const writeStr = text => { const body = Buffer.from(text); const len = Buffer.alloc(2); len.writeUInt16LE(body.length); return Buffer.concat([len, body]); };
+  const strings = Buffer.concat([writeStr('run'), writeStr('1'), writeStr('server')]);
+  const mark = String.fromCharCode(0x1e);
+  const wide = ['R', '1', 'unit', ...Array.from({ length: 40 }, (_, i) => String(i))].join('\t');
+  const text = `S\t1\t2\t3\t4\nR\t7\tonly\nR\t2\t9\t${mark}["pelvis","head"]\twall\n${wide}\n`;
+  const plain = Buffer.from(text);
+  const length = plain.length - 15;
+  const token = Buffer.from([0xf0, ...Array(Math.floor(length / 255)).fill(255), length % 255]);
+  const compressed = Buffer.concat([Buffer.from([plain.length, 0, 0, 0]), token, plain]);
+  const frame = Buffer.alloc(8);
+  frame.writeUInt32LE(compressed.length);
+  fs.writeFileSync(path.join(dir, '000001.seg'), Buffer.concat([header, strings, frame, compressed, Buffer.alloc(52)]));
+  const rows = rowsFromSegment(path.join(dir, '000001.seg')).rows;
+  assert.deepEqual(rows[0].fields, ['only']);
+  assert.deepEqual(rows[1].fields, ['9', ['pelvis', 'head'], 'wall']);
+  assert.equal(rows[2].fields.length, 41);
+  assert.deepEqual(decodeField(mark + '[1,2]'), [1, 2]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('absolute time carries midnight and applies the clock offset', () => {
+  const day = Date.UTC(2026, 11, 11);
+  const openedMs = day + 23 * 3600000;
+  const rows = correctTime([
+    { stamp: 86390000, openedMs, clockOffsetMs: 250 },
+    { stamp: 10000, openedMs, clockOffsetMs: 250 },
+  ]);
+  assert.equal(rows[0].t, day + 86390000 + 250);
+  assert.equal(rows[1].t, day + 86400000 + 10000 + 250);
+  assert.ok(rows[1].t > rows[0].t);
 });

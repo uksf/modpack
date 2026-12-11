@@ -2,7 +2,8 @@ use std::io::{self, Read, Write};
 
 use sha2::{Digest, Sha256};
 
-use crate::telemetry::parse::{Sample, stamp_parts};
+use crate::telemetry::parse::stamp_parts;
+use crate::telemetry::row::Sample;
 
 pub const MAGIC: &[u8; 8] = b"UKSFCOL1";
 pub const END_MAGIC: &[u8; 8] = b"UKSFEND1";
@@ -114,33 +115,17 @@ pub fn hex(bytes: &[u8]) -> String {
     out
 }
 
-fn field(value: &str) -> String {
-    value.replace(['\t', '\n', '\r'], " ")
-}
-
 pub fn encode_batch(stamp: &str, rows: &[Sample]) -> Vec<u8> {
     let parts = stamp_parts(stamp);
     let mut out = format!("S\t{}\t{}\t{}\t{}\n", parts[0], parts[1], parts[2], parts[3]).into_bytes();
     for row in rows {
-        let line = format!(
-            "R\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
-            field(&row.kind),
-            field(&row.id),
-            field(&row.pos[0]),
-            field(&row.pos[1]),
-            field(&row.pos[2]),
-            field(&row.dir[0]),
-            field(&row.dir[1]),
-            field(&row.dir[2]),
-            field(&row.vel[0]),
-            field(&row.vel[1]),
-            field(&row.vel[2]),
-            field(&row.anim),
-            field(&row.stance),
-            field(&row.parent),
-            field(&row.flags)
-        );
-        out.extend_from_slice(line.as_bytes());
+        out.extend_from_slice(b"R\t");
+        out.extend_from_slice(crate::telemetry::row::sanitize(&row.kind).as_bytes());
+        for token in &row.fields {
+            out.push(b'\t');
+            out.extend_from_slice(token.encode().as_bytes());
+        }
+        out.push(b'\n');
     }
     out
 }

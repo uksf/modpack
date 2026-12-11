@@ -3,6 +3,7 @@ mod format;
 mod frame;
 mod frames;
 mod parse;
+mod row;
 mod producer_id;
 mod queue;
 mod recover;

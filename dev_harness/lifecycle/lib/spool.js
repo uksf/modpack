@@ -35,8 +35,12 @@ function decompress(block) {
   return lz4Block(block.subarray(4), size);
 }
 
+const DAY_MS = 86400000;
+const HALF_DAY_MS = 12 * 3600 * 1000;
+
 function readHeader(buf, offset) {
   if (buf.subarray(offset, offset + 8).toString('latin1') !== 'UKSFCOL1') throw new Error('bad magic');
+  const openedMs = Number(buf.readBigUInt64LE(offset + 16));
   let cursor = offset + 8 + 16;
   const readStr = () => {
     const len = buf.readUInt16LE(cursor);
@@ -48,7 +52,27 @@ function readHeader(buf, offset) {
   const runId = readStr();
   const producerId = readStr();
   const role = readStr();
-  return { end: cursor, runId, producerId, role };
+  return { end: cursor, runId, producerId, role, openedMs };
+}
+
+function decodeField(text) {
+  if (text.charCodeAt(0) === 0x1e) return JSON.parse(text.slice(1));
+  return text;
+}
+
+function correctTime(rows) {
+  let extra = 0;
+  let prev = null;
+  for (const row of rows) {
+    const openedMs = row.openedMs || 0;
+    const openedDay = Math.floor(openedMs / DAY_MS) * DAY_MS;
+    const offset = row.clockOffsetMs || 0;
+    if (prev && openedDay !== prev.openedDay) extra = 0;
+    if (prev && openedDay === prev.openedDay && row.stamp < prev.stamp - HALF_DAY_MS) extra += DAY_MS;
+    row.t = openedDay + row.stamp + extra + offset;
+    prev = { stamp: row.stamp, openedDay };
+  }
+  return rows;
 }
 
 function rowsFromSegment(file) {
@@ -72,19 +96,25 @@ function rowsFromSegment(file) {
         else stamp = ((parts[0] * 60 + parts[1]) * 60 + parts[2]) * 1000 + parts[3];
       }
       if (line.startsWith('R\t')) {
-        const field = line.split('\t');
-        const numericKind = Number(field[1]);
+        const raw = line.split('\t');
+        const numericKind = Number(raw[1]);
+        const fields = raw.slice(2).map(decodeField);
+        const num = (value) => typeof value === 'number' ? value : (typeof value === 'string' && value !== '' ? +value : NaN);
         rows.push({
-          stamp, kind: Number.isFinite(numericKind) ? numericKind : field[1], id: field[2], fields: field.slice(2),
-          pos: [+field[3], +field[4], +field[5]],
-          dir: [+field[6], +field[7], +field[8]],
-          vel: [+field[9], +field[10], +field[11]],
-          anim: field[12], stance: field[13], parent: field[14], flags: field[15],
+          stamp, openedMs: header.openedMs,
+          kind: Number.isFinite(numericKind) ? numericKind : raw[1],
+          id: typeof fields[0] === 'string' ? fields[0] : raw[2],
+          fields,
+          pos: [num(fields[1]), num(fields[2]), num(fields[3])],
+          dir: [num(fields[4]), num(fields[5]), num(fields[6])],
+          vel: [num(fields[7]), num(fields[8]), num(fields[9])],
+          anim: fields[10], stance: fields[11], parent: fields[12], flags: fields[13],
         });
       }
     }
   }
-  return { header, rows, bytes: buf.length };
+  correctTime(rows);
+  return { header, rows, bytes: buf.length, openedMs: header.openedMs };
 }
 
 function readRun(dir) {
@@ -97,15 +127,24 @@ function readRun(dir) {
       const producerDir = path.join(runDir, producer);
       if (!fs.statSync(producerDir).isDirectory()) continue;
       const segments = fs.readdirSync(producerDir).filter(name => name.endsWith('.seg')).sort();
-      const parsed = segments.map(name => rowsFromSegment(path.join(producerDir, name)));
+      const parsed = segments.map(name => ({ name, ...rowsFromSegment(path.join(producerDir, name)) }));
       const manifestPath = path.join(producerDir, 'manifest.json');
+      const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
+      const offsets = new Map((manifest?.segments || []).map(segment => [segment.name, segment.clockOffsetMs || 0]));
+      const rows = [];
+      for (const segment of parsed) {
+        const offset = offsets.get(segment.name) || 0;
+        for (const row of segment.rows) row.clockOffsetMs = offset;
+        rows.push(...segment.rows);
+      }
+      correctTime(rows);
       producers.push({
         runId: run,
         producerId: producer,
-        rows: parsed.flatMap(segment => segment.rows),
+        rows,
         bytes: parsed.reduce((sum, segment) => sum + segment.bytes, 0),
         segments,
-        manifest: fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null,
+        manifest,
       });
     }
   }
@@ -116,7 +155,7 @@ function readRun(dir) {
       for (const row of producer.rows) {
         if (row.kind !== 12) continue;
         const list = handoffs.get(row.id) || [];
-        list.push({ stamp: row.stamp, producerId: producer.producerId });
+        list.push({ stamp: row.t, producerId: producer.producerId });
         handoffs.set(row.id, list);
       }
     }
@@ -127,7 +166,7 @@ function readRun(dir) {
         const list = handoffs.get(row.id) || [];
         let owner;
         for (const handoff of list) {
-          if (handoff.stamp >= row.stamp) break;
+          if (handoff.stamp >= row.t) break;
           owner = handoff.producerId;
         }
         return owner === undefined || owner === producer.producerId;
@@ -173,4 +212,4 @@ function maxError(spoolRows, truthRows) {
   return { maxMetres: max, compared };
 }
 
-module.exports = { decompress, rowsFromSegment, readRun, stateAt, maxError };
+module.exports = { decompress, rowsFromSegment, readRun, stateAt, maxError, correctTime, decodeField };

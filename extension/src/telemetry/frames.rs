@@ -1,5 +1,5 @@
-use super::format::encode_batch;
-use super::parse::{sample, whole_number, Parser, Sample, Value};
+use super::parse::{text, whole_number, Parser, Value};
+use super::row::{sample, Sample};
 
 pub struct FrameGroup {
     pub stamp: String,
@@ -35,11 +35,11 @@ pub fn groups(default_stamp: &str, rows: &str) -> (Vec<FrameGroup>, u64) {
 
 fn marker_stamp(value: &Value) -> Option<String> {
     let Value::Arr(fields) = value else { return None };
-    if fields.len() != 2 {
+    if fields.len() != 3 || text(&fields[0]).as_deref() != Some("#") {
         return None;
     }
-    let seconds = whole_number(&fields[0])?;
-    let millis = whole_number(&fields[1])?;
+    let seconds = whole_number(&fields[1])?;
+    let millis = whole_number(&fields[2])?;
     if seconds > 86_399 || millis > 999 {
         return None;
     }
@@ -74,12 +74,12 @@ mod tests {
 
     #[test]
     fn decoded_row_times_match_the_frame_times() {
-        let rows = format!("[[20000,1],{},[20000,40],{}]", row("a"), row("b"));
+        let rows = format!(r##"[["#",20000,1],{},["#",20000,40],{}]"##, row("a"), row("b"));
         let (decoded, gaps) = groups("[0,0]", &rows);
         assert_eq!(gaps, 0);
         assert_eq!(decoded.len(), 2);
-        assert_eq!(decoded[0].rows[0].id, "a");
-        assert_eq!(decoded[1].rows[0].id, "b");
+        assert_eq!(decoded[0].rows[0].id(), "a");
+        assert_eq!(decoded[1].rows[0].id(), "b");
         let times: Vec<u32> = decoded.iter().map(|group| stamp_millis(&stamp_parts(&group.stamp))).collect();
         assert_eq!(times, vec![20_000_001, 20_000_040]);
         let encoded = decoded.iter().map(|group| encode_batch(&group.stamp, &group.rows)).collect::<Vec<_>>();
@@ -96,5 +96,16 @@ mod tests {
             }
         }
         assert_eq!(seen, vec![20_000_001, 20_000_040]);
+    }
+
+    #[test]
+    fn short_numeric_rows_are_not_stamps() {
+        let (decoded, gaps) = groups("[1,0]", "[[27,5],[20]]");
+        assert_eq!(gaps, 0);
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].rows[0].kind, "27");
+        assert_eq!(decoded[0].rows[0].fields.len(), 1);
+        assert_eq!(decoded[0].rows[1].kind, "20");
+        assert_eq!(decoded[0].rows[1].fields.len(), 0);
     }
 }

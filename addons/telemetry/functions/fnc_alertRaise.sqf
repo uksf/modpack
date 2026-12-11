@@ -28,7 +28,7 @@ private _safeName = (_name splitString ("""" + toString [9, 10, 13])) joinString
 private _safeUid = (_uid splitString ("""" + toString [9, 10, 13])) joinString "";
 private _utc = systemTimeUTC;
 private _stamp = [(_utc select 3) * 3600 + (_utc select 4) * 60 + (_utc select 5), _utc select 6];
-private _row = [900, _safeUid, "", "", "", "", "", "", "", "", "", _safeName, "missing-extension", "", ""];
+private _row = [900, _safeUid, _safeName, "missing-extension"];
 "uksf" callExtension ["telemetry", [_stamp, [_row]]];
 
 [QGVAR(alertHint), [format ["Missing telemetry extension: %1 (%2)", _name, _uid]]] call CBA_fnc_globalEvent;

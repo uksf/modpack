@@ -1,15 +1,3 @@
-pub struct Sample {
-    pub kind: String,
-    pub id: String,
-    pub pos: [String; 3],
-    pub dir: [String; 3],
-    pub vel: [String; 3],
-    pub anim: String,
-    pub stance: String,
-    pub parent: String,
-    pub flags: String,
-}
-
 pub enum Value {
     Num(String),
     Str(String),
@@ -148,51 +136,13 @@ impl<'a> Parser<'a> {
     }
 }
 
-fn text(value: &Value) -> Option<String> {
+pub(crate) fn text(value: &Value) -> Option<String> {
     match value {
         Value::Num(token) | Value::Str(token) => Some(token.clone()),
         Value::Bool(flag) => Some(flag.to_string()),
         Value::Nil => Some(String::new()),
         Value::Arr(_) => None,
     }
-}
-
-pub(crate) fn sample(value: Value) -> Option<Sample> {
-    let Value::Arr(fields) = value else { return None };
-    if fields.len() < 15 {
-        return None;
-    }
-    let mut numbers = Vec::new();
-    for field in &fields[2..11] {
-        numbers.push(text(field)?);
-    }
-    Some(Sample {
-        kind: text(&fields[0])?,
-        id: text(&fields[1])?,
-        pos: [numbers[0].clone(), numbers[1].clone(), numbers[2].clone()],
-        dir: [numbers[3].clone(), numbers[4].clone(), numbers[5].clone()],
-        vel: [numbers[6].clone(), numbers[7].clone(), numbers[8].clone()],
-        anim: text(&fields[11])?,
-        stance: text(&fields[12])?,
-        parent: text(&fields[13])?,
-        flags: text(&fields[14])?,
-    })
-}
-
-pub fn samples(rows: &str) -> (Vec<Sample>, u64) {
-    let mut parser = Parser::new(rows);
-    let Some(Value::Arr(items)) = parser.parse() else {
-        return (Vec::new(), count_top(rows));
-    };
-    let mut parsed = Vec::with_capacity(items.len());
-    let mut gaps = 0;
-    for item in items {
-        match sample(item) {
-            Some(row) => parsed.push(row),
-            None => gaps += 1,
-        }
-    }
-    (parsed, gaps)
 }
 
 pub(crate) fn whole_number(value: &Value) -> Option<u32> {

@@ -17,7 +17,7 @@ GVAR(captureFrames) = [];
 {
     _x params ["_stamp", "_frameRows"];
     for "_offset" from 0 to (count _frameRows - 1) step 50 do {
-        private _chunk = [_stamp];
+        private _chunk = [["#", _stamp select 0, _stamp select 1]];
         _chunk append (_frameRows select [_offset, 50]);
         isNil {
             toFixed 4;
