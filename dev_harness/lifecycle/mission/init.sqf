@@ -4,6 +4,7 @@ if (lc_ownerCapture isEqualType []) then {[] spawn compile preprocessFileLineNum
 if (missionNamespace getVariable ["lc_m5m7", false]) then {[] spawn compile preprocessFileLineNumbers "m5m7.sqf"};
 if (isServer && {missionNamespace getVariable ["lc_stillCheck", false]}) then {call compile preprocessFileLineNumbers "stillcheck.sqf"};
 if (missionNamespace getVariable ["lc_stillCombat", false]) then {[] spawn compile preprocessFileLineNumbers "stillcombat.sqf"};
+if (missionNamespace getVariable ["lc_stillBenchmark", false]) then {[] spawn compile preprocessFileLineNumbers "stillbench.sqf"};
 
 lc_fnc_freeze = {
     params ["_seconds"];
