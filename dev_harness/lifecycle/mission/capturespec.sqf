@@ -100,9 +100,9 @@ private _dummy = "Land_HelipadEmpty_F" createVehicle (_shooter getPos [8, getDir
 _shooter doWatch (getPosASL _dummy);
 _shooter doFire _dummy;
 sleep 0.3;
-_shooter forceWeaponFire ["arifle_MX_F", "arifle_MX_F", "Single"];
+_shooter forceWeaponFire ["arifle_MX_F", "Single"];
 sleep 0.4;
-_shooter forceWeaponFire ["arifle_MX_F", "arifle_MX_F", "Single"];
+_shooter forceWeaponFire ["arifle_MX_F", "Single"];
 sleep 1;
 diag_log format ["[CAPTURESPEC] fired weapon %1", currentWeapon _shooter];
 _rider addMagazine "HandGrenade";
