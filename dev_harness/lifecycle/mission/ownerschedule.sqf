@@ -16,7 +16,7 @@ lc_fnc_ownerRing = {
     [_entries, 0, _interval, -1]
 };
 lc_fnc_ownerExtChunk = {
-    if (!isNil "uksf_collector_fnc_captureStart") exitWith {};
+    if (!isNil "uksf_telemetry_fnc_captureStart") exitWith {};
     params ["_stamp", "_rows"];
     private _sent = 0;
     while {_sent < count _rows} do {
@@ -32,7 +32,7 @@ lc_fnc_ownerExtChunk = {
         };
         isNil {
             toFixed 4;
-            "uksf" callExtension ["collect", [_stamp, _chunk]];
+            "uksf" callExtension ["telemetry", [_stamp, _chunk]];
             toFixed -1;
         };
     };
@@ -43,7 +43,7 @@ lc_fnc_ownerExtFlush = {
     lc_ownerExtBatch = [];
 };
 lc_fnc_ownerExtOpen = {
-    if (!isNil "uksf_collector_fnc_captureStart") exitWith {"ok"};
+    if (!isNil "uksf_telemetry_fnc_captureStart") exitWith {"ok"};
     if (lc_ownerExtOpen) exitWith {"ok"};
     private _run = missionNamespace getVariable ["lc_persistenceKey", "ownercap"];
     private _producer = if (lc_ownerRole == "server" || {lc_ownerSlot == "server"}) then {1} else {if (lc_ownerSlot == "Jarvis") then {2} else {if (lc_ownerSlot == "TheVision" || {lc_ownerSlot == "Ultron"}) then {3} else {-1}}};
@@ -54,7 +54,7 @@ lc_fnc_ownerExtOpen = {
     private _result = "";
     private _openUntil = diag_tickTime + 30;
     waitUntil {
-        _result = "uksf" callExtension ["collectOpen", [_run, _producer, lc_ownerRole]];
+        _result = "uksf" callExtension ["telemetryOpen", [_run, _producer, lc_ownerRole]];
         if (_result isEqualType []) then {_result = _result select 0};
         _result isEqualTo "ok" || {_result find "busy" < 0} || {diag_tickTime >= _openUntil}
     };
@@ -63,15 +63,15 @@ lc_fnc_ownerExtOpen = {
     _result
 };
 lc_fnc_ownerExtSeal = {
-    if (!isNil "uksf_collector_fnc_captureStart") exitWith {};
+    if (!isNil "uksf_telemetry_fnc_captureStart") exitWith {};
     if (!lc_ownerExtOpen) exitWith {};
     call lc_fnc_ownerExtFlush;
-    private _seal = "uksf" callExtension ["collectSeal", []];
+    private _seal = "uksf" callExtension ["telemetrySeal", []];
     if (_seal isEqualType []) then {_seal = _seal select 0};
     private _status = "";
     private _until = diag_tickTime + 30;
     waitUntil {
-        _status = "uksf" callExtension ["collectStatus", []];
+        _status = "uksf" callExtension ["telemetryStatus", []];
         if (_status isEqualType []) then {_status = _status select 0};
         (_status find """sealed""") == 1 || {(_status find """error""") == 1} || {diag_tickTime >= _until}
     };

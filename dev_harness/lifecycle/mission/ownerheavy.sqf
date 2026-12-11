@@ -127,7 +127,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     };
     if (lc_ownerExt && {_now - lc_ownerStatusLast >= 5}) then {
         lc_ownerStatusLast = _now;
-        private _status = "uksf" callExtension ["collectStatus", []];
+        private _status = "uksf" callExtension ["telemetryStatus", []];
         if (_status isEqualType []) then {_status = _status select 0};
         diag_log text format ["[LCOWNER] STATUS %1 %2 %3", lc_ownerRole, lc_ownerSlot, _status];
     };

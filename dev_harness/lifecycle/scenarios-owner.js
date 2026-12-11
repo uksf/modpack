@@ -94,6 +94,6 @@ module.exports['owner-capture-scheduler-check'] = schedulerCheck;
 for (const rowMode of ['keep', 'ext', 'ext100']) {
   const variant = accuracy(20);
   Object.assign(variant.scenario.ownerCapture, { truthLog: true, infantryHz: 5, rowMode });
-  variant.description = 'Collector hand-off ' + rowMode;
-  module.exports['owner-capture-collector-' + rowMode] = variant;
+  variant.description = 'Telemetry hand-off ' + rowMode;
+  module.exports['owner-capture-telemetry-' + rowMode] = variant;
 }

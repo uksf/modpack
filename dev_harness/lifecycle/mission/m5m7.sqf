@@ -2,13 +2,13 @@ if (!isNil "m5m7_started") exitWith {};
 m5m7_started = true;
 
 if (hasInterface) then {
-    ["uksf_collector_alertHint", {
+    ["uksf_telemetry_alertHint", {
         params ["_message"];
         diag_log format ["[M5M7] client hint event %1 zeus %2", _message, !isNull (getAssignedCuratorLogic player)];
     }] call CBA_fnc_addEventHandler;
     [] spawn {
         for "_sample" from 1 to 300 do {
-            diag_log format ["[M5M7] client frame active %1 fps %2 min %3", missionNamespace getVariable ["uksf_collector_captureActive", false], diag_fps, diag_fpsMin];
+            diag_log format ["[M5M7] client frame active %1 fps %2 min %3", missionNamespace getVariable ["uksf_telemetry_captureActive", false], diag_fps, diag_fpsMin];
             sleep 1;
         };
     };
@@ -24,8 +24,8 @@ if (hasInterface) then {
         };
         diag_log format ["[M5M7] client staff curator %1 admin %2", !isNull (getAssignedCuratorLogic player), serverCommandAvailable "#shutdown"];
         private _deadline = diag_tickTime + 180;
-        waitUntil {sleep 1; missionNamespace getVariable ["uksf_collector_captureActive", false] || {diag_tickTime > _deadline}};
-        diag_log format ["[M5M7] client producer %1 active %2", missionNamespace getVariable ["uksf_collector_producerId", 0], missionNamespace getVariable ["uksf_collector_captureActive", false]];
+        waitUntil {sleep 1; missionNamespace getVariable ["uksf_telemetry_captureActive", false] || {diag_tickTime > _deadline}};
+        diag_log format ["[M5M7] client producer %1 active %2", missionNamespace getVariable ["uksf_telemetry_producerId", 0], missionNamespace getVariable ["uksf_telemetry_captureActive", false]];
         private _vehicleDeadline = diag_tickTime + 120;
         waitUntil {sleep 0.5; !isNull (missionNamespace getVariable ["m5m7_vehicle", objNull]) || {diag_tickTime > _vehicleDeadline}};
         private _vehicle = missionNamespace getVariable ["m5m7_vehicle", objNull];
@@ -44,7 +44,7 @@ if (hasInterface) then {
         private _before = netId player;
         forceRespawn player;
         sleep 8;
-        diag_log format ["[M5M7] client respawn %1 %2 tracked %3", _before, netId player, player getVariable ["uksf_collector_captureTracked", false]];
+        diag_log format ["[M5M7] client respawn %1 %2 tracked %3", _before, netId player, player getVariable ["uksf_telemetry_captureTracked", false]];
         player addMagazine "HandGrenade";
         player selectWeapon "Throw";
         sleep 1;
@@ -69,19 +69,19 @@ if (!isServer) exitWith {};
 
 [] spawn {
     private _admitDeadline = diag_tickTime + 30;
-    waitUntil {sleep 1; !isNil "uksf_collector_fnc_admitBegin" || {diag_tickTime > _admitDeadline}};
-    if (isNil "uksf_collector_fnc_admitBegin") then {
-        diag_log "[M5M7] collector absent";
+    waitUntil {sleep 1; !isNil "uksf_telemetry_fnc_admitBegin" || {diag_tickTime > _admitDeadline}};
+    if (isNil "uksf_telemetry_fnc_admitBegin") then {
+        diag_log "[M5M7] telemetry absent";
     } else {
     if (missionNamespace getVariable ["uksf_api_sessionId", ""] isEqualTo "") then {
         missionNamespace setVariable ["uksf_api_sessionId", "m5m7", true];
     };
-    if (missionNamespace getVariable ["uksf_collector_captureActive", false]) then {} else {
-        call uksf_collector_fnc_admitBegin;
+    if (missionNamespace getVariable ["uksf_telemetry_captureActive", false]) then {} else {
+        call uksf_telemetry_fnc_admitBegin;
     };
     private _ready = diag_tickTime + 90;
-    waitUntil {sleep 1; missionNamespace getVariable ["uksf_collector_captureActive", false] || {diag_tickTime > _ready}};
-    diag_log format ["[M5M7] server producer %1 run %2", missionNamespace getVariable ["uksf_collector_producerId", 0], missionNamespace getVariable ["uksf_collector_runId", ""]];
+    waitUntil {sleep 1; missionNamespace getVariable ["uksf_telemetry_captureActive", false] || {diag_tickTime > _ready}};
+    diag_log format ["[M5M7] server producer %1 run %2", missionNamespace getVariable ["uksf_telemetry_producerId", 0], missionNamespace getVariable ["uksf_telemetry_runId", ""]];
 
     private _origin = [14620, 16820, 0];
     private _group = createGroup west;

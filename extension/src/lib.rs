@@ -14,7 +14,7 @@ mod raw;
 #[cfg(windows)]
 mod client_commands;
 mod commands;
-mod collector;
+mod telemetry;
 mod config;
 mod delivery;
 mod file_export;
@@ -75,7 +75,7 @@ fn init() -> Extension {
     unsafe { arma_rs::RVExtensionFeatureFlags |= 1 << 3; }
     init_logger();
     #[cfg(windows)]
-    collector::start_client_recovery();
+    telemetry::start_client_recovery();
 
     let builder = Extension::build()
         .version(env!("CARGO_PKG_VERSION").to_string())
@@ -94,15 +94,15 @@ fn init() -> Extension {
         .command("devRunChunk", commands::dev_run_chunk)
         .command("devRunLog", commands::dev_run_log)
         .command("devRunFinish", commands::dev_run_finish)
-        .command("collectOpen", collector::collect_open)
-        .command("collect", collector::collect)
-        .command("collectSeal", collector::collect_seal)
-        .command("collectStatus", collector::collect_status)
-        .command("collectToken", collector::collect_token)
-        .command("collectFlush", collector::collect_flush)
-        .command("collectIssueToken", collector::collect_issue_token)
-        .command("collectTokenResult", collector::collect_token_result)
-        .command("collectRotate", collector::collect_rotate);
+        .command("telemetryOpen", telemetry::telemetry_open)
+        .command("telemetry", telemetry::telemetry)
+        .command("telemetrySeal", telemetry::telemetry_seal)
+        .command("telemetryStatus", telemetry::telemetry_status)
+        .command("telemetryToken", telemetry::telemetry_token)
+        .command("telemetryFlush", telemetry::telemetry_flush)
+        .command("telemetryIssueToken", telemetry::telemetry_issue_token)
+        .command("telemetryTokenResult", telemetry::telemetry_token_result)
+        .command("telemetryRotate", telemetry::telemetry_rotate);
     #[cfg(windows)]
     let builder = client_commands::register(builder);
     builder.finish()
