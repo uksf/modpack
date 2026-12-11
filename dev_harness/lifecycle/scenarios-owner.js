@@ -79,6 +79,7 @@ module.exports['owner-capture-only'] = captureOnly;
 module.exports['owner-capture-still-check'] = { ...captureOnly, scenario: { ...captureOnly.scenario, stillCheck: true } };
 module.exports['owner-capture-still-combat'] = { ...captureOnly, scenario: { ...captureOnly.scenario, ownerCapture: false, stillCombat: true, stillCheck: true } };
 module.exports['owner-capture-still-benchmark'] = { ...captureOnly, scenario: { ...captureOnly.scenario, ownerCapture: { ...captureOnly.scenario.ownerCapture, seconds: 60, pairs: 4 }, stillBenchmark: true, stillCheck: true } };
+module.exports['owner-capture-still-noise'] = { ...captureOnly, scenario: { ...captureOnly.scenario, ownerCapture: { ...captureOnly.scenario.ownerCapture, seconds: 45, pairs: 1 }, stillNoise: true, stillCheck: true } };
 for (const rowMode of ['discard', 'empty']) {
   const variant = accuracy(20);
   Object.assign(variant.scenario.ownerCapture, { truthLog: false, rowMode });
