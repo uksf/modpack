@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Start the server producer and admit every connected machine. A call after seal does nothing.
+        Start the server producer and admit every connected machine. The run id is uksf_lifecycle_runId. An empty id does not start capture. A call after seal does nothing.
 
     Parameter(s):
         None
@@ -18,9 +18,9 @@
 if (!isServer) exitWith {};
 if (missionNamespace getVariable [QGVAR(sealStarted), false]) exitWith {};
 
-private _runId = missionNamespace getVariable [QEGVAR(api,sessionId), ""];
+private _runId = missionNamespace getVariable [QEGVAR(lifecycle,runId), ""];
 if (_runId isEqualTo "") exitWith {
-    diag_log text "[uksf_telemetry] Admission skipped: no API session id";
+    diag_log text "[uksf_telemetry] Admission skipped: no lifecycle run id";
 };
 
 GVAR(runId) = _runId;

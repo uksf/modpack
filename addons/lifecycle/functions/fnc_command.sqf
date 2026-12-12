@@ -1,0 +1,62 @@
+#include "script_component.hpp"
+/*
+    Author:
+        Tim Beswick
+
+    Description:
+        Issues the terminal command for the accepted goal. Shutdown sends
+        mission_ended, then shutdown_stopping with the unread persistence
+        token, then #shutdown. End and restart do not retry. A false restart,
+        or no mission end within 5 s, locks play.
+
+    Parameter(s):
+        0: Mode, "enter" on shutdown-phase entry or "finish" when the phase
+           is complete <STRING>
+
+    Return Value:
+        None
+
+    Example:
+        ["finish"] call uksf_lifecycle_fnc_command
+*/
+params [["_mode", "finish", [""]]];
+
+if (_mode isEqualTo "enter") exitWith {
+    if (GVAR(goal) isNotEqualTo "shutdown" || {GVAR(saveSkipped)}) exitWith {};
+    ["shutdown_saving"] call EFUNC(api,sendEvent);
+    diag_log text "[LC] event shutdown_saving";
+};
+
+if (GVAR(commandStarted)) exitWith {};
+GVAR(commandStarted) = true;
+
+if (GVAR(goal) isEqualTo "shutdown") exitWith {
+    private _seq = [] call EFUNC(api,sendMissionEnded);
+    diag_log text "[LC] event mission_ended";
+    [_seq, 10, {
+        private _stopping = ["shutdown_stopping", createHashMapFromArray [["saveOutcome", GVAR(saveOutcome)]]] call EFUNC(api,sendEvent);
+        diag_log text format ["[LC] event shutdown_stopping %1", GVAR(saveOutcome)];
+        [_stopping, 5, {
+            diag_log text "[LC] command #shutdown";
+            SERVER_COMMAND serverCommand "#shutdown";
+        }] call EFUNC(api,whenSent);
+    }] call EFUNC(api,whenSent);
+};
+
+if (GVAR(goal) isEqualTo "restart") then {
+    if !(SERVER_COMMAND serverCommand "#restart") exitWith {
+        GVAR(locked) = true;
+        diag_log text "[LC] restart refused, locked";
+    };
+    diag_log text "[LC] command #restart";
+} else {
+    diag_log text "[LC] command end";
+    [] call BIS_fnc_endMissionServer;
+};
+
+[{
+    if (!GVAR(ended)) then {
+        GVAR(locked) = true;
+        diag_log text "[LC] end timeout, locked";
+    };
+}, [], 5] call CBA_fnc_waitAndExecute;

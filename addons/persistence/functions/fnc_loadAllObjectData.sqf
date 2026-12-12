@@ -19,12 +19,17 @@
 
 params [["_objects", []], ["_retry", 0]];
 
+private _generation = missionNamespace getVariable [QEGVAR(lifecycle,generation), 0];
+
 if (_retry >= MAX_ABORTED_RETRIES) exitWith {
     INFO_1("Max retries reached with %1 aborted objects left unloaded",count _objects);
+    if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
     {
         _x set [IDX_OBJ_FAILEDLASTLOAD, true];
     } forEach _objects;
+    GVAR(objectLoadDone) = true;
     [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+    call FUNC(loadReady);
 };
 
 if (_objects isEqualTo []) then {
@@ -35,7 +40,9 @@ if (_objects isEqualTo []) then {
 };
 
 if (_objects isEqualTo []) exitWith {
+    GVAR(objectLoadDone) = true;
     [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+    call FUNC(loadReady);
 };
 
 private _count = count _objects;
@@ -46,7 +53,11 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
 
 [{
     params ["_args", "_idPFH"];
-    _args params ["_objects", "_count", "_index", "_lastLoad", "_retry"];
+    _args params ["_objects", "_count", "_index", "_lastLoad", "_retry", "_generation"];
+
+    if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+    };
 
     if (_index >= _count) exitWith {
         [_idPFH] call CBA_fnc_removePerFrameHandler;
@@ -54,6 +65,7 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
 
         // Flush any second-failed objects deferred during this pass. One save covers all of them
         // — see fnc_loadObjectData abort branch for context.
+
         if (GVAR(pendingAbortedRemovals) isNotEqualTo []) then {
             private _allObjects = GVAR(dataNamespace) getVariable [QGVAR(objects), []];
             {
@@ -76,13 +88,21 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
         if (GVAR(abortedObjectIds) isNotEqualTo []) then {
             private _abortedObjects = ((GVAR(dataNamespace) getVariable [QGVAR(objects), []]) select {_x#0 in GVAR(abortedObjectIds)});
             if (_abortedObjects isEqualTo []) exitWith {
+                GVAR(objectLoadDone) = true;
                 [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+                call FUNC(loadReady);
             };
 
             INFO_1("Retrying %1 aborted objects in 5 seconds",count _abortedObjects);
-            [{call FUNC(loadAllObjectData)}, [_abortedObjects, _retry + 1], 5] call CBA_fnc_waitAndExecute;
+            [{
+                params ["_objects", "_retry", "_generation"];
+                if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
+                [_objects, _retry] call FUNC(loadAllObjectData);
+            }, [_abortedObjects, _retry + 1, _generation], 5] call CBA_fnc_waitAndExecute;
         } else {
+            GVAR(objectLoadDone) = true;
             [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+            call FUNC(loadReady);
         };
     };
 
@@ -95,4 +115,4 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
 
     _args set [2, _index + 1];
     _args set [3, CBA_missionTime + 0.5];
-}, 0, [_objects, _count, 0, 0, _retry]] call CBA_fnc_addPerFrameHandler;
+}, 0, [_objects, _count, 0, 0, _retry, _generation]] call CBA_fnc_addPerFrameHandler;

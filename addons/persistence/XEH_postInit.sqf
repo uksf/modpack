@@ -23,7 +23,10 @@
             }] call CBA_fnc_waitUntilAndExecute;
         } else {
             INFO("No data saved, loading finished");
+            GVAR(objectLoadDone) = true;
+            GVAR(loaded) = true;
             [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+            [] call EFUNC(lifecycle,loaded);
         };
     };
 

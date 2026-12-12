@@ -6,3 +6,4 @@ PREP(sendPerformance);
 PREP(sendServerStatus);
 PREP(start);
 PREP(stop);
+PREP(whenSent);

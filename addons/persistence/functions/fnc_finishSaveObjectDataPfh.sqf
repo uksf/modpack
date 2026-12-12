@@ -4,19 +4,20 @@
         Tim Beswick
 
     Description:
-        Finishes object saving, collects all remaining persistence data
-        (dateTime, mapMarkers, serializers), and saves everything to namespace
+        Finishes object saving and collects remaining persistence data into
+        the namespace. Publishes to the API only when asked.
 
     Parameter(s):
         0: Partial save <BOOL> (default: false)
+        1: Publish the staged body <BOOL> (default: true)
 
     Return Value:
-        Delivery sequence number of the API save <NUMBER>
+        Delivery sequence number of the API save, or 0 when nothing was sent <NUMBER>
 
     Example:
-        [false] call uksf_persistence_fnc_finishSaveObjectDataPfh
+        [false, false] call uksf_persistence_fnc_finishSaveObjectDataPfh
 */
-params [["_partial", false, [false]]];
+params [["_partial", false, [false]], ["_publish", true, [true]]];
 
 private _objects = GVAR(dataNamespace) getVariable [QGVAR(objects), []];
 _objects = _objects select {!(isNil {_x#IDX_OBJ_ID}) && {_x#IDX_OBJ_ID != ""}};
@@ -54,4 +55,5 @@ GVAR(dataNamespace) setVariable [QGVAR(mapMarkers), GVAR(mapMarkers)];
     INFO_2("Serializer %1 took %2 ms",_id,round ((diag_tickTime - _serializerStart) * 1000));
 } forEach GVAR(serializers);
 
+if (!_publish) exitWith {0};
 [_partial] call FUNC(saveData)

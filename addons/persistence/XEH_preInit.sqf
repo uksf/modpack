@@ -19,12 +19,11 @@ if (is3DEN) then {
 };
 
 GVAR(dataSaved) = false;
-GVAR(shutdownInProgress) = false;
-GVAR(transition) = "";
-GVAR(shutdownPending) = false;
+GVAR(loaded) = false;
+GVAR(objectLoadDone) = false;
+GVAR(cargoPending) = 0;
+GVAR(staged) = false;
 GVAR(missionSaved) = false;
-GVAR(shutdownExpectedDisconnectCount) = 0;
-GVAR(shutdownDisconnectedCount) = 0;
 
 if (isMultiplayer) then {
     if (hasInterface) then {
@@ -39,13 +38,13 @@ if (isMultiplayer) then {
                     [_data] call FUNC(handleApiLoadChunk);
                 };
                 case "shutdown": {
-                    call FUNC(startShutdown);
+                    ["shutdown"] call EFUNC(lifecycle,request);
                 };
                 case "endMission": {
-                    ["end"] call FUNC(saveAndEndMission);
+                    ["end"] call EFUNC(lifecycle,request);
                 };
                 case "restart": {
-                    ["restart"] call FUNC(saveAndEndMission);
+                    ["restart"] call EFUNC(lifecycle,request);
                 };
             };
         }] call CBA_fnc_addEventHandler;
@@ -54,11 +53,7 @@ if (isMultiplayer) then {
         call FUNC(initServer);
     };
 
-    if (!isServer && !hasInterface) then {
-        [QGVAR(shutdownStarted), {
-            [QGVAR(shutdownFinishing)] call CBA_fnc_localEvent;
-        }] call CBA_fnc_addEventHandler;
-    };
+
 };
 
 ADDON = true;

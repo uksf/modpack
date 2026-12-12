@@ -29,9 +29,11 @@ if (_unit isKindOf "HeadlessClient_F") exitWith {};
 [GVAR(hashFirstRespawn), _uid, true] call CBA_fnc_hashSet;
 [GVAR(hashBodies), _uid, _unit] call CBA_fnc_hashSet;
 
-[_unit, _uid] call FUNC(storePlayerData);
-
-if (GVAR(shutdownInProgress)) then {
-    GVAR(shutdownDisconnectedCount) = GVAR(shutdownDisconnectedCount) + 1;
-    DEBUG_2("Shutdown disconnect saved: %1 (%2 of expected)",_name,GVAR(shutdownDisconnectedCount));
+private _phase = missionNamespace getVariable [QEGVAR(lifecycle,phase), ""];
+private _captureClosed = missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false];
+if (!_captureClosed && {!(_phase in ["drain", "shutdown"])}) then {
+    [_unit, _uid] call FUNC(storePlayerData);
+};
+if (_phase in ["freeze", "capture", "drain", "shutdown"]) then {
+    [QEGVAR(lifecycle,playerGone), [_uid]] call CBA_fnc_serverEvent;
 };

@@ -32,13 +32,15 @@ if (isDedicated) then {
         _this call FUNC(handleClientReport);
     }] call CBA_fnc_addEventHandler;
 
-    [QEGVAR(persistence,shutdownStarted), {
-        call FUNC(stopCollection);
-    }] call CBA_fnc_addEventHandler;
-
-    [QEGVAR(persistence,shutdownFinishing), {
-        TRACE_1("Shutdown: final server sync",count GVAR(serverBuffer));
-        call FUNC(serverSync);
+    [QEGVAR(lifecycle,phase), {
+        params ["_phase", "_runId", "_goal"];
+        if (_phase isEqualTo "admitStop" && {_goal isEqualTo "shutdown"}) then {
+            call FUNC(stopCollection);
+        };
+        if (_phase isEqualTo "drain") then {
+            TRACE_1("Shutdown: final server sync",count GVAR(serverBuffer));
+            call FUNC(serverSync);
+        };
     }] call CBA_fnc_addEventHandler;
 
     [QEGVAR(api,missionEnding), {
@@ -49,15 +51,17 @@ if (isDedicated) then {
 };
 
 if (!isServer) then {
-    [QEGVAR(persistence,shutdownFinishing), {
-        TRACE_1("Shutdown: flushing client buffers",count GVAR(eventBuffer));
-        call FUNC(clientSync);
-        call FUNC(stopCollection);
-    }] call CBA_fnc_addEventHandler;
-
-    [QEGVAR(persistence,missionTransitionStarted), {
-        TRACE_1("Mission transition: flushing client buffers",count GVAR(eventBuffer));
-        call FUNC(clientSync);
+    [QEGVAR(lifecycle,phase), {
+        params ["_phase", "_runId", "_goal"];
+        if (_phase isEqualTo "admitStop") then {
+            TRACE_1("Mission transition: flushing client buffers",count GVAR(eventBuffer));
+            call FUNC(clientSync);
+        };
+        if (_phase isEqualTo "drain" && {_goal isEqualTo "shutdown"}) then {
+            TRACE_1("Shutdown: flushing client buffers",count GVAR(eventBuffer));
+            call FUNC(clientSync);
+            call FUNC(stopCollection);
+        };
     }] call CBA_fnc_addEventHandler;
 };
 

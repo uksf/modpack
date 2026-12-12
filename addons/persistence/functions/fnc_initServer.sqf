@@ -59,7 +59,20 @@ addMissionEventHandler ["BuildingChanged", {
 [QGVAR(removeAbortedObjectFromPersistence), {call FUNC(removeAbortedObject)}] call CBA_fnc_addEventHandler;
 [QGVAR(requestRedeployData), {call FUNC(requestRedeployData)}] call CBA_fnc_addEventHandler;
 [QGVAR(checkPersistentVehicleExists), {call FUNC(checkPersistentVehicleExists)}] call CBA_fnc_addEventHandler;
-[QGVAR(setObjectCargo), {[{call FUNC(setObjectCargo)}, _this] call CBA_fnc_execNextFrame}] call CBA_fnc_addEventHandler;
+[QGVAR(setObjectCargo), {
+    private _generation = missionNamespace getVariable [QEGVAR(lifecycle,generation), 0];
+    GVAR(cargoPending) = GVAR(cargoPending) + 1;
+    [{
+        params ["_generation", "_args"];
+        if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {
+            GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;
+            call FUNC(loadReady);
+        };
+        _args call FUNC(setObjectCargo);
+        GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;
+        call FUNC(loadReady);
+    }, [_generation, _this]] call CBA_fnc_execNextFrame;
+}] call CBA_fnc_addEventHandler;
 [QGVAR(addLogisticsMarker), {GVAR(persistenceMarkers) pushBackUnique _this}] call CBA_fnc_addEventHandler;
 
 [QGVAR(markerCreated), {
@@ -165,18 +178,12 @@ addMissionEventHandler ["BuildingChanged", {
     [QGVAR(receiveInspectSavedData), [_lines], _player] call CBA_fnc_targetEvent;
 }] call CBA_fnc_addEventHandler;
 
-[QGVAR(startShutdown), {call FUNC(startShutdown)}] call CBA_fnc_addEventHandler;
-[QGVAR(saveAndEndMission), {_this call FUNC(saveAndEndMission)}] call CBA_fnc_addEventHandler;
-[QGVAR(readyForShutdown), {
-    params [["_player", objNull, [objNull]]];
-
-    if (isNull _player || {!isPlayer _player}) exitWith {};
-
-    [{
-        params ["_player"];
-
-        SERVER_COMMAND serverCommand (format ["#kick %1", owner _player]);
-    }, [_player], 1] call CBA_fnc_waitAndExecute;
+[QGVAR(startShutdown), {["shutdown"] call EFUNC(lifecycle,request)}] call CBA_fnc_addEventHandler;
+[QGVAR(saveAndEndMission), {
+    params [["_goal", "end", [""]]];
+    [_goal] call EFUNC(lifecycle,request);
 }] call CBA_fnc_addEventHandler;
+[QEGVAR(lifecycle,phase), {_this call FUNC(lifecyclePhase)}] call CBA_fnc_addEventHandler;
+["persistence"] call EFUNC(lifecycle,register);
 
 call FUNC(restoreSessionState);

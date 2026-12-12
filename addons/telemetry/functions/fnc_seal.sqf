@@ -4,7 +4,7 @@
         Tim Beswick
 
     Description:
-        Stops capture, seals the local spool and reports its outcome. A terminal writer error is reported at once and is never replaced by the initial reply.
+        Stops capture, seals the local spool and reports its outcome. A client flush uses uksf_telemetry_phaseHold from the drain phase, not a private clock. A terminal writer error is reported at once and is never replaced by the initial reply.
 
     Parameter(s):
         None
@@ -41,9 +41,10 @@ diag_log format ["[UKSF telemetry] seal begin producer %1 tick %2", _producerId,
     };
     private _flushState = "notRequested";
 
-    if (_sealStatus == "sealed" && {_role == "client"}) then {
+    private _hold = missionNamespace getVariable [QGVAR(phaseHold), 0];
+    if (_sealStatus == "sealed" && {_role == "client"} && {_hold > 0}) then {
         if (_flushDeadline == 0) then {
-            _flushDeadline = diag_tickTime + 30;
+            _flushDeadline = diag_tickTime + _hold;
             _args set [3, _flushDeadline];
         };
         private _remaining = (0 max ((_flushDeadline - diag_tickTime) * 1000)) toFixed 0;

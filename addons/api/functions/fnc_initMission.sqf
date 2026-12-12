@@ -5,7 +5,8 @@
 
     Description:
         Registers mission-scoped event handlers and starts the periodic
-        server status push. First load is started from preStart. After an
+        server status push. Keeps the lifecycle run id when lifecycle has
+        already set it. First load is started from preStart. After an
         in-process mission restart, MPEnded has stopped the bridge — start
         it again here only in that case.
 
@@ -25,7 +26,13 @@ addMissionEventHandler ["ExtensionCallback", {
     [_function, _data] call FUNC(handleCommand);
 }];
 
-GVAR(sessionId) = call CBA_fnc_createUUID;
+private _runId = missionNamespace getVariable [QEGVAR(lifecycle,runId), ""];
+if (_runId isEqualTo "") then {
+    GVAR(sessionId) = call CBA_fnc_createUUID;
+    missionNamespace setVariable [QEGVAR(lifecycle,runId), GVAR(sessionId)];
+} else {
+    GVAR(sessionId) = _runId;
+};
 GVAR(missionEndedSent) = false;
 INFO_1("Mission session: %1",GVAR(sessionId));
 
@@ -35,8 +42,8 @@ if (uiNamespace getVariable [QGVAR(needsStart), false]) then {
 };
 
 addMissionEventHandler ["MPEnded", {
-    if (EGVAR(persistence,shutdownInProgress)) exitWith {
-        TRACE_1("MPEnded skipped — shutdown in progress",EGVAR(persistence,shutdownInProgress));
+    if (missionNamespace getVariable [QEGVAR(lifecycle,commandStarted), false]) exitWith {
+        TRACE_1("MPEnded skipped — lifecycle command in progress",true);
     };
 
     [QGVAR(missionEnding)] call CBA_fnc_localEvent;

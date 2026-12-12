@@ -1,0 +1,42 @@
+#include "script_component.hpp"
+/*
+    Author:
+        Tim Beswick
+
+    Description:
+        Waits until an event the extension queued is no longer pending, or
+        the budget elapses, then calls the callback. Lifecycle uses this for
+        the mission_ended and shutdown_stopping budgets. It does not decide
+        whether a save was stored.
+
+    Parameter(s):
+        0: Delivery sequence number <NUMBER>
+        1: Budget in seconds <NUMBER>
+        2: Callback <CODE>
+        3: Callback arguments <ANY>
+
+    Return Value:
+        None
+
+    Example:
+        [_seq, 10, {params ["_outcome", "_args"]}, []] call uksf_api_fnc_whenSent
+*/
+params ["_seq", "_timeout", "_callback", ["_callbackArgs", []]];
+
+if (_seq <= 0) exitWith {
+    ["unsent", _callbackArgs] call _callback;
+};
+
+[{
+    params ["_args", "_idPFH"];
+    _args params ["_seq", "_deadline", "_callback", "_callbackArgs"];
+
+    private _outcome = ("uksf" callExtension ["delivered", [_seq toFixed 0]])#0;
+    if (_outcome == "pending" && {diag_tickTime < _deadline}) exitWith {};
+    if (_outcome == "pending") then {
+        _outcome = "timeout";
+    };
+
+    [_idPFH] call CBA_fnc_removePerFrameHandler;
+    [_outcome, _callbackArgs] call _callback;
+}, 0.5, [_seq, diag_tickTime + _timeout, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;

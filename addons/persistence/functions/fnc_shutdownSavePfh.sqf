@@ -6,9 +6,9 @@
     Description:
         Single PFH that processes both persistence markers and the object save queue.
         Each frame processes markers and objects until the frame budget is used.
-        Finishes when both markers and queue are empty, or sends a partial save when
-        the capture cap is reached. Calls the callback with
-        [delivery sequence number, callback arguments, partial save].
+        Finishes when both markers and queue are empty. At the capture cap
+        it publishes nothing and tells the callback the capture was skipped.
+        Calls the callback with [sequence, callback arguments, skipped].
 
     Parameter(s):
         0: Markers <ARRAY>
@@ -19,7 +19,7 @@
         None
 
     Example:
-        [_markers, {params ["_seq", "_args", "_partial"]}, []] call uksf_persistence_fnc_shutdownSavePfh
+        [_markers, {params ["_seq", "_args", "_skipped"]}, []] call uksf_persistence_fnc_shutdownSavePfh
 */
 #define TYPE_EXCLUDE_LIST ["UK3CB_BAF_1Rnd_60mm_Mo_Shells_spent","UK3CB_BAF_1Rnd_81mm_Mo_Shells_spent","tbd_mortars_105mm_casing_spent","Helper_Base_F"]
 #define FRAME_BUDGET 0.003
@@ -76,11 +76,12 @@ INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,co
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
     if (_capReached) then {
-        WARNING_3("Shutdown save capture cap of %1 s reached: %2 objects and %3 markers not captured, sending partial save",CAPTURE_CAP,count GVAR(saveObjectQueue),count _markers);
+        WARNING_3("Shutdown save capture cap of %1 s reached: %2 objects and %3 markers not captured, publishing nothing",CAPTURE_CAP,count GVAR(saveObjectQueue),count _markers);
         GVAR(saveObjectQueue) = [];
+        [0, _callbackArgs, true] call _callback;
+    } else {
+        INFO_2("Shutdown save capture finished in %1 s: %2 objects captured",diag_tickTime - _startedAt,count _processed);
+        [false, false] call FUNC(finishSaveObjectDataPfh);
+        [0, _callbackArgs, false] call _callback;
     };
-    INFO_2("Shutdown save capture finished in %1 s: %2 objects captured",diag_tickTime - _startedAt,count _processed);
-
-    private _seq = [_capReached] call FUNC(finishSaveObjectDataPfh);
-    [_seq, _callbackArgs, _capReached] call _callback;
 }, 0, [_markers, [], diag_tickTime, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;

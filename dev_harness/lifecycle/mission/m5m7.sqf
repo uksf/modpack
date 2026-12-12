@@ -178,11 +178,9 @@ if (!isServer) exitWith {};
     };
     sleep 12;
     diag_log "[M5M7] shutdown request";
-    if (!isNil "uksf_persistence_fnc_startShutdown") then {
-        call uksf_persistence_fnc_startShutdown;
+    if (!isNil "uksf_lifecycle_fnc_request") then {
+        ["shutdown"] call uksf_lifecycle_fnc_request;
     } else {
-        ["uksf_persistence_shutdownStarted"] call CBA_fnc_globalEvent;
-        sleep 2;
         serverCommand "#shutdown";
     };
 };

@@ -13,7 +13,7 @@ if (!isServer) exitWith {
                 player moveInCargo lc_rtVehicle;
                 [{
                     ["lc_note", ["rtReady", str [typeOf vehicle player, player getVariable ["ace_attach_attached", []]]]] call CBA_fnc_serverEvent;
-                    [] call uksf_persistence_fnc_startShutdown;
+                    ["shutdown"] call uksf_lifecycle_fnc_request;
                 }, [], 10] call CBA_fnc_waitAndExecute;
             }] call CBA_fnc_waitUntilAndExecute;
         };
