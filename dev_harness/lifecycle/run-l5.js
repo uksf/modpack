@@ -44,6 +44,10 @@ function newestRpt(dir, since) {
   return files[0] || null;
 }
 
+function findRpt(paths, since) {
+  return newestRpt(paths.profiles, since) || newestRpt(path.join(paths.profiles, 'l5'), since) || newestRpt(paths.server, since);
+}
+
 (async () => {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.apiDir || !opts.uksf || !['handover', 'cap'].includes(opts.mode)) { console.error(USAGE); process.exit(2); }
@@ -74,7 +78,7 @@ function newestRpt(dir, since) {
   try {
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 2000));
-      rpt = newestRpt(path.join(paths.profiles, 'l5'), started) || newestRpt(paths.server, started);
+      rpt = findRpt(paths, started);
       text = rpt && fs.existsSync(rpt) ? fs.readFileSync(rpt, 'latin1') : '';
       const saves = (text.match(/API persistence save:/g) || []).length;
       const done = /\[LC-L5\] done/.test(text) || /command #shutdown/.test(text) || /Server shutdown/.test(text);
