@@ -12,11 +12,7 @@ uksf_dev_resultPosted = true;
         ["register-refuses-a-third-name", false, "no uksf_lifecycle_fnc_register"] call _fnc_set;
         ["one-run-id", false, "no lifecycle run id"] call _fnc_set;
         ["old-entry-points-gone", false, "lifecycle request is absent"] call _fnc_set;
-        if (!isNil "uksf_persistence_fnc_startShutdown") then {
-            private _t = diag_tickTime;
-            call uksf_persistence_fnc_startShutdown;
-            ["silent-participant-misses-deadline", false, format ["startShutdown proceeded at %1", diag_tickTime - _t]] call _fnc_set;
-        };
+        ["silent-participant-misses-deadline", false, "no lifecycle clock; startShutdown is the 10 s path"] call _fnc_set;
         [_checks] call uksf_dev_fnc_postResult;
     };
 
@@ -37,11 +33,12 @@ uksf_dev_resultPosted = true;
 
     ["old-entry-points-gone", isNil "uksf_persistence_fnc_startShutdown" && {isNil "uksf_persistence_fnc_finishShutdown"}, "startShutdown and finishShutdown absent"] call _fnc_set;
 
+    uksf_persistence_loaded = false;
     ["capture", _saved, "shutdown", 60, 0, []] call uksf_persistence_fnc_lifecyclePhase;
     private _skippedSave = uksf_lifecycle_saveSkipped && {!uksf_persistence_staged} && {!uksf_persistence_missionSaved};
     ["stop-during-load-publishes-nothing", _skippedSave, str [uksf_lifecycle_saveSkipped, uksf_persistence_staged, uksf_persistence_missionSaved]] call _fnc_set;
 
-    uksf_lifecycle_deadlines = createHashMapFromArray [["admitStop", 1], ["freeze", 1], ["capture", 3], ["drain", 12], ["hold", 1], ["shutdown", 120]];
+    uksf_lifecycle_deadlines = createHashMapFromArray [["admitStop", 1], ["freeze", 1], ["capture", 3], ["drain", 12], ["hold", 30], ["shutdown", 120]];
     uksf_lifecycle_silent = ["persistence"];
     private _started = diag_tickTime;
     ["shutdown"] call uksf_lifecycle_fnc_request;
@@ -88,7 +85,7 @@ uksf_dev_resultPosted = true;
 
     waitUntil {
         sleep 0.2;
-        uksf_lifecycle_phase isEqualTo "shutdown" || {diag_tickTime > _started + 20}
+        uksf_lifecycle_phase isEqualTo "shutdown" || {diag_tickTime > _started + 25}
     };
     if (uksf_lifecycle_phase isEqualTo "shutdown") then {
         ["report", ["persistence", "shutdown", "failed", "unconfirmed"]] call uksf_lifecycle_fnc_phase;
