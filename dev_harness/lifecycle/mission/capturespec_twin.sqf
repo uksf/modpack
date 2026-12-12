@@ -36,10 +36,11 @@ sleep 1;
 private _logged = [];
 {
     private _path = _x;
-    private _aim = [_vehicle, _path] call UKSF_capture_fnc_captureTurretAim;
-    if (count _aim == 3) then {
-        _logged pushBack [_path, _vehicle currentWeaponTurret _path, _aim];
-    };
+    private _cfg = [_vehicle, _path] call CBA_fnc_getTurret;
+    private _beg = _vehicle selectionPosition getText (_cfg >> "gunBeg");
+    private _end = _vehicle selectionPosition getText (_cfg >> "gunEnd");
+    private _aim = if (_beg isEqualTo _end) then {[0, 0, 0]} else {(_vehicle modelToWorldWorld _end) vectorFromTo (_vehicle modelToWorldWorld _beg)};
+    _logged pushBack [_path, _vehicle currentWeaponTurret _path, _aim];
 } forEach [[1], [2]];
 if (count _logged == 2) then {
     diag_log format ["[CAPTURESPEC] twin %1 %2 %3 %4 %5 %6 %7 %8 %9", netId _vehicle, _logged select 0 select 0, _logged select 0 select 2 select 0, _logged select 0 select 2 select 1, _logged select 0 select 2 select 2, _logged select 1 select 0, _logged select 1 select 2 select 0, _logged select 1 select 2 select 1, _logged select 1 select 2 select 2];
