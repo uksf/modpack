@@ -124,12 +124,11 @@ fn two_launch_ids_do_not_share_a_file() {
         second.push("[1,2,3,4]", &rows("b")).unwrap();
         second.seal().unwrap();
     }
-    let a = super::identity::producer_dir(&root, &slot("launch-a"), "run1", "1").join("000001.seg.gz");
-    let b = super::identity::producer_dir(&root, &slot("launch-b"), "run1", "1").join("000001.seg.gz");
-    assert!(a.exists());
-    assert!(b.exists());
-    assert_ne!(a, b);
-    assert_ne!(fs::read(&a).unwrap(), fs::read(&b).unwrap());
+    let a = super::identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
+    let b = super::identity::producer_dir(&root, &slot("launch-b"), "run1", "1");
+    assert!(a.join("000001.seg.gz").exists());
+    assert!(!b.join("000001.seg.gz").exists(), "second launch reused API key (run1, 1, 1)");
+    assert!(b.join("000002.seg.gz").exists(), "second launch did not get a distinct API key");
 }
 
 #[test]

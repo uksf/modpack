@@ -15,8 +15,28 @@ struct Held {
 }
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
+static ACTIVE: Mutex<Option<PathBuf>> = Mutex::new(None);
 static GATE: Mutex<Gate> = Mutex::new(Gate { stop: true, busy: false });
 static BOUND: AtomicBool = AtomicBool::new(false);
+
+pub struct Active;
+
+impl Active {
+    pub fn hold(dir: &Path) -> Self {
+        *lock(&ACTIVE) = Some(dir.to_path_buf());
+        Active
+    }
+}
+
+impl Drop for Active {
+    fn drop(&mut self) {
+        *lock(&ACTIVE) = None;
+    }
+}
+
+pub fn active_producer() -> Option<PathBuf> {
+    lock(&ACTIVE).clone()
+}
 
 pub fn owns(slot_dir: &Path) -> bool {
     lock(&HELD).as_ref().is_some_and(|held| held.slot_dir == slot_dir)

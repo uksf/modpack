@@ -52,8 +52,9 @@ fn two_rotations_with_an_upload_between_them_get_different_numbers() {
     }
     assert!(!dir.join("000001.seg.gz").exists());
     assert!(dir.join("000002.seg.gz").exists());
-    let mark = fs::read_to_string(dir.join("seg.hwm")).unwrap();
-    assert_eq!(mark.trim(), "2");
+    let slot_dir = super::identity::slot_dir(&root, &slot("launch-a"));
+    let mark = fs::read_to_string(slot_dir.join("wire.hwm")).unwrap();
+    assert!(mark.lines().any(|line| line == "run1\t1\t2"), "{mark}");
 }
 
 #[test]
@@ -68,7 +69,7 @@ fn a_segment_scan_error_does_not_start_at_one() {
     let root = temp("scan");
     let file = root.join("not-a-dir");
     fs::write(&file, b"x").unwrap();
-    assert!(super::segno::allocate(&file).is_err());
+    assert!(super::segno::allocate(&file, "run", "1").is_err());
     assert!(!root.join("000001.open").exists());
 }
 
@@ -109,7 +110,7 @@ fn both_names_finish_the_barrier_before_the_source_is_removed() {
     fs::write(&dest, b"published-gzip").unwrap();
     disk::salvage_open(&open_path).unwrap();
     assert!(!open_path.exists());
-    assert_eq!(fs::read(&dest).unwrap(), b"published-gzip");
+    assert_eq!(disk::gunzip(&fs::read(&dest).unwrap()).unwrap(), b"H\tkeep\n");
 }
 
 #[test]
@@ -214,6 +215,14 @@ fn a_losing_open_starts_no_maintenance() {
     let body = fs::read_to_string(probe.join("result")).unwrap_or_default();
     assert!(body.starts_with("error:"), "child {body:?} status {:?} stderr {}", output.status.code(), String::from_utf8_lossy(&output.stderr));
     assert!(body.trim_end().ends_with("false"), "{body}");
+    assert_eq!(super::telemetry_seal(), "ok");
+    for _ in 0..80 {
+        let status = super::telemetry_status();
+        if status.contains("sealed") || status.contains("error") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
     unsafe {
         std::env::remove_var("UKSF_TELEMETRY_DIR");
         std::env::remove_var("UKSF_TELEMETRY_SERVER");
@@ -230,8 +239,9 @@ fn the_writer_fixture_is_a_gzip_of_header_and_rows() {
     let plain = b"H\trun1\t1\tserver\t1\t1700000000000\t250\t3\nS\t1\t2\t3\t4\nR\t0\t2:9\t15360.123\t15860.5\t1.25\t0.1\t0.2\t0.3\t4.5\t0\t0\tamov\tSTAND\t\t1\n";
     let open_path = dir.join("000001.open");
     fs::write(&open_path, plain).unwrap();
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dev_harness/lifecycle/fixtures/writer-segment.bin");
+    let before = fs::read(&fixture).unwrap();
     let sealed = disk::seal_open(&open_path).unwrap();
     assert_eq!(disk::gunzip(&fs::read(&sealed.path).unwrap()).unwrap(), plain);
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dev_harness/lifecycle/fixtures/writer-segment.bin");
-    fs::write(&fixture, fs::read(&sealed.path).unwrap()).unwrap();
+    assert_eq!(fs::read(&fixture).unwrap(), before, "tracked fixture was rewritten");
 }

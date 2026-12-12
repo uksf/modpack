@@ -88,7 +88,7 @@ pub fn parse_timeout(raw: &str) -> Result<Duration, ()> {
 pub fn begin_flush(_timeout: Duration) {}
 
 pub fn flush_label(_writer_state: &str) -> String {
-    super::delivery::flush_body()
+    super::flush_current()
 }
 
 pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u64, dropped: u64) -> String {

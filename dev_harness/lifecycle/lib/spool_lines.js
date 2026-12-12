@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const spool = require('./spool');
 
 function dirs(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -17,14 +18,14 @@ function stampFrom(parts) {
 function rowFrom(line, stamp, openedMs, clockOffsetMs) {
   const raw = line.split('\t');
   const numericKind = Number(raw[1]);
-  const fields = raw.slice(2);
+  const fields = raw.slice(2).map(spool.decodeField);
   const num = (value) => value !== undefined && value !== '' && Number.isFinite(+value) ? +value : NaN;
   return {
     stamp,
     openedMs,
     clockOffsetMs,
     kind: Number.isFinite(numericKind) ? numericKind : raw[1],
-    id: fields[0],
+    id: typeof fields[0] === 'string' ? fields[0] : raw[2],
     fields,
     pos: [num(fields[1]), num(fields[2]), num(fields[3])],
     dir: [num(fields[4]), num(fields[5]), num(fields[6])],
@@ -76,7 +77,7 @@ function readV3(root) {
           for (const producerDir of dirs(runDir)) {
             const segments = fs.readdirSync(producerDir).filter(name => name.endsWith('.seg.gz')).sort();
             const parsed = segments.map(name => ({ name, ...rowsFromGzip(path.join(producerDir, name)) }));
-            const rows = parsed.flatMap(segment => segment.rows);
+            const rows = spool.correctTime(parsed.flatMap(segment => segment.rows));
             producers.push({
               runId: path.basename(runDir),
               producerId: path.basename(producerDir),
@@ -90,7 +91,7 @@ function readV3(root) {
       }
     }
   }
-  return producers;
+  return spool.applyHandoffs(producers);
 }
 
 module.exports = { readV3, rowsFromGzip, rowsFromLines };

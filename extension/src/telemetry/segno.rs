@@ -3,64 +3,157 @@ use std::io::{self, Write};
 use std::path::Path;
 
 const MARK: &str = "seg.hwm";
+const WIRE: &str = "wire.hwm";
+pub const MAX_SEG: u32 = 999_999;
 
-pub fn allocate(dir: &Path) -> io::Result<u32> {
-    let path = dir.join(MARK);
-    let next = match read_mark(&path) {
-        Ok(current) => checked_next(current)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => scan_next(dir)?,
-        Err(error) => return Err(error),
-    };
-    write_mark(&path, next)?;
+#[derive(Debug)]
+struct Overflow;
+
+impl std::fmt::Display for Overflow {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("segment number overflow")
+    }
+}
+
+impl std::error::Error for Overflow {}
+
+pub fn is_overflow(error: &io::Error) -> bool {
+    error.get_ref().is_some_and(|inner| inner.is::<Overflow>())
+}
+
+pub fn allocate(slot_dir: &Path, run: &str, producer: &str) -> io::Result<u32> {
+    let next = peek(slot_dir, run, producer)?;
+    write_wire(slot_dir, run, producer, next)?;
     Ok(next)
 }
 
-pub fn peek(dir: &Path) -> io::Result<u32> {
-    let path = dir.join(MARK);
-    match read_mark(&path) {
-        Ok(current) => checked_next(current),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => scan_next(dir),
-        Err(error) => Err(error),
-    }
+pub fn peek(slot_dir: &Path, run: &str, producer: &str) -> io::Result<u32> {
+    let marked = read_wire(slot_dir, run, producer)?;
+    let scanned = scan_wire(slot_dir, run, producer)?;
+    checked_next(marked.unwrap_or(0).max(scanned))
+}
+
+pub fn parse_sealed_name(name: &str) -> Option<u32> {
+    let stem = name.strip_suffix(".seg.gz")?;
+    six_digits(stem)
 }
 
 fn checked_next(current: u32) -> io::Result<u32> {
-    current.checked_add(1).ok_or_else(|| io::Error::other("segment number overflow"))
+    let next = current.checked_add(1).ok_or_else(|| io::Error::other(Overflow))?;
+    if next > MAX_SEG {
+        return Err(io::Error::other(Overflow));
+    }
+    Ok(next)
 }
 
-fn scan_next(dir: &Path) -> io::Result<u32> {
+fn six_digits(stem: &str) -> Option<u32> {
+    if stem.len() == 6 && stem.bytes().all(|byte| byte.is_ascii_digit()) { stem.parse().ok() } else { None }
+}
+
+fn scan_wire(slot_dir: &Path, run: &str, producer: &str) -> io::Result<u32> {
     let mut max = 0_u32;
-    for entry in fs::read_dir(dir)? {
+    let entries = match fs::read_dir(slot_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() {
+            continue;
+        }
+        let dir = entry.path().join(run).join(producer);
+        max = max.max(scan_producer(&dir)?);
+    }
+    Ok(max)
+}
+
+fn scan_producer(dir: &Path) -> io::Result<u32> {
+    let mut max = match read_mark(&dir.join(MARK)) {
+        Ok(number) => number,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
+        Err(error) => return Err(error),
+    };
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(max),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
         let entry = entry?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        let Some(stem) = name.strip_suffix(".seg.gz").or_else(|| name.strip_suffix(".open")) else { continue };
-        if stem.len() == 6 && stem.bytes().all(|byte| byte.is_ascii_digit()) && let Ok(number) = stem.parse::<u32>() {
+        let stem = name.strip_suffix(".seg.gz").or_else(|| name.strip_suffix(".open"));
+        if let Some(number) = stem.and_then(six_digits) {
             max = max.max(number);
         }
     }
-    checked_next(max)
+    Ok(max)
+}
+
+fn read_wire(slot_dir: &Path, run: &str, producer: &str) -> io::Result<Option<u32>> {
+    let path = slot_dir.join(WIRE);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut found = None;
+    for line in text.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let mut parts = line.split('\t');
+        let (Some(row_run), Some(row_producer), Some(number), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+            return Err(io::Error::other("bad segment mark"));
+        };
+        if row_run == run && row_producer == producer {
+            found = Some(parse_mark(number)?);
+        }
+    }
+    Ok(found)
+}
+
+fn write_wire(slot_dir: &Path, run: &str, producer: &str, number: u32) -> io::Result<()> {
+    super::disk::ensure_dir(slot_dir)?;
+    let path = slot_dir.join(WIRE);
+    let mut lines = match fs::read_to_string(&path) {
+        Ok(text) => text.lines().filter(|line| !line.is_empty()).map(str::to_string).collect::<Vec<_>>(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    let prefix = format!("{run}\t{producer}\t");
+    lines.retain(|line| !line.starts_with(&prefix));
+    lines.push(format!("{prefix}{number}"));
+    lines.sort();
+    let tmp = path.with_file_name(format!("{WIRE}.tmp"));
+    write_atomic(&tmp, &path, &lines)
+}
+
+fn write_atomic(tmp: &Path, path: &Path, lines: &[String]) -> io::Result<()> {
+    let _ = fs::remove_file(tmp);
+    let mut file = File::create(tmp)?;
+    for line in lines {
+        file.write_all(line.as_bytes())?;
+        file.write_all(b"\n")?;
+    }
+    file.sync_all()?;
+    drop(file);
+    if let Err(error) = super::publish::durable_replace(tmp, path) {
+        let _ = fs::remove_file(tmp);
+        return Err(error);
+    }
+    Ok(())
 }
 
 fn read_mark(path: &Path) -> io::Result<u32> {
     let text = fs::read_to_string(path)?;
-    let trimmed = text.trim();
-    if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(io::Error::other("bad segment mark"));
-    }
-    trimmed.parse::<u32>().map_err(|_| io::Error::other("bad segment mark"))
+    parse_mark(text.trim())
 }
 
-fn write_mark(path: &Path, number: u32) -> io::Result<()> {
-    let tmp = path.with_file_name(format!("{MARK}.tmp"));
-    let _ = fs::remove_file(&tmp);
-    let mut file = File::create(&tmp)?;
-    file.write_all(format!("{number}\n").as_bytes())?;
-    file.sync_all()?;
-    drop(file);
-    if let Err(error) = super::publish::durable_replace(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(error);
+fn parse_mark(text: &str) -> io::Result<u32> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(io::Error::other("bad segment mark"));
     }
-    Ok(())
+    text.parse::<u32>().map_err(|_| io::Error::other("bad segment mark"))
 }

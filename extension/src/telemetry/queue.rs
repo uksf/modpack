@@ -24,7 +24,7 @@ pub enum Outcome {
 
 pub fn list_jobs(slot_dir: &Path) -> io::Result<Vec<Job>> {
     let mut jobs = Vec::new();
-    if !slot_dir.exists() {
+    if super::disk::absent(slot_dir)? {
         return Ok(jobs);
     }
     for entry in fs::read_dir(slot_dir)? {
@@ -91,8 +91,7 @@ fn kind_dir(entry: &fs::DirEntry) -> io::Result<bool> {
 }
 
 fn segment_number(name: &str) -> Option<u32> {
-    let stem = name.strip_suffix(".seg.gz")?;
-    if stem.len() == 6 && stem.bytes().all(|byte| byte.is_ascii_digit()) { stem.parse().ok() } else { None }
+    super::segno::parse_sealed_name(name)
 }
 
 pub fn endpoint(base: &str, job: &Job) -> String {

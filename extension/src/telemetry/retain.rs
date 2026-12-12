@@ -17,10 +17,11 @@ pub fn pass(root: &Path, slot_dir: &Path, cap: u64, now: SystemTime) -> io::Resu
 }
 
 fn retire_tokens(slot_dir: &Path) -> io::Result<()> {
+    let active = super::owner::active_producer();
     let mut dirs = Vec::new();
     collect_producer_dirs(slot_dir, &mut dirs)?;
     for dir in dirs {
-        if pending_segment(&dir)? {
+        if active.as_ref().is_some_and(|live| same_dir(live, &dir)) || pending_segment(&dir)? {
             continue;
         }
         let token = dir.join("upload.token");
@@ -42,8 +43,18 @@ fn pending_segment(dir: &Path) -> io::Result<bool> {
     Ok(false)
 }
 
+fn same_dir(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (fs::canonicalize(left), fs::canonicalize(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
+
 fn collect_producer_dirs(slot_dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
-    if !slot_dir.exists() {
+    if super::disk::absent(slot_dir)? {
         return Ok(());
     }
     for launch in fs::read_dir(slot_dir)? {
@@ -70,7 +81,7 @@ fn collect_producer_dirs(slot_dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<
 }
 
 fn collect_aged(dir: &Path, now: SystemTime, out: &mut Vec<PathBuf>) -> io::Result<()> {
-    if !dir.exists() {
+    if super::disk::absent(dir)? {
         return Ok(());
     }
     for entry in fs::read_dir(dir)? {

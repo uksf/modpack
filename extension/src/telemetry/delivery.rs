@@ -11,17 +11,38 @@ struct SealId {
 
 struct State {
     expected: Option<SealId>,
+    by_runtime: HashMap<u64, SealId>,
     receipts: HashMap<SealId, String>,
 }
 
-static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State { expected: None, receipts: HashMap::new() }));
+static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State { expected: None, by_runtime: HashMap::new(), receipts: HashMap::new() }));
 
+#[cfg(test)]
 pub fn reset() {
     let mut state = lock();
     state.expected = None;
+    state.by_runtime.clear();
     state.receipts.clear();
 }
 
+pub fn expect_runtime(runtime_id: u64, run: &str, producer: &str, seg_no: u32, sha: &str) {
+    if sha.is_empty() {
+        return;
+    }
+    lock().by_runtime.insert(runtime_id, id(run, producer, seg_no, sha));
+}
+
+pub fn clear_runtime(runtime_id: u64) {
+    lock().by_runtime.remove(&runtime_id);
+}
+
+pub fn flush_for(runtime_id: u64) -> String {
+    let state = lock();
+    let Some(expected) = state.by_runtime.get(&runtime_id).cloned() else { return String::new() };
+    state.receipts.get(&expected).cloned().unwrap_or_default()
+}
+
+#[cfg(test)]
 pub fn expect(run: &str, producer: &str, seg_no: u32, sha: &str) {
     if sha.is_empty() {
         return;

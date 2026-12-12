@@ -149,6 +149,10 @@ function readRun(dir) {
       });
     }
   }
+  return applyHandoffs(producers);
+}
+
+function applyHandoffs(producers) {
   for (const runId of new Set(producers.map(producer => producer.runId))) {
     const run = producers.filter(producer => producer.runId === runId);
     const handoffs = new Map();
@@ -213,4 +217,4 @@ function maxError(spoolRows, truthRows) {
   return { maxMetres: max, compared };
 }
 
-module.exports = { decompress, rowsFromSegment, readRun, stateAt, maxError, correctTime, decodeField };
+module.exports = { decompress, rowsFromSegment, readRun, stateAt, maxError, correctTime, decodeField, applyHandoffs };

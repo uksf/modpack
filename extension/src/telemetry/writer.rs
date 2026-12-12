@@ -1,24 +1,61 @@
 use super::*;
 
-pub(super) fn writer_main(rx: Receiver<Msg>, place: (PathBuf, identity::Slot), run_id: String, producer_id: String, role: String, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
-    let (root, slot) = place;
-    let mut session = match spool::Session::open(&root, &slot, &run_id, &producer_id, &role, spool::Limits::for_role(&role)) {
-        Ok(session) => session,
+pub(super) struct Start {
+    pub root: PathBuf,
+    pub slot: identity::Slot,
+    pub run: String,
+    pub producer: String,
+    pub role: String,
+    pub runtime_id: u64,
+}
+
+pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
+    let Start { root, slot, run, producer, role, runtime_id } = start;
+    let mut session = match spool::Session::open(&root, &slot, &run, &producer, &role, spool::Limits::for_role(&role)) {
+        Ok(mut session) => {
+            if let Some(lock) = session.take_lock() {
+                owner::adopt(session.slot_dir().to_path_buf(), lock);
+            }
+            session
+        }
         Err(error) => {
             shared.set_state("error");
             let _ = ready.send(Err(error.to_string()));
             return;
         }
     };
-    session.mark_bound();
+    let _active = owner::Active::hold(session.producer_dir());
     upload::bind_owner(&root, &slot, &role);
-    delivery::reset();
+    delivery::clear_runtime(runtime_id);
     shared.set_state("open");
     let _ = ready.send(Ok(()));
     let mut applied = 0_u64;
     loop {
-        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() {
+        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() {
             break;
+        }
+        if session.has_deferred() {
+            match session.poll(std::time::Instant::now()) {
+                Ok(()) => {}
+                Err(error) if disk::is_inventory(&error) => {
+                    if shared.seal.load(Ordering::Relaxed) && rx.is_empty() {
+                        session.refuse_deferred();
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+                Err(error) => {
+                    log::error!("telemetry poll failed: {error}");
+                    shared.set_state("error");
+                    return;
+                }
+            }
+            note_dropped(&shared, session.dropped(), &mut applied);
+            publish(&session, &shared);
+            if session.has_deferred() {
+                continue;
+            }
         }
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(Msg::Batch { stamp, rows }) => {
@@ -43,14 +80,14 @@ pub(super) fn writer_main(rx: Receiver<Msg>, place: (PathBuf, identity::Slot), r
         }
         note_dropped(&shared, session.dropped(), &mut applied);
         publish(&session, &shared);
-        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() {
+        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() {
             break;
         }
     }
     match session.seal() {
         Ok(done) => {
             if done.segments > 0 {
-                delivery::expect(&run_id, &producer_id, done.seg_no, &done.sha256);
+                delivery::expect_runtime(runtime_id, &run, &producer, done.seg_no, &done.sha256);
             }
             note_dropped(&shared, done.dropped, &mut applied);
             *shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = done.sha256;

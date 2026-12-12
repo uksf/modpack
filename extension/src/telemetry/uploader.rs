@@ -13,6 +13,7 @@ const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), 
 struct Hold {
     until: Instant,
     step: usize,
+    reason: String,
 }
 
 pub enum Tick {
@@ -105,6 +106,7 @@ impl Uploader {
                 return Tick::Waiting(now + Duration::from_secs(2));
             }
         };
+        self.forget_left(&jobs);
         self.pending = jobs.len() as u64;
         if self.base_url.is_empty() {
             self.last_error = "no base url".to_string();
@@ -154,23 +156,38 @@ impl Uploader {
                     acted = true;
                 }
                 Outcome::Conflict => {
-                    self.arm_file(&job.path, now);
-                    self.last_error = "http 409".to_string();
+                    self.arm_file(&job.path, now, "http 409");
                     acted = true;
                 }
                 Outcome::Retry { error } => {
-                    self.arm_file(&job.path, now);
-                    self.last_error = clip(&error);
+                    self.arm_file(&job.path, now, &error);
                     acted = true;
                 }
             }
         }
+        self.publish_error();
         if acted {
             Tick::Progress
         } else if let Some(until) = waiting {
             Tick::Waiting(until)
         } else {
             Tick::Idle
+        }
+    }
+
+    fn forget_left(&mut self, jobs: &[queue::Job]) {
+        let live: std::collections::HashSet<_> = jobs.iter().map(|job| job.path.clone()).collect();
+        self.holds.retain(|path, _| live.contains(path));
+    }
+
+    fn publish_error(&mut self) {
+        if let Some(reason) = self.holds.values().find(|hold| !hold.reason.is_empty()).map(|hold| hold.reason.clone()) {
+            self.last_error = reason;
+            return;
+        }
+        if self.rejected.is_empty() {
+            self.last_error.clear();
+            self.auth_failed = false;
         }
     }
 
@@ -185,19 +202,17 @@ impl Uploader {
     fn finish_ack(&mut self) {
         self.acknowledged += 1;
         self.pending = self.pending.saturating_sub(1);
-        if self.rejected.is_empty() {
-            self.last_error.clear();
-            self.auth_failed = false;
-        }
         self.backoff_index = 0;
         self.not_before = Instant::now();
     }
 
-    fn arm_file(&mut self, path: &Path, now: Instant) {
+    fn arm_file(&mut self, path: &Path, now: Instant, reason: &str) {
         let step = self.holds.get(path).map(|hold| hold.step).unwrap_or(0);
         let delay = BACKOFF[step.min(BACKOFF.len() - 1)];
         let next = if step + 1 < BACKOFF.len() { step + 1 } else { step };
-        self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next });
+        let reason = clip(reason);
+        self.last_error = reason.clone();
+        self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next, reason });
     }
 }
 

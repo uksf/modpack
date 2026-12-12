@@ -43,14 +43,6 @@ pub fn create_exclusive(path: &Path) -> io::Result<File> {
     }
 }
 
-pub fn finish_barrier(path: &Path) -> io::Result<()> {
-    OpenOptions::new().read(true).write(true).open(path)?.sync_all()?;
-    if let Some(dir) = path.parent() {
-        super::disk::fsync_dir(dir)?;
-    }
-    Ok(())
-}
-
 pub fn set_mtime(path: &Path, mtime: SystemTime) -> io::Result<()> {
     File::options().write(true).open(path)?.set_modified(mtime)
 }

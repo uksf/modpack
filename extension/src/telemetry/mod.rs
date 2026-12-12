@@ -36,6 +36,10 @@ mod fix_tests;
 mod proof_writer_tests;
 
 #[cfg(test)]
+#[path = "f3_tests.rs"]
+mod f3_tests;
+
+#[cfg(test)]
 #[path = "proof_upload_tests.rs"]
 mod proof_upload_tests;
 
@@ -94,10 +98,13 @@ impl Shared {
 }
 
 struct Runtime {
+    id: u64,
     tx: Sender<Msg>,
     shared: Arc<Shared>,
     dir: PathBuf,
 }
+
+static NEXT_RUNTIME: AtomicU64 = AtomicU64::new(1);
 
 static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
 
@@ -134,28 +141,46 @@ pub fn telemetry_open(run_id: Raw, producer_id: producer_id::ProducerId, role: R
         if runtime.dir == dir && state == "open" {
             return "ok".to_string();
         }
-        if runtime.dir == dir && state == "sealing" {
+        if state != "sealed" && state != "error" {
+            if state == "open" {
+                runtime.shared.set_state("sealing");
+                runtime.shared.seal.store(true, Ordering::Relaxed);
+            }
             return "error: busy".to_string();
         }
-        runtime.shared.seal.store(true, Ordering::Relaxed);
     }
+    let runtime_id = NEXT_RUNTIME.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = bounded(CHANNEL_CAP);
     let (ready_tx, ready_rx) = bounded(1);
     let shared = Arc::new(Shared::new());
     let thread_shared = Arc::clone(&shared);
     let thread_root = root;
     let run = run_id.0.clone();
-    let producer = producer_name;
+    let producer = producer_name.clone();
     let role_name = role.0.clone();
-    std::thread::spawn(move || writer::writer_main(rx, (thread_root, slot), run, producer, role_name, thread_shared, ready_tx));
+    let start = writer::Start { root: thread_root, slot, run, producer, role: role_name, runtime_id };
+    std::thread::spawn(move || writer::writer_main(rx, start, thread_shared, ready_tx));
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(())) => {
-            *guard = Some(Runtime { tx, shared, dir });
+            *guard = Some(Runtime { id: runtime_id, tx, shared, dir });
             "ok".to_string()
         }
         Ok(Err(error)) => format!("error: {error}"),
         Err(_) => "error: timeout".to_string(),
     }
+}
+
+pub(super) fn flush_current() -> String {
+    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(runtime) = guard.as_ref() else { return delivery::flush_body() };
+    let id = runtime.id;
+    let state = runtime.shared.state();
+    drop(guard);
+    let body = delivery::flush_for(id);
+    if !body.is_empty() || state == "open" || state == "sealing" {
+        return body;
+    }
+    delivery::flush_body()
 }
 
 pub fn telemetry(stamp: Raw, rows: Raw) -> String {

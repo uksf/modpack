@@ -31,8 +31,20 @@ pub fn is_inventory(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|inner| inner.is::<Inventory>())
 }
 
+pub fn as_inventory(error: io::Error) -> io::Error {
+    if is_inventory(&error) { error } else { inventory(error) }
+}
+
 fn inventory(error: io::Error) -> io::Error {
     io::Error::new(error.kind(), Inventory)
+}
+
+pub fn absent(path: &Path) -> io::Result<bool> {
+    match fs::metadata(path) {
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn fsync_dir(dir: &Path) -> io::Result<()> {
@@ -73,8 +85,11 @@ pub fn through_last_newline(bytes: &[u8]) -> &[u8] {
 }
 
 pub fn tree_bytes(dir: &Path) -> io::Result<u64> {
-    if !dir.exists() {
-        return Ok(0);
+    match fs::metadata(dir) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(inventory(error)),
+        Ok(meta) if !meta.is_dir() => return Err(inventory(io::Error::other("not a directory"))),
+        Ok(_) => {}
     }
     let mut total = 0_u64;
     let mut stack = vec![dir.to_path_buf()];
@@ -125,11 +140,8 @@ pub fn seal_open(open: &Path) -> io::Result<Sealed> {
 
 fn publish_open(open: &Path, drop_empty: bool) -> io::Result<Option<Sealed>> {
     let dest = seg_path(open)?;
-    if dest.exists() {
-        super::publish::finish_barrier(&dest)?;
-        let sealed = sealed_from(&dest)?;
-        fs::remove_file(open)?;
-        return Ok(Some(sealed));
+    if !absent(&dest)? {
+        return republish(open, &dest);
     }
     let source_mtime = fs::metadata(open)?.modified().ok();
     let raw = fs::read(open)?;
@@ -141,23 +153,40 @@ fn publish_open(open: &Path, drop_empty: bool) -> io::Result<Option<Sealed>> {
         }
         return Err(io::Error::other("empty segment"));
     }
-    let tmp = temp_for(&dest);
+    let sealed = write_gzip(kept, &dest, source_mtime, false)?;
+    fs::remove_file(open)?;
+    Ok(Some(sealed))
+}
+
+fn republish(open: &Path, dest: &Path) -> io::Result<Option<Sealed>> {
+    let source_mtime = fs::metadata(open)?.modified().ok();
+    let raw = fs::read(open)?;
+    let kept = through_last_newline(&raw);
+    if kept.is_empty() {
+        return Err(io::Error::other("empty segment"));
+    }
+    let sealed = write_gzip(kept, dest, source_mtime, true)?;
+    fs::remove_file(open)?;
+    Ok(Some(sealed))
+}
+
+fn write_gzip(bytes: &[u8], dest: &Path, mtime: Option<std::time::SystemTime>, replace: bool) -> io::Result<Sealed> {
+    let tmp = temp_for(dest);
     let _ = fs::remove_file(&tmp);
-    if let Err(error) = gzip_bytes(kept, &tmp) {
+    if let Err(error) = gzip_bytes(bytes, &tmp) {
         let _ = fs::remove_file(&tmp);
         return Err(error);
     }
-    if let Some(mtime) = source_mtime {
+    if let Some(mtime) = mtime {
         super::publish::set_mtime(&tmp, mtime)?;
     }
     let sealed = sealed_from(&tmp)?;
-    if let Err(error) = super::publish::durable_rename(&tmp, &dest) {
+    let published = if replace { super::publish::durable_replace(&tmp, dest) } else { super::publish::durable_rename(&tmp, dest) };
+    if let Err(error) = published {
         let _ = fs::remove_file(&tmp);
         return Err(error);
     }
-    super::publish::finish_barrier(&dest)?;
-    fs::remove_file(open)?;
-    Ok(Some(Sealed { path: dest, ..sealed }))
+    Ok(Sealed { path: dest.to_path_buf(), ..sealed })
 }
 
 fn sealed_from(path: &Path) -> io::Result<Sealed> {
@@ -175,7 +204,7 @@ pub fn gunzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
 
 fn gzip_bytes(bytes: &[u8], dest: &Path) -> io::Result<()> {
     let output = File::create(dest)?;
-    let mut encoder = GzBuilder::new().mtime(0).write(output, Compression::default());
+    let mut encoder = GzBuilder::new().mtime(0).operating_system(255).write(output, Compression::default());
     encoder.write_all(bytes)?;
     let output = encoder.finish()?;
     output.sync_all()?;
@@ -193,7 +222,7 @@ fn seg_path(open: &Path) -> io::Result<PathBuf> {
 }
 
 fn collect_opens(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
-    if !dir.exists() {
+    if absent(dir)? {
         return Ok(());
     }
     for entry in fs::read_dir(dir)? {
