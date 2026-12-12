@@ -51,6 +51,10 @@ GVAR(captureEventHandlers) = [];
 }] call GVAR(captureRegisterOne);
 ["ace_explosives_defuse", {
     params ["_explosive", "_unit"];
-    if (local _unit) then {[17, [netId _unit, netId _explosive, typeOf _explosive]] call FUNC(eventEmit)};
+    if (local _unit) then {
+        private _class = typeOf _explosive;
+        [17, [netId _unit, netId _explosive, _class]] call FUNC(eventEmit);
+        [_class, "CfgVehicles"] call FUNC(captureClass);
+    };
 }] call GVAR(captureRegisterOne);
 };

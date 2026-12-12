@@ -12,6 +12,7 @@
         call uksf_telemetry_fnc_captureFrame
 */
 private _now = diag_tickTime;
+[_now] call FUNC(captureAdopt);
 {
     _x params ["_entries", "_interval"];
     private _count = count _entries;
@@ -22,8 +23,7 @@ private _now = diag_tickTime;
         _entry params ["_unit", "_due", "_previous"];
         if (!isNull _unit && {local _unit} && {alive _unit}) then {
             private _late = _previous >= 0 && {_now - _previous > 1.5 * _interval};
-            private _utc = systemTimeUTC;
-            private _stamp = [(_utc select 3) * 3600 + (_utc select 4) * 60 + (_utc select 5), _utc select 6];
+            private _stamp = call FUNC(captureStamp);
             if (_unit isKindOf "CAManBase" && {!isNull objectParent _unit}) then {
                 [_entry, _now, _stamp] call FUNC(captureMounted);
             } else {

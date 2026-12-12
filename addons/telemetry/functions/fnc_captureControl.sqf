@@ -31,6 +31,9 @@ private _state = [_mode, netId _target];
 if (isNil QGVAR(controlSeen)) then {
     GVAR(controlSeen) = true;
     GVAR(controlState) = _state;
+    if (_mode > 0) then {
+        [28, [netId player, netId _target, _mode]] call FUNC(eventEmit);
+    };
 };
 private _previous = missionNamespace getVariable [QGVAR(controlState), []];
 if (_state isEqualTo _previous) exitWith {};

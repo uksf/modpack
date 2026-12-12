@@ -16,7 +16,7 @@ diag_log format ["[CAPTURESPEC] run %1", missionNamespace getVariable ["uksf_tel
 private _wide = [];
 for "_i" from 1 to 40 do {_wide pushBack _i};
 [1, _wide] call uksf_telemetry_fnc_eventEmit;
-[2, ["probeNest", ["pelvis", "head"]]] call uksf_telemetry_fnc_eventEmit;
+[39, ["probeNest", ["pelvis", "head"]]] call uksf_telemetry_fnc_eventEmit;
 
 private _group = createGroup west;
 _group setVariable ["acex_headless_blacklist", true, true];
@@ -97,6 +97,7 @@ sleep 1;
 _gunner moveOut _vehicle;
 _rider moveOut _vehicle;
 sleep 1;
+call compile preprocessFileLineNumbers "capturespec_twin.sqf";
 private _shooter = _group createUnit ["B_Soldier_F", [14660, 16740, 0], [], 0, "NONE"];
 _shooter disableAI "AUTOTARGET";
 _shooter disableAI "TARGET";

@@ -60,13 +60,27 @@ function decodeField(text) {
   return text;
 }
 
+function stampValue(parts) {
+  const numbers = parts.map(Number);
+  if (numbers.length === 5 && numbers.every(Number.isFinite) && numbers[0] >= 1970 && numbers[1] >= 1 && numbers[1] <= 12 && numbers[2] >= 1 && numbers[2] <= 31 && numbers[3] >= 0 && numbers[3] <= 86399 && numbers[4] >= 0 && numbers[4] <= 999) {
+    return { ms: Date.UTC(numbers[0], numbers[1] - 1, numbers[2]) + numbers[3] * 1000 + numbers[4], absolute: true };
+  }
+  if (numbers.length === 1) return { ms: numbers[0], absolute: false };
+  if (numbers.length === 2) return { ms: numbers[0] * 1000 + numbers[1], absolute: false };
+  return { ms: ((numbers[0] * 60 + numbers[1]) * 60 + numbers[2]) * 1000 + (numbers[3] || 0), absolute: false };
+}
+
 function correctTime(rows) {
   let extra = 0;
   let prev = null;
   for (const row of rows) {
+    const offset = row.clockOffsetMs || 0;
+    if (row.absolute) {
+      row.t = row.stamp + offset;
+      continue;
+    }
     const openedMs = row.openedMs || 0;
     const openedDay = Math.floor(openedMs / DAY_MS) * DAY_MS;
-    const offset = row.clockOffsetMs || 0;
     if (prev && openedDay !== prev.openedDay) extra = 0;
     if (prev && openedDay === prev.openedDay && row.stamp < prev.stamp - HALF_DAY_MS) extra += DAY_MS;
     row.t = openedDay + row.stamp + extra + offset;
@@ -87,13 +101,10 @@ function rowsFromSegment(file) {
     const payload = buf.subarray(cursor + 8, cursor + 8 + len);
     cursor += 8 + len;
     const text = decompress(payload).toString('utf8');
-    let stamp = null;
+    let stamp = { ms: null, absolute: false };
     for (const line of text.split('\n')) {
       if (line.startsWith('S\t')) {
-        const parts = line.split('\t').slice(1).map(Number);
-        if (parts.length === 1) stamp = parts[0];
-        else if (parts.length === 2) stamp = parts[0] * 1000 + parts[1];
-        else stamp = ((parts[0] * 60 + parts[1]) * 60 + parts[2]) * 1000 + parts[3];
+        stamp = stampValue(line.split('\t').slice(1));
       }
       if (line.startsWith('R\t')) {
         const raw = line.split('\t');
@@ -101,7 +112,7 @@ function rowsFromSegment(file) {
         const fields = raw.slice(2).map(decodeField);
         const num = (value) => typeof value === 'number' ? value : (typeof value === 'string' && value !== '' ? +value : NaN);
         rows.push({
-          stamp, openedMs: header.openedMs,
+          stamp: stamp.ms, absolute: stamp.absolute, openedMs: header.openedMs,
           kind: Number.isFinite(numericKind) ? numericKind : raw[1],
           id: typeof fields[0] === 'string' ? fields[0] : raw[2],
           fields,
@@ -217,4 +228,4 @@ function maxError(spoolRows, truthRows) {
   return { maxMetres: max, compared };
 }
 
-module.exports = { decompress, rowsFromSegment, readRun, stateAt, maxError, correctTime, decodeField, applyHandoffs };
+module.exports = { decompress, rowsFromSegment, readRun, stateAt, maxError, correctTime, stampValue, decodeField, applyHandoffs };

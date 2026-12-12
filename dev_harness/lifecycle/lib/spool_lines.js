@@ -9,10 +9,7 @@ function dirs(dir) {
 }
 
 function stampFrom(parts) {
-  const numbers = parts.map(Number);
-  if (numbers.length === 1) return numbers[0];
-  if (numbers.length === 2) return numbers[0] * 1000 + numbers[1];
-  return ((numbers[0] * 60 + numbers[1]) * 60 + numbers[2]) * 1000 + (numbers[3] || 0);
+  return spool.stampValue(parts);
 }
 
 function rowFrom(line, stamp, openedMs, clockOffsetMs) {
@@ -21,7 +18,8 @@ function rowFrom(line, stamp, openedMs, clockOffsetMs) {
   const fields = raw.slice(2).map(spool.decodeField);
   const num = (value) => value !== undefined && value !== '' && Number.isFinite(+value) ? +value : NaN;
   return {
-    stamp,
+    stamp: stamp && stamp.ms,
+    absolute: !!(stamp && stamp.absolute),
     openedMs,
     clockOffsetMs,
     kind: Number.isFinite(numericKind) ? numericKind : raw[1],
@@ -44,7 +42,7 @@ function rowsFromLines(plain, bytes) {
   let role = '';
   let openedMs = 0;
   let clockOffsetMs = 0;
-  let stamp = null;
+  let stamp = { ms: null, absolute: false };
   const rows = [];
   for (const line of text.split('\n')) {
     if (line.startsWith('H\t')) {

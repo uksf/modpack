@@ -154,6 +154,23 @@ pub(crate) fn whole_number(value: &Value) -> Option<u32> {
     head.parse().ok()
 }
 
+pub fn dated_parts(stamp: &str) -> Option<[String; 5]> {
+    let mut parser = Parser::new(stamp);
+    let Value::Arr(items) = parser.parse()? else { return None };
+    if items.len() != 5 {
+        return None;
+    }
+    let year = whole_number(&items[0])?;
+    let month = whole_number(&items[1])?;
+    let day = whole_number(&items[2])?;
+    let seconds = whole_number(&items[3])?;
+    let millis = whole_number(&items[4])?;
+    if year < 1970 || !(1..=12).contains(&month) || !(1..=31).contains(&day) || seconds > 86_399 || millis > 999 {
+        return None;
+    }
+    Some([year, month, day, seconds, millis].map(|part| part.to_string()))
+}
+
 pub fn stamp_parts(stamp: &str) -> [String; 4] {
     let mut parser = Parser::new(stamp);
     if let Some(Value::Arr(items)) = parser.parse() {

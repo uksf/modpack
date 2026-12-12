@@ -17,8 +17,7 @@ private _entry = [_unit, 0, -1, "", -1, []];
     private _found = (_x select 0) findIf {(_x select 0) isEqualTo _unit};
     if (_found >= 0) exitWith {_entry = (_x select 0) select _found};
 } forEach GVAR(captureRings);
-private _utc = systemTimeUTC;
-private _stamp = [(_utc select 3) * 3600 + (_utc select 4) * 60 + (_utc select 5), _utc select 6];
+private _stamp = call FUNC(captureStamp);
 if (_unit isKindOf "CAManBase" && {!isNull objectParent _unit}) exitWith {
     [_entry, diag_tickTime, _stamp, true] call FUNC(captureMounted);
 };

@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readRun } = require('./lib/spool');
+const { joinShots, chronologicalSpan } = require('./lib/capture_checks');
 
 function azimuth(x, y) {
   return Math.atan2(+x, +y) * 180 / Math.PI;
@@ -46,7 +47,7 @@ module.exports = {
           producers.push(producer);
         }
       }
-      const rows = producers.flatMap(producer => producer.rows);
+      const rows = producers.flatMap(producer => producer.rows.map(row => Object.assign(row, { producerId: producer.producerId })));
       const of = (kind, id) => rows.filter(row => row.kind === kind && (id === undefined || row.fields[0] === id || row.id === id));
       const probe = id => rows.find(row => row.fields[0] === id);
       run.check('T-F1 three-field row', probe('probe3') && probe('probe3').fields.length === 3, JSON.stringify(probe('probe3') && probe('probe3').fields));
@@ -98,12 +99,19 @@ module.exports = {
         turretTurns.push(turn(azimuth(turrets[i - 1].fields[4], turrets[i - 1].fields[5]), azimuth(turrets[i].fields[4], turrets[i].fields[5])));
       }
       run.check('T-41 turret traverse of about 90 degrees', turretTurns.some(delta => delta >= 70 && delta <= 110), turretTurns.map(delta => delta.toFixed(1)).join(','));
+      const twin = text.match(/\[CAPTURESPEC\] twin (\S+) (\[[^\]]*\]) ([^\s]+) ([^\s]+) ([^\s]+) (\[[^\]]*\]) ([^\s]+) ([^\s]+) ([^\s]+)/);
+      const twinWeapon = text.match(/\[CAPTURESPEC\] twinWeapon (\S+) (\S+)/);
+      const twinRows = twin ? rows.filter(row => row.kind === 41 && row.fields[0] === twin[1]) : [];
+      const twinAim = (path) => twinRows.filter(row => JSON.stringify(row.fields[1]) === path).at(-1);
+      const close = (row, x, y, z) => row && Math.hypot(num(row.fields[4]) - x, num(row.fields[5]) - y, num(row.fields[6]) - z) < 0.2;
+      const left = twin && twinAim(twin[2]);
+      const right = twin && twinAim(twin[6]);
+      const apart = left && right && Math.abs(num(left.fields[4]) * num(right.fields[4]) + num(left.fields[5]) * num(right.fields[5]) + num(left.fields[6]) * num(right.fields[6])) < 0.4;
+      run.check('T-41b same weapon class on two turret paths aims apart', !!twin && twinWeapon && twinWeapon[1] === twinWeapon[2] && close(left, +twin[3], +twin[4], +twin[5]) && close(right, +twin[7], +twin[8], +twin[9]) && apart, twin ? `${twin[0]} ${JSON.stringify(left && left.fields)} ${JSON.stringify(right && right.fields)}` : 'no twin log');
       const shots = rows.filter(row => row.kind === 1 && row.fields.length < 20);
       run.check('T-1 shot row has weapon, empty-or-muzzle, ammo and a near origin', shots.some(row => row.fields[2] && row.fields[6] && Math.abs(num(row.fields[7])) > 0), JSON.stringify(shots[0] && shots[0].fields));
-      const shotSeqs = new Set(shots.map(row => String(row.fields[1])));
-      const hits = rows.filter(row => (row.kind === 2 || row.kind === 3) && shotSeqs.has(String(row.fields[0])));
-      const orphans = rows.filter(row => (row.kind === 2 || row.kind === 3) && /^\d+:\d+$/.test(String(row.fields[0])) && !shotSeqs.has(String(row.fields[0])));
-      run.check('T-J2 hit sequence joins a shot and is not 0:0', orphans.length === 0 && hits.every(row => String(row.fields[0]) !== '0') && shots.every(row => String(row.fields[1]) !== '0'), `hits=${hits.length} orphans=${orphans.length}`);
+      const joined = joinShots(rows);
+      run.check('T-J2 hit sequence joins a shot and is not 0:0', joined.ok, `hits=${joined.hits} orphans=${joined.orphans}`);
       const existing = rows.filter(row => row.kind === 21 && row.fields[0] === 'cap_spec_existing');
       run.check('T-21a one kind 21 for a marker that existed at start', existing.length === 1, String(existing.length));
       const created = rows.filter(row => row.kind === 21 && row.fields[0] === 'cap_spec_a');
@@ -157,7 +165,7 @@ module.exports = {
       const clock = timeLog && rows.find(row => row.kind === 37 && row.fields.length === 7 && sameNum(row.fields[5], timeLog[1]) && sameNum(row.fields[0], timeLog[2]));
       run.check('T-37 mission time', !!clock, JSON.stringify(clock ? clock.fields : rows.filter(row => row.kind === 37).map(row => row.fields)));
       const sizeLog = text.match(/\[CAPTURESPEC\] size ([^\s"]+) ([^\s"]+)/);
-      const spanMs = rows.length >= 2 ? rows[rows.length - 1].t - rows[0].t : 0;
+      const spanMs = chronologicalSpan(rows);
       const hours = spanMs / 3600000;
       const bytes = producers.reduce((sum, producer) => sum + producer.bytes, 0);
       const shotCount = rows.filter(row => row.kind === 1 && row.fields.length < 20).length;

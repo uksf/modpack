@@ -51,6 +51,7 @@ GVAR(captureNextWeather) = diag_tickTime;
 GVAR(lastWeather) = [];
 GVAR(captureNextFps) = diag_tickTime + 10;
 GVAR(captureNextControl) = diag_tickTime;
+GVAR(captureNextAdopt) = 0;
 GVAR(captureWatched) = [];
 GVAR(captureProjectiles) = [];
 GVAR(captureLastFlush) = diag_tickTime;
@@ -65,7 +66,7 @@ if (_role isEqualTo "server") then {
     [26, [_producerId, clientOwner, "", "__SERVER__", "server"]] call FUNC(eventEmit);
 };
 if (hasInterface) then {
-    ["unit", {
+    GVAR(captureZeusHandler) = ["unit", {
         params ["_newUnit"];
         if (isNull _newUnit) exitWith {};
         if (_newUnit isEqualTo player) then {
