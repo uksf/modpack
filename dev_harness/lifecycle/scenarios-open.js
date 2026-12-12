@@ -1,5 +1,6 @@
 const fs = require('fs'), path = require('path');
 const { isRunning } = require('./lib/arma');
+const { oldEventWindow } = require('./lib/open-checks');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -18,11 +19,11 @@ const SCENARIOS = {
     description: 'Player and HC shutdown: no seal on the old event, seal on drain, one player kick, HC stays, bare 2xx is unconfirmed',
     scenario: { objects: 5, headlessClients: 1, player: true, sealProbe: true },
     async run(run, ctx) {
-      const cleared = await run.logs.server.waitFor(/\[LC-OPEN\] old-event-clear/, 180e3);
-      run.check('old shutdown event window closed', !!cleared);
-      const serverBefore = run.logs.server.text().split('[LC-OPEN] old-event-clear')[0];
+      await run.logs.server.waitFor(/\[LC-OPEN\] old-event-clear/, 180e3);
       const clientBefore = run.player && run.player.rpt ? fs.readFileSync(run.player.rpt, 'latin1') : '';
-      run.check('no seal on the old shutdown event', !/seal begin/.test(serverBefore) && !/seal begin/.test(clientBefore));
+      const window = oldEventWindow(run.logs.server.text(), clientBefore);
+      run.check('old shutdown event window closed', window.closed);
+      run.check('no seal on the old shutdown event', window.noSeal);
       await run.stop();
       const drain = await run.logs.server.waitFor(/\[LC\] phase drain \S+ shutdown 45 30/, 120e3);
       run.check('drain waits for participants up to 45 s', !!drain, drain && drain[0]);
