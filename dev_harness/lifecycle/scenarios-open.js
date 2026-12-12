@@ -28,7 +28,8 @@ const SCENARIOS = {
       run.check('drain waits for participants up to 45 s', !!drain, drain && drain[0]);
       const sealed = await waitLog(run.logs.server, /\[UKSF telemetry\] seal begin/, 60e3);
       const clientAfter = run.player && run.player.rpt ? fs.readFileSync(run.player.rpt, 'latin1') : '';
-      run.check('seal starts on phase drain', !!sealed || /seal begin/.test(clientAfter));
+      if (run.player && run.player.rpt) fs.copyFileSync(run.player.rpt, path.join(ctx.out, 'client.rpt'));
+      run.check('seal starts on phase drain', !!sealed && /seal begin/.test(clientAfter));
       const ready = await run.logs.server.waitFor(/\[LC\] playerReady telemetry (\S+)/, 90e3);
       run.check('matching receipt sends playerReady', !!ready, ready && ready[1]);
       const kicks = await waitLog(run.logs.server, /\[LC\] kick /, 90e3);

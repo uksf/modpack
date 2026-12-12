@@ -72,7 +72,7 @@ function findRpt(paths, since) {
   child.unref();
   fs.writeFileSync(path.join(out, 'pid'), String(pid));
   console.log(`server ${pid} stub ${stub.url} mission ${mission}`);
-  const deadline = Date.now() + (opts.mode === 'cap' ? 180e3 : 150e3);
+  const deadline = Date.now() + (opts.mode === 'cap' ? 240e3 : 150e3);
   let rpt = null;
   let text = '';
   try {

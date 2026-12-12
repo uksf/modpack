@@ -27,9 +27,12 @@ if (!isServer) exitWith {};
     };
     if (_mode == "cap") then {
         [{
-            params ["_box"];
-            if (isNull _box) exitWith {};
-            uksf_persistence_saveObjectQueue pushBack _box;
+            params ["_args"];
+            _args params ["_box"];
+            if (isNull _box) exitWith { [_this select 1] call CBA_fnc_removePerFrameHandler };
+            for "_i" from 1 to 2000 do {
+                uksf_persistence_saveObjectQueue pushBack _box;
+            };
         }, 0, [_box]] call CBA_fnc_addPerFrameHandler;
     };
     private _lifecycle = !isNil "uksf_lifecycle_fnc_request";
