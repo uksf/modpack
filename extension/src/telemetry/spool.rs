@@ -1,0 +1,91 @@
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use super::disk;
+use super::identity::Slot;
+use super::lock::SlotLock;
+pub use super::spool_types::Limits;
+
+#[path = "spool_seal.rs"]
+mod seal;
+#[path = "spool_push.rs"]
+mod push;
+#[path = "spool_write.rs"]
+mod write;
+
+pub struct Session {
+    pub(in crate::telemetry::spool) dir: PathBuf,
+    pub(in crate::telemetry::spool) slot_dir: PathBuf,
+    pub(in crate::telemetry::spool) run_id: String,
+    pub(in crate::telemetry::spool) producer_id: String,
+    pub(in crate::telemetry::spool) role: String,
+    pub(in crate::telemetry::spool) limits: Limits,
+    lock: Option<SlotLock>,
+    pub(in crate::telemetry::spool) file: Option<std::fs::File>,
+    pub(in crate::telemetry::spool) seg_no: u32,
+    pub(in crate::telemetry::spool) opened: Option<Instant>,
+    pub(in crate::telemetry::spool) last_block: Instant,
+    pub(in crate::telemetry::spool) last_sync: Instant,
+    pub(in crate::telemetry::spool) buf: Vec<u8>,
+    pub(in crate::telemetry::spool) pending_rows: u64,
+    pub(in crate::telemetry::spool) segment_rows: u64,
+    pub(in crate::telemetry::spool) rows: u64,
+    pub(in crate::telemetry::spool) bytes: u64,
+    pub(in crate::telemetry::spool) segments: u64,
+    pub(in crate::telemetry::spool) dropped: u64,
+    pub(in crate::telemetry::spool) sha256: String,
+    pub(in crate::telemetry::spool) planned_header: Option<String>,
+    pub(in crate::telemetry::spool) deferred: Vec<(String, String)>,
+}
+
+impl Session {
+    pub fn open(root: &Path, slot: &Slot, run_id: &str, producer_id: &str, role: &str, limits: Limits) -> io::Result<Self> {
+        let slot_dir = super::identity::slot_dir(root, slot);
+        let lock = if super::owner::owns(&slot_dir) { None } else { Some(SlotLock::acquire(&slot_dir)?) };
+        disk::seal_leftovers(&slot_dir)?;
+        let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
+        disk::ensure_dir(&dir)?;
+        super::retain::retire_released(&slot_dir, &dir)?;
+        let now = Instant::now();
+        Ok(Self {
+            dir,
+            slot_dir,
+            run_id: run_id.to_string(),
+            producer_id: producer_id.to_string(),
+            role: role.to_string(),
+            limits,
+            lock,
+            file: None,
+            seg_no: 0,
+            opened: None,
+            last_block: now,
+            last_sync: now,
+            buf: Vec::new(),
+            pending_rows: 0,
+            segment_rows: 0,
+            rows: 0,
+            bytes: 0,
+            segments: 0,
+            dropped: 0,
+            sha256: String::new(),
+            planned_header: None,
+            deferred: Vec::new(),
+        })
+    }
+
+    pub fn take_lock(&mut self) -> Option<SlotLock> {
+        self.lock.take()
+    }
+
+    pub fn producer_dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn slot_dir(&self) -> &Path {
+        &self.slot_dir
+    }
+}
+
+#[cfg(test)]
+pub use write::fail_next_body_write;

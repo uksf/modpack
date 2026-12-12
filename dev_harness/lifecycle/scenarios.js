@@ -80,7 +80,7 @@ const SCENARIOS = {
       run.check('mission ended', mp);
       const o = order(run, [/Save before mission end: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded/]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
-      const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey) });
+      const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
       run.check('API stored 30 boxes', doc && doc.typeCounts.Box_NATO_Ammo_F === 30, JSON.stringify(doc && doc.typeCounts));
     },
   },
@@ -97,7 +97,7 @@ const SCENARIOS = {
       run.check('restarted mission reloads the 25 saved boxes plus the Eden-ID and in-game boxes from the load event', reloaded && reloaded[1] === 'event' && +reloaded[2] === 27, loads ? loads.join(' | ') : 'no second load');
       const helipads = await run.logs.server.waitForCount(/\[LC\] helipads /, 2, 60e3);
       run.check('a legacy saved copy of a mission object does not load beside the original', helipads && /helipads server [\d.]+ 1$/.test(helipads[1]), helipads ? helipads.join(' | ') : 'no second count');
-      const restartSave = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey) });
+      const restartSave = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
       run.check('API stores the marker with named fields', ((restartSave && restartSave.markerTexts) || []).includes('LC Marker'), JSON.stringify(restartSave && restartSave.markerTexts));
       const markers = await run.logs.server.waitForCount(/\[LC\] markers /, 2, 60e3);
       run.check('restarted mission receives the saved marker from the API in SQF order', markers && /"_USER_DEFINED #0\/990\/1",\[3010\.25,2990\.75,0\],"ICON","hd_dot","Solid",\[1,1\],"ColorRed",1,42\.5,"LC Marker"/.test(markers[1]), markers ? markers.join(' | ') : 'no second marker log');
@@ -163,7 +163,7 @@ const SCENARIOS = {
       run.check('confirmed kill accepted', confirmed.status === 200, `${confirmed.status} ${confirmed.text.slice(0, 160)}`);
       run.check('server and HC processes exit', await run.waitForExit(60e3));
       run.check('API record returns to offline', await run.waitForRecordOffline(60e3), run.phasesSeen().join(' > '));
-      run.check('API stored nothing', !ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey) }));
+      run.check('API stored nothing', !ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) }));
     },
   },
   orphans: {
@@ -194,6 +194,6 @@ const SCENARIOS = {
   },
 };
 
-Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS);
+Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS, require('./scenarios-owner'), require('./scenarios-capture'));
 
 module.exports = { SCENARIOS, fullKey };

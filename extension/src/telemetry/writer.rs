@@ -1,0 +1,155 @@
+use std::time::Duration;
+
+use crossbeam_channel::Receiver;
+
+use super::*;
+
+pub(super) struct Start {
+    pub root: PathBuf,
+    pub slot: identity::Slot,
+    pub run: String,
+    pub producer: String,
+    pub role: String,
+    pub runtime_id: u64,
+}
+
+pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
+    let Start { root, slot, run, producer, role, runtime_id } = start;
+    let mut session = match spool::Session::open(&root, &slot, &run, &producer, &role, spool::Limits::for_role(&role)) {
+        Ok(mut session) => {
+            if let Some(lock) = session.take_lock() {
+                owner::adopt(session.slot_dir().to_path_buf(), lock);
+            }
+            session
+        }
+        Err(error) => {
+            shared.set_state("error");
+            let _ = ready.send(Err(error.to_string()));
+            return;
+        }
+    };
+    let _active = owner::Active::hold(session.producer_dir());
+    upload::bind_owner(&root, &slot, &role);
+    delivery::clear_runtime(runtime_id);
+    shared.set_state("open");
+    let _ = ready.send(Ok(()));
+    let mut applied = 0_u64;
+    let mut seal_faults = 0_u8;
+    loop {
+        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() && session.pending_rows() == 0 {
+            break;
+        }
+        if session.has_deferred() {
+            match session.poll(std::time::Instant::now()) {
+                Ok(()) => {}
+                Err(error) if disk::is_inventory(&error) => {
+                    if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults) {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+                Err(error) => {
+                    log::error!("telemetry poll failed: {error}");
+                    refuse(&shared, &mut session, &rx, &mut applied);
+                    return;
+                }
+            }
+            note_dropped(&shared, session.dropped(), &mut applied);
+            publish(&session, &shared);
+            if session.has_deferred() {
+                continue;
+            }
+        }
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(Msg::Batch { stamp, rows }) => {
+                if let Err(error) = session.push(&stamp, &rows) {
+                    log::error!("telemetry push failed: {error}");
+                    if !disk::is_inventory(&error) {
+                        if !session.has_deferred() {
+                            session.add_dropped(unprocessed(&rows));
+                        }
+                        refuse(&shared, &mut session, &rx, &mut applied);
+                        return;
+                    }
+                }
+            }
+            Ok(Msg::Rotate) => {
+                if let Err(error) = session.cut() {
+                    log::error!("telemetry rotate failed: {error}");
+                }
+            }
+            Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
+            Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+        }
+        if let Err(error) = session.poll(std::time::Instant::now()) {
+            log::error!("telemetry poll failed: {error}");
+            if disk::is_inventory(&error) {
+                if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults) {
+                    return;
+                }
+            } else {
+                refuse(&shared, &mut session, &rx, &mut applied);
+                return;
+            }
+        }
+        note_dropped(&shared, session.dropped(), &mut applied);
+        publish(&session, &shared);
+        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() && session.pending_rows() == 0 {
+            break;
+        }
+    }
+    match session.seal() {
+        Ok(done) => {
+            if done.segments > 0 {
+                delivery::expect_runtime(runtime_id, &run, &producer, done.seg_no, &done.sha256);
+            }
+            note_dropped(&shared, done.dropped, &mut applied);
+            *shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = done.sha256;
+            shared.rows.store(done.rows, Ordering::Relaxed);
+            shared.bytes.store(done.bytes, Ordering::Relaxed);
+            shared.segments.store(done.segments, Ordering::Relaxed);
+            shared.set_state("sealed");
+        }
+        Err(error) => {
+            log::error!("telemetry seal failed: {error}");
+            shared.set_state("error");
+        }
+    }
+}
+
+fn abandon_seal(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, faults: &mut u8) -> bool {
+    if !shared.seal.load(Ordering::Relaxed) {
+        return false;
+    }
+    *faults += 1;
+    if *faults <= 1 {
+        return false;
+    }
+    refuse(shared, session, rx, applied);
+    true
+}
+
+fn refuse(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64) {
+    session.refuse_unwritten();
+    while let Ok(msg) = rx.try_recv() {
+        if let Msg::Batch { rows, .. } = msg {
+            session.add_dropped(unprocessed(&rows));
+        }
+    }
+    note_dropped(shared, session.dropped(), applied);
+    log::error!("telemetry writer refused");
+    shared.set_state("error");
+}
+
+fn unprocessed(rows: &str) -> u64 {
+    let (valid, gaps) = super::frames::chargeable(rows);
+    valid + gaps
+}
+
+pub(super) fn note_dropped(shared: &Shared, dropped: u64, applied: &mut u64) {
+    if dropped > *applied {
+        shared.dropped.fetch_add(dropped - *applied, Ordering::Relaxed);
+        *applied = dropped;
+    }
+}

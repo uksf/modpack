@@ -15,6 +15,7 @@ mod raw;
 #[cfg(windows)]
 mod client_commands;
 mod commands;
+mod telemetry;
 mod config;
 mod delivery;
 mod file_export;
@@ -92,7 +93,16 @@ fn init() -> Extension {
         .command("devRunOpen", commands::dev_run_open)
         .command("devRunChunk", commands::dev_run_chunk)
         .command("devRunLog", commands::dev_run_log)
-        .command("devRunFinish", commands::dev_run_finish);
+        .command("devRunFinish", commands::dev_run_finish)
+        .command("telemetryOpen", telemetry::telemetry_open)
+        .command("telemetry", telemetry::telemetry)
+        .command("telemetrySeal", telemetry::telemetry_seal)
+        .command("telemetryStatus", telemetry::telemetry_status)
+        .command("telemetryToken", telemetry::telemetry_token)
+        .command("telemetryFlush", telemetry::telemetry_flush)
+        .command("telemetryIssueToken", telemetry::telemetry_issue_token)
+        .command("telemetryTokenResult", telemetry::telemetry_token_result)
+        .command("telemetryRotate", telemetry::telemetry_rotate);
     #[cfg(windows)]
     let builder = client_commands::register(builder);
     builder.finish()

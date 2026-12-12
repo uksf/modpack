@@ -49,7 +49,7 @@ function parseArgs(argv) {
 
   const vars = db('vars', { keys: ['SERVER_PATH_PROFILES', 'SERVER_PATH_DEV', 'MISSIONS_PATH', 'SERVER_HEADLESS_NAMES', 'SERVER_COMMAND_PASSWORD'] });
   const ctx = {
-    out, log, db, vars, serverName: 'LifecycleTest', hcNames: String(vars.SERVER_HEADLESS_NAMES).split(',').map(s => s.trim()), gamePort: 2412, serverApiPort: 7100,
+    out, log, db, vars, serverName: 'LifecycleTest', hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: 2412, serverApiPort: 7100,
     modRoot: opts.modRoot ? path.resolve(opts.modRoot) : null,
     uksfPath: path.resolve(opts.uksfPath || (opts.modRoot ? path.join(opts.modRoot, '@uksf') : path.join(__dirname, '..', '..', '.hemttout', 'dev'))),
   };
@@ -66,15 +66,15 @@ function parseArgs(argv) {
   try {
     if (opts.build) build(opts.apiDir, log);
     db('setvar', { key: 'SERVER_COMMAND_PASSWORD', value: 'brexit' });
-    ctx.serverRecord = db('upsert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: 1 });
     ctx.api = new Api({ apiDir: opts.apiDir, port: 5510, out, verifyMode: false, log });
-    await ctx.api.start();
     for (const name of names) {
       const def = SCENARIOS[name];
       const key = `lc_${name.replace(/-/g, '_')}_${Date.now().toString(36)}`;
       const run = new Run(ctx, { name, persistenceKey: key, ...def.scenario });
       log(`=== ${name}: ${def.description}`);
       try {
+        ctx.serverRecord = db('upsert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients });
+        await ctx.api.start();
         await run.launch();
         await def.run(run, ctx);
       } catch (error) {
@@ -82,16 +82,17 @@ function parseArgs(argv) {
       } finally {
         if (!ctx.api.pid) await ctx.api.start().catch(e => log(`API restart failed: ${e.message}`));
         await run.cleanup();
-        if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_VR_${key}` });
+        if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` });
       }
       for (const c of run.checks) log(`  ${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.detail ? ` (${c.detail})` : ''}`);
       results.push({ name, pass: run.checks.length > 0 && run.checks.every(c => c.pass) });
+      ctx.api.stop();
     }
   } finally {
     ctx.api?.stop();
     db('setvar', { key: 'SERVER_COMMAND_PASSWORD', value: originalPassword });
     db('delete-server');
-    fs.rmSync(path.join(vars.MISSIONS_PATH, 'LifecycleTest.VR.pbo'), { force: true });
+    for (const world of new Set(names.map(name => SCENARIOS[name].scenario.world || 'VR'))) fs.rmSync(path.join(vars.MISSIONS_PATH, `LifecycleTest.${world}.pbo`), { force: true });
     dismisser.kill();
     ctx.focusGuard.stop();
     release();

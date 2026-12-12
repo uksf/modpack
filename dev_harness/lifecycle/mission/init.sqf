@@ -1,4 +1,12 @@
 call compile preprocessFileLineNumbers "settings.sqf";
+if (isServer) then {call compile preprocessFileLineNumbers "initServer.sqf"};
+if (lc_ownerCapture isEqualType []) then {[] spawn compile preprocessFileLineNumbers "ownercapture.sqf"};
+if (missionNamespace getVariable ["lc_m5m7", false]) then {[] spawn compile preprocessFileLineNumbers "m5m7.sqf"};
+if (isServer && {missionNamespace getVariable ["lc_stillCheck", false]}) then {call compile preprocessFileLineNumbers "stillcheck.sqf"};
+if (missionNamespace getVariable ["lc_stillCombat", false]) then {[] spawn compile preprocessFileLineNumbers "stillcombat.sqf"};
+if (missionNamespace getVariable ["lc_stillBenchmark", false]) then {[] spawn compile preprocessFileLineNumbers "stillbench.sqf"};
+if (missionNamespace getVariable ["lc_stillNoise", false]) then {[] spawn compile preprocessFileLineNumbers "stillnoise.sqf"};
+if (missionNamespace getVariable ["lc_captureSpec", false]) then {[] spawn compile preprocessFileLineNumbers "capturespec.sqf"};
 
 lc_fnc_freeze = {
     params ["_seconds"];
@@ -41,8 +49,9 @@ if (isServer) then {
     }] call CBA_fnc_addEventHandler;
     ["lc_ready", {
         params ["_role", "_uid", "_name"];
-        if (_role == "hc" && {!isNil "lc_hcReady"}) exitWith {};
-        if (_role == "hc") then {lc_hcReady = true} else {lc_clientReady = time};
+        if (isNil "lc_hcNamesReady") then {lc_hcNamesReady = []};
+        if (_role == "hc" && {_name in lc_hcNamesReady}) exitWith {};
+        if (_role == "hc") then {lc_hcNamesReady pushBack _name; lc_hcReady = true} else {lc_clientReady = time};
         ["remoteReady", format ["%1 %2 %3", _role, _uid, _name]] call lc_fnc_log;
     }] call CBA_fnc_addEventHandler;
     addMissionEventHandler ["PlayerConnected", {
@@ -64,7 +73,7 @@ if (isServer) then {
             ["frame", format ["%1 %2", round diag_fps, round (lc_frameMax * 1000)]] call lc_fnc_log;
             lc_frameMax = 0;
             lc_frameReport = _now + 2;
-            if (isNil "lc_hcReady") then {
+            if (count (missionNamespace getVariable ["lc_hcNamesReady", []]) < lc_headlessClients) then {
                 private _targets = ((allUsers apply {getUserInfo _x}) select {_x select 7}) apply {_x select 1};
                 {_targets pushBackUnique owner _x} forEach ((entities "HeadlessClient_F") select {isPlayer _x});
                 if (_now >= (missionNamespace getVariable ["lc_usersReport", 0])) then {

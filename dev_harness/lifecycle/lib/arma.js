@@ -23,15 +23,39 @@ function sqfValue(value) {
   if (typeof value === 'string') return `"${value.replace(/"/g, '""')}"`;
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) return `[${value.map(sqfValue).join(',')}]`;
+  if (value && typeof value === 'object') return sqfValue([value.rateHz, value.seconds, !!value.off, value.infantry ?? 4, value.groups ?? 0, value.vehicles ?? 0, value.settle ?? 15, value.budgetMs ?? 0.3, value.pairs ?? 0, !!value.truth, value.truthLog !== false, value.rowMode ?? 'ext100', value.spread !== false, !!value.playerTest, value.infantryHz ?? 0]);
   return String(value);
+}
+
+function playerSpawnMission(sqm) {
+  for (const [from, to] of [['2990,5,2995', '14500,0.5,16700'], ['2992,5,2995', '14502,0.5,16700'], ['2994,5,2995', '14504,0.5,16700']]) {
+    const original = `position[]={${from}}`;
+    if (!sqm.includes(original)) throw new Error(`missing player spawn ${from}`);
+    sqm = sqm.replace(original, `position[]={${to}}`);
+  }
+  return sqm;
 }
 
 function buildMission(missionsPath, scenario) {
   const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-mission-'));
   try {
-    execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
+    execFileSync(process.execPath, [path.join(os.homedir(), '.pi', 'agent', 'skills', 'arma-dev-test-server', 'scripts', 'pbo-extract.mjs'), path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
     const root = path.join(unpacked, 'm');
-    const files = new Map(fs.readdirSync(root).filter(f => !['properties.txt', '$PBOPREFIX$'].includes(f)).map(f => [f, fs.readFileSync(path.join(root, f))]));
+    const files = new Map();
+    function readFiles(directory, prefix = '') {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        if (!prefix && ['properties.txt', '$PBOPREFIX$'].includes(entry.name)) continue;
+        const name = prefix ? `${prefix}\\${entry.name}` : entry.name;
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory()) readFiles(file, name);
+        else if (entry.isFile()) files.set(name, fs.readFileSync(file));
+      }
+    }
+    readFiles(root);
+    for (const hook of ['preInit', 'postInit']) {
+      const file = `functions\\operation\\fn_${hook}.sqf`;
+      if (!files.has(file)) files.set(file, Buffer.from('\n'));
+    }
     const description = files.get('description.ext').toString('latin1')
       .replace(/persistenceKey\s*=\s*"[^"]*";/, `persistenceKey = "${scenario.persistenceKey}";`)
       .replace(/onLoadName\s*=\s*"[^"]*";/, 'onLoadName = "UKSF: Lifecycle Test";')
@@ -41,8 +65,12 @@ function buildMission(missionsPath, scenario) {
     files.set('description.ext', Buffer.from(description, 'latin1'));
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
-    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
-    const target = path.join(missionsPath, `${MISSION}.pbo`);
+    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerplayer.sqf', 'ownerschedule.sqf', 'ownertruth.sqf', 'm5m7.sqf', 'stillcheck.sqf', 'stillcombat.sqf', 'stillbench.sqf', 'stillnoise.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    if ((scenario.world || 'VR') === 'Altis') {
+      files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
+    }
+    const mission = `LifecycleTest.${scenario.world || 'VR'}`;
+    const target = path.join(missionsPath, `${mission}.pbo`);
     const pbo = packPbo([...files].map(([name, data]) => [name, data]));
     for (let attempt = 0; ; attempt++) {
       try { fs.writeFileSync(target, pbo); break; } catch (error) {
@@ -50,7 +78,7 @@ function buildMission(missionsPath, scenario) {
         execFileSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 1']);
       }
     }
-    return `${MISSION}.pbo`;
+    return `${mission}.pbo`;
   } finally {
     fs.rmSync(unpacked, { recursive: true, force: true });
   }
@@ -76,27 +104,28 @@ function findClientRpt(since, tag) {
 }
 
 class Player {
-  constructor({ port, password, mods, log, runToken }) {
-    Object.assign(this, { port, password, mods, log, runToken });
+  constructor({ port, password, mods, log, runToken, focusGuard }) {
+    Object.assign(this, { port, password, mods, log, runToken, focusGuard });
     this.pid = 0;
     this.rpt = null;
   }
 
   async launch() {
     const argv = ['-window', '-noPause', '-noSound', '-noSplash', '-skipIntro', '-world=empty', `-name=${PLAYER_PROFILE}`,
-      '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`, `-lcRun=${this.runToken}`];
+      `-lcRun=${this.runToken}`, '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`];
     this.startedAt = Date.now();
     this.rpt = null;
     const child = spawn(path.join(ARMA, 'arma3_x64.exe'), argv, { cwd: ARMA, detached: true, stdio: 'ignore' });
     this.pid = child.pid;
     child.unref();
+    if (this.focusGuard) this.focusGuard.track([this.pid]);
     this.log(`player client started (pid ${this.pid})`);
     const deadline = Date.now() + 90e3;
     while (Date.now() < deadline && !this.rpt) {
       await new Promise(r => setTimeout(r, 1000));
-      this.rpt = findClientRpt(this.startedAt, `-name=${PLAYER_PROFILE}`);
+      this.rpt = findClientRpt(this.startedAt, `-lcRun=${this.runToken}`);
     }
-    if (!this.rpt) throw new Error('player client wrote no RPT within 90 s');
+    if (!this.rpt || !this.pid) throw new Error('player client PID or RPT not found within 90 s');
     const text = fs.readFileSync(this.rpt, 'latin1');
     if (/SteamAPI initialization failed/.test(text)) {
       throw new Error('player client could not initialise SteamAPI: Steam must run non-elevated (see concepts/arma-test-client-needs-non-elevated-steam)');
@@ -123,9 +152,12 @@ class Player {
   }
 
   kill() {
-    if (this.pid && isRunning(this.pid)) { killPid(this.pid); this.log(`player client killed (pid ${this.pid})`); }
+    const pids = new Set([this.pid, ...armaProcesses().filter(p => p.commandLine.includes(`-lcRun=${this.runToken}`)).map(p => p.pid)]);
+    for (const pid of pids) {
+      if (pid && isRunning(pid)) { killPid(pid); this.log(`player client killed (pid ${pid})`); }
+    }
     this.pid = 0;
   }
 }
 
-module.exports = { ARMA, MISSION, buildMission, armaProcesses, isRunning, killPid, Player };
+module.exports = { ARMA, MISSION, buildMission, playerSpawnMission, armaProcesses, isRunning, killPid, Player };
