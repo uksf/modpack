@@ -121,6 +121,8 @@ pub fn tree_bytes(dir: &Path) -> io::Result<u64> {
 }
 
 pub fn seal_leftovers(slot_dir: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    hold_recovery(slot_dir);
     let mut opens = Vec::new();
     collect_opens(slot_dir, &mut opens)?;
     for path in opens {
@@ -173,13 +175,26 @@ fn republish(open: &Path, dest: &Path) -> io::Result<Option<Sealed>> {
 fn write_gzip(bytes: &[u8], dest: &Path, mtime: Option<std::time::SystemTime>, replace: bool) -> io::Result<Sealed> {
     let tmp = temp_for(dest);
     let _ = fs::remove_file(&tmp);
-    if let Err(error) = gzip_bytes(bytes, &tmp) {
+    let output = match gzip_bytes(bytes, &tmp) {
+        Ok(output) => output,
+        Err(error) => {
+            let _ = fs::remove_file(&tmp);
+            return Err(error);
+        }
+    };
+    if let Some(mtime) = mtime
+        && let Err(error) = output.set_modified(mtime)
+    {
+        drop(output);
         let _ = fs::remove_file(&tmp);
         return Err(error);
     }
-    if let Some(mtime) = mtime {
-        super::publish::set_mtime(&tmp, mtime)?;
+    if let Err(error) = output.sync_all() {
+        drop(output);
+        let _ = fs::remove_file(&tmp);
+        return Err(error);
     }
+    drop(output);
     let sealed = sealed_from(&tmp)?;
     let published = if replace { super::publish::durable_replace(&tmp, dest) } else { super::publish::durable_rename(&tmp, dest) };
     if let Err(error) = published {
@@ -202,13 +217,19 @@ pub fn gunzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
-fn gzip_bytes(bytes: &[u8], dest: &Path) -> io::Result<()> {
+fn gzip_bytes(bytes: &[u8], dest: &Path) -> io::Result<File> {
     let output = File::create(dest)?;
     let mut encoder = GzBuilder::new().mtime(0).operating_system(255).write(output, Compression::default());
     encoder.write_all(bytes)?;
-    let output = encoder.finish()?;
-    output.sync_all()?;
-    Ok(())
+    encoder.finish()
+}
+
+#[cfg(test)]
+fn hold_recovery(slot_dir: &Path) {
+    let flag = slot_dir.join("hold-recovery");
+    while flag.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }
 
 fn temp_for(dest: &Path) -> PathBuf {

@@ -44,6 +44,7 @@ impl Session {
         disk::seal_leftovers(&slot_dir)?;
         let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
         disk::ensure_dir(&dir)?;
+        super::retain::retire_released(&slot_dir, &dir)?;
         let now = Instant::now();
         Ok(Self {
             dir,

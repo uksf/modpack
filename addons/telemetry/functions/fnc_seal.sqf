@@ -43,7 +43,7 @@ private _sealReply = ("uksf" callExtension ["telemetrySeal", []])#0;
         };
         private _remaining = (0 max ((_flushDeadline - diag_tickTime) * 1000)) toFixed 0;
         _flushState = ("uksf" callExtension ["telemetryFlush", [_remaining]])#0;
-        if (_flushState != "acked" && {diag_tickTime >= _flushDeadline}) then {
+        if (_flushState isEqualTo "" && {diag_tickTime >= _flushDeadline}) then {
             _flushState = "timeout";
         };
     };
@@ -52,7 +52,8 @@ private _sealReply = ("uksf" callExtension ["telemetrySeal", []])#0;
     if (_sealStatus != "sealed") then {
         _sealStatus = if ((_sealReply select [0, 5]) == "error") then {_sealReply} else {"timeout"};
     };
-    if (_role == "client" && {_sealStatus == "sealed"} && {_flushState != "acked"} && {diag_tickTime < _flushDeadline}) exitWith {};
+    call FUNC(captureLimit);
+    if (_role == "client" && {_sealStatus == "sealed"} && {_flushState isEqualTo ""} && {diag_tickTime < _flushDeadline}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
     diag_log format ["[UKSF telemetry] seal done producer %1 status %2 ms %3", _producerId, _sealStatus, round ((diag_tickTime - _sealBegun) * 1000)];

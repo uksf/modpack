@@ -17,6 +17,10 @@ params ["_runId", "_producerId", "_role"];
 if (missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {false};
 private _result = "uksf" callExtension ["telemetryOpen", [_runId, _producerId, _role]];
 if (_result isEqualType []) then {_result = _result select 0};
+if (_result isEqualTo "error: busy" || {_result isEqualTo "error: timeout"}) exitWith {
+    [_runId, _producerId, _role] call FUNC(captureRetry);
+    false
+};
 if (_result isNotEqualTo "ok") exitWith {false};
 GVAR(runId) = _runId;
 GVAR(producerId) = _producerId;
@@ -82,6 +86,10 @@ GVAR(captureEndedHandler) = addMissionEventHandler ["Ended", {
         [20, []] call FUNC(eventEmit);
     };
 }];
+[_runId, _producerId] call FUNC(clientReady);
+if (_role isEqualTo "server" && {isServer}) then {
+    call FUNC(admitConnected);
+};
 GVAR(captureFrameHandler) = addMissionEventHandler ["EachFrame", {
     call FUNC(captureFrame);
     call FUNC(captureWorld);

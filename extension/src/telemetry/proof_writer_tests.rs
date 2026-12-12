@@ -88,14 +88,13 @@ fn a_failed_publish_barrier_keeps_the_source() {
     let open_path = dir.join("000002.open");
     let dest = dir.join("000002.seg.gz");
     fs::write(&open_path, b"H\tkeep\n").unwrap();
-    fs::write(&dest, b"published-gzip").unwrap();
-    let mut perms = fs::metadata(&dest).unwrap().permissions();
-    perms.set_readonly(true);
-    fs::set_permissions(&dest, perms).unwrap();
+    fs::create_dir(&dest).unwrap();
+    fs::write(dest.join("keep"), b"published-gzip").unwrap();
     let result = disk::salvage_open(&open_path);
     assert!(result.is_err(), "barrier failure must keep the source, got {result:?}");
     assert!(open_path.exists(), "source was deleted before the barrier finished");
-    assert_eq!(fs::read(&dest).unwrap(), b"published-gzip");
+    assert!(dest.is_dir(), "destination was replaced");
+    assert_eq!(fs::read(dest.join("keep")).unwrap(), b"published-gzip");
 }
 
 #[test]
@@ -105,6 +104,7 @@ fn the_slot_lock_is_held_after_seal() {
         let _ = fs::write(Path::new(&dir).join("result"), &result);
         std::process::exit(0);
     }
+    let _runtime = super::runtime_lock();
     let root = temp("held");
     let probe = root.join("probe");
     fs::create_dir_all(&probe).unwrap();

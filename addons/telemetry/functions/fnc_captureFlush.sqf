@@ -21,8 +21,10 @@ GVAR(captureFrames) = [];
         _chunk append (_frameRows select [_offset, 50]);
         isNil {
             toFixed 4;
-            "uksf" callExtension ["telemetry", [_stamp, _chunk]];
+            private _reply = "uksf" callExtension ["telemetry", [_stamp, _chunk]];
             toFixed -1;
+            if (_reply isEqualType []) then {_reply = _reply select 0};
+            if (_reply isNotEqualTo "0") then {call FUNC(captureLimit)};
         };
     };
 } forEach _frames;

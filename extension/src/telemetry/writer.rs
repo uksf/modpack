@@ -1,3 +1,7 @@
+use std::time::Duration;
+
+use crossbeam_channel::Receiver;
+
 use super::*;
 
 pub(super) struct Start {
@@ -30,17 +34,17 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
     shared.set_state("open");
     let _ = ready.send(Ok(()));
     let mut applied = 0_u64;
+    let mut seal_faults = 0_u8;
     loop {
-        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() {
+        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() && session.pending_rows() == 0 {
             break;
         }
         if session.has_deferred() {
             match session.poll(std::time::Instant::now()) {
                 Ok(()) => {}
                 Err(error) if disk::is_inventory(&error) => {
-                    if shared.seal.load(Ordering::Relaxed) && rx.is_empty() {
-                        session.refuse_deferred();
-                        break;
+                    if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults) {
+                        return;
                     }
                     std::thread::sleep(Duration::from_millis(50));
                     continue;
@@ -73,14 +77,18 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
         }
         if let Err(error) = session.poll(std::time::Instant::now()) {
             log::error!("telemetry poll failed: {error}");
-            if !disk::is_inventory(&error) {
+            if disk::is_inventory(&error) {
+                if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults) {
+                    return;
+                }
+            } else {
                 shared.set_state("error");
                 return;
             }
         }
         note_dropped(&shared, session.dropped(), &mut applied);
         publish(&session, &shared);
-        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() {
+        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() && session.pending_rows() == 0 {
             break;
         }
     }
@@ -101,6 +109,26 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
             shared.set_state("error");
         }
     }
+}
+
+fn abandon_seal(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, faults: &mut u8) -> bool {
+    if !shared.seal.load(Ordering::Relaxed) {
+        return false;
+    }
+    *faults += 1;
+    if *faults <= 1 {
+        return false;
+    }
+    session.refuse_unwritten();
+    while let Ok(msg) = rx.try_recv() {
+        if let Msg::Batch { rows, .. } = msg {
+            session.add_dropped(parse::count_top(&rows));
+        }
+    }
+    note_dropped(shared, session.dropped(), applied);
+    log::error!("telemetry seal failed: inventory");
+    shared.set_state("error");
+    true
 }
 
 pub(super) fn note_dropped(shared: &Shared, dropped: u64, applied: &mut u64) {

@@ -1,4 +1,6 @@
 PREP(captureStart);
+PREP(captureRetry);
+PREP(captureLimit);
 PREP(captureStop);
 PREP(captureTrack);
 PREP(captureUntrack);

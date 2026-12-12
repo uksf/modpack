@@ -12,16 +12,14 @@ pub fn pass(root: &Path, slot_dir: &Path, cap: u64, now: SystemTime) -> io::Resu
         move_to_quarantine(root, &path)?;
     }
     let rel = slot_dir.strip_prefix(root).unwrap_or(slot_dir);
-    trim(&root.join("quarantine").join(rel), cap)?;
-    retire_tokens(slot_dir)
+    trim(&root.join("quarantine").join(rel), cap)
 }
 
-fn retire_tokens(slot_dir: &Path) -> io::Result<()> {
-    let active = super::owner::active_producer();
+pub fn retire_released(slot_dir: &Path, keep: &Path) -> io::Result<()> {
     let mut dirs = Vec::new();
     collect_producer_dirs(slot_dir, &mut dirs)?;
     for dir in dirs {
-        if active.as_ref().is_some_and(|live| same_dir(live, &dir)) || pending_segment(&dir)? {
+        if same_dir(keep, &dir) || pending_segment(&dir)? {
             continue;
         }
         let token = dir.join("upload.token");

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -39,6 +39,7 @@ pub struct Uploader {
     pub receipt: String,
     rejected: HashMap<PathBuf, Instant>,
     holds: HashMap<PathBuf, Hold>,
+    missing: HashSet<PathBuf>,
 }
 
 impl Uploader {
@@ -60,6 +61,7 @@ impl Uploader {
             receipt: String::new(),
             rejected: HashMap::new(),
             holds: HashMap::new(),
+            missing: HashSet::new(),
         }
     }
 
@@ -127,8 +129,12 @@ impl Uploader {
                     continue;
                 }
                 match super::credential::read(dir) {
-                    Ok(token) => Some(token),
+                    Ok(token) => {
+                        self.missing.remove(dir);
+                        Some(token)
+                    }
                     Err(_) => {
+                        self.missing.insert(dir.to_path_buf());
                         self.last_error = "missing producer token".to_string();
                         continue;
                     }
@@ -178,11 +184,17 @@ impl Uploader {
     fn forget_left(&mut self, jobs: &[queue::Job]) {
         let live: std::collections::HashSet<_> = jobs.iter().map(|job| job.path.clone()).collect();
         self.holds.retain(|path, _| live.contains(path));
+        let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(|parent| parent.to_path_buf())).collect();
+        self.missing.retain(|dir| parents.contains(dir));
     }
 
     fn publish_error(&mut self) {
         if let Some(reason) = self.holds.values().find(|hold| !hold.reason.is_empty()).map(|hold| hold.reason.clone()) {
             self.last_error = reason;
+            return;
+        }
+        if !self.missing.is_empty() {
+            self.last_error = "missing producer token".to_string();
             return;
         }
         if self.rejected.is_empty() {

@@ -34,10 +34,6 @@ impl Drop for Active {
     }
 }
 
-pub fn active_producer() -> Option<PathBuf> {
-    lock(&ACTIVE).clone()
-}
-
 pub fn owns(slot_dir: &Path) -> bool {
     lock(&HELD).as_ref().is_some_and(|held| held.slot_dir == slot_dir)
 }

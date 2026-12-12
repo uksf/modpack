@@ -5,6 +5,8 @@ GVAR(admitState) = createHashMap;
 GVAR(admitWatchId) = -1;
 GVAR(reportedProducers) = createHashMap;
 GVAR(alertedProducers) = [];
+GVAR(pendingToken) = [];
+GVAR(admitConnected) = false;
 
 [QGVAR(admit), {call FUNC(clientAdmit)}] call CBA_fnc_addEventHandler;
 [QGVAR(admitAck), {call FUNC(admitAck)}] call CBA_fnc_addEventHandler;

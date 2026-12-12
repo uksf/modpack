@@ -62,7 +62,7 @@ fn aged_files_move_and_a_young_unsent_file_stays() {
 }
 
 #[test]
-fn quarantine_trim_stays_inside_the_slot_and_retires_a_spent_token() {
+fn quarantine_trim_stays_inside_the_slot_and_keeps_a_token() {
     let root = temp("slot-cap");
     let day = Duration::from_secs(24 * 60 * 60);
     let kept = plant(&root, "000001.seg.gz", 40, day * 31);
@@ -81,7 +81,7 @@ fn quarantine_trim_stays_inside_the_slot_and_retires_a_spent_token() {
     retain::pass(&root, &slot_dir, 10, SystemTime::now()).unwrap();
     assert!(other_quarantine.exists());
     assert_eq!(fs::read(&other_quarantine).unwrap(), vec![8_u8; 80]);
-    assert!(!token_dir.join("upload.token").exists());
+    assert!(token_dir.join("upload.token").exists(), "maintenance deleted a token");
     let pending = identity::producer_dir(&root, &slot(), "run2", "2");
     fs::create_dir_all(&pending).unwrap();
     fs::write(pending.join("000001.seg.gz"), b"wait").unwrap();

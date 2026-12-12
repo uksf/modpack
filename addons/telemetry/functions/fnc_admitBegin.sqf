@@ -24,16 +24,7 @@ if (_runId isEqualTo "") exitWith {
 
 GVAR(runId) = _runId;
 GVAR(nextProducer) = 2;
-[_runId, 1, "server"] call FUNC(captureStart);
-
-addMissionEventHandler ["PlayerConnected", {call FUNC(admitJoin)}];
-addMissionEventHandler ["PlayerDisconnected", {_this call FUNC(admitLeave)}];
-
-if (GVAR(admitWatchId) < 0) then {
-    GVAR(admitWatchId) = [FUNC(admitWatch), 0.5, []] call CBA_fnc_addPerFrameHandler;
+private _started = [_runId, 1, "server"] call FUNC(captureStart);
+if (!_started && {GVAR(openRetryId) < 0} && {!(missionNamespace getVariable [QGVAR(captureActive), false])}) then {
+    diag_log text "[uksf_telemetry] Server capture did not open";
 };
-
-{
-    private _owner = owner _x;
-    [_owner, getPlayerUID _x, name _x] call FUNC(admitOwner);
-} forEach (allPlayers + (entities "HeadlessClient_F" - allPlayers));

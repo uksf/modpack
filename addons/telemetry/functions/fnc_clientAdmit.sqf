@@ -32,14 +32,5 @@ private _role = "client";
 if (!hasInterface && {!isServer}) then {
     _role = "hc";
 };
-private _started = [_runId, _producerId, _role] call FUNC(captureStart);
-private _tokenStored = true;
-if (_token isNotEqualTo "") then {
-    private _result = "uksf" callExtension ["telemetryToken", [_token]];
-    if (_result isEqualType []) then {_result = _result select 0};
-    _tokenStored = _result isEqualTo "ok";
-};
-if (!_tokenStored) exitWith {};
-if (_started || {missionNamespace getVariable [QGVAR(captureActive), false]}) then {
-    [QGVAR(admitAck), [_producerId, _token isNotEqualTo ""]] call CBA_fnc_serverEvent;
-};
+GVAR(pendingToken) = [_runId, _producerId, _token];
+[_runId, _producerId, _role] call FUNC(captureStart);

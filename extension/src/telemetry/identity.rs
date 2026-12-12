@@ -21,7 +21,7 @@ pub fn for_role(role: &str) -> Result<Slot, &'static str> {
 }
 
 pub fn resolve() -> Option<Slot> {
-    from_env().or_else(|| from_args(std::env::args()))
+    from_args(std::env::args()).or_else(from_env)
 }
 
 pub fn from_args<I, S>(args: I) -> Option<Slot>

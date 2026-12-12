@@ -126,8 +126,8 @@ fn a_bad_mark_is_inventory_and_both_batches_survive() {
     let second = session.push("[1,2,3,4]", &rows("two"));
     allow_list(&blocked);
     let _ = fs::remove_dir(&blocked);
-    assert!(first.as_ref().is_err_and(|error| disk::is_inventory(error)), "first push was not inventory: {first:?}");
-    assert!(second.as_ref().is_err_and(|error| disk::is_inventory(error)), "second push was not inventory: {second:?}");
+    assert!(first.as_ref().is_err_and(disk::is_inventory), "first push was not inventory: {first:?}");
+    assert!(second.as_ref().is_err_and(disk::is_inventory), "second push was not inventory: {second:?}");
     session.seal().unwrap();
     let sealed = identity::producer_dir(&root, &slot("launch-a"), "run1", "1").join("000001.seg.gz");
     let plain = String::from_utf8(disk::gunzip(&fs::read(&sealed).unwrap()).unwrap()).unwrap();
@@ -137,7 +137,9 @@ fn a_bad_mark_is_inventory_and_both_batches_survive() {
 
 #[test]
 fn a_lookup_failure_is_not_an_empty_queue() {
-    let jobs = super::queue::list_jobs(&temp("lookup").join("slot*"));
+    let file = temp("lookup").join("not-a-directory");
+    fs::write(&file, b"x").unwrap();
+    let jobs = super::queue::list_jobs(&file);
     assert!(jobs.is_err(), "lookup failure was an empty queue");
 }
 
@@ -171,6 +173,7 @@ fn a_later_success_keeps_the_conflict_reason() {
 
 #[test]
 fn a_new_run_is_busy_until_the_previous_writer_finishes() {
+    let _runtime = super::runtime_lock();
     settle();
     let root = temp("busy");
     unsafe {
@@ -196,6 +199,7 @@ fn a_new_run_is_busy_until_the_previous_writer_finishes() {
 
 #[test]
 fn a_writer_error_keeps_the_slot_lock() {
+    let _runtime = super::runtime_lock();
     settle();
     let root = temp("error-lock");
     unsafe {
@@ -234,6 +238,7 @@ fn a_writer_error_keeps_the_slot_lock() {
 
 #[test]
 fn a_live_writer_keeps_its_token() {
+    let _runtime = super::runtime_lock();
     settle();
     let root = temp("token");
     unsafe {

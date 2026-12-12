@@ -7,6 +7,8 @@ PREP(admitWatch);
 PREP(admitAck);
 PREP(admitExtension);
 PREP(clientAdmit);
+PREP(clientReady);
+PREP(admitConnected);
 PREP(alertMissing);
 PREP(alertRaise);
 PREP(alertHint);

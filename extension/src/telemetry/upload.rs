@@ -91,14 +91,18 @@ pub fn flush_label(_writer_state: &str) -> String {
     super::flush_current()
 }
 
-pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u64, dropped: u64) -> String {
+pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u64, dropped: u64, warning: &str) -> String {
     let (offset, rtt) = clock::snapshot();
     let error = lock(&LAST_ERROR).clone();
     let config = lock(&CONFIG);
-    let token_state = uploader::token_label(&config.role, &config.token, AUTH_FAILED.load(Ordering::Relaxed));
+    let token_state = if error == "missing producer token" {
+        "missing"
+    } else {
+        uploader::token_label(&config.role, &config.token, AUTH_FAILED.load(Ordering::Relaxed))
+    };
     drop(config);
     format!(
-        "[{},{},{},{},{},{},{},{},{},{},{}]",
+        "[{},{},{},{},{},{},{},{},{},{},{},{}]",
         sqf_string(state),
         segments,
         bytes,
@@ -109,7 +113,8 @@ pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u6
         sqf_string(&error),
         sqf_string(token_state),
         offset,
-        rtt
+        rtt,
+        sqf_string(warning)
     )
 }
 

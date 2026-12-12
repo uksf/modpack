@@ -170,14 +170,11 @@ fn an_inventory_error_does_not_drop_the_batch() {
     let root = temp("inventory");
     let mut session = open(&root, "launch-a", HOST_CAP);
     let slot_dir = super::identity::slot_dir(&root, &slot("launch-a"));
-    let mut perms = fs::metadata(&slot_dir).unwrap().permissions();
-    perms.set_mode(0);
-    fs::set_permissions(&slot_dir, perms).unwrap();
+    fs::set_permissions(&slot_dir, fs::Permissions::from_mode(0)).unwrap();
     let error = session.push("[1,2,3,4]", &rows("kept")).unwrap_err();
     assert!(disk::is_inventory(&error));
     assert_eq!(session.dropped(), 0);
-    perms.set_mode(0o755);
-    fs::set_permissions(&slot_dir, perms).unwrap();
+    fs::set_permissions(&slot_dir, fs::Permissions::from_mode(0o755)).unwrap();
     session.poll(std::time::Instant::now()).unwrap();
     assert_eq!(session.dropped(), 0);
     let done = session.seal().unwrap();
@@ -192,6 +189,7 @@ fn a_losing_open_starts_no_maintenance() {
         let _ = fs::write(std::path::Path::new(&dir).join("result"), format!("{result}\n{started}"));
         std::process::exit(0);
     }
+    let _runtime = super::runtime_lock();
     let root = temp("loser");
     let probe = root.join("probe");
     fs::create_dir_all(&probe).unwrap();
@@ -242,6 +240,8 @@ fn the_writer_fixture_is_a_gzip_of_header_and_rows() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dev_harness/lifecycle/fixtures/writer-segment.bin");
     let before = fs::read(&fixture).unwrap();
     let sealed = disk::seal_open(&open_path).unwrap();
-    assert_eq!(disk::gunzip(&fs::read(&sealed.path).unwrap()).unwrap(), plain);
+    let generated = disk::gunzip(&fs::read(&sealed.path).unwrap()).unwrap();
+    assert_eq!(generated, plain);
+    assert_eq!(disk::gunzip(&before).unwrap(), generated, "fixture payload diverged from the generated payload");
     assert_eq!(fs::read(&fixture).unwrap(), before, "tracked fixture was rewritten");
 }

@@ -6,6 +6,7 @@ mod format;
 mod frames;
 mod identity;
 mod lock;
+mod open;
 mod owner;
 mod parse;
 mod producer_id;
@@ -19,7 +20,10 @@ mod spool_types;
 mod token;
 mod upload;
 mod uploader;
+mod warn;
 mod writer;
+
+pub use open::telemetry_open;
 
 pub use token::{telemetry_issue_token, telemetry_token_result};
 
@@ -40,6 +44,10 @@ mod proof_writer_tests;
 mod f3_tests;
 
 #[cfg(test)]
+#[path = "f4_tests.rs"]
+mod f4_tests;
+
+#[cfg(test)]
 #[path = "proof_upload_tests.rs"]
 mod proof_upload_tests;
 
@@ -50,13 +58,18 @@ mod parse_stamp_tests;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use crossbeam_channel::{bounded, Receiver, Sender, TrySendError};
+use crossbeam_channel::{Sender, TrySendError};
 
 use crate::raw::Raw;
 
 const CHANNEL_CAP: usize = 256;
+
+#[cfg(test)]
+mod runtime_test;
+
+#[cfg(test)]
+pub(crate) use runtime_test::runtime_lock;
 
 enum Msg {
     Batch { stamp: String, rows: String },
@@ -122,52 +135,6 @@ fn base_dir() -> PathBuf {
 fn drop_rows(shared: &Shared, rows: &str) -> String {
     shared.dropped.fetch_add(parse::count_top(rows), Ordering::Relaxed);
     shared.dropped.load(Ordering::Relaxed).to_string()
-}
-
-pub fn telemetry_open(run_id: Raw, producer_id: producer_id::ProducerId, role: Raw) -> String {
-    let producer_name = producer_id.path_name();
-    if !parse::safe_id(&run_id.0) || !parse::safe_id(&role.0) {
-        return "error: invalid id".to_string();
-    }
-    let root = base_dir();
-    let slot = match identity::for_role(&role.0) {
-        Ok(slot) => slot,
-        Err(error) => return format!("error: {error}"),
-    };
-    let dir = identity::producer_dir(&root, &slot, &run_id.0, &producer_name);
-    let mut guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(runtime) = guard.as_ref() {
-        let state = runtime.shared.state();
-        if runtime.dir == dir && state == "open" {
-            return "ok".to_string();
-        }
-        if state != "sealed" && state != "error" {
-            if state == "open" {
-                runtime.shared.set_state("sealing");
-                runtime.shared.seal.store(true, Ordering::Relaxed);
-            }
-            return "error: busy".to_string();
-        }
-    }
-    let runtime_id = NEXT_RUNTIME.fetch_add(1, Ordering::Relaxed);
-    let (tx, rx) = bounded(CHANNEL_CAP);
-    let (ready_tx, ready_rx) = bounded(1);
-    let shared = Arc::new(Shared::new());
-    let thread_shared = Arc::clone(&shared);
-    let thread_root = root;
-    let run = run_id.0.clone();
-    let producer = producer_name.clone();
-    let role_name = role.0.clone();
-    let start = writer::Start { root: thread_root, slot, run, producer, role: role_name, runtime_id };
-    std::thread::spawn(move || writer::writer_main(rx, start, thread_shared, ready_tx));
-    match ready_rx.recv_timeout(Duration::from_secs(10)) {
-        Ok(Ok(())) => {
-            *guard = Some(Runtime { id: runtime_id, tx, shared, dir });
-            "ok".to_string()
-        }
-        Ok(Err(error)) => format!("error: {error}"),
-        Err(_) => "error: timeout".to_string(),
-    }
 }
 
 pub(super) fn flush_current() -> String {
@@ -273,7 +240,7 @@ pub fn telemetry_status() -> String {
         ("idle".to_string(), 0, 0, String::new(), 0, 0)
     };
     drop(guard);
-    upload::format_status(&state, segments, bytes, &sha, rows, dropped)
+    upload::format_status(&state, segments, bytes, &sha, rows, dropped, &warn::status_field())
 }
 
 fn publish(session: &spool::Session, shared: &Shared) {

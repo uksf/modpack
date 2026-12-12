@@ -1,8 +1,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::Path;
-use std::time::SystemTime;
-
 pub fn durable_rename(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(windows)]
     {
@@ -41,10 +39,6 @@ pub fn create_exclusive(path: &Path) -> io::Result<File> {
         }
         Ok(file)
     }
-}
-
-pub fn set_mtime(path: &Path, mtime: SystemTime) -> io::Result<()> {
-    File::options().write(true).open(path)?.set_modified(mtime)
 }
 
 pub fn durable_replace(from: &Path, to: &Path) -> io::Result<()> {

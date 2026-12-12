@@ -1,4 +1,8 @@
 GVAR(captureActive) = false;
+GVAR(openRetryId) = -1;
+GVAR(openAdmission) = [];
+GVAR(limitWarned) = [];
+GVAR(limitCheckAt) = 0;
 GVAR(captureRegisterOne) = {
     params ["_event", "_handler"];
     private _id = [_event, _handler] call CBA_fnc_addEventHandler;

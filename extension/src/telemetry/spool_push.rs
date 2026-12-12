@@ -8,7 +8,7 @@ use crate::telemetry::spool_types::Done;
 
 impl Session {
     pub fn push(&mut self, stamp: &str, rows: &str) -> io::Result<()> {
-        match self.push_rows(stamp, rows) {
+        match self.push_rows(stamp, rows, true) {
             Ok(()) => Ok(()),
             Err(error) if disk::is_inventory(&error) => {
                 self.deferred.push((stamp.to_string(), rows.to_string()));
@@ -26,6 +26,26 @@ impl Session {
         for (_, rows) in self.deferred.drain(..) {
             self.dropped += crate::telemetry::parse::count_top(&rows);
         }
+    }
+
+    pub fn refuse_unwritten(&mut self) {
+        self.refuse_deferred();
+        self.dropped += self.pending_rows;
+        self.pending_rows = 0;
+        self.buf.clear();
+        self.planned_header = None;
+    }
+
+    pub fn add_dropped(&mut self, count: u64) {
+        self.dropped += count;
+    }
+
+    pub fn pending_rows(&self) -> u64 {
+        self.pending_rows
+    }
+
+    fn note_overflow(&self) {
+        crate::telemetry::warn::once(&self.run_id, &self.producer_id, crate::telemetry::segno::MAX_SEG);
     }
 
     pub fn dropped(&self) -> u64 {
@@ -69,7 +89,7 @@ impl Session {
     fn retry_deferred(&mut self) -> io::Result<()> {
         while !self.deferred.is_empty() {
             let (stamp, rows) = self.deferred[0].clone();
-            self.push_rows(&stamp, &rows)?;
+            self.push_rows(&stamp, &rows, false)?;
             self.deferred.remove(0);
         }
         Ok(())
@@ -83,9 +103,11 @@ impl Session {
         Ok(())
     }
 
-    fn push_rows(&mut self, stamp: &str, rows: &str) -> io::Result<()> {
+    fn push_rows(&mut self, stamp: &str, rows: &str, charge_gaps: bool) -> io::Result<()> {
         let (decoded, gaps) = crate::telemetry::frames::groups(stamp, rows);
-        self.dropped += gaps;
+        if charge_gaps {
+            self.dropped += gaps;
+        }
         let mut encoded = Vec::new();
         let mut count = 0_u64;
         for group in decoded {
@@ -102,6 +124,7 @@ impl Session {
             match self.preview_header() {
                 Ok(text) => Some(text),
                 Err(error) if crate::telemetry::segno::is_overflow(&error) => {
+                    self.note_overflow();
                     self.dropped += count;
                     return Ok(());
                 }
@@ -139,6 +162,7 @@ impl Session {
         let seg = match crate::telemetry::segno::allocate(&self.slot_dir, &self.run_id, &self.producer_id) {
             Ok(seg) => seg,
             Err(error) if crate::telemetry::segno::is_overflow(&error) => {
+                self.note_overflow();
                 self.dropped += self.pending_rows;
                 self.pending_rows = 0;
                 self.buf.clear();
@@ -179,6 +203,7 @@ impl Session {
             match self.preview_header() {
                 Ok(text) => text.len() as u64,
                 Err(error) if crate::telemetry::segno::is_overflow(&error) => {
+                    self.note_overflow();
                     self.dropped += self.pending_rows;
                     self.pending_rows = 0;
                     self.buf.clear();
