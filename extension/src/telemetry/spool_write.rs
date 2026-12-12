@@ -1,11 +1,11 @@
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use super::Session;
-
 pub(super) enum Fault {
     None,
+    #[cfg(test)]
     Torn,
+    #[cfg(test)]
     AfterRow,
 }
 
@@ -30,10 +30,12 @@ pub(super) fn take_fault(dir: &Path) -> Fault {
 pub(super) fn write_body(file: &mut std::fs::File, body: &[u8], fault: Fault) -> io::Result<()> {
     match fault {
         Fault::None => file.write_all(body),
+        #[cfg(test)]
         Fault::Torn => {
             let _ = file.write_all(b"torn");
             Err(io::Error::other("write"))
         }
+        #[cfg(test)]
         Fault::AfterRow => {
             let _ = file.write_all(&prefix_after_first_row(body));
             Err(io::Error::other("write"))
@@ -70,6 +72,7 @@ pub(super) fn keep_complete_prefix(file: &mut std::fs::File, boundary: u64, buf:
     buf.drain(..keep);
 }
 
+#[cfg(test)]
 fn prefix_after_first_row(body: &[u8]) -> Vec<u8> {
     let mut start = 0;
     for (index, &byte) in body.iter().enumerate() {
@@ -106,7 +109,7 @@ pub fn fail_next_body_write() {
 }
 
 #[cfg(test)]
-impl Session {
+impl super::Session {
     pub fn fail_next_body_write(&mut self) {
         let _ = std::fs::write(self.dir.join("body-fault"), b"torn");
         clear_thread_torn();
