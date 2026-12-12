@@ -13,6 +13,7 @@ mod producer_id;
 mod publish;
 mod queue;
 mod retain;
+mod root;
 mod row;
 mod segno;
 mod spool;
@@ -132,17 +133,6 @@ struct Runtime {
 static NEXT_RUNTIME: AtomicU64 = AtomicU64::new(1);
 
 static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
-
-fn base_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("UKSF_TELEMETRY_DIR") && !dir.is_empty() {
-        return PathBuf::from(dir);
-    }
-    std::env::current_exe()
-        .ok()
-        .and_then(|path| path.parent().map(|dir| dir.to_path_buf()))
-        .unwrap_or_default()
-        .join("uksf_telemetry")
-}
 
 fn drop_rows(shared: &Shared, rows: &str) -> String {
     shared.dropped.fetch_add(parse::count_top(rows), Ordering::Relaxed);

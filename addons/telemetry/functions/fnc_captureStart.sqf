@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Open the local telemetry and start owner-local capture. A new admission invalidates any pending open, including when this open succeeds at once. A later admission for the same run and producer stores its token without reopening. Seal refuses a new open.
+        Open the local telemetry and start owner-local capture. A new admission invalidates any pending open, including when this open succeeds at once. A later admission for the same run and producer stores its token without reopening. Seal refuses a new open. An unresolved client spool path does not start capture and reports why.
     Parameter(s):
         0: Run identifier <STRING>
         1: Producer identifier <NUMBER>
@@ -27,6 +27,12 @@ private _result = "uksf" callExtension ["telemetryOpen", [_runId, _producerId, _
 if (_result isEqualType []) then {_result = _result select 0};
 if (_result isEqualTo "error: busy" || {_result isEqualTo "error: timeout"}) exitWith {
     [_runId, _producerId, _role] call FUNC(captureRetry);
+    false
+};
+if (_result isEqualTo "error: spool root") exitWith {
+    if (hasInterface) then {
+        [_producerId, "Telemetry spool path unresolved"] call FUNC(alertMissing);
+    };
     false
 };
 if (_result isNotEqualTo "ok") exitWith {false};

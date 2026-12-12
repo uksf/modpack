@@ -33,6 +33,7 @@ module.exports = {
         path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry'),
         exe ? path.join(path.dirname(exe), 'uksf_telemetry') : '',
         path.join(process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3', 'uksf_telemetry'),
+        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry') : '',
       ];
       const seen = new Set();
       const producers = [];

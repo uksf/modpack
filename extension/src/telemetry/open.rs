@@ -11,7 +11,10 @@ pub fn telemetry_open(run_id: crate::raw::Raw, producer_id: producer_id::Produce
     if !super::parse::safe_id(&run_id.0) || !super::parse::safe_id(&role.0) {
         return "error: invalid id".to_string();
     }
-    let root = super::base_dir();
+    let root = match super::root::resolve(&role.0) {
+        Ok(root) => root,
+        Err(error) => return format!("error: {error}"),
+    };
     let slot = match identity::for_role(&role.0) {
         Ok(slot) => slot,
         Err(error) => return format!("error: {error}"),
@@ -44,10 +47,21 @@ pub fn telemetry_open(run_id: crate::raw::Raw, producer_id: producer_id::Produce
     std::thread::spawn(move || writer::writer_main(rx, start, thread_shared, ready_tx));
     match ready_rx.recv_timeout(timeout) {
         Ok(Ok(())) => "ok".to_string(),
-        Ok(Err(error)) => format!("error: {error}"),
+        Ok(Err(error)) => reported(&error),
         Err(_) => "error: timeout".to_string(),
     }
 }
+
+fn reported(error: &str) -> String {
+    if error == "slot locked" {
+        return "error: busy".to_string();
+    }
+    format!("error: {error}")
+}
+
+#[cfg(test)]
+#[path = "f7_tests.rs"]
+mod f7_tests;
 
 fn open_timeout(slot_dir: &std::path::Path) -> Duration {
     #[cfg(test)]
