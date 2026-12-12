@@ -20,8 +20,12 @@ private _vehicle = createVehicle ["B_Heli_Transport_01_F", [14720, 16820, 0], []
 _vehicle setDir 0;
 _vehicle setPosATL [14720, 16820, 0];
 _vehicle setVelocity [0, 0, 0];
-private _leftUnit = createVehicle ["B_Soldier_F", [14710, 16810, 0], [], 0, "NONE"];
-private _rightUnit = createVehicle ["B_Soldier_F", [14730, 16810, 0], [], 0, "NONE"];
+_vehicle allowDamage false;
+private _group = createGroup west;
+_group setVariable ["acex_headless_blacklist", true, true];
+private _leftUnit = _group createUnit ["B_Soldier_F", [14710, 16810, 0], [], 0, "NONE"];
+private _rightUnit = _group createUnit ["B_Soldier_F", [14730, 16810, 0], [], 0, "NONE"];
+{_x disableAI "ALL"; _x allowDamage false} forEach [_leftUnit, _rightUnit];
 _leftUnit moveInTurret [_vehicle, [1]];
 _rightUnit moveInTurret [_vehicle, [2]];
 {
