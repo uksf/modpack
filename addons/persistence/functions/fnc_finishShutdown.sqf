@@ -32,7 +32,7 @@ if (GVAR(dataSaved)) then {
 
     INFO_1("Shutdown save outcome: %1",_outcome);
     if (_outcome in ["partial", "rejected", "lost", "timeout", "unsent", "unconfirmed"]) then {
-        ERROR_1("Shutdown save was not stored by the API: %1",_outcome);
+        ERROR_1("API storage was not confirmed: %1",_outcome);
     };
 
     private _missionEndedSeq = [] call EFUNC(api,sendMissionEnded);
