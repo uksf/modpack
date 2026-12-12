@@ -5,6 +5,7 @@ const path = require('path');
 const test = require('node:test');
 const zlib = require('zlib');
 const { readRun } = require('./spool');
+const { readCaptured } = require('./spool_lines');
 
 const DAY = 86400000;
 
@@ -35,4 +36,21 @@ test('readRun decodes nested fields, midnight, and two producers from gzip', () 
   assert.equal(night.rows[1].t, day + DAY + 10000 + 250);
   assert.deepEqual(left.rows.map(row => row.stamp), [90, 200]);
   assert.deepEqual(right.rows.filter(row => row.kind === 0).map(row => row.stamp), [120]);
+});
+
+test('readCaptured includes an uploaded segment missing from the spool and does not duplicate one still local', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-v3-'));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-archive-'));
+  const local = 'H\trun\t1\tserver\t1\t1700000000000\t0\t0\nS\t1000\nR\t19\t0.8\t0\t0\t1\t-1\n';
+  const uploaded = 'H\trun\t1\tserver\t2\t1700000000000\t0\t0\nS\t21000\nR\t19\t0.8\t0.2\t0\t5\t-5\n';
+  gzip(producer(root, '1'), '000001.seg.gz', local);
+  const sha = 'ab'.repeat(32);
+  fs.writeFileSync(path.join(store, sha), zlib.gzipSync(Buffer.from(uploaded)));
+  const other = 'cd'.repeat(32);
+  fs.writeFileSync(path.join(store, other), zlib.gzipSync(Buffer.from(local)));
+  const producers = readCaptured([root], store, [{ sha256: sha }, { sha256: other }, { sha256: 'nope' }], 'run');
+  const weather = producers[0].rows.filter(row => row.kind === 19);
+  assert.equal(producers.length, 1);
+  assert.deepEqual(weather.map(row => row.fields[1]), ['0', '0.2']);
+  assert.deepEqual(producers[0].segments, ['000001.seg.gz', '000002.seg.gz']);
 });

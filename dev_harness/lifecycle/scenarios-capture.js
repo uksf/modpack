@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { readRun } = require('./lib/spool');
+const { readCaptured } = require('./lib/spool_lines');
 const { joinShots, chronologicalSpan } = require('./lib/capture_checks');
 
 function azimuth(x, y) {
@@ -36,17 +36,10 @@ module.exports = {
         path.join(process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3', 'uksf_telemetry'),
         process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry') : '',
       ];
-      const seen = new Set();
-      const producers = [];
-      for (const dir of roots) {
-        if (!dir || !fs.existsSync(dir)) continue;
-        for (const producer of readRun(dir).filter(item => item.runId === runId)) {
-          const key = `${producer.runId}/${producer.producerId}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          producers.push(producer);
-        }
-      }
+      const store = ctx.api ? path.join(ctx.api.apiDir, 'UKSF.Api', 'bin', 'Debug', 'net10.0', 'telemetry') : '';
+      const archived = runId && ctx.db ? ctx.db('telemetry-segments', { runId }) : [];
+      ctx.log(`capture archive ${archived.length} segment(s) from ${store}`);
+      const producers = readCaptured(roots, store, archived, runId);
       const rows = producers.flatMap(producer => producer.rows.map(row => Object.assign(row, { producerId: producer.producerId })));
       const of = (kind, id) => rows.filter(row => row.kind === kind && (id === undefined || row.fields[0] === id || row.id === id));
       const probe = id => rows.find(row => row.fields[0] === id);
