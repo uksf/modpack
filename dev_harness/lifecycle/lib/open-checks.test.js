@@ -51,7 +51,9 @@ test('the seal probe is started from mission init and not from preInit', () => {
   const initServer = fs.readFileSync(path.join(mission, 'initServer.sqf'), 'utf8');
   const open = fs.readFileSync(path.join(mission, 'open.sqf'), 'utf8');
   assert.equal(preInit.includes('open.sqf'), false);
-  assert.match(initServer, /execVM "open\.sqf"/);
+  assert.equal(initServer.includes('execVM'), false);
+  assert.match(initServer, /preprocessFileLineNumbers "open\.sqf"/);
+  assert.match(open, /\[LC-OPEN\] probe/);
   assert.match(open, /CBA_fnc_waitUntilAndExecute/);
   assert.equal(/\bspawn\b/.test(open), false);
 });

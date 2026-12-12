@@ -14,10 +14,11 @@
         None
 
     Example:
-        [] execVM "open.sqf"
+        call compile preprocessFileLineNumbers "open.sqf"
 */
 if (!isServer || {missionNamespace getVariable ["lc_openStarted", false]}) exitWith {};
 lc_openStarted = true;
+diag_log text "[LC-OPEN] probe";
 
 [{
     (allPlayers select { !(_x isKindOf "HeadlessClient_F") && { alive _x } }) isNotEqualTo []
