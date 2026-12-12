@@ -62,23 +62,31 @@ function submit(sqf, modpack, label) {
     });
 }
 
-async function ensureApi() {
+function apiUp() {
     try {
-        execFileSync('curl', ['-s', '-m', '3', '-o', 'NUL', '-w', '%{http_code}', 'http://localhost:5500/accounts'], { encoding: 'utf8' });
+        execFileSync('node', ['-e', 'require("http").get("http://127.0.0.1:5500/accounts",r=>{process.exit(r.statusCode?0:1)}).on("error",()=>process.exit(1))'], { stdio: 'ignore', timeout: 4000 });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+async function ensureApi() {
+    if (apiUp()) {
+        log('API already listening');
         return null;
-    } catch {}
+    }
     log('starting API on 5500');
     const child = spawn('dotnet', ['run', '--project', 'UKSF.Api/UKSF.Api.csproj'], {
         cwd: 'E:/Workspace/uksf/api', detached: true, stdio: 'ignore', windowsHide: true
     });
     child.unref();
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 90; i++) {
         await sleep(2000);
-        try {
-            execFileSync('curl', ['-s', '-m', '3', '-o', 'NUL', '-w', '%{http_code}', 'http://localhost:5500/accounts'], { stdio: 'ignore' });
+        if (apiUp()) {
             log('API up');
             return child.pid;
-        } catch {}
+        }
     }
     throw new Error('API did not listen on 5500');
 }
