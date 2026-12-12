@@ -38,7 +38,7 @@ private _logged = [];
     private _path = _x;
     private _aim = [_vehicle, _path] call UKSF_capture_fnc_captureTurretAim;
     if (count _aim == 3) then {
-        _logged pushBack [_path, currentWeaponTurret [_vehicle, _path], _aim];
+        _logged pushBack [_path, _vehicle currentWeaponTurret _path, _aim];
     };
 } forEach [[1], [2]];
 if (count _logged == 2) then {
