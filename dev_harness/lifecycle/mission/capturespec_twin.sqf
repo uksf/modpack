@@ -32,10 +32,6 @@ _rightUnit moveInTurret [_vehicle, [2]];
     _vehicle addWeaponTurret ["LMG_Minigun_Transport", _x];
     _vehicle addMagazineTurret ["2000Rnd_762x51_Belt_T_Red", _x];
 } forEach [[1], [2]];
-_vehicle selectWeaponTurret ["LMG_Minigun_Transport", [1]];
-_vehicle selectWeaponTurret ["LMG_Minigun_Transport", [2]];
-_vehicle animateSource ["mainTurret", 90 * deg];
-_vehicle animateSource ["mainTurret2", -90 * deg];
 sleep 1;
 private _logged = [];
 {
