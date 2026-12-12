@@ -19,14 +19,12 @@
 if (!isServer || {missionNamespace getVariable ["lc_openStarted", false]}) exitWith {};
 lc_openStarted = true;
 
-[] spawn {
-    waitUntil {
-        sleep 1;
-        (allPlayers select { !(_x isKindOf "HeadlessClient_F") && { alive _x } }) isNotEqualTo []
-    };
-    private _players = allPlayers select { !(_x isKindOf "HeadlessClient_F") && { alive _x } };
+[{
+    (allPlayers select { !(_x isKindOf "HeadlessClient_F") && { alive _x } }) isNotEqualTo []
+}, {
     diag_log text "[LC-OPEN] old event";
     ["uksf_persistence_shutdownStarted"] call CBA_fnc_globalEvent;
-    sleep 8;
-    diag_log text "[LC-OPEN] old-event-clear";
-};
+    [{
+        diag_log text "[LC-OPEN] old-event-clear";
+    }, [], 8] call CBA_fnc_waitAndExecute;
+}] call CBA_fnc_waitUntilAndExecute;

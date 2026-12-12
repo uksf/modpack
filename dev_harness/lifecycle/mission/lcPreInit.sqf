@@ -9,9 +9,6 @@ if (missionNamespace getVariable ["lc_captureSpec", false]) then {
 if (missionNamespace getVariable ["lc_l5", ""] isNotEqualTo "") then {
     [] execVM "l5.sqf";
 };
-if (missionNamespace getVariable ["lc_sealProbe", false]) then {
-    [] execVM "open.sqf";
-};
 
 if (!lc_roundTrip) exitWith {};
 
