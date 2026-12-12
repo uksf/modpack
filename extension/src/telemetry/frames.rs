@@ -41,7 +41,7 @@ pub fn groups(default_stamp: &str, rows: &str) -> (Vec<FrameGroup>, u64) {
 
 fn marker_stamp(value: &Value) -> Option<String> {
     let Value::Arr(fields) = value else { return None };
-    if text(&fields.first()?).as_deref() != Some("#") {
+    if fields.first().and_then(text).as_deref() != Some("#") {
         return None;
     }
     if fields.len() == 6 {
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn dated_stamp_keeps_the_calendar_day() {
-        let rows = r#"[["#",2026,12,11,86399,800],[0,"anchor",1]]"#;
+        let rows = r##"[["#",2026,12,11,86399,800],[0,"anchor",1]]"##;
         let (decoded, gaps) = groups("[0,0]", rows);
         assert_eq!(gaps, 0);
         assert_eq!(decoded.len(), 1);
