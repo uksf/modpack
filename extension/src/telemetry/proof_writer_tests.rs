@@ -144,7 +144,7 @@ fn the_slot_lock_is_held_after_seal() {
 fn a_losing_open_does_not_quarantine_the_slot() {
     if let Ok(dir) = std::env::var("UKSF_LOSING_RETAIN") {
         let result = super::telemetry_open(crate::raw::Raw("run1".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
-        std::thread::sleep(Duration::from_secs(3));
+        std::thread::sleep(Duration::from_secs(20));
         let _ = fs::write(Path::new(&dir).join("result"), &result);
         std::process::exit(0);
     }
