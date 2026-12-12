@@ -1,4 +1,3 @@
-use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -17,10 +16,10 @@ pub struct Session {
     role: String,
     limits: Limits,
     lock: Option<SlotLock>,
-    file: Option<File>,
+    bound: bool,
+    file: Option<std::fs::File>,
     seg_no: u32,
     opened: Option<Instant>,
-    opened_ms: u64,
     last_block: Instant,
     last_sync: Instant,
     buf: Vec<u8>,
@@ -31,15 +30,17 @@ pub struct Session {
     segments: u64,
     dropped: u64,
     sha256: String,
+    planned_header: Option<String>,
+    deferred: Option<(String, String)>,
 }
 
 impl Session {
     pub fn open(root: &Path, slot: &Slot, run_id: &str, producer_id: &str, role: &str, limits: Limits) -> io::Result<Self> {
         let slot_dir = super::identity::slot_dir(root, slot);
-        let lock = SlotLock::acquire(&slot_dir)?;
+        let lock = if super::owner::owns(&slot_dir) { None } else { Some(SlotLock::acquire(&slot_dir)?) };
         disk::seal_leftovers(&slot_dir)?;
         let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
-        fs::create_dir_all(&dir)?;
+        disk::ensure_dir(&dir)?;
         let now = Instant::now();
         Ok(Self {
             dir,
@@ -48,11 +49,11 @@ impl Session {
             producer_id: producer_id.to_string(),
             role: role.to_string(),
             limits,
-            lock: Some(lock),
+            lock,
+            bound: false,
             file: None,
             seg_no: 0,
             opened: None,
-            opened_ms: 0,
             last_block: now,
             last_sync: now,
             buf: Vec::new(),
@@ -63,32 +64,24 @@ impl Session {
             segments: 0,
             dropped: 0,
             sha256: String::new(),
+            planned_header: None,
+            deferred: None,
         })
     }
 
+    pub fn mark_bound(&mut self) {
+        self.bound = true;
+    }
+
     pub fn push(&mut self, stamp: &str, rows: &str) -> io::Result<()> {
-        let (decoded, gaps) = super::frames::groups(stamp, rows);
-        self.dropped += gaps;
-        let mut encoded = Vec::new();
-        let mut count = 0_u64;
-        for group in decoded {
-            if group.rows.is_empty() {
-                continue;
+        match self.push_rows(stamp, rows) {
+            Ok(()) => Ok(()),
+            Err(error) if disk::is_inventory(&error) => {
+                self.deferred = Some((stamp.to_string(), rows.to_string()));
+                Err(error)
             }
-            encoded.extend(format::encode_batch(&group.stamp, &group.rows));
-            count += group.rows.len() as u64;
+            Err(error) => Err(error),
         }
-        if count == 0 {
-            return Ok(());
-        }
-        let slot_bytes = disk::tree_bytes(&self.slot_dir)?;
-        if slot_bytes.saturating_add(self.buf.len() as u64).saturating_add(encoded.len() as u64) > self.limits.disk_cap {
-            self.dropped += count;
-            return Ok(());
-        }
-        self.buf.extend(encoded);
-        self.pending_rows += count;
-        Ok(())
     }
 
     pub fn dropped(&self) -> u64 {
@@ -104,6 +97,10 @@ impl Session {
     }
 
     pub fn poll(&mut self, now: Instant) -> io::Result<()> {
+        if let Some((stamp, rows)) = self.deferred.clone() {
+            self.push_rows(&stamp, &rows)?;
+            self.deferred = None;
+        }
         if !self.buf.is_empty() && (self.buf.len() >= 256 * 1024 || now.duration_since(self.last_block) >= self.limits.block_age) {
             self.flush_buf()?;
         }
@@ -121,10 +118,13 @@ impl Session {
             rows: self.rows,
             bytes: self.bytes,
             segments: self.segments,
+            seg_no: self.seg_no,
             sha256: self.sha256.clone(),
             dropped: self.dropped,
         };
-        drop(self.lock.take());
+        if self.bound && let Some(lock) = self.lock.take() {
+            super::owner::adopt(self.slot_dir.clone(), lock);
+        }
         Ok(done)
     }
 
@@ -136,20 +136,68 @@ impl Session {
         Ok(())
     }
 
+    fn push_rows(&mut self, stamp: &str, rows: &str) -> io::Result<()> {
+        let (decoded, gaps) = super::frames::groups(stamp, rows);
+        self.dropped += gaps;
+        let mut encoded = Vec::new();
+        let mut count = 0_u64;
+        for group in decoded {
+            if group.rows.is_empty() {
+                continue;
+            }
+            encoded.extend(format::encode_batch(&group.stamp, &group.rows));
+            count += group.rows.len() as u64;
+        }
+        if count == 0 {
+            return Ok(());
+        }
+        let header = if self.file.is_none() { Some(self.preview_header()?) } else { None };
+        let header_len = header.as_ref().map(|text| text.len() as u64).unwrap_or(0);
+        let slot_bytes = disk::tree_bytes(&self.slot_dir)?;
+        if slot_bytes.saturating_add(self.buf.len() as u64).saturating_add(encoded.len() as u64).saturating_add(header_len) > self.limits.disk_cap {
+            self.dropped += count;
+            return Ok(());
+        }
+        if self.planned_header.is_none() {
+            self.planned_header = header;
+        }
+        self.buf.extend(encoded);
+        self.pending_rows += count;
+        Ok(())
+    }
+
+    fn preview_header(&self) -> io::Result<String> {
+        if let Some(header) = &self.planned_header {
+            return Ok(header.clone());
+        }
+        let seg = super::segno::peek(&self.dir)?;
+        Ok(format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), super::clock::snapshot().0, super::clock::snapshot().1))
+    }
+
     fn ensure_file(&mut self) -> io::Result<()> {
         if self.file.is_some() {
             return Ok(());
         }
-        self.seg_no = next_seg(&self.dir);
-        let path = self.dir.join(format!("{:06}.open", self.seg_no));
-        let mut file = OpenOptions::new().create(true).truncate(true).read(true).write(true).open(&path)?;
-        let opened_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_millis() as u64).unwrap_or(0);
-        let (offset_ms, rtt_ms) = super::clock::snapshot();
-        let header = format::header_line(&self.run_id, &self.producer_id, &self.role, self.seg_no, opened_ms, offset_ms, rtt_ms);
+        let seg = super::segno::allocate(&self.dir)?;
+        let path = self.dir.join(format!("{seg:06}.open"));
+        let header = self.planned_header.take().filter(|text| header_number(text) == Some(seg)).unwrap_or_else(|| {
+            let (offset_ms, rtt_ms) = super::clock::snapshot();
+            format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms)
+        });
+        let slot_bytes = disk::tree_bytes(&self.slot_dir)?;
+        if slot_bytes.saturating_add(header.len() as u64).saturating_add(self.buf.len() as u64) > self.limits.disk_cap {
+            self.dropped += self.pending_rows;
+            self.pending_rows = 0;
+            self.buf.clear();
+            return Ok(());
+        }
+        let mut file = super::publish::create_exclusive(&path)?;
         file.write_all(header.as_bytes())?;
+        file.sync_all()?;
+        disk::fsync_dir(&self.dir)?;
         self.file = Some(file);
+        self.seg_no = seg;
         self.opened = Some(Instant::now());
-        self.opened_ms = opened_ms;
         self.segment_rows = 0;
         self.last_sync = Instant::now();
         Ok(())
@@ -159,15 +207,17 @@ impl Session {
         if self.buf.is_empty() {
             return Ok(());
         }
+        let header_len = if self.file.is_none() { self.preview_header()?.len() as u64 } else { 0 };
         let slot_bytes = disk::tree_bytes(&self.slot_dir)?;
-        if slot_bytes.saturating_add(self.buf.len() as u64) > self.limits.disk_cap {
+        if slot_bytes.saturating_add(self.buf.len() as u64).saturating_add(header_len) > self.limits.disk_cap {
             self.dropped += self.pending_rows;
             self.pending_rows = 0;
             self.buf.clear();
+            self.planned_header = None;
             return Ok(());
         }
         self.ensure_file()?;
-        let file = self.file.as_mut().unwrap();
+        let Some(file) = self.file.as_mut() else { return Ok(()) };
         file.write_all(&self.buf)?;
         self.segment_rows += self.pending_rows;
         self.rows += self.pending_rows;
@@ -205,27 +255,19 @@ impl Session {
         drop(file);
         let open = self.dir.join(format!("{:06}.open", self.seg_no));
         let sealed = disk::seal_open(&open)?;
-        let bytes = fs::metadata(&sealed)?.len();
-        let sha = format::hex(&format::sha256(&fs::read(&sealed)?));
-        self.bytes += bytes;
+        self.bytes += sealed.bytes;
         self.segments += 1;
-        self.sha256 = sha;
+        self.sha256 = sealed.sha256;
         self.opened = None;
         self.segment_rows = 0;
         Ok(())
     }
 }
 
-fn next_seg(dir: &Path) -> u32 {
-    let mut max = 0_u32;
-    let Ok(entries) = fs::read_dir(dir) else { return 1 };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let stem = name.strip_suffix(".seg.gz").or_else(|| name.strip_suffix(".open"));
-        let Some(stem) = stem else { continue };
-        if stem.len() == 6 && stem.bytes().all(|byte| byte.is_ascii_digit()) && let Ok(number) = stem.parse::<u32>() {
-            max = max.max(number);
-        }
-    }
-    max + 1
+fn opened_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_millis() as u64).unwrap_or(0)
+}
+
+fn header_number(header: &str) -> Option<u32> {
+    header.split('\t').nth(4)?.trim().parse().ok()
 }

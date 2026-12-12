@@ -118,6 +118,7 @@ function rowsFromSegment(file) {
 }
 
 function readRun(dir) {
+  if (fs.existsSync(path.join(dir, 'v3'))) return require('./spool_lines').readV3(dir);
   const producers = [];
   if (!fs.existsSync(dir)) return producers;
   for (const run of fs.readdirSync(dir)) {

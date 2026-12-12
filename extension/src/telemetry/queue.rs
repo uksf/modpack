@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -15,65 +16,61 @@ pub struct Job {
 }
 
 pub enum Outcome {
-    Acked { receipt: String },
+    Acked { receipt: String, sha: String },
     Auth { status: u16 },
+    Conflict,
     Retry { error: String },
 }
 
-pub fn list_jobs(slot_dir: &Path, launch: &str, producer_dir: &Path) -> Vec<Job> {
+pub fn list_jobs(slot_dir: &Path) -> io::Result<Vec<Job>> {
     let mut jobs = Vec::new();
-    push_dir(&mut jobs, producer_dir);
-    let current = slot_dir.join(launch);
-    let current_mtime = fs::metadata(&current).and_then(|meta| meta.modified()).unwrap_or_else(|_| SystemTime::now());
-    let Ok(entries) = fs::read_dir(slot_dir) else { return finish(jobs) };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name == launch || !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-            continue;
-        }
-        let modified = entry.metadata().and_then(|meta| meta.modified()).unwrap_or(UNIX_EPOCH);
-        if modified > current_mtime {
-            continue;
-        }
-        walk_launch(&mut jobs, &entry.path());
+    if !slot_dir.exists() {
+        return Ok(jobs);
     }
-    finish(jobs)
-}
-
-fn finish(mut jobs: Vec<Job>) -> Vec<Job> {
+    for entry in fs::read_dir(slot_dir)? {
+        let entry = entry?;
+        if kind_dir(&entry)? {
+            walk_launch(&mut jobs, &entry.path())?;
+        }
+    }
     jobs.sort_by(|left, right| left.modified.cmp(&right.modified).then_with(|| left.path.cmp(&right.path)));
-    jobs
+    Ok(jobs)
 }
 
-fn walk_launch(jobs: &mut Vec<Job>, launch_dir: &Path) {
-    let Ok(runs) = fs::read_dir(launch_dir) else { return };
-    for run in runs.flatten() {
-        if !run.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+fn walk_launch(jobs: &mut Vec<Job>, launch_dir: &Path) -> io::Result<()> {
+    for run in fs::read_dir(launch_dir)? {
+        let run = run?;
+        if !kind_dir(&run)? {
             continue;
         }
-        let Ok(producers) = fs::read_dir(run.path()) else { continue };
-        for producer in producers.flatten() {
-            if producer.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-                push_dir(jobs, &producer.path());
+        for producer in fs::read_dir(run.path())? {
+            let producer = producer?;
+            if kind_dir(&producer)? {
+                push_dir(jobs, &producer.path())?;
             }
         }
     }
+    Ok(())
 }
 
-fn push_dir(jobs: &mut Vec<Job>, dir: &Path) {
-    let Some(producer_id) = dir.file_name().and_then(|name| name.to_str()).map(str::to_string) else { return };
+fn push_dir(jobs: &mut Vec<Job>, dir: &Path) -> io::Result<()> {
+    let Some(producer_id) = dir.file_name().and_then(|name| name.to_str()).map(str::to_string) else { return Ok(()) };
     if !producer_id::integer_dir_name(&producer_id) {
-        return;
+        return Ok(());
     }
-    let Some(run_id) = dir.parent().and_then(|path| path.file_name()).and_then(|name| name.to_str()) else { return };
+    let Some(run_id) = dir.parent().and_then(|path| path.file_name()).and_then(|name| name.to_str()) else { return Ok(()) };
     if !parse::safe_id(run_id) {
-        return;
+        return Ok(());
     }
-    let Ok(files) = fs::read_dir(dir) else { return };
-    for file in files.flatten() {
+    for file in fs::read_dir(dir)? {
+        let file = file?;
         let name = file.file_name().to_string_lossy().into_owned();
         let Some(seg_no) = segment_number(&name) else { continue };
-        let modified = file.metadata().and_then(|meta| meta.modified()).unwrap_or(UNIX_EPOCH);
+        let modified = match file.metadata() {
+            Ok(meta) => meta.modified().unwrap_or(UNIX_EPOCH),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
         jobs.push(Job {
             path: file.path(),
             run_id: run_id.to_string(),
@@ -81,6 +78,15 @@ fn push_dir(jobs: &mut Vec<Job>, dir: &Path) {
             seg_no,
             modified,
         });
+    }
+    Ok(())
+}
+
+fn kind_dir(entry: &fs::DirEntry) -> io::Result<bool> {
+    match entry.file_type() {
+        Ok(kind) => Ok(kind.is_dir()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -107,9 +113,12 @@ pub fn send(base: &str, job: &Job, bearer: Option<&str>) -> Outcome {
     if reply.status == 401 || reply.status == 403 {
         return Outcome::Auth { status: reply.status };
     }
+    if reply.status == 409 {
+        return Outcome::Conflict;
+    }
     if reply.status == 200 && receipt_matches(job, &sha, &reply.body) {
         return match fs::remove_file(&job.path) {
-            Ok(()) => Outcome::Acked { receipt: reply.body },
+            Ok(()) => Outcome::Acked { receipt: reply.body, sha },
             Err(error) => Outcome::Retry { error: format!("delete failed: {error}") },
         };
     }

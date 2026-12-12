@@ -184,6 +184,24 @@ test('variable rows keep every field and nested arrays', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('reads a v3 gzip segment written by the rust writer', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-v3-'));
+  const dir = path.join(root, 'v3', 'srv', 'dedi', 'launch-a', 'run1', '1');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '../fixtures/writer-segment.bin'), path.join(dir, '000001.seg.gz'));
+  const producers = readRun(root);
+  assert.equal(producers.length, 1);
+  assert.equal(producers[0].runId, 'run1');
+  assert.equal(producers[0].producerId, '1');
+  assert.equal(producers[0].rows.length, 1);
+  assert.equal(producers[0].rows[0].kind, 0);
+  assert.equal(producers[0].rows[0].id, '2:9');
+  assert.equal(producers[0].rows[0].stamp, 3723004);
+  assert.equal(producers[0].rows[0].openedMs, 1700000000000);
+  assert.equal(producers[0].rows[0].clockOffsetMs, 250);
+  assert.equal(producers[0].rows[0].pos[0], 15360.123);
+});
+
 test('absolute time carries midnight and applies the clock offset', () => {
   const day = Date.UTC(2026, 11, 11);
   const openedMs = day + 23 * 3600000;

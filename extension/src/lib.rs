@@ -74,8 +74,6 @@ fn init_logger() {
 fn init() -> Extension {
     unsafe { arma_rs::RVExtensionFeatureFlags |= 1 << 3; }
     init_logger();
-    #[cfg(windows)]
-    telemetry::start_client_recovery();
 
     let builder = Extension::build()
         .version(env!("CARGO_PKG_VERSION").to_string())

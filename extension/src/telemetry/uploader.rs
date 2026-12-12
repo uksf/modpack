@@ -1,9 +1,7 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-#[cfg(test)]
-use std::path::Path;
 #[cfg(test)]
 use super::identity::Slot;
 use super::queue::{self, Outcome};
@@ -11,6 +9,11 @@ use super::retain;
 use super::spool_types;
 
 const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
+
+struct Hold {
+    until: Instant,
+    step: usize,
+}
 
 pub enum Tick {
     Progress,
@@ -26,7 +29,6 @@ pub struct Uploader {
     pub server: String,
     pub slot: String,
     pub launch: String,
-    pub producer_dir: PathBuf,
     pub backoff_index: usize,
     pub not_before: Instant,
     pub pending: u64,
@@ -35,6 +37,7 @@ pub struct Uploader {
     pub auth_failed: bool,
     pub receipt: String,
     rejected: HashMap<PathBuf, Instant>,
+    holds: HashMap<PathBuf, Hold>,
 }
 
 impl Uploader {
@@ -47,7 +50,6 @@ impl Uploader {
             server: String::new(),
             slot: String::new(),
             launch: String::new(),
-            producer_dir: PathBuf::new(),
             backoff_index: 0,
             not_before: Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
             pending: 0,
@@ -56,6 +58,7 @@ impl Uploader {
             auth_failed: false,
             receipt: String::new(),
             rejected: HashMap::new(),
+            holds: HashMap::new(),
         }
     }
 
@@ -67,12 +70,11 @@ impl Uploader {
     }
 
     #[cfg(test)]
-    pub fn place(&mut self, root: &Path, slot: &Slot, run: &str, producer: &str) {
+    pub fn place(&mut self, root: &Path, slot: &Slot, _run: &str, _producer: &str) {
         self.root = root.to_path_buf();
         self.server = slot.server.clone();
         self.slot = slot.slot.clone();
         self.launch = slot.launch.clone();
-        self.producer_dir = super::identity::producer_dir(root, slot, run, producer);
     }
 
     pub fn last_error(&self) -> &str {
@@ -84,6 +86,7 @@ impl Uploader {
         self.acknowledged
     }
 
+    #[cfg(test)]
     pub fn delivery(&self) -> &str {
         &self.receipt
     }
@@ -95,59 +98,79 @@ impl Uploader {
             return Tick::Idle;
         }
         let slot_dir = self.root.join("v3").join(&self.server).join(&self.slot);
-        let jobs = queue::list_jobs(&slot_dir, &self.launch, &self.producer_dir);
+        let jobs = match queue::list_jobs(&slot_dir) {
+            Ok(jobs) => jobs,
+            Err(error) => {
+                self.last_error = clip(&error.to_string());
+                return Tick::Waiting(now + Duration::from_secs(2));
+            }
+        };
         self.pending = jobs.len() as u64;
-        if now < self.not_before {
-            return Tick::Waiting(self.not_before);
-        }
         if self.base_url.is_empty() {
             self.last_error = "no base url".to_string();
             return Tick::Idle;
         }
-        let mut selected = None;
+        let mut acted = false;
+        let mut waiting: Option<Instant> = None;
         for job in jobs {
+            if let Some(hold) = self.holds.get(&job.path) && hold.until > now {
+                waiting = Some(waiting.map_or(hold.until, |until| until.min(hold.until)));
+                continue;
+            }
             let Some(dir) = job.path.parent() else { continue };
-            if self.role == "client" {
+            let token = if self.role == "client" {
                 if self.rejected.get(dir).is_some_and(|until| *until > now) {
                     self.last_error = "producer token rejected".to_string();
                     self.auth_failed = true;
                     continue;
                 }
                 match super::credential::read(dir) {
-                    Ok(token) => {
-                        selected = Some((job, Some(token)));
-                        break;
-                    }
+                    Ok(token) => Some(token),
                     Err(_) => {
                         self.last_error = "missing producer token".to_string();
                         continue;
                     }
                 }
+            } else {
+                None
+            };
+            match queue::send(&self.base_url, &job, token.as_deref()) {
+                Outcome::Acked { receipt, sha } => {
+                    self.holds.remove(&job.path);
+                    if let Some(parent) = job.path.parent() {
+                        self.rejected.remove(parent);
+                    }
+                    super::delivery::note(&job.run_id, &job.producer_id, job.seg_no, &sha, &receipt);
+                    self.receipt = receipt;
+                    self.finish_ack();
+                    acted = true;
+                }
+                Outcome::Auth { status } => {
+                    self.auth_failed = true;
+                    self.last_error = format!("http {status}");
+                    if let Some(parent) = job.path.parent() {
+                        self.rejected.insert(parent.to_path_buf(), now + Duration::from_secs(60));
+                    }
+                    acted = true;
+                }
+                Outcome::Conflict => {
+                    self.arm_file(&job.path, now);
+                    self.last_error = "http 409".to_string();
+                    acted = true;
+                }
+                Outcome::Retry { error } => {
+                    self.arm_file(&job.path, now);
+                    self.last_error = clip(&error);
+                    acted = true;
+                }
             }
-            selected = Some((job, None));
-            break;
         }
-        let Some((job, token)) = selected else { return Tick::Idle };
-        match queue::send(&self.base_url, &job, token.as_deref()) {
-            Outcome::Acked { receipt } => {
-                if let Some(dir) = job.path.parent() {
-                    self.rejected.remove(dir);
-                }
-                self.receipt = receipt;
-                self.finish_ack(now)
-            }
-            Outcome::Auth { status } => {
-                self.auth_failed = true;
-                self.last_error = format!("http {status}");
-                if let Some(dir) = job.path.parent() {
-                    self.rejected.insert(dir.to_path_buf(), now + Duration::from_secs(60));
-                }
-                Tick::Progress
-            }
-            Outcome::Retry { error } => {
-                self.last_error = clip(&error);
-                self.arm_backoff(now)
-            }
+        if acted {
+            Tick::Progress
+        } else if let Some(until) = waiting {
+            Tick::Waiting(until)
+        } else {
+            Tick::Idle
         }
     }
 
@@ -159,7 +182,7 @@ impl Uploader {
         let _ = retain::pass(&self.root, &slot_dir, spool_types::role_cap(&self.role), SystemTime::now());
     }
 
-    fn finish_ack(&mut self, now: Instant) -> Tick {
+    fn finish_ack(&mut self) {
         self.acknowledged += 1;
         self.pending = self.pending.saturating_sub(1);
         if self.rejected.is_empty() {
@@ -167,17 +190,14 @@ impl Uploader {
             self.auth_failed = false;
         }
         self.backoff_index = 0;
-        self.not_before = now;
-        Tick::Progress
+        self.not_before = Instant::now();
     }
 
-    fn arm_backoff(&mut self, now: Instant) -> Tick {
-        let delay = BACKOFF[self.backoff_index.min(BACKOFF.len() - 1)];
-        if self.backoff_index + 1 < BACKOFF.len() {
-            self.backoff_index += 1;
-        }
-        self.not_before = now + delay;
-        Tick::Waiting(self.not_before)
+    fn arm_file(&mut self, path: &Path, now: Instant) {
+        let step = self.holds.get(path).map(|hold| hold.step).unwrap_or(0);
+        let delay = BACKOFF[step.min(BACKOFF.len() - 1)];
+        let next = if step + 1 < BACKOFF.len() { step + 1 } else { step };
+        self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next });
     }
 }
 

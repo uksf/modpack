@@ -60,3 +60,32 @@ fn aged_files_move_and_a_young_unsent_file_stays() {
     assert!(young.exists());
     assert_eq!(fs::read(&young).unwrap(), vec![9_u8; 40]);
 }
+
+#[test]
+fn quarantine_trim_stays_inside_the_slot_and_retires_a_spent_token() {
+    let root = temp("slot-cap");
+    let day = Duration::from_secs(24 * 60 * 60);
+    let kept = plant(&root, "000001.seg.gz", 40, day * 31);
+    let slot_dir = identity::slot_dir(&root, &slot());
+    let other = Slot { server: "srv".to_string(), slot: "hc-0".to_string(), launch: "launch-a".to_string() };
+    let other_dir = identity::producer_dir(&root, &other, "run1", "1");
+    fs::create_dir_all(&other_dir).unwrap();
+    let other_file = other_dir.join("000001.seg.gz");
+    fs::write(&other_file, vec![8_u8; 80]).unwrap();
+    retain::set_age(&other_file, day * 40).unwrap();
+    retain::pass(&root, &identity::slot_dir(&root, &other), 10_000, SystemTime::now()).unwrap();
+    let other_quarantine = root.join("quarantine").join("v3").join("srv").join("hc-0").join("launch-a").join("run1").join("1").join("000001.seg.gz");
+    assert!(other_quarantine.exists());
+    let token_dir = kept.parent().unwrap();
+    fs::write(token_dir.join("upload.token"), b"secret").unwrap();
+    retain::pass(&root, &slot_dir, 10, SystemTime::now()).unwrap();
+    assert!(other_quarantine.exists());
+    assert_eq!(fs::read(&other_quarantine).unwrap(), vec![8_u8; 80]);
+    assert!(!token_dir.join("upload.token").exists());
+    let pending = identity::producer_dir(&root, &slot(), "run2", "2");
+    fs::create_dir_all(&pending).unwrap();
+    fs::write(pending.join("000001.seg.gz"), b"wait").unwrap();
+    fs::write(pending.join("upload.token"), b"keep").unwrap();
+    retain::pass(&root, &slot_dir, 10_000, SystemTime::now()).unwrap();
+    assert_eq!(fs::read(pending.join("upload.token")).unwrap(), b"keep");
+}

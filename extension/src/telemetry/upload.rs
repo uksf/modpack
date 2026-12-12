@@ -18,8 +18,6 @@ struct Config {
     server: String,
     slot: String,
     launch: String,
-    run: String,
-    producer: String,
 }
 
 struct Snap {
@@ -31,8 +29,6 @@ struct Snap {
     server: String,
     slot: String,
     launch: String,
-    run: String,
-    producer: String,
 }
 
 static CONFIG: Mutex<Config> = Mutex::new(Config {
@@ -44,30 +40,13 @@ static CONFIG: Mutex<Config> = Mutex::new(Config {
     server: String::new(),
     slot: String::new(),
     launch: String::new(),
-    run: String::new(),
-    producer: String::new(),
 });
-static RECEIPT: Mutex<String> = Mutex::new(String::new());
 static LAST_ERROR: Mutex<String> = Mutex::new(String::new());
 static STARTED: AtomicBool = AtomicBool::new(false);
 static PENDING: AtomicU64 = AtomicU64::new(0);
 static AUTH_FAILED: AtomicBool = AtomicBool::new(false);
 
-pub fn ensure_started(root: &std::path::Path, role: &str) {
-    if let Ok(slot) = super::identity::for_role(role) {
-        set_place(root, role, &slot, "", "");
-        return;
-    }
-    {
-        let mut config = lock(&CONFIG);
-        config.root = root.to_path_buf();
-        config.role = role.to_string();
-        config.base_url = resolve_base(role);
-    }
-    start_thread();
-}
-
-pub fn set_place(root: &std::path::Path, role: &str, slot: &super::identity::Slot, run: &str, producer: &str) {
+pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &str) {
     {
         let mut config = lock(&CONFIG);
         config.root = root.to_path_buf();
@@ -76,9 +55,8 @@ pub fn set_place(root: &std::path::Path, role: &str, slot: &super::identity::Slo
         config.server = slot.server.clone();
         config.slot = slot.slot.clone();
         config.launch = slot.launch.clone();
-        config.run = run.to_string();
-        config.producer = producer.to_string();
     }
+    super::owner::bind();
     start_thread();
 }
 
@@ -110,7 +88,7 @@ pub fn parse_timeout(raw: &str) -> Result<Duration, ()> {
 pub fn begin_flush(_timeout: Duration) {}
 
 pub fn flush_label(_writer_state: &str) -> String {
-    lock(&RECEIPT).clone()
+    super::delivery::flush_body()
 }
 
 pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u64, dropped: u64) -> String {
@@ -139,9 +117,6 @@ fn publish(uploader: &Uploader) {
     PENDING.store(uploader.pending, Ordering::Relaxed);
     *lock(&LAST_ERROR) = uploader.last_error().to_string();
     AUTH_FAILED.store(uploader.auth_failed, Ordering::Relaxed);
-    if !uploader.delivery().is_empty() {
-        *lock(&RECEIPT) = uploader.delivery().to_string();
-    }
 }
 
 fn run() {
@@ -158,10 +133,6 @@ fn run() {
         uploader.server = snap.server.clone();
         uploader.slot = snap.slot.clone();
         uploader.launch = snap.launch.clone();
-        if !snap.run.is_empty() && !snap.producer.is_empty() {
-            let place = super::identity::Slot { server: snap.server, slot: snap.slot, launch: snap.launch };
-            uploader.producer_dir = super::identity::producer_dir(&snap.root, &place, &snap.run, &snap.producer);
-        }
         if snap.token_gen != seen_gen {
             seen_gen = snap.token_gen;
             uploader.token = snap.token;
@@ -192,7 +163,12 @@ fn run() {
             std::thread::sleep(Duration::from_millis(20));
             continue;
         }
+        if !super::owner::begin_tick() {
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        }
         let tick = uploader.tick(now);
+        super::owner::end_tick();
         publish(&uploader);
         pause(tick);
     }
@@ -223,8 +199,6 @@ fn snapshot() -> Snap {
         server: config.server.clone(),
         slot: config.slot.clone(),
         launch: config.launch.clone(),
-        run: config.run.clone(),
-        producer: config.producer.clone(),
     }
 }
 

@@ -41,6 +41,7 @@ pub struct Done {
     pub rows: u64,
     pub bytes: u64,
     pub segments: u64,
+    pub seg_no: u32,
     pub sha256: String,
     pub dropped: u64,
 }

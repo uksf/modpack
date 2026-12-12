@@ -1,15 +1,19 @@
 mod clock;
 mod credential;
+mod delivery;
 mod disk;
 mod format;
 mod frames;
 mod identity;
 mod lock;
+mod owner;
 mod parse;
 mod producer_id;
+mod publish;
 mod queue;
 mod retain;
 mod row;
+mod segno;
 mod spool;
 mod spool_types;
 mod token;
@@ -22,6 +26,10 @@ pub use token::{telemetry_issue_token, telemetry_token_result};
 #[cfg(test)]
 #[path = "spool_tests.rs"]
 mod spool_tests;
+
+#[cfg(test)]
+#[path = "fix_tests.rs"]
+mod fix_tests;
 
 #[cfg(test)]
 #[path = "parse_stamp_tests.rs"]
@@ -111,7 +119,6 @@ pub fn telemetry_open(run_id: Raw, producer_id: producer_id::ProducerId, role: R
         Ok(slot) => slot,
         Err(error) => return format!("error: {error}"),
     };
-    upload::set_place(&root, &role.0, &slot, &run_id.0, &producer_name);
     let dir = identity::producer_dir(&root, &slot, &run_id.0, &producer_name);
     let mut guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(runtime) = guard.as_ref() {
@@ -197,11 +204,6 @@ pub fn telemetry_token(token: Raw) -> String {
     }
     upload::set_token(&token.0);
     "ok".to_string()
-}
-
-#[cfg(windows)]
-pub fn start_client_recovery() {
-    upload::ensure_started(&base_dir(), "client");
 }
 
 pub fn telemetry_flush(timeout_ms: Raw) -> String {

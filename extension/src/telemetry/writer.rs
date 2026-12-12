@@ -10,6 +10,9 @@ pub(super) fn writer_main(rx: Receiver<Msg>, place: (PathBuf, identity::Slot), r
             return;
         }
     };
+    session.mark_bound();
+    upload::bind_owner(&root, &slot, &role);
+    delivery::reset();
     shared.set_state("open");
     let _ = ready.send(Ok(()));
     let mut applied = 0_u64;
@@ -33,8 +36,10 @@ pub(super) fn writer_main(rx: Receiver<Msg>, place: (PathBuf, identity::Slot), r
         }
         if let Err(error) = session.poll(std::time::Instant::now()) {
             log::error!("telemetry poll failed: {error}");
-            shared.set_state("error");
-            return;
+            if !disk::is_inventory(&error) {
+                shared.set_state("error");
+                return;
+            }
         }
         note_dropped(&shared, session.dropped(), &mut applied);
         publish(&session, &shared);
@@ -44,6 +49,9 @@ pub(super) fn writer_main(rx: Receiver<Msg>, place: (PathBuf, identity::Slot), r
     }
     match session.seal() {
         Ok(done) => {
+            if done.segments > 0 {
+                delivery::expect(&run_id, &producer_id, done.seg_no, &done.sha256);
+            }
             note_dropped(&shared, done.dropped, &mut applied);
             *shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = done.sha256;
             shared.rows.store(done.rows, Ordering::Relaxed);

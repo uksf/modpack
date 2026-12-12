@@ -11,7 +11,62 @@ pub fn pass(root: &Path, slot_dir: &Path, cap: u64, now: SystemTime) -> io::Resu
     for path in aged {
         move_to_quarantine(root, &path)?;
     }
-    trim(&root.join("quarantine"), cap)
+    let rel = slot_dir.strip_prefix(root).unwrap_or(slot_dir);
+    trim(&root.join("quarantine").join(rel), cap)?;
+    retire_tokens(slot_dir)
+}
+
+fn retire_tokens(slot_dir: &Path) -> io::Result<()> {
+    let mut dirs = Vec::new();
+    collect_producer_dirs(slot_dir, &mut dirs)?;
+    for dir in dirs {
+        if pending_segment(&dir)? {
+            continue;
+        }
+        let token = dir.join("upload.token");
+        if token.is_file() {
+            fs::remove_file(token)?;
+        }
+    }
+    Ok(())
+}
+
+fn pending_segment(dir: &Path) -> io::Result<bool> {
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        let name = name.to_string_lossy();
+        if name.ends_with(".seg.gz") || name.ends_with(".open") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn collect_producer_dirs(slot_dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    if !slot_dir.exists() {
+        return Ok(());
+    }
+    for launch in fs::read_dir(slot_dir)? {
+        let launch = launch?;
+        if !launch.file_type()?.is_dir() {
+            continue;
+        }
+        for run in fs::read_dir(launch.path())? {
+            let run = run?;
+            if !run.file_type()?.is_dir() {
+                continue;
+            }
+            for producer in fs::read_dir(run.path())? {
+                let producer = producer?;
+                let name = producer.file_name();
+                let name = name.to_string_lossy();
+                if producer.file_type()?.is_dir() && super::producer_id::integer_dir_name(&name) {
+                    out.push(producer.path());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn collect_aged(dir: &Path, now: SystemTime, out: &mut Vec<PathBuf>) -> io::Result<()> {
