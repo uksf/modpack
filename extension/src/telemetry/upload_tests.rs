@@ -219,6 +219,7 @@ fn a_conflict_does_not_block_the_next_file() {
 
 #[test]
 fn flush_is_the_current_seal_or_nothing() {
+    let _runtime = super::super::runtime_lock();
     let root = temp("bind-a");
     let path = producer(&root).join("000003.seg.gz");
     fs::write(&path, b"final-bytes").unwrap();

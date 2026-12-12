@@ -3,19 +3,24 @@
     Author:
         UKSF
     Description:
-        Write one RPT warning for each producer that has exhausted its segment limit.
+        Write one RPT warning for each producer that has exhausted its segment limit. A warning already read from status is logged without a second read.
     Parameter(s):
-        None
+        0: Warning field already read from status, empty to read it <STRING>
     Return Value:
         None
     Example:
         call uksf_telemetry_fnc_captureLimit
 */
-if (diag_tickTime < GVAR(limitCheckAt)) exitWith {};
-GVAR(limitCheckAt) = diag_tickTime + 5;
-private _status = ("uksf" callExtension ["telemetryStatus", []])#0;
-if ((_status select [0, 1]) != "[") exitWith {};
-private _warning = (parseSimpleArray _status) param [11, ""];
+params [["_warning", "", [""]]];
+if (_warning isEqualTo "") then {
+    if (diag_tickTime >= GVAR(limitCheckAt)) then {
+        GVAR(limitCheckAt) = diag_tickTime + 5;
+        private _status = ("uksf" callExtension ["telemetryStatus", []])#0;
+        if ((_status select [0, 1]) == "[") then {
+            _warning = (parseSimpleArray _status) param [11, ""];
+        };
+    };
+};
 if (_warning isEqualTo "") exitWith {};
 {
     private _line = _x;

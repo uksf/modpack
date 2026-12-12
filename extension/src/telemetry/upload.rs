@@ -95,7 +95,8 @@ pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u6
     let (offset, rtt) = clock::snapshot();
     let error = lock(&LAST_ERROR).clone();
     let config = lock(&CONFIG);
-    let token_state = if error == "missing producer token" {
+    let missing = config.role == "client" && uploader::slot_missing_token(&config.root, &config.server, &config.slot);
+    let token_state = if missing {
         "missing"
     } else {
         uploader::token_label(&config.role, &config.token, AUTH_FAILED.load(Ordering::Relaxed))
@@ -251,5 +252,9 @@ fn sqf_string(value: &str) -> String {
 #[cfg(test)]
 #[path = "upload_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "f5_upload_tests.rs"]
+mod f5_upload_tests;
 
 

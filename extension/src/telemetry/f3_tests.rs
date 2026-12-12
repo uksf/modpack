@@ -44,33 +44,6 @@ fn settle() {
     }
 }
 
-fn deny_list(dir: &Path) {
-    #[cfg(windows)]
-    {
-        let user = std::env::var("USERNAME").expect("USERNAME");
-        let status = std::process::Command::new("icacls").arg(dir).arg("/deny").arg(format!("{user}:(RD)")).status().unwrap();
-        assert!(status.success(), "icacls deny");
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0)).unwrap();
-    }
-}
-
-fn allow_list(dir: &Path) {
-    #[cfg(windows)]
-    {
-        let user = std::env::var("USERNAME").expect("USERNAME");
-        let _ = std::process::Command::new("icacls").arg(dir).arg("/remove:d").arg(user).status();
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o755));
-    }
-}
-
 #[test]
 fn two_launches_get_distinct_api_keys() {
     let root = temp("keys");
@@ -119,13 +92,11 @@ fn a_segment_past_999999_is_refused() {
 fn a_bad_mark_is_inventory_and_both_batches_survive() {
     let root = temp("defer");
     let mut session = open(&root, "launch-a");
-    let blocked = identity::slot_dir(&root, &slot("launch-a")).join("blocked");
-    fs::create_dir(&blocked).unwrap();
-    deny_list(&blocked);
+    let dir = identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
+    fs::write(dir.join("seg.hwm"), "nope").unwrap();
     let first = session.push("[1,2,3,4]", &rows("one"));
     let second = session.push("[1,2,3,4]", &rows("two"));
-    allow_list(&blocked);
-    let _ = fs::remove_dir(&blocked);
+    fs::remove_file(dir.join("seg.hwm")).unwrap();
     assert!(first.as_ref().is_err_and(disk::is_inventory), "first push was not inventory: {first:?}");
     assert!(second.as_ref().is_err_and(disk::is_inventory), "second push was not inventory: {second:?}");
     session.seal().unwrap();
@@ -137,10 +108,25 @@ fn a_bad_mark_is_inventory_and_both_batches_survive() {
 
 #[test]
 fn a_lookup_failure_is_not_an_empty_queue() {
-    let file = temp("lookup").join("not-a-directory");
+    let root = temp("lookup");
+    let file = root.join("not-a-directory");
     fs::write(&file, b"x").unwrap();
-    let jobs = super::queue::list_jobs(&file);
-    assert!(jobs.is_err(), "lookup failure was an empty queue");
+    let fault = lookup_fault(&file);
+    assert!(!fault.exists(), "old exists() guard treats this as absent");
+    let meta = fs::metadata(&fault).expect_err("lookup should fail");
+    assert_ne!(meta.kind(), std::io::ErrorKind::NotFound, "absent() treats {meta} as empty");
+    assert!(super::queue::list_jobs(&fault).is_err(), "lookup failure was an empty queue");
+}
+
+fn lookup_fault(file: &Path) -> PathBuf {
+    #[cfg(unix)]
+    {
+        file.join("child")
+    }
+    #[cfg(windows)]
+    {
+        file.with_file_name("bad>name")
+    }
 }
 
 #[test]

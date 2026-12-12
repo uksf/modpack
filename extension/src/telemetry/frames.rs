@@ -6,6 +6,12 @@ pub struct FrameGroup {
     pub rows: Vec<Sample>,
 }
 
+pub fn chargeable(rows: &str) -> (u64, u64) {
+    let (decoded, gaps) = groups("", rows);
+    let valid = decoded.iter().map(|group| group.rows.len() as u64).sum();
+    (valid, gaps)
+}
+
 pub fn groups(default_stamp: &str, rows: &str) -> (Vec<FrameGroup>, u64) {
     let mut parser = Parser::new(rows);
     let Some(Value::Arr(items)) = parser.parse() else {

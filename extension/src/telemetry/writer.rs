@@ -51,7 +51,7 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
                 }
                 Err(error) => {
                     log::error!("telemetry poll failed: {error}");
-                    shared.set_state("error");
+                    refuse(&shared, &mut session, &rx, &mut applied);
                     return;
                 }
             }
@@ -65,6 +65,13 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
             Ok(Msg::Batch { stamp, rows }) => {
                 if let Err(error) = session.push(&stamp, &rows) {
                     log::error!("telemetry push failed: {error}");
+                    if !disk::is_inventory(&error) {
+                        if !session.has_deferred() {
+                            session.add_dropped(unprocessed(&rows));
+                        }
+                        refuse(&shared, &mut session, &rx, &mut applied);
+                        return;
+                    }
                 }
             }
             Ok(Msg::Rotate) => {
@@ -82,7 +89,7 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
                     return;
                 }
             } else {
-                shared.set_state("error");
+                refuse(&shared, &mut session, &rx, &mut applied);
                 return;
             }
         }
@@ -119,16 +126,25 @@ fn abandon_seal(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg
     if *faults <= 1 {
         return false;
     }
+    refuse(shared, session, rx, applied);
+    true
+}
+
+fn refuse(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64) {
     session.refuse_unwritten();
     while let Ok(msg) = rx.try_recv() {
         if let Msg::Batch { rows, .. } = msg {
-            session.add_dropped(parse::count_top(&rows));
+            session.add_dropped(unprocessed(&rows));
         }
     }
     note_dropped(shared, session.dropped(), applied);
-    log::error!("telemetry seal failed: inventory");
+    log::error!("telemetry writer refused");
     shared.set_state("error");
-    true
+}
+
+fn unprocessed(rows: &str) -> u64 {
+    let (valid, gaps) = super::frames::chargeable(rows);
+    valid + gaps
 }
 
 pub(super) fn note_dropped(shared: &Shared, dropped: u64, applied: &mut u64) {

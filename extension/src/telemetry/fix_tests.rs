@@ -163,18 +163,16 @@ fn a_removed_file_during_a_size_walk_counts_as_removed() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn an_inventory_error_does_not_drop_the_batch() {
-    use std::os::unix::fs::PermissionsExt;
     let root = temp("inventory");
     let mut session = open(&root, "launch-a", HOST_CAP);
-    let slot_dir = super::identity::slot_dir(&root, &slot("launch-a"));
-    fs::set_permissions(&slot_dir, fs::Permissions::from_mode(0)).unwrap();
+    let dir = super::identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
+    fs::write(dir.join("seg.hwm"), "nope").unwrap();
     let error = session.push("[1,2,3,4]", &rows("kept")).unwrap_err();
     assert!(disk::is_inventory(&error));
     assert_eq!(session.dropped(), 0);
-    fs::set_permissions(&slot_dir, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::remove_file(dir.join("seg.hwm")).unwrap();
     session.poll(std::time::Instant::now()).unwrap();
     assert_eq!(session.dropped(), 0);
     let done = session.seal().unwrap();

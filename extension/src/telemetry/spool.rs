@@ -84,3 +84,6 @@ impl Session {
         &self.slot_dir
     }
 }
+
+#[cfg(test)]
+pub use push::fail_next_body_write;

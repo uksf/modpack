@@ -19,7 +19,9 @@ pub fn once(run: &str, producer: &str, limit: u32) {
 }
 
 pub fn status_field() -> String {
-    lock().lines.join(" | ")
+    let mut warned = lock();
+    let lines = std::mem::take(&mut warned.lines);
+    lines.join(" | ")
 }
 
 fn lock() -> std::sync::MutexGuard<'static, Warned> {

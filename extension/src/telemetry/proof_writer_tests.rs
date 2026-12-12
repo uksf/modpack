@@ -217,19 +217,14 @@ fn a_removed_file_during_a_size_walk_counts_as_removed() {
     }
 }
 
-#[cfg(windows)]
 #[test]
 fn an_inventory_error_does_not_drop_the_batch() {
     let root = temp("inventory");
     let mut session = open_session(&root, "hc-6", "launch-a", HOST_CAP);
-    let blocked = identity::slot_dir(&root, &slot("hc-6", "launch-a")).join("blocked");
-    fs::create_dir_all(&blocked).unwrap();
-    fs::write(blocked.join("f"), b"x").unwrap();
-    let user = std::env::var("USERNAME").unwrap();
-    let denied = std::process::Command::new("icacls").arg(&blocked).arg("/deny").arg(format!("{user}:(OI)(CI)(R)")).status().unwrap();
-    assert!(denied.success(), "icacls deny failed");
+    let dir = identity::producer_dir(&root, &slot("hc-6", "launch-a"), "run1", "1");
+    fs::write(dir.join("seg.hwm"), "nope").unwrap();
     let error = session.push("[1,2,3,4]", &rows("kept"));
-    let _ = std::process::Command::new("icacls").arg(&blocked).arg("/remove:d").arg(&user).status();
+    fs::remove_file(dir.join("seg.hwm")).unwrap();
     assert!(error.is_err(), "expected an inventory error");
     assert_eq!(session.dropped(), 0);
     session.poll(std::time::Instant::now()).unwrap();

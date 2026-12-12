@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Send admission to each connected machine and forward a token when it arrives.
+        Send admission to each connected machine and forward a token when it arrives. Stops once seal has started.
 
     Parameter(s):
         None
@@ -15,7 +15,7 @@
     Example:
         call uksf_telemetry_fnc_admitDeliver
 */
-if (!isServer || {GVAR(runId) isEqualTo ""}) exitWith {};
+if (!isServer || {GVAR(runId) isEqualTo ""} || {missionNamespace getVariable [QGVAR(sealStarted), false]}) exitWith {};
 
 private _producerIds = keys GVAR(admitState);
 {

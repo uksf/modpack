@@ -62,33 +62,6 @@ fn field(status: &str, index: usize) -> String {
     status.trim_start_matches('[').trim_end_matches(']').split(',').nth(index).unwrap_or("").trim_matches('"').to_string()
 }
 
-fn deny_list(dir: &Path) {
-    #[cfg(windows)]
-    {
-        let user = std::env::var("USERNAME").expect("USERNAME");
-        let status = std::process::Command::new("icacls").arg(dir).arg("/deny").arg(format!("{user}:(RD)")).status().unwrap();
-        assert!(status.success(), "icacls deny");
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0)).unwrap();
-    }
-}
-
-fn allow_list(dir: &Path) {
-    #[cfg(windows)]
-    {
-        let user = std::env::var("USERNAME").expect("USERNAME");
-        let _ = std::process::Command::new("icacls").arg(dir).arg("/remove:d").arg(user).status();
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o755));
-    }
-}
-
 #[test]
 fn a_persistent_seal_fault_counts_outstanding_rows_and_stops() {
     let _runtime = super::runtime_lock();
@@ -97,9 +70,8 @@ fn a_persistent_seal_fault_counts_outstanding_rows_and_stops() {
     place(&root, "hc-31");
     let opened = super::telemetry_open(crate::raw::Raw("run-seal".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
     assert_eq!(opened, "ok", "{opened}");
-    let blocked = identity::slot_dir(&root, &Slot { server: "srv".into(), slot: "hc-31".into(), launch: "launch-a".into() }).join("blocked");
-    fs::create_dir(&blocked).unwrap();
-    deny_list(&blocked);
+    let dir = identity::producer_dir(&root, &Slot { server: "srv".into(), slot: "hc-31".into(), launch: "launch-a".into() }, "run-seal", "1");
+    fs::write(dir.join("seg.hwm"), "nope").unwrap();
     assert_eq!(super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("one"))), "0");
     assert_eq!(super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("two"))), "0");
     assert_eq!(super::telemetry_seal(), "ok");
@@ -112,8 +84,6 @@ fn a_persistent_seal_fault_counts_outstanding_rows_and_stops() {
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    allow_list(&blocked);
-    let _ = fs::remove_dir(&blocked);
     clear_place();
     assert_eq!(field(&status, 0), "error", "seal kept waiting: {status}");
     assert_eq!(field(&status, 5), "2", "outstanding rows were not counted: {status}");
@@ -154,14 +124,12 @@ fn a_retried_batch_counts_a_malformed_row_once() {
     let root = temp("gaps");
     let place_slot = slot("launch-gap");
     let mut session = Session::open(&root, &place_slot, "run1", "1", "server", limits()).unwrap();
-    let blocked = identity::slot_dir(&root, &place_slot).join("blocked");
-    fs::create_dir(&blocked).unwrap();
-    deny_list(&blocked);
+    let dir = identity::producer_dir(&root, &place_slot, "run1", "1");
+    fs::write(dir.join("seg.hwm"), "nope").unwrap();
     let valid = rows("kept");
     let batch = format!("[{},\"bad\"]", &valid[1..valid.len() - 1]);
     let error = session.push("[1,2,3,4]", &batch).unwrap_err();
-    allow_list(&blocked);
-    let _ = fs::remove_dir(&blocked);
+    fs::remove_file(dir.join("seg.hwm")).unwrap();
     assert!(disk::is_inventory(&error), "push was not inventory: {error}");
     session.poll(Instant::now()).unwrap();
     assert_eq!(session.dropped(), 1, "malformed row counted {}", session.dropped());

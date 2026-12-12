@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::io::{self, Seek, Write};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::Session;
@@ -24,7 +24,8 @@ impl Session {
 
     pub fn refuse_deferred(&mut self) {
         for (_, rows) in self.deferred.drain(..) {
-            self.dropped += crate::telemetry::parse::count_top(&rows);
+            let (valid, _) = crate::telemetry::frames::chargeable(&rows);
+            self.dropped += valid;
         }
     }
 
@@ -184,8 +185,11 @@ impl Session {
             return Ok(());
         }
         let mut file = crate::telemetry::publish::create_exclusive(&path)?;
-        file.write_all(header.as_bytes())?;
-        file.sync_all()?;
+        if let Err(error) = file.write_all(header.as_bytes()).and_then(|()| file.sync_all()) {
+            drop(file);
+            let _ = std::fs::remove_file(&path);
+            return Err(error);
+        }
         disk::fsync_dir(&self.dir)?;
         self.file = Some(file);
         self.seg_no = seg;
@@ -224,7 +228,11 @@ impl Session {
         }
         self.ensure_file()?;
         let Some(file) = self.file.as_mut() else { return Ok(()) };
-        file.write_all(&self.buf)?;
+        let boundary = file.stream_position()?;
+        if let Err(error) = write_body(file, &self.buf) {
+            let _ = file.set_len(boundary);
+            return Err(error);
+        }
         self.segment_rows += self.pending_rows;
         self.rows += self.pending_rows;
         self.pending_rows = 0;
@@ -240,4 +248,21 @@ fn opened_ms() -> u64 {
 
 fn header_number(header: &str) -> Option<u32> {
     header.split('\t').nth(4)?.trim().parse().ok()
+}
+
+#[cfg(test)]
+static FAIL_BODY_WRITE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+pub fn fail_next_body_write() {
+    FAIL_BODY_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn write_body(file: &mut std::fs::File, body: &[u8]) -> io::Result<()> {
+    #[cfg(test)]
+    if FAIL_BODY_WRITE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        let _ = file.write_all(b"torn");
+        return Err(io::Error::other("write"));
+    }
+    file.write_all(body)
 }

@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Start the server producer and admit every connected machine.
+        Start the server producer and admit every connected machine. A call after seal does nothing.
 
     Parameter(s):
         None
@@ -16,6 +16,7 @@
         call uksf_telemetry_fnc_admitBegin
 */
 if (!isServer) exitWith {};
+if (missionNamespace getVariable [QGVAR(sealStarted), false]) exitWith {};
 
 private _runId = missionNamespace getVariable [QEGVAR(api,sessionId), ""];
 if (_runId isEqualTo "") exitWith {

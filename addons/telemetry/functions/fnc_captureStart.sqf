@@ -3,18 +3,25 @@
     Author:
         UKSF
     Description:
-        Open the local telemetry and start owner-local capture.
+        Open the local telemetry and start owner-local capture. A later admission for the same run and producer stores its token without reopening. Seal refuses a new open.
     Parameter(s):
         0: Run identifier <STRING>
         1: Producer identifier <NUMBER>
         2: Producer role <STRING>
     Return Value:
-        Whether capture started <BOOL>
+        Whether capture started or the matching writer accepted the token <BOOL>
     Example:
         ["run", 1, "server"] call uksf_telemetry_fnc_captureStart
 */
 params ["_runId", "_producerId", "_role"];
-if (missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {false};
+if (missionNamespace getVariable [QGVAR(sealStarted), false]) exitWith {false};
+if (missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {
+    private _same = GVAR(runId) isEqualTo _runId && {GVAR(producerId) isEqualTo _producerId};
+    if (_same) then {
+        [_runId, _producerId] call FUNC(clientReady);
+    };
+    _same
+};
 private _result = "uksf" callExtension ["telemetryOpen", [_runId, _producerId, _role]];
 if (_result isEqualType []) then {_result = _result select 0};
 if (_result isEqualTo "error: busy" || {_result isEqualTo "error: timeout"}) exitWith {

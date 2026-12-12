@@ -228,6 +228,15 @@ impl Uploader {
     }
 }
 
+pub fn slot_missing_token(root: &Path, server: &str, slot: &str) -> bool {
+    if server.is_empty() || slot.is_empty() {
+        return false;
+    }
+    let slot_dir = root.join("v3").join(server).join(slot);
+    let Ok(jobs) = queue::list_jobs(&slot_dir) else { return false };
+    jobs.iter().any(|job| job.path.parent().is_some_and(|dir| super::credential::read(dir).is_err()))
+}
+
 pub fn token_label(role: &str, token: &str, auth_failed: bool) -> &'static str {
     if auth_failed {
         return "tokenRejected";
