@@ -89,7 +89,8 @@ uksf_dev_resultPosted = true;
     };
     if (uksf_lifecycle_phase isEqualTo "shutdown") then {
         ["report", ["persistence", "shutdown", "failed", "unconfirmed"]] call uksf_lifecycle_fnc_phase;
-        ["bare-2xx-is-failed", uksf_lifecycle_saveOutcome isEqualTo "unconfirmed" && {!uksf_persistence_missionSaved} && {!uksf_lifecycle_commandStarted}, str [uksf_lifecycle_saveOutcome, uksf_persistence_missionSaved, uksf_lifecycle_commandStarted]] call _fnc_set;
+        ["bare-2xx-is-failed", uksf_lifecycle_saveOutcome isEqualTo "unconfirmed" && {!uksf_persistence_missionSaved}, str [uksf_lifecycle_saveOutcome, uksf_persistence_missionSaved, uksf_lifecycle_commandStarted]] call _fnc_set;
+        ["stopping-after-report", uksf_lifecycle_commandStarted, "command starts from the shutdown report"] call _fnc_set;
     } else {
         ["bare-2xx-is-failed", false, uksf_lifecycle_phase] call _fnc_set;
     };
