@@ -29,7 +29,7 @@ fn a_torn_write_is_cut_back_to_the_complete_line() {
     let open_path = identity::producer_dir(&root, &place, "run1", "1").join("000001.open");
     let before = fs::read(&open_path).unwrap();
     assert!(before.ends_with(b"\n"), "first flush was not a complete line");
-    super::spool::fail_next_body_write();
+    session.fail_next_body_write();
     session.push("[1,2,3,4]", &rows("lost")).unwrap();
     let error = session.poll(Instant::now()).unwrap_err();
     assert!(!disk::is_inventory(&error), "{error}");

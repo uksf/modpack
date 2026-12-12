@@ -56,6 +56,10 @@ mod f5_tests;
 mod f5_boundary_tests;
 
 #[cfg(test)]
+#[path = "f6_tests.rs"]
+mod f6_tests;
+
+#[cfg(test)]
 #[path = "proof_upload_tests.rs"]
 mod proof_upload_tests;
 

@@ -11,6 +11,8 @@ pub use super::spool_types::Limits;
 mod seal;
 #[path = "spool_push.rs"]
 mod push;
+#[path = "spool_write.rs"]
+mod write;
 
 pub struct Session {
     pub(in crate::telemetry::spool) dir: PathBuf,
@@ -86,4 +88,4 @@ impl Session {
 }
 
 #[cfg(test)]
-pub use push::fail_next_body_write;
+pub use write::fail_next_body_write;

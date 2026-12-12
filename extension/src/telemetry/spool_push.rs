@@ -227,10 +227,11 @@ impl Session {
             return Ok(());
         }
         self.ensure_file()?;
+        let fault = super::write::take_fault(&self.dir);
         let Some(file) = self.file.as_mut() else { return Ok(()) };
         let boundary = file.stream_position()?;
-        if let Err(error) = write_body(file, &self.buf) {
-            let _ = file.set_len(boundary);
+        if let Err(error) = super::write::write_body(file, &self.buf, fault) {
+            super::write::keep_complete_prefix(file, boundary, &mut self.buf, &mut self.pending_rows, &mut self.rows, &mut self.segment_rows);
             return Err(error);
         }
         self.segment_rows += self.pending_rows;
@@ -248,21 +249,4 @@ fn opened_ms() -> u64 {
 
 fn header_number(header: &str) -> Option<u32> {
     header.split('\t').nth(4)?.trim().parse().ok()
-}
-
-#[cfg(test)]
-static FAIL_BODY_WRITE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-#[cfg(test)]
-pub fn fail_next_body_write() {
-    FAIL_BODY_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
-}
-
-fn write_body(file: &mut std::fs::File, body: &[u8]) -> io::Result<()> {
-    #[cfg(test)]
-    if FAIL_BODY_WRITE.swap(false, std::sync::atomic::Ordering::Relaxed) {
-        let _ = file.write_all(b"torn");
-        return Err(io::Error::other("write"));
-    }
-    file.write_all(body)
 }
