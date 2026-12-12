@@ -1,41 +1,54 @@
-private _hull = "B_APC_Wheeled_01_cannon_F" createVehicle [14720, 16820, 0];
-_hull setDir 0;
-_hull setPosATL [14720, 16820, 0];
-_hull allowDamage false;
-private _group = createGroup west;
-_group setVariable ["acex_headless_blacklist", true, true];
-_group setGroupOwner clientOwner;
-private _gunner = _group createUnit ["B_Soldier_F", [14720, 16820, 0], [], 0, "NONE"];
-private _commander = _group createUnit ["B_Soldier_F", [14722, 16820, 0], [], 0, "NONE"];
-{_x disableAI "ALL"; _x allowDamage false} forEach [_gunner, _commander];
-_gunner moveInTurret [_hull, [0]];
-_commander moveInTurret [_hull, [0, 0]];
-sleep 1;
-private _weapon = "HMG_127";
-private _seats = [[_gunner, [0], 0], [_commander, [0, 0], 90]];
+/*
+    Author: UKSF
+
+    Description:
+    Two occupied door guns of the same class, aimed apart, hull fixed.
+    The Ghosthawk door guns have distinct muzzle memory points, so a path
+    query can disagree while a shared weapon class cannot.
+
+    Parameters:
+    None.
+
+    Return value:
+    None.
+
+    Example:
+    call compile preprocessFileLineNumbers "capturespec_twin.sqf";
+*/
+
+private _vehicle = createVehicle ["B_Heli_Transport_01_F", [14720, 16820, 0], [], 0, "NONE"];
+_vehicle setDir 0;
+_vehicle setPosATL [14720, 16820, 0];
+_vehicle setVelocity [0, 0, 0];
+private _leftUnit = createVehicle ["B_Soldier_F", [14710, 16810, 0], [], 0, "NONE"];
+private _rightUnit = createVehicle ["B_Soldier_F", [14730, 16810, 0], [], 0, "NONE"];
+_leftUnit moveInTurret [_vehicle, [1]];
+_rightUnit moveInTurret [_vehicle, [2]];
 {
-    _x params ["_crew", "_path", "_degrees"];
-    if (isNull _crew || {!(_crew in _hull)}) exitWith {};
-    { _hull removeWeaponTurret [_x, _path] } forEach (_hull weaponsTurret _path);
-    _hull addWeaponTurret [_weapon, _path];
-    private _body = getText (([_hull, _path] call CBA_fnc_getTurret) >> "animationSourceBody");
-    if (_body isNotEqualTo "") then {_hull animateSource [_body, _degrees * pi / 180]};
-} forEach _seats;
-sleep 1.2;
+    _vehicle removeWeaponTurret [_x, [1]];
+    _vehicle removeWeaponTurret [_x, [2]];
+} forEach ["LMG_Minigun_Transport", "LMG_Minigun_Transport2"];
+{
+    _vehicle addWeaponTurret ["LMG_Minigun_Transport", _x];
+    _vehicle addMagazineTurret ["2000Rnd_762x51_Belt_T_Red", _x];
+} forEach [[1], [2]];
+_vehicle selectWeaponTurret [[1], "LMG_Minigun_Transport"];
+_vehicle selectWeaponTurret [[2], "LMG_Minigun_Transport"];
+_vehicle animateSource ["mainTurret", 90 * deg];
+_vehicle animateSource ["mainTurret2", -90 * deg];
+sleep 1;
 private _logged = [];
 {
-    _x params ["_crew", "_path"];
-    if (isNull _crew || {!(_crew in _hull)}) exitWith {};
-    private _cfg = [_hull, _path] call CBA_fnc_getTurret;
-    private _beg = _hull selectionPosition getText (_cfg >> "gunBeg");
-    private _end = _hull selectionPosition getText (_cfg >> "gunEnd");
-    private _aim = [0, 0, 0];
-    if (_beg isNotEqualTo _end) then {
-        _aim = (_hull modelToWorldWorld _end) vectorFromTo (_hull modelToWorldWorld _beg);
+    private _path = _x;
+    private _aim = [_vehicle, _path] call UKSF_capture_fnc_captureTurretAim;
+    if (count _aim == 3) then {
+        _logged pushBack [_path, currentWeaponTurret [_vehicle, _path], _aim];
     };
-    _logged pushBack [str _path, _aim select 0, _aim select 1, _aim select 2, _hull currentWeaponTurret _path];
-} forEach _seats;
+} forEach [[1], [2]];
 if (count _logged == 2) then {
-    diag_log format ["[CAPTURESPEC] twin %1 %2 %3 %4 %5 %6 %7 %8 %9", netId _hull, _logged select 0 select 0, _logged select 0 select 1, _logged select 0 select 2, _logged select 0 select 3, _logged select 1 select 0, _logged select 1 select 1, _logged select 1 select 2, _logged select 1 select 3];
-    diag_log format ["[CAPTURESPEC] twinWeapon %1 %2", _logged select 0 select 4, _logged select 1 select 4];
+    diag_log format ["[CAPTURESPEC] twin %1 %2 %3 %4 %5 %6 %7 %8 %9 %10", netId _vehicle, _logged select 0 select 0, _logged select 0 select 2 select 0, _logged select 0 select 2 select 1, _logged select 0 select 2 select 2, _logged select 1 select 0, _logged select 1 select 2 select 0, _logged select 1 select 2 select 1, _logged select 1 select 2 select 2, vectorMagnitude (_logged select 0 select 2) + vectorMagnitude (_logged select 1 select 2)];
+    diag_log format ["[CAPTURESPEC] twinWeapon %1 %2", _logged select 0 select 1, _logged select 1 select 1];
 };
+deleteVehicle _leftUnit;
+deleteVehicle _rightUnit;
+deleteVehicle _vehicle;
