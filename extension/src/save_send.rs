@@ -39,8 +39,8 @@ pub fn try_send(url: &str, body: &str, enqueue_at: &str, save_id: &str, sha256: 
         .set("X-Save-Sha256", sha256)
         .send_string(body)
     {
-        Ok(response) => classify(response.status(), &read_body(response.into_string()), save_id, sha256, body),
-        Err(ureq::Error::Status(status, response)) => classify(status, &read_body(response.into_string()), save_id, sha256, body),
+        Ok(response) => finish(response.status(), response.into_string(), save_id, sha256, body),
+        Err(ureq::Error::Status(status, response)) => finish(status, response.into_string(), save_id, sha256, body),
         Err(error) => {
             log::error!("Failed to send {} (will retry): {error}", event_type(body));
             SendResult::Failed
@@ -48,18 +48,24 @@ pub fn try_send(url: &str, body: &str, enqueue_at: &str, save_id: &str, sha256: 
     }
 }
 
-fn read_body(body: Result<String, std::io::Error>) -> String {
-    body.unwrap_or_default()
+fn finish(status: u16, body: Result<String, std::io::Error>, save_id: &str, sha256: &str, event: &str) -> SendResult {
+    match body {
+        Ok(text) => classify(status, &text, save_id, sha256, event),
+        Err(error) => {
+            log::error!("Failed to read {} response (will retry): {error}", event_type(event));
+            SendResult::Failed
+        }
+    }
 }
 
 fn classify(status: u16, body: &str, save_id: &str, sha256: &str, event: &str) -> SendResult {
     if status == 422 {
         return SendResult::Rejected;
     }
-    if matching_receipt(body, save_id, sha256) {
+    if status == 200 && matching_receipt(body, save_id, sha256) {
         return SendResult::Delivered;
     }
-    if (200..300).contains(&status) || status == 409 {
+    if status == 200 || status == 409 {
         log::error!("{} unconfirmed: seq body hash {sha256}, response status {status}", event_type(event));
         return SendResult::Unconfirmed;
     }
