@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Assign the next producer id and ask the local API for a client token.
+        Assign the next producer id and ask the local API for a client token. A failed issue stays pending for retry.
 
     Parameter(s):
         0: Machine owner <NUMBER>
@@ -43,11 +43,8 @@ GVAR(admitted) set [_owner, [_producerId, diag_tickTime]];
 
 private _token = "";
 if (!_headless) then {
-    private _issued = ["telemetryIssueToken", [GVAR(runId), _producerId]] call FUNC(admitExtension);
-    if (_issued isNotEqualTo "pending") then {
-        _token = "error";
-    };
+    ["telemetryIssueToken", [GVAR(runId), _producerId]] call FUNC(admitExtension);
 };
-GVAR(admitState) set [_producerId, [_owner, _headless, _token, false, false, false, -1]];
+GVAR(admitState) set [_producerId, [_owner, _headless, _token, false, false, false, -1, false, diag_tickTime]];
 [26, [_producerId, _owner, _uid, _name, ["client", "hc"] select _headless]] call FUNC(eventEmit);
 call FUNC(admitDeliver);

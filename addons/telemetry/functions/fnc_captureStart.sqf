@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Open the local telemetry and start owner-local capture. A later admission for the same run and producer stores its token without reopening. Seal refuses a new open.
+        Open the local telemetry and start owner-local capture. A new admission invalidates any pending open, including when this open succeeds at once. A later admission for the same run and producer stores its token without reopening. Seal refuses a new open.
     Parameter(s):
         0: Run identifier <STRING>
         1: Producer identifier <NUMBER>
@@ -15,6 +15,7 @@
 */
 params ["_runId", "_producerId", "_role"];
 if (missionNamespace getVariable [QGVAR(sealStarted), false]) exitWith {false};
+GVAR(openAdmission) = [];
 if (missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {
     private _same = GVAR(runId) isEqualTo _runId && {GVAR(producerId) isEqualTo _producerId};
     if (_same) then {

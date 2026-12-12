@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Record that a machine received its admission message.
+        Record an empty admission acknowledgement or a token acknowledgement. Only a token acknowledgement completes a token-bearing admission.
 
     Parameter(s):
         0: Producer id <NUMBER>
@@ -20,7 +20,8 @@ params [["_producerId", 0, [0]], ["_hadToken", false, [false]]];
 
 private _state = GVAR(admitState) get _producerId;
 if (isNil "_state") exitWith {};
-_state set [5, true];
 if (_hadToken) then {
-    _state set [4, true];
+    _state set [7, true];
+} else {
+    _state set [5, true];
 };
