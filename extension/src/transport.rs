@@ -10,6 +10,7 @@ const PROTOCOL_VERSION: &str = "2";
 pub enum SendResult {
     Delivered,
     Rejected,
+    Unconfirmed,
     Failed,
 }
 

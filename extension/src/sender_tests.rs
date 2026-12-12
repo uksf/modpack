@@ -1,7 +1,7 @@
 use super::*;
 use crate::lanes::extract_server_status_data;
 use crate::config;
-use crate::delivery::{is_acknowledged_type, next_seq, outcome};
+use crate::delivery::{event_type, is_acknowledged_type, is_save_type, next_seq, outcome};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering as AtomicOrdering};
 
 pub(super) fn test_server(status_for_request: impl Fn(u32) -> (u16, u64) + Send + 'static) -> (String, Arc<AtomicU32>, Arc<AtomicBool>) {
@@ -51,7 +51,8 @@ fn test_next_backoff_ramp() {
 #[test]
 fn test_save_and_shutdown_events_take_the_acknowledged_lane() {
     let lane = |body: &str| is_acknowledged_type(event_type(body));
-    assert!(lane(r#"["persistence_save",[["key","k"]]]"#));
+    assert!(!lane(r#"["persistence_save",[["key","k"]]]"#));
+    assert!(is_save_type(event_type(r#"["persistence_save",[["key","k"]]]"#)));
     assert!(lane(r#"["shutdown_ending",[]]"#));
     assert!(lane(r#"["shutdown_stopping",[["outcome","lost"]]]"#));
     assert!(lane(r#"["mission_ended",[["saved",true]]]"#));

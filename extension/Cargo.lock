@@ -1282,6 +1282,7 @@ dependencies = [
  "log",
  "rust-embed",
  "serde_json",
+ "sha2",
  "simplelog",
  "tiny_http",
  "ureq",

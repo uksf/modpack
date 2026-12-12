@@ -9,6 +9,7 @@ mod audio;
 mod audio_dsp;
 #[cfg(all(test, windows))]
 mod audio_stream_tests;
+mod backoff;
 mod bridge;
 mod raw;
 #[cfg(windows)]
@@ -25,6 +26,7 @@ mod listener;
 mod loader;
 #[cfg(windows)]
 mod npc_voices;
+mod save_send;
 mod sender;
 mod status;
 #[cfg(windows)]
