@@ -35,7 +35,10 @@ if (_result isEqualTo "error: spool root") exitWith {
     };
     false
 };
-if (_result isNotEqualTo "ok") exitWith {false};
+if (_result isNotEqualTo "ok") exitWith {
+    diag_log format ["[uksf_telemetry] capture open refused: %1", _result];
+    false
+};
 GVAR(runId) = _runId;
 GVAR(producerId) = _producerId;
 GVAR(role) = _role;
