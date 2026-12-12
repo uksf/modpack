@@ -92,6 +92,10 @@ fn client_local() -> Slot {
 }
 
 #[cfg(test)]
+#[path = "launch_identity_tests.rs"]
+mod launch_identity_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

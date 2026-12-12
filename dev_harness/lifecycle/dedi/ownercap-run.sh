@@ -54,8 +54,11 @@ cd "$srv"
 unpacked=$(find "$srv/mpmissions" -mindepth 1 -maxdepth 1 ! -name '*.pbo' -printf '%f ')
 [ -z "$unpacked" ] || { log "refusing to start: unpacked mission ($unpacked)"; exit 1; }
 echo "label pid boundary wall utime stime clk_tck tick" > "$out/cpu.tsv"
+launch=$(printf '%s' "$id" | tr -cd 'A-Za-z0-9_-')
+[ -n "$launch" ] || launch=launch
 server_args=(-config="$base/cfg/server.cfg" -profiles="$base/profiles/Main" -cfg="$base/cfg/perf.cfg" -name=Main
-    -port=$port -apiport=7700 -apiUrl="$api" -mod="$modarg" -bandwidthAlg=2 -hugepages -loadMissionToMemory -filePatching -limitFPS=200 -autoInit)
+    -port=$port -apiport=7700 -apiUrl="$api" -mod="$modarg" -bandwidthAlg=2 -hugepages -loadMissionToMemory -filePatching -limitFPS=200 -autoInit
+    -uksfTelemetryServer=ownercap -uksfTelemetrySlot=dedi -uksfTelemetryLaunch="$launch")
 log "server: ./arma3server_x64 ${server_args[*]}"
 ./arma3server_x64 "${server_args[@]}" > "$out/server.rpt" 2>&1 < /dev/null &
 pids+=($!)
@@ -65,7 +68,8 @@ log "mission started"
 
 for i in 0 1; do
     hc_args=(-profiles="$base/profiles/Main${names[$i]}" -name=${names[$i]} -port=$port -apiport=$((7701 + i)) -apiUrl="$api"
-        -mod="$modarg" -password=REDACTED -localhost=127.0.0.1 -connect=localhost -client -hugepages -filePatching -limitFPS=200)
+        -mod="$modarg" -password=REDACTED -localhost=127.0.0.1 -connect=localhost -client -hugepages -filePatching -limitFPS=200
+        -uksfTelemetryServer=ownercap -uksfTelemetrySlot="hc-$i" -uksfTelemetryLaunch="$launch")
     mkdir -p "$base/profiles/Main${names[$i]}"
     log "hc$((i + 1)): ./arma3server_x64 ${hc_args[*]}"
     hc_args[6]="-password=$joinpw"
