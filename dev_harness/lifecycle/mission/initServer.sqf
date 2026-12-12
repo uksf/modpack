@@ -1,4 +1,7 @@
 call compile preprocessFileLineNumbers "settings.sqf";
+if (missionNamespace getVariable ["lc_sealProbe", false]) then {
+    [] execVM "open.sqf";
+};
 lc_fnc_roundTrip = compile preprocessFileLineNumbers "roundtrip.sqf";
 lc_fnc_statsServer = compile preprocessFileLineNumbers "stats.sqf";
 

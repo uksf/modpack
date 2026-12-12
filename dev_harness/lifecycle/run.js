@@ -82,10 +82,8 @@ function parseArgs(argv) {
     if (apiPort === 5510 && opts.scratch) { console.error('refusing API port 5510'); process.exit(2); }
     ctx.api = new Api({ apiDir: opts.apiDir, port: apiPort, out, verifyMode: false, log, extraEnv: opts.apiEnv });
     if (names.some(name => SCENARIOS[name].scenario.sealProbe)) {
-      const receipt = await require('./lib/receipt').startReceipt(opts.apiPort + 8, path.join(out, 'receipt.log'));
-      ctx.clientApiUrl = receipt.url;
-      ctx.receipt = receipt;
-      log(`receipt stub ${receipt.url}`);
+      ctx.clientApiUrl = `http://127.0.0.1:${apiPort}`;
+      log(`player telemetry ${ctx.clientApiUrl}`);
     }
     for (const name of names) {
       const def = SCENARIOS[name];

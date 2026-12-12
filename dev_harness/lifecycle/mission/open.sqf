@@ -16,17 +16,15 @@
     Example:
         [] execVM "open.sqf"
 */
-if (!isServer) exitWith {};
+if (!isServer || {missionNamespace getVariable ["lc_openStarted", false]}) exitWith {};
+lc_openStarted = true;
 
 [] spawn {
     waitUntil {
         sleep 1;
-        time > 90 || { (allPlayers select { !(_x isKindOf "HeadlessClient_F") && { alive _x } }) isNotEqualTo [] }
+        (allPlayers select { !(_x isKindOf "HeadlessClient_F") && { alive _x } }) isNotEqualTo []
     };
     private _players = allPlayers select { !(_x isKindOf "HeadlessClient_F") && { alive _x } };
-    if (_players isEqualTo []) exitWith {
-        diag_log text "[LC-OPEN] no player";
-    };
     diag_log text "[LC-OPEN] old event";
     ["uksf_persistence_shutdownStarted"] call CBA_fnc_globalEvent;
     sleep 8;

@@ -1,4 +1,4 @@
-const fs = require('fs');
+const fs = require('fs'), path = require('path');
 const { isRunning } = require('./lib/arma');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
