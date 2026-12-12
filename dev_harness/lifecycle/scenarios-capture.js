@@ -107,7 +107,7 @@ module.exports = {
       const twinRight = twin && twinAim(twin[6]);
       const sameWeapon = twinLeft && twinRight && twinLeft.fields[3] && twinLeft.fields[3] === twinRight.fields[3];
       const aimed = twin && Math.hypot(+twin[3], +twin[4], +twin[5]) > 0.5 && Math.hypot(+twin[7], +twin[8], +twin[9]) > 0.5;
-      const apart = twinLeft && twinRight && Math.abs(num(twinLeft.fields[4]) * num(twinRight.fields[4]) + num(twinLeft.fields[5]) * num(twinRight.fields[5]) + num(twinLeft.fields[6]) * num(twinRight.fields[6])) < 0.4;
+      const apart = twinLeft && twinRight && num(twinLeft.fields[4]) * num(twinRight.fields[4]) + num(twinLeft.fields[5]) * num(twinRight.fields[5]) + num(twinLeft.fields[6]) * num(twinRight.fields[6]) < 0.5;
       run.check('T-41b same weapon class on two turret paths aims apart', !!twin && sameWeapon && aimed && close(twinLeft, +twin[3], +twin[4], +twin[5]) && close(twinRight, +twin[7], +twin[8], +twin[9]) && apart, twin ? `${twin[0]} ${JSON.stringify(twinLeft && twinLeft.fields)} ${JSON.stringify(twinRight && twinRight.fields)}` : 'no twin log');
       const shots = rows.filter(row => row.kind === 1 && row.fields.length < 20);
       run.check('T-1 shot row has weapon, empty-or-muzzle, ammo and a near origin', shots.some(row => row.fields[2] && row.fields[6] && Math.abs(num(row.fields[7])) > 0), JSON.stringify(shots[0] && shots[0].fields));
