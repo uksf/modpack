@@ -45,10 +45,11 @@ def set_variable(db, key, value):
     return {"key": key}
 
 
-def upsert_test_server(db, uksf_path, mod_root, port, api_port, headless_clients):
+def upsert_test_server(db, uksf_path, mod_root, port, api_port, headless_clients, name=None):
+    name = name or TEST_SERVER
     dev = db.gameServers.find_one({"name": "Dev"})
     api_ports = set(range(api_port, api_port + headless_clients + 1))
-    for other in db.gameServers.find({"name": {"$ne": TEST_SERVER}}):
+    for other in db.gameServers.find({"name": {"$ne": name}}):
         other_api = set(range(other["apiPort"], other["apiPort"] + other.get("numberHeadlessClients", 0) + 1))
         if other["port"] == port or api_ports & other_api:
             raise SystemExit(f"test server ports {port}/{api_port} collide with server {other['name']} ({other['port']}/{other['apiPort']})")
@@ -57,7 +58,7 @@ def upsert_test_server(db, uksf_path, mod_root, port, api_port, headless_clients
     if missing:
         raise SystemExit(f"mod folders missing: {missing}")
     fields = {
-        "name": TEST_SERVER,
+        "name": name,
         "profileName": "LifecycleTestServer",
         "hostName": "UKSF Lifecycle Test",
         "port": port,
@@ -77,7 +78,7 @@ def upsert_test_server(db, uksf_path, mod_root, port, api_port, headless_clients
         "headlessClientProcessIds": [],
         "status": dict(dev["status"], running=False, launching=False, stopPhase=0, players=[]),
     }
-    existing = db.gameServers.find_one({"name": TEST_SERVER})
+    existing = db.gameServers.find_one({"name": name})
     if existing:
         db.gameServers.update_one({"_id": existing["_id"]}, {"$set": fields})
         return {"id": str(existing["_id"]), "password": fields["password"], "mods": [mod["path"] for mod in mods]}
@@ -85,8 +86,14 @@ def upsert_test_server(db, uksf_path, mod_root, port, api_port, headless_clients
     return {"id": str(result.inserted_id), "password": fields["password"], "mods": [mod["path"] for mod in mods]}
 
 
-def delete_test_server(db):
-    return {"deleted": db.gameServers.delete_many({"name": TEST_SERVER}).deleted_count}
+def mod_paths(db):
+    dev = db.gameServers.find_one({"name": "Dev"})
+    return [{"name": mod["name"], "path": mod["path"]} for mod in dev["mods"]]
+
+
+def delete_test_server(db, name=None):
+    name = name or TEST_SERVER
+    return {"deleted": db.gameServers.delete_many({"name": name}).deleted_count}
 
 
 def test_server(db):
@@ -151,8 +158,9 @@ def statistics(db, session_id):
 OPERATIONS = {
     "vars": lambda db, args: get_variables(db, args["keys"]),
     "setvar": lambda db, args: set_variable(db, args["key"], args["value"]),
-    "upsert-server": lambda db, args: upsert_test_server(db, args["uksf"], args.get("modRoot"), args["port"], args["apiPort"], args["headlessClients"]),
-    "delete-server": lambda db, args: delete_test_server(db),
+    "upsert-server": lambda db, args: upsert_test_server(db, args["uksf"], args.get("modRoot"), args["port"], args["apiPort"], args["headlessClients"], args.get("name")),
+    "delete-server": lambda db, args: delete_test_server(db, args.get("name")),
+    "mods": lambda db, args: mod_paths(db),
     "server": lambda db, args: test_server(db),
     "persistence": lambda db, args: persistence(db, args["key"]),
     "delete-persistence": lambda db, args: delete_persistence(db, args["prefix"]),

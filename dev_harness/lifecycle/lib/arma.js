@@ -65,7 +65,7 @@ function buildMission(missionsPath, scenario) {
     files.set('description.ext', Buffer.from(description, 'latin1'));
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
-    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerplayer.sqf', 'ownerschedule.sqf', 'ownertruth.sqf', 'm5m7.sqf', 'stillcheck.sqf', 'stillcombat.sqf', 'stillbench.sqf', 'stillnoise.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerplayer.sqf', 'ownerschedule.sqf', 'ownertruth.sqf', 'm5m7.sqf', 'stillcheck.sqf', 'stillcombat.sqf', 'stillbench.sqf', 'stillnoise.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'l5.sqf', 'open.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
     if ((scenario.world || 'VR') === 'Altis') {
       files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
     }
@@ -104,8 +104,8 @@ function findClientRpt(since, tag) {
 }
 
 class Player {
-  constructor({ port, password, mods, log, runToken, focusGuard }) {
-    Object.assign(this, { port, password, mods, log, runToken, focusGuard });
+  constructor({ port, password, mods, log, runToken, focusGuard, apiUrl }) {
+    Object.assign(this, { port, password, mods, log, runToken, focusGuard, apiUrl });
     this.pid = 0;
     this.rpt = null;
   }
@@ -113,6 +113,7 @@ class Player {
   async launch() {
     const argv = ['-window', '-noPause', '-noSound', '-noSplash', '-skipIntro', '-world=empty', `-name=${PLAYER_PROFILE}`,
       `-lcRun=${this.runToken}`, '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`];
+    if (this.apiUrl) argv.push(`-apiUrl=${this.apiUrl}`);
     this.startedAt = Date.now();
     this.rpt = null;
     const child = spawn(path.join(ARMA, 'arma3_x64.exe'), argv, { cwd: ARMA, detached: true, stdio: 'ignore' });

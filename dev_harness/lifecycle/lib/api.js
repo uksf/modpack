@@ -29,8 +29,8 @@ function build(apiDir, log) {
 }
 
 class Api {
-  constructor({ apiDir, port, out, verifyMode, log }) {
-    Object.assign(this, { apiDir, port, out, verifyMode, log });
+  constructor({ apiDir, port, out, verifyMode, log, extraEnv }) {
+    Object.assign(this, { apiDir, port, out, verifyMode, log, extraEnv: extraEnv || {} });
     this.url = `http://127.0.0.1:${port}`;
     this.token = mintToken(apiDir);
     this.pid = 0;
@@ -41,7 +41,7 @@ class Api {
     const bin = path.join(this.apiDir, 'UKSF.Api', 'bin', 'Debug', 'net10.0');
     const logFile = path.join(this.out, `api-${this.port}-${++this.starts}.log`);
     const output = fs.openSync(logFile, 'a');
-    const env = { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', Kestrel__Endpoints__Http__Url: this.url };
+    const env = { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', Kestrel__Endpoints__Http__Url: this.url, ...this.extraEnv };
     if (this.verifyMode) env.UKSF_VERIFY_MODE = '1';
     const child = spawn('dotnet', [path.join(bin, 'UKSF.Api.dll')], { cwd: bin, env, stdio: ['ignore', output, output], detached: false });
     this.pid = child.pid;

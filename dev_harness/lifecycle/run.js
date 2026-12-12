@@ -24,6 +24,11 @@ function parseArgs(argv) {
     else if (a === '--no-build') opts.build = false;
     else if (a === '--keep-data') opts.keepData = true;
     else if (a === '--allow-focus') opts.keepFocus = false;
+    else if (a === '--scratch') opts.scratch = true;
+    else if (a === '--api-port') opts.apiPort = Number(argv[++i]);
+    else if (a === '--game-port') opts.gamePort = Number(argv[++i]);
+    else if (a === '--server-api-port') opts.serverApiPort = Number(argv[++i]);
+    else if (a === '--server-name') opts.serverName = argv[++i];
     else if (a === '--help' || a === '-h') { console.log(USAGE); process.exit(0); }
     else opts.names.push(a);
   }
@@ -47,9 +52,16 @@ function parseArgs(argv) {
   const settings = settingsPath(opts.apiDir);
   const db = (op, args = {}) => JSON.parse(execFileSync('python', [path.join(__dirname, 'lib', 'db.py'), settings, op, JSON.stringify(args)], { encoding: 'utf8' }));
 
-  const vars = db('vars', { keys: ['SERVER_PATH_PROFILES', 'SERVER_PATH_DEV', 'MISSIONS_PATH', 'SERVER_HEADLESS_NAMES', 'SERVER_COMMAND_PASSWORD'] });
+  const vars = db('vars', { keys: ['SERVER_PATH_PROFILES', 'SERVER_PATH_DEV', 'SERVER_PATH_CONFIGS', 'SERVER_PATH_PERF', 'MISSIONS_PATH', 'SERVER_HEADLESS_NAMES', 'SERVER_COMMAND_PASSWORD'] });
+  if (opts.scratch) {
+    if (!opts.apiPort || opts.apiPort === 5510) { console.error('--scratch needs an API port other than 5510'); process.exit(2); }
+    const { stage, apiEnv } = require('./lib/scratch');
+    const paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'));
+    Object.assign(vars, { SERVER_PATH_DEV: paths.server, SERVER_PATH_PROFILES: paths.profiles, SERVER_PATH_CONFIGS: paths.configs, SERVER_PATH_PERF: paths.perf, MISSIONS_PATH: paths.missions });
+    opts.apiEnv = apiEnv(paths);
+  }
   const ctx = {
-    out, log, db, vars, serverName: 'LifecycleTest', hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: 2412, serverApiPort: 7100,
+    out, log, db, vars, serverName: opts.serverName || 'LifecycleTest', hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: opts.gamePort || 2412, serverApiPort: opts.serverApiPort || 7100,
     modRoot: opts.modRoot ? path.resolve(opts.modRoot) : null,
     uksfPath: path.resolve(opts.uksfPath || (opts.modRoot ? path.join(opts.modRoot, '@uksf') : path.join(__dirname, '..', '..', '.hemttout', 'dev'))),
   };
@@ -66,14 +78,22 @@ function parseArgs(argv) {
   try {
     if (opts.build) build(opts.apiDir, log);
     db('setvar', { key: 'SERVER_COMMAND_PASSWORD', value: 'brexit' });
-    ctx.api = new Api({ apiDir: opts.apiDir, port: 5510, out, verifyMode: false, log });
+    const apiPort = opts.apiPort || 5510;
+    if (apiPort === 5510 && opts.scratch) { console.error('refusing API port 5510'); process.exit(2); }
+    ctx.api = new Api({ apiDir: opts.apiDir, port: apiPort, out, verifyMode: false, log, extraEnv: opts.apiEnv });
+    if (names.some(name => SCENARIOS[name].scenario.sealProbe)) {
+      const receipt = await require('./lib/receipt').startReceipt(opts.apiPort + 8, path.join(out, 'receipt.log'));
+      ctx.clientApiUrl = receipt.url;
+      ctx.receipt = receipt;
+      log(`receipt stub ${receipt.url}`);
+    }
     for (const name of names) {
       const def = SCENARIOS[name];
       const key = `lc_${name.replace(/-/g, '_')}_${Date.now().toString(36)}`;
       const run = new Run(ctx, { name, persistenceKey: key, ...def.scenario });
       log(`=== ${name}: ${def.description}`);
       try {
-        ctx.serverRecord = db('upsert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients });
+        ctx.serverRecord = db('upsert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
         await ctx.api.start();
         await run.launch();
         await def.run(run, ctx);
@@ -91,7 +111,8 @@ function parseArgs(argv) {
   } finally {
     ctx.api?.stop();
     db('setvar', { key: 'SERVER_COMMAND_PASSWORD', value: originalPassword });
-    db('delete-server');
+    ctx.receipt?.stop();
+    db('delete-server', { name: ctx.serverName });
     for (const world of new Set(names.map(name => SCENARIOS[name].scenario.world || 'VR'))) fs.rmSync(path.join(vars.MISSIONS_PATH, `LifecycleTest.${world}.pbo`), { force: true });
     dismisser.kill();
     ctx.focusGuard.stop();

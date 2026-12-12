@@ -1,0 +1,66 @@
+const fs = require('fs'), path = require('path'), os = require('os');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.join(os.homedir(), '.agent-scratch', 'lifecycle-open');
+const JUNCTION = ['Addons', 'AoW', 'Argo', 'Contact', 'Curator', 'Dll', 'Dta', 'Enoch', 'Expansion', 'Heli', 'Jets', 'Kart', 'Keys', 'Mark', 'Orange', 'Tacops', 'Tank', '_CommonRedist'];
+const COPY = ['arma3server_x64.exe', 'OpenAL32.dll', 'steam_api.dll', 'steam_api64.dll', 'steam_appid.txt', 'steamclient.dll', 'steamclient64.dll', 'msvcr100.dll', 'tier0_s.dll', 'tier0_s64.dll', 'vstdlib_s.dll', 'vstdlib_s64.dll'];
+
+function refuse(target) {
+  const resolved = path.resolve(target);
+  if (/^[fF]:[\\/]/.test(resolved) || resolved.toLowerCase().includes('\\website\\')) {
+    throw new Error(`refusing to write ${resolved}`);
+  }
+}
+
+function link(source, target) {
+  refuse(target);
+  if (fs.existsSync(target)) return;
+  execFileSync('cmd', ['/c', 'mklink', '/J', target, source], { stdio: 'ignore' });
+}
+
+function stage(sourceServer, perfFile, templatePbo) {
+  const server = path.join(ROOT, 'server');
+  const missions = path.join(server, 'MPMissions');
+  refuse(ROOT);
+  fs.mkdirSync(missions, { recursive: true });
+  fs.mkdirSync(path.join(ROOT, 'profiles'), { recursive: true });
+  fs.mkdirSync(path.join(ROOT, 'configs'), { recursive: true });
+  fs.mkdirSync(path.join(server, 'userconfig'), { recursive: true });
+  for (const name of JUNCTION) {
+    const source = path.join(sourceServer, name);
+    if (fs.existsSync(source)) link(source, path.join(server, name));
+  }
+  for (const name of COPY) {
+    const source = path.join(sourceServer, name);
+    const target = path.join(server, name);
+    if (fs.existsSync(source) && !fs.existsSync(target)) fs.copyFileSync(source, target);
+  }
+  const settings = path.join(sourceServer, 'userconfig', 'cba_settings.sqf');
+  const settingsTarget = path.join(server, 'userconfig', 'cba_settings.sqf');
+  if (fs.existsSync(settings) && !fs.existsSync(settingsTarget)) fs.copyFileSync(settings, settingsTarget);
+  const perf = path.join(ROOT, 'perf.cfg');
+  if (perfFile && fs.existsSync(perfFile) && !fs.existsSync(perf)) fs.copyFileSync(perfFile, perf);
+  if (!fs.existsSync(perf)) fs.writeFileSync(perf, 'MaxMsgSend=128;\n');
+  const template = path.join(missions, 'UKSFTemplate.VR.pbo');
+  if (!fs.existsSync(template)) fs.copyFileSync(templatePbo, template);
+  return {
+    root: ROOT,
+    server,
+    missions,
+    profiles: path.join(ROOT, 'profiles'),
+    configs: path.join(ROOT, 'configs'),
+    perf,
+  };
+}
+
+function apiEnv(paths) {
+  return {
+    UKSF_VAR_SERVER_PATH_DEV: paths.server,
+    UKSF_VAR_MISSIONS_PATH: paths.missions,
+    UKSF_VAR_SERVER_PATH_PROFILES: paths.profiles,
+    UKSF_VAR_SERVER_PATH_CONFIGS: paths.configs,
+    UKSF_VAR_SERVER_PATH_PERF: paths.perf,
+  };
+}
+
+module.exports = { ROOT, stage, apiEnv, refuse };

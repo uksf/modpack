@@ -37,11 +37,8 @@ if (_phase isEqualTo "capture") exitWith {
     };
     call FUNC(snapshotPlayers);
     GVAR(staged) = false;
-    private _generation = missionNamespace getVariable [QEGVAR(lifecycle,generation), 0];
     [{
         params ["_seq", "_callbackArgs", "_skipped"];
-        _callbackArgs params ["_generation"];
-        if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
         if ((missionNamespace getVariable [QEGVAR(lifecycle,phase), ""]) isNotEqualTo "capture") exitWith {
             GVAR(staged) = false;
         };
@@ -52,7 +49,7 @@ if (_phase isEqualTo "capture") exitWith {
         };
         GVAR(staged) = true;
         ["capture", "done", ""] call FUNC(lifecycleDelivered);
-    }, [_generation]] call FUNC(shutdownSave);
+    }, []] call FUNC(shutdownSave);
 };
 
 if (_phase isEqualTo "drain") exitWith {
