@@ -32,6 +32,14 @@ mod spool_tests;
 mod fix_tests;
 
 #[cfg(test)]
+#[path = "proof_writer_tests.rs"]
+mod proof_writer_tests;
+
+#[cfg(test)]
+#[path = "proof_upload_tests.rs"]
+mod proof_upload_tests;
+
+#[cfg(test)]
 #[path = "parse_stamp_tests.rs"]
 mod parse_stamp_tests;
 
