@@ -104,10 +104,10 @@ module.exports = {
       const twinRows = twin ? rows.filter(row => row.kind === 41 && row.fields[0] === twin[1]) : [];
       const twinAim = (path) => twinRows.filter(row => JSON.stringify(row.fields[1]) === path).at(-1);
       const close = (row, x, y, z) => row && Math.hypot(num(row.fields[4]) - x, num(row.fields[5]) - y, num(row.fields[6]) - z) < 0.2;
-      const left = twin && twinAim(twin[2]);
-      const right = twin && twinAim(twin[6]);
-      const apart = left && right && Math.abs(num(left.fields[4]) * num(right.fields[4]) + num(left.fields[5]) * num(right.fields[5]) + num(left.fields[6]) * num(right.fields[6])) < 0.4;
-      run.check('T-41b same weapon class on two turret paths aims apart', !!twin && twinWeapon && twinWeapon[1] === twinWeapon[2] && close(left, +twin[3], +twin[4], +twin[5]) && close(right, +twin[7], +twin[8], +twin[9]) && apart, twin ? `${twin[0]} ${JSON.stringify(left && left.fields)} ${JSON.stringify(right && right.fields)}` : 'no twin log');
+      const twinLeft = twin && twinAim(twin[2]);
+      const twinRight = twin && twinAim(twin[6]);
+      const apart = twinLeft && twinRight && Math.abs(num(twinLeft.fields[4]) * num(twinRight.fields[4]) + num(twinLeft.fields[5]) * num(twinRight.fields[5]) + num(twinLeft.fields[6]) * num(twinRight.fields[6])) < 0.4;
+      run.check('T-41b same weapon class on two turret paths aims apart', !!twin && twinWeapon && twinWeapon[1] === twinWeapon[2] && close(twinLeft, +twin[3], +twin[4], +twin[5]) && close(twinRight, +twin[7], +twin[8], +twin[9]) && apart, twin ? `${twin[0]} ${JSON.stringify(twinLeft && twinLeft.fields)} ${JSON.stringify(twinRight && twinRight.fields)}` : 'no twin log');
       const shots = rows.filter(row => row.kind === 1 && row.fields.length < 20);
       run.check('T-1 shot row has weapon, empty-or-muzzle, ammo and a near origin', shots.some(row => row.fields[2] && row.fields[6] && Math.abs(num(row.fields[7])) > 0), JSON.stringify(shots[0] && shots[0].fields));
       const joined = joinShots(rows);
