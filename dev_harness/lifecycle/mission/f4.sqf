@@ -68,6 +68,15 @@ if (!isServer) exitWith {};
     [1] call _fnc_until;
     ["h4-delivery-rejected", uksf_persistence_missionSaved isEqualTo false, str uksf_persistence_missionSaved] call _fnc_set;
 
+    uksf_lifecycle_goal = "end";
+    uksf_lifecycle_phase = "shutdown";
+    uksf_lifecycle_phaseDeadlineAt = diag_tickTime + 0.2;
+    uksf_lifecycle_commandStarted = false;
+    uksf_lifecycle_ended = false;
+    uksf_lifecycle_locked = false;
+    ["finish"] call uksf_lifecycle_fnc_command;
+    ["h4-end-nowait", uksf_lifecycle_locked, str uksf_lifecycle_locked] call _fnc_set;
+
     uksf_lifecycle_goal = "shutdown";
     uksf_lifecycle_phase = "shutdown";
     uksf_lifecycle_phaseDeadlineAt = diag_tickTime + 0.2;
@@ -77,13 +86,9 @@ if (!isServer) exitWith {};
     uksf_lifecycle_locked = false;
     uksf_lifecycle_saveOutcome = "";
     uksf_persistence_staged = true;
-    ["finish"] call uksf_lifecycle_fnc_command;
-    [1] call _fnc_until;
-    ["end"] call uksf_lifecycle_fnc_command;
-    [1] call _fnc_until;
 
     { _checks set [_x, [false, "missing"]] } forEach ([
-        "h4-empty-roster", "h4-capture-not-staged", "h4-capture-one-skip", "h4-silent-done-rejected", "h4-delivery-rejected"
+        "h4-empty-roster", "h4-capture-not-staged", "h4-capture-one-skip", "h4-silent-done-rejected", "h4-delivery-rejected", "h4-end-nowait"
     ] select {!(_x in keys _checks)});
     private _failed = keys _checks select {!((_checks get _x)#0)};
     diag_log text format ["[LC-TEST] DONE %1 %2", count _failed, _failed joinString ","];
