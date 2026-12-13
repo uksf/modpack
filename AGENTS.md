@@ -17,7 +17,7 @@ Deep, current, cross-repo knowledge lives in the Brain vault (`E:/Workspace/work
 - `work/arma-modpack/index.md` + `backlog.md` — current work hub & open tasks
 - `concepts/arma-config-patch-merge-semantics.md` — silent config-merge failure (onion-walk all 3rd-party class overrides; `hemtt check` misses runtime merge bugs)
 
-Skills: `arma-config-syntax` (before editing any `.cpp`/`.hpp`), `arma-config-cache` (static class/inheritance lookups via `@cache/config_*.cpp` — prefer over launching the game), `sqf-deep-review` + `sqf-command-lookup` (SQF), `arma-dev-test-server` (verify SQF ingame headless), `uksf-server` (dedi build/RPT/signing), `modpack-changelog` (release notes).
+Skills: `arma-config-syntax` (before editing any `.cpp`/`.hpp`), `arma-config-cache` (static class/inheritance lookups via `@cache/config_*.cpp` — prefer over launching the game), `sqf-command-lookup` (SQF), `uksf-knowledge` (verified Arma facts and the SQF code review criteria), `arma-dev-test-server` (verify SQF ingame headless), `uksf-server` (dedi build/RPT/signing), `modpack-changelog` (release notes).
 
 ## Build and Validation Commands
 
