@@ -157,6 +157,83 @@ fn collect_files(dir: &Path, out: &mut Vec<AgedFile>) -> io::Result<()> {
     Ok(())
 }
 
+pub fn reclaim_released(slot_dir: &Path, now: SystemTime) -> io::Result<()> {
+    let Some(name) = slot_dir.file_name().and_then(|item| item.to_str()) else { return Ok(()) };
+    if !host_slot(name) {
+        return Ok(());
+    }
+    let Some(root) = spool_root(slot_dir) else { return Ok(()) };
+    if super::disk::absent(slot_dir)? {
+        return Ok(());
+    }
+    let mut launches = Vec::new();
+    for entry in fs::read_dir(slot_dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            launches.push(entry.path());
+        }
+    }
+    for launch in launches {
+        reclaim_launch(&root, &launch, now)?;
+    }
+    Ok(())
+}
+
+fn host_slot(name: &str) -> bool {
+    name == "dedi" || name.strip_prefix("hc-").is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+fn spool_root(slot_dir: &Path) -> Option<PathBuf> {
+    let v3 = slot_dir.parent()?.parent()?;
+    if v3.file_name().is_some_and(|name| name == "v3") { v3.parent().map(|path| path.to_path_buf()) } else { None }
+}
+
+fn reclaim_launch(root: &Path, launch: &Path, now: SystemTime) -> io::Result<()> {
+    let pending = pending_files(launch)?;
+    if pending.is_empty() {
+        return remove_tree(launch);
+    }
+    let newest = pending.iter().map(|(_, modified)| *modified).max().unwrap_or(now);
+    if now.duration_since(newest).unwrap_or_default() < AGE {
+        return Ok(());
+    }
+    for (path, _) in &pending {
+        move_to_quarantine(root, path)?;
+    }
+    remove_tree(launch)
+}
+
+fn pending_files(dir: &Path) -> io::Result<Vec<(PathBuf, SystemTime)>> {
+    let mut out = Vec::new();
+    walk_pending(dir, &mut out)?;
+    Ok(out)
+}
+
+fn walk_pending(dir: &Path, out: &mut Vec<(PathBuf, SystemTime)>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            walk_pending(&path, out)?;
+            continue;
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.ends_with(".seg.gz") || name.ends_with(".open") {
+            out.push((path, entry.metadata()?.modified().unwrap_or(SystemTime::UNIX_EPOCH)));
+        }
+    }
+    Ok(())
+}
+
+fn remove_tree(path: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 #[cfg(test)]
 #[path = "retain_tests.rs"]
 mod tests;
