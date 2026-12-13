@@ -132,6 +132,14 @@ def persistence(db, key):
     }
 
 
+def persistence_document(db, key):
+    session = db.persistenceSessions.find_one({"key": key})
+    if session is None:
+        return None
+    session.pop("_id", None)
+    return plain(session)
+
+
 def delete_persistence(db, prefix):
     return {"deleted": db.persistenceSessions.delete_many({"key": {"$regex": f"^{prefix}"}}).deleted_count}
 
@@ -174,6 +182,7 @@ OPERATIONS = {
     "mods": lambda db, args: mod_paths(db),
     "server": lambda db, args: test_server(db),
     "persistence": lambda db, args: persistence(db, args["key"]),
+    "persistence-document": lambda db, args: persistence_document(db, args["key"]),
     "delete-persistence": lambda db, args: delete_persistence(db, args["prefix"]),
     "mission-session": lambda db, args: mission_session(db, args["sessionId"]),
     "statistics": lambda db, args: statistics(db, args["sessionId"]),

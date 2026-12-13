@@ -42,7 +42,7 @@ class Run {
       world: scenario.world, headlessClients: scenario.headlessClients, ownerCapture: scenario.ownerCapture || false, player: scenario.player, persistenceKey: scenario.persistenceKey, objects: scenario.objects, offset: scenario.offset,
       freeze: scenario.freeze, serverFreeze: scenario.serverFreeze, legacyCopy: scenario.legacyCopy, vehicles: scenario.vehicles,
       createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze, captureSpec: scenario.captureSpec || false,
-      l5: scenario.l5 || '', sealProbe: !!scenario.sealProbe,
+      l5: scenario.l5 || '', sealProbe: !!scenario.sealProbe, f4save: !!scenario.f4save,
     });
     this.since = Date.now();
     this.logs = serverLogs({

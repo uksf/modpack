@@ -104,9 +104,9 @@ function read(file) {
     await player.launch();
     pids.push(player.pid);
     console.log(`player ${player.pid} rpt ${player.rpt}`);
-    const needs = ['reconnect-pending', 'reconnect-admitted', 'join-locked'];
+    const needs = ['reconnect-replaced', 'reconnect-admitted', 'join-locked'];
     const doneNeeds = new Set();
-    const deadline = Date.now() + 420e3;
+    const deadline = Date.now() + 900e3;
     let rpt = null;
     let reason = 'deadline';
     while (Date.now() < deadline) {

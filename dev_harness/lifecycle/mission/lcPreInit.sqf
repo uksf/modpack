@@ -30,6 +30,10 @@ if (missionNamespace getVariable ["lc_f4live", false]) then {
     [] execVM "f4live.sqf";
 };
 
+if (missionNamespace getVariable ["lc_f4save", false]) then {
+    [] execVM "f4save.sqf";
+};
+
 if (!lc_roundTrip) exitWith {};
 
 lc_customSaved = [1.5, -0.000123, 12345.678, "quote "" and, comma", true, [1, [2, [3]]], createHashMapFromArray [["k", 1], ["n", [true, "x"]]]];
