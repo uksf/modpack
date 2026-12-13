@@ -11,7 +11,7 @@ const { startReceipt } = require('./lib/receipt');
 const USAGE = 'usage: node run-f3-live.js --api <api checkout> --uksf <@uksf build> [--port 2444] [--lock] [--label live]';
 
 function parseArgs(argv) {
-  const opts = { port: 2444, stub: 5544, apiPort: 7224, label: 'live', lock: false };
+  const opts = { port: 2444, stub: 5544, apiPort: 7224, label: 'live', lock: false, reconnect: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--api') opts.apiDir = argv[++i];
@@ -22,6 +22,7 @@ function parseArgs(argv) {
     else if (a === '--label') opts.label = argv[++i];
     else if (a === '--out') opts.out = argv[++i];
     else if (a === '--lock') opts.lock = true;
+    else if (a === '--reconnect') opts.reconnect = true;
   }
   return opts;
 }
@@ -64,7 +65,7 @@ function read(file) {
   const paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'));
   const mods = db(settings, 'mods').map(mod => mod.name === '@uksf' ? path.resolve(opts.uksf) : mod.path);
   const mission = buildMission(paths.missions, {
-    persistenceKey: `f3live_${Date.now().toString(36)}`, f3live: true, f3lock: opts.lock, objects: 0, offset: 0, freeze: 0, serverFreeze: 0,
+    persistenceKey: `f3live_${Date.now().toString(36)}`, f3live: true, f3lock: opts.lock, f3reconnect: opts.reconnect, objects: 0, offset: 0, freeze: 0, serverFreeze: 0,
     legacyCopy: 0, vehicles: false, createOnce: true, roundTrip: false, stats: false, uavStats: false, uavLaser: false,
     captureFreeze: 0, player: true, headlessClients: opts.lock ? 0 : 1, l5: '', sealProbe: false, respawnOnStart: 1, respawnDelay: opts.lock ? 1000000 : 1,
   });
@@ -108,6 +109,15 @@ function read(file) {
     await player.launch();
     pids.push(player.pid);
     console.log(`player ${player.pid} rpt ${player.rpt}`);
+    if (opts.reconnect) {
+      const pendingDeadline = Date.now() + 240e3;
+      while (Date.now() < pendingDeadline && !/\[LC-TEST\] reconnect-first \[/.test(read(newestRpt(paths.profiles, started)))) {
+        await new Promise(r => setTimeout(r, 1000));
+      }
+      if (!/\[LC-TEST\] reconnect-first \[/.test(read(newestRpt(paths.profiles, started)))) throw new Error('first pending player not observed');
+      await player.relaunch();
+      pids.push(player.pid);
+    }
     const deadline = Date.now() + (opts.lock ? 180e3 : 420e3);
     let rpt = null;
     let reason = 'deadline';
@@ -129,6 +139,7 @@ function read(file) {
     fs.writeFileSync(path.join(out, 'checks.txt'), lines.join('\n'));
     console.log(lines.join('\n'));
     console.log(`rpt ${rpt || 'none'} lines ${lines.length}`);
+    if (opts.reconnect && !/\[LC-TEST\] reconnect-pending true/.test(text)) throw new Error('reconnected player was not pending on a new owner');
   } finally {
     for (const pid of pids) if (pid && isRunning(pid)) { killPid(pid); console.log(`stopped ${pid}`); }
     if (player) player.kill();

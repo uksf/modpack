@@ -5,6 +5,7 @@
     Description:
         Holds admission closed until a player is on the respawn screen, then
         opens it with the real loaded call. A lock run never opens admission.
+        A reconnect run waits for the same UID on a new pending owner.
 
     Parameter(s):
         None
@@ -54,6 +55,27 @@ if (!isServer) exitWith {};
     };
 
     ["h1-admission-closed", ""] call _fnc_set;
+    if (missionNamespace getVariable ["lc_f3reconnect", false]) then {
+        private _firstDeadline = diag_tickTime + 240;
+        waitUntil {
+            sleep 0.5;
+            diag_tickTime >= _firstDeadline || {uksf_persistence_playPending isNotEqualTo []}
+        };
+        if (uksf_persistence_playPending isEqualTo []) exitWith {
+            ["reconnect-first", "false"] call _fnc_set;
+        };
+        private _first = +(uksf_persistence_playPending select 0);
+        ["reconnect-first", str _first] call _fnc_set;
+        private _secondDeadline = diag_tickTime + 300;
+        waitUntil {
+            sleep 0.5;
+            diag_tickTime >= _secondDeadline || {
+                uksf_persistence_playPending findIf {_x#0 isEqualTo _first#0 && {_x#1 isNotEqualTo _first#1}} >= 0
+            }
+        };
+        private _secondIndex = uksf_persistence_playPending findIf {_x#0 isEqualTo _first#0 && {_x#1 isNotEqualTo _first#1}};
+        ["reconnect-pending", str (_secondIndex >= 0)] call _fnc_set;
+    };
     private _heldUntil = diag_tickTime + 180;
     waitUntil {
         sleep 1;
