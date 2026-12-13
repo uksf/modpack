@@ -28,11 +28,11 @@ if (missionNamespace getVariable ["lc_f4", false]) then {
 };
 
 if (missionNamespace getVariable ["lc_f4live", false]) then {
-    [] execVM "f4live.sqf";
+    call compile preprocessFileLineNumbers "f4live.sqf";
 };
 
 if (missionNamespace getVariable ["lc_f4save", false]) then {
-    [] execVM "f4save.sqf";
+    call compile preprocessFileLineNumbers "f4save.sqf";
 };
 
 if (!lc_roundTrip) exitWith {};
