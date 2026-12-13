@@ -85,3 +85,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[cfg(test)]
 #[path = "reclaim_tests.rs"]
 mod reclaim_tests;
+
+#[cfg(test)]
+#[path = "release_preserves_tests.rs"]
+mod release_preserves_tests;
