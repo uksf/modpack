@@ -1,0 +1,112 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use super::identity::{self, Slot};
+use super::spool::{Limits, Session};
+use super::spool_types::{self, CLIENT_CAP};
+use super::uploader::Uploader;
+
+fn temp(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("uksf-cap-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&path);
+    fs::create_dir_all(&path).unwrap();
+    path
+}
+
+fn place(slot: &str, launch: &str) -> Slot {
+    Slot { server: "srv".into(), slot: slot.into(), launch: launch.into() }
+}
+
+fn plant(dir: &Path, name: &str, bytes: u64) -> PathBuf {
+    fs::create_dir_all(dir).unwrap();
+    let path = dir.join(name);
+    fs::File::create(&path).unwrap().set_len(bytes).unwrap();
+    path
+}
+
+fn capture(root: &Path, slot: &Slot, role: &str, run: &str) -> (u64, u64) {
+    let mut session = Session::open(root, slot, run, "1", role, Limits::for_role(role)).unwrap();
+    session.push("[1,2,3,4]", r#"[[0,"current",1]]"#).unwrap();
+    let dropped = session.dropped();
+    let done = session.seal().unwrap();
+    (dropped, done.rows)
+}
+
+fn saturated_prior_does_not_stop(role: &str, slot_name: &str) {
+    let root = temp(&format!("prior-{role}"));
+    let current = place(slot_name, "launch-new");
+    let earlier = Slot { launch: "launch-old".into(), ..current.clone() };
+    let prior_dir = identity::producer_dir(&root, &earlier, "run9", "3");
+    let cap = spool_types::role_cap(role);
+    let prior = plant(&prior_dir, "000001.seg.gz", cap);
+    let aged = plant(&prior_dir, "000002.seg.gz", 32);
+    fs::write(&aged, vec![7_u8; 32]).unwrap();
+    super::retain::set_age(&aged, Duration::from_secs(31 * 24 * 60 * 60)).unwrap();
+
+    let (dropped, rows) = capture(&root, &current, role, "run1");
+    assert_eq!(dropped, 0, "{role} dropped the new launch because a prior launch filled the cap");
+    assert_eq!(rows, 1, "{role} did not seal the new launch");
+    let written = identity::producer_dir(&root, &current, "run1", "1").join("000001.seg.gz");
+    assert!(written.exists(), "{role} wrote no segment for the new launch");
+    assert_eq!(fs::metadata(&prior).unwrap().len(), cap, "{role} changed a prior launch");
+    assert_eq!(fs::read(&aged).unwrap(), vec![7_u8; 32], "{role} moved an earlier uncopied launch");
+
+    fs::remove_dir_all(identity::launch_dir(&root, &earlier)).unwrap();
+    let (dropped, rows) = capture(&root, &current, role, "run2");
+    assert_eq!(dropped, 0, "{role} dropped after the copied launch folder was deleted");
+    assert_eq!(rows, 1, "{role} did not seal after the copied launch folder was deleted");
+}
+
+#[test]
+fn a_saturated_prior_dedicated_launch_does_not_stop_capture() {
+    saturated_prior_does_not_stop("server", "dedi");
+}
+
+#[test]
+fn a_saturated_prior_hc_launch_does_not_stop_capture() {
+    saturated_prior_does_not_stop("hc", "hc-0");
+}
+
+#[test]
+fn a_saturated_prior_client_launch_still_drops_new_rows() {
+    let root = temp("client-prior");
+    let current = place("client", "launch-new");
+    let earlier = Slot { launch: "launch-old".into(), ..current.clone() };
+    let prior = plant(&identity::producer_dir(&root, &earlier, "run9", "3"), "000004.seg.gz", CLIENT_CAP);
+    let (dropped, rows) = capture(&root, &current, "client", "run1");
+    assert_eq!(dropped, 1, "client ignored a saturated prior launch");
+    assert_eq!(rows, 0, "client sealed a row over the slot cap");
+    assert_eq!(fs::metadata(&prior).unwrap().len(), CLIENT_CAP);
+}
+
+#[test]
+fn a_saturated_current_dedicated_launch_still_drops() {
+    let root = temp("current-dedi");
+    let current = place("dedi", "launch-new");
+    let planted = plant(&identity::producer_dir(&root, &current, "run1", "1"), "000001.seg.gz", spool_types::HOST_CAP);
+    let (dropped, rows) = capture(&root, &current, "server", "run1");
+    assert_eq!(dropped, 1, "a full current launch did not drop the next row");
+    assert_eq!(rows, 0);
+    assert_eq!(fs::metadata(&planted).unwrap().len(), spool_types::HOST_CAP);
+}
+
+#[test]
+fn retention_still_quarantines_an_aged_current_file_and_leaves_a_prior_launch() {
+    let root = temp("retain");
+    let current = place("dedi", "launch-new");
+    let aged = plant(&identity::producer_dir(&root, &current, "run1", "1"), "000001.seg.gz", 24);
+    fs::write(&aged, b"aged-current").unwrap();
+    super::retain::set_age(&aged, Duration::from_secs(31 * 24 * 60 * 60)).unwrap();
+    let earlier = Slot { launch: "launch-old".into(), ..current.clone() };
+    let prior = plant(&identity::producer_dir(&root, &earlier, "run9", "3"), "000003.seg.gz", 16);
+    fs::write(&prior, b"aged-prior").unwrap();
+    super::retain::set_age(&prior, Duration::from_secs(31 * 24 * 60 * 60)).unwrap();
+    let mut uploader = Uploader::production(root.clone());
+    uploader.place(&root, &current, "run1", "1");
+    uploader.tick(std::time::Instant::now());
+    assert!(!aged.exists(), "current launch aged file was not quarantined");
+    assert_eq!(fs::read(&prior).unwrap(), b"aged-prior");
+    let moved = root.join("quarantine").join("v3").join("srv").join("dedi").join("launch-new").join("run1").join("1").join("000001.seg.gz");
+    assert_eq!(fs::read(&moved).unwrap(), b"aged-current");
+}

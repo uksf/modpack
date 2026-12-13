@@ -17,6 +17,7 @@ mod write;
 pub struct Session {
     pub(in crate::telemetry::spool) dir: PathBuf,
     pub(in crate::telemetry::spool) slot_dir: PathBuf,
+    pub(in crate::telemetry::spool) cap_dir: PathBuf,
     pub(in crate::telemetry::spool) launch: String,
     pub(in crate::telemetry::spool) run_id: String,
     pub(in crate::telemetry::spool) producer_id: String,
@@ -45,6 +46,7 @@ impl Session {
         let slot_dir = super::identity::slot_dir(root, slot);
         let lock = if super::owner::owns(&slot_dir) { None } else { Some(SlotLock::acquire(&slot_dir)?) };
         let launch_dir = super::identity::launch_dir(root, slot);
+        let cap_dir = if role == "client" { slot_dir.clone() } else { launch_dir.clone() };
         let scope = if role == "client" { &slot_dir } else { &launch_dir };
         disk::seal_leftovers(scope)?;
         let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
@@ -58,6 +60,7 @@ impl Session {
         Ok(Self {
             dir,
             slot_dir,
+            cap_dir,
             launch: slot.launch.clone(),
             run_id: run_id.to_string(),
             producer_id: producer_id.to_string(),

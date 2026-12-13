@@ -1,15 +1,18 @@
+function writerProducer(value) {
+  if (typeof value !== 'string' || !/^-?(0|[1-9]\d*)$/.test(value)) return null;
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < -2147483648 || number > 2147483647) return null;
+  return String(number) === value ? value : null;
+}
+
 function producerId(row) {
-  if (row.producerId === undefined || row.producerId === null || row.producerId === '') return null;
-  return String(row.producerId);
+  return writerProducer(row.producerId);
 }
 
 function canonicalSequence(value) {
   if (value === undefined || value === null || value === '') return null;
-  const text = String(value);
-  if (!/^\d+(\.0+)?$/.test(text)) return null;
-  const number = Number(text);
-  if (!Number.isInteger(number) || number <= 0) return null;
-  return String(number);
+  const match = /^(0*)([1-9]\d*)(?:\.0+)?$/.exec(String(value));
+  return match ? match[2] : null;
 }
 
 function joinShots(rows) {
