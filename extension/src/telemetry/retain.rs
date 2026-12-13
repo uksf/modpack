@@ -52,7 +52,7 @@ fn expire_folder(dir: &Path, now: SystemTime) -> io::Result<()> {
         let entry = entry?;
         #[cfg(test)]
         tests::delete_during_scan(&entry.path());
-        let metadata = match entry.metadata() {
+        let metadata = match fs::metadata(entry.path()) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
