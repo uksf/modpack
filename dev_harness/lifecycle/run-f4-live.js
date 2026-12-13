@@ -33,6 +33,7 @@ function config(mission) {
   return [
     'hostname = "F4 live";', 'password = "";', 'passwordAdmin = "brexit";', 'serverCommandPassword = "brexit";',
     'maxPlayers = 4;', 'verifySignatures = 0;', 'allowedFilePatching = 2;', 'BattlEye = 0;', 'persistent = 1;',
+    'headlessClients[] = {"127.0.0.1"};', 'localClient[] = {"127.0.0.1"};',
     'forcedDifficulty = "Custom";', 'class Missions {', '    class Mission {', `        template = "${mission}";`,
     '        difficulty = "Custom";', '    };', '};', '',
   ].join('\n');
@@ -104,10 +105,11 @@ function read(file) {
     await player.launch();
     pids.push(player.pid);
     console.log(`player ${player.pid} rpt ${player.rpt}`);
-    const needs = ['reconnect-replaced', 'reconnect-admitted', 'join-locked'];
+    const needs = ['reconnect-admitted', 'reconnect-pending', 'join-locked'];
     const doneNeeds = new Set();
     const deadline = Date.now() + 900e3;
     let rpt = null;
+    const clientRpts = [];
     let reason = 'deadline';
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 2000));
@@ -117,6 +119,7 @@ function read(file) {
         if (doneNeeds.has(need) || !text.includes(`[LC-TEST] NEED ${need}`)) continue;
         doneNeeds.add(need);
         console.log(`relaunch for ${need}`);
+        clientRpts.push(player.rpt);
         await player.relaunch();
         pids.push(player.pid);
       }
@@ -125,7 +128,8 @@ function read(file) {
     }
     console.log(`wait ended: ${reason}`);
     if (rpt) fs.copyFileSync(rpt, path.join(out, 'server.rpt'));
-    if (player.rpt && fs.existsSync(player.rpt)) fs.copyFileSync(player.rpt, path.join(out, 'client.rpt'));
+    clientRpts.push(player.rpt);
+    clientRpts.forEach((file, n) => { if (file && fs.existsSync(file)) fs.copyFileSync(file, path.join(out, `client-${n}.rpt`)); });
     const interesting = line => /\[LC-TEST\]|\[LC\] play |\[LC\] closing nowait/.test(line);
     const lines = text.split(/\r?\n/).filter(interesting);
     fs.writeFileSync(path.join(out, 'checks.txt'), lines.join('\n'));
