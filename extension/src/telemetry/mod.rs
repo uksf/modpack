@@ -73,6 +73,10 @@ mod parse_stamp_tests;
 mod ownership_tests;
 
 #[cfg(test)]
+#[path = "capacity_tests.rs"]
+mod capacity_tests;
+
+#[cfg(test)]
 #[path = "midnight_tests.rs"]
 mod midnight_tests;
 

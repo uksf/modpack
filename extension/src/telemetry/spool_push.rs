@@ -135,7 +135,7 @@ impl Session {
             None
         };
         let header_len = header.as_ref().map(|text| text.len() as u64).unwrap_or(0);
-        let slot_bytes = disk::tree_bytes(&self.slot_dir)?;
+        let slot_bytes = disk::tree_bytes(&self.cap_dir)?;
         if slot_bytes.saturating_add(self.buf.len() as u64).saturating_add(encoded.len() as u64).saturating_add(header_len) > self.limits.disk_cap {
             self.dropped += count;
             return Ok(());
@@ -177,7 +177,7 @@ impl Session {
             let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
             format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms)
         });
-        let slot_bytes = disk::tree_bytes(&self.slot_dir)?;
+        let slot_bytes = disk::tree_bytes(&self.cap_dir)?;
         if slot_bytes.saturating_add(header.len() as u64).saturating_add(self.buf.len() as u64) > self.limits.disk_cap {
             self.dropped += self.pending_rows;
             self.pending_rows = 0;
@@ -218,7 +218,7 @@ impl Session {
         } else {
             0
         };
-        let slot_bytes = disk::tree_bytes(&self.slot_dir)?;
+        let slot_bytes = disk::tree_bytes(&self.cap_dir)?;
         if slot_bytes.saturating_add(self.buf.len() as u64).saturating_add(header_len) > self.limits.disk_cap {
             self.dropped += self.pending_rows;
             self.pending_rows = 0;
