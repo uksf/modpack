@@ -3,6 +3,7 @@ PREP(checkboxChanged);
 PREP(checkPersistentVehicleExists);
 PREP(commitApiSession);
 PREP(compareApiSession);
+PREP(decidePlay);
 PREP(deletePersistentData);
 PREP(deserializeMarker);
 PREP(edenAttributeChanged);

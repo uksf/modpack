@@ -14,6 +14,14 @@ if (missionNamespace getVariable ["lc_s11", false]) then {
     [] execVM "s11.sqf";
 };
 
+if (missionNamespace getVariable ["lc_f3", false]) then {
+    [] execVM "f3.sqf";
+};
+
+if (missionNamespace getVariable ["lc_f3live", false]) then {
+    [] execVM "f3live.sqf";
+};
+
 if (!lc_roundTrip) exitWith {};
 
 lc_customSaved = [1.5, -0.000123, 12345.678, "quote "" and, comma", true, [1, [2, [3]]], createHashMapFromArray [["k", 1], ["n", [true, "x"]]]];

@@ -60,12 +60,14 @@ function buildMission(missionsPath, scenario) {
       .replace(/persistenceKey\s*=\s*"[^"]*";/, `persistenceKey = "${scenario.persistenceKey}";`)
       .replace(/onLoadName\s*=\s*"[^"]*";/, 'onLoadName = "UKSF: Lifecycle Test";')
       .replace(/minPlayers\s*=\s*\d+;/, 'minPlayers = 1;')
-      .replace(/respawnOnStart\s*=\s*-?\d+;/, 'respawnOnStart = -1;') + '\r\nskipLobby = 1;\r\njoinUnassigned = 0;\r\n'
+      .replace(/respawnOnStart\s*=\s*-?\d+;/, `respawnOnStart = ${scenario.respawnOnStart ?? -1};`)
+      .replace(/respawnDelay\s*=\s*\d+;/, `respawnDelay = ${scenario.respawnDelay ?? 1};`)
+      .replace(/respawnTemplates\[\]\s*=\s*\{[^}]*\};/, scenario.respawnOnStart === 1 ? 'respawnTemplates[] = {};' : '$&') + '\r\nskipLobby = 1;\r\njoinUnassigned = 0;\r\n'
       + 'class Extended_PreInit_EventHandlers {\r\n    class lc_harness {\r\n        serverInit = "call compile preprocessFileLineNumbers \'lcPreInit.sqf\'";\r\n    };\r\n};\r\n';
     files.set('description.ext', Buffer.from(description, 'latin1'));
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
-    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerplayer.sqf', 'ownerschedule.sqf', 'ownertruth.sqf', 'm5m7.sqf', 'stillcheck.sqf', 'stillcombat.sqf', 'stillbench.sqf', 'stillnoise.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'capturespec_twin.sqf', 'l5.sqf', 'open.sqf', 's11.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerplayer.sqf', 'ownerschedule.sqf', 'ownertruth.sqf', 'm5m7.sqf', 'stillcheck.sqf', 'stillcombat.sqf', 'stillbench.sqf', 'stillnoise.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'capturespec_twin.sqf', 'l5.sqf', 'open.sqf', 's11.sqf', 'f3.sqf', 'f3live.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
     if ((scenario.world || 'VR') === 'Altis') {
       files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
     }

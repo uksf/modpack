@@ -4,7 +4,7 @@
         Tim Beswick
 
     Description:
-        Stops capture, seals the local spool and reports its outcome. A client flush uses uksf_telemetry_phaseHold from the drain phase, not a private clock. A terminal writer error is reported at once and is never replaced by the initial reply.
+        Stops capture, seals the local spool and reports its outcome. Every role flushes until the drain deadline and reports the parsed native receipt. A terminal writer error is reported at once and is never replaced by the initial reply.
 
     Parameter(s):
         None
@@ -39,31 +39,27 @@ diag_log format ["[UKSF telemetry] seal begin producer %1 tick %2", _producerId,
     if (_warning isNotEqualTo "") then {
         [_warning] call FUNC(captureLimit);
     };
-    private _flushState = "notRequested";
-
+    private _rawFlush = "";
     private _hold = missionNamespace getVariable [QGVAR(phaseHold), 0];
     private _flushUntil = missionNamespace getVariable [QGVAR(flushUntil), 0];
-    private _flushing = _flushUntil > 0 || {_role == "client" && {_hold > 0}};
-    if (_sealStatus == "sealed" && {_flushing}) then {
+    private _flushing = _flushUntil > 0 || {_hold > 0};
+    if (_sealStatus isEqualTo "sealed" && {_flushing}) then {
         if (_flushDeadline == 0) then {
             _flushDeadline = if (_flushUntil > 0) then {_flushUntil} else {diag_tickTime + _hold};
             _args set [3, _flushDeadline];
         };
         private _remaining = (0 max ((_flushDeadline - diag_tickTime) * 1000)) toFixed 0;
-        _flushState = ("uksf" callExtension ["telemetryFlush", [_remaining]])#0;
-        if (_flushState isEqualTo "" && {diag_tickTime >= _flushDeadline}) then {
-            _flushState = "timeout";
-        };
+        _rawFlush = ("uksf" callExtension ["telemetryFlush", [_remaining]])#0;
     };
+    private _flushState = [_rawFlush] call FUNC(receipt);
 
-    if (_sealStatus != "sealed" && {_sealStatus != "error"} && {diag_tickTime < _deadline}) exitWith {};
-    if (_sealStatus != "sealed" && {_sealStatus != "error"}) then {
+    if (_sealStatus isNotEqualTo "sealed" && {_sealStatus isNotEqualTo "error"} && {diag_tickTime < _deadline}) exitWith {};
+    if (_sealStatus isNotEqualTo "sealed" && {_sealStatus isNotEqualTo "error"}) then {
         _sealStatus = "timeout";
     };
-    if (_flushUntil > 0 && {_sealStatus == "sealed"} && {_flushState isEqualTo ""} && {diag_tickTime < _flushDeadline}) exitWith {};
-    if (_role == "client" && {_sealStatus == "sealed"} && {_flushState isEqualTo ""} && {diag_tickTime < _flushDeadline}) exitWith {};
+    if (_flushing && {_sealStatus isEqualTo "sealed"} && {_rawFlush isEqualTo ""} && {diag_tickTime < _flushDeadline}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
     diag_log format ["[UKSF telemetry] seal done producer %1 status %2 ms %3", _producerId, _sealStatus, round ((diag_tickTime - _sealBegun) * 1000)];
-    [QGVAR(sealResult), [_producerId, _sealStatus, _flushState, _dropped]] call CBA_fnc_serverEvent;
+    [QGVAR(sealResult), [_producerId, _sealStatus, _flushState, _dropped, _status param [3, ""], _status param [1, 0]]] call CBA_fnc_serverEvent;
 }, 0.1, [_producerId, _role, diag_tickTime + 10, 0, _sealBegun]] call CBA_fnc_addPerFrameHandler;

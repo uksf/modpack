@@ -4,22 +4,35 @@
         Tim Beswick
 
     Description:
-        Captures every connected player's state, so a player who disconnects
-        after the save still has current data in it
+        Captures the frozen roster. A player who is not in that list is
+        not written, including one who joins after the roster is taken.
 
     Parameter(s):
-        None
+        0: Frozen members [[uid, owner, role], ...] <ARRAY>
 
     Return Value:
         None
 
     Example:
-        call uksf_persistence_fnc_snapshotPlayers
+        [_members] call uksf_persistence_fnc_snapshotPlayers
 */
+params [["_members", []]];
 
 private _startedAt = diag_tickTime;
-private _players = call CBA_fnc_players;
+private _count = 0;
 {
-    [_x, getPlayerUID _x] call FUNC(storePlayerData);
-} forEach _players;
-INFO_2("Snapshot of %1 players took %2 ms",count _players,round ((diag_tickTime - _startedAt) * 1000));
+    _x params ["_uid", "", "_role"];
+    if (_role isEqualTo "player") then {
+        private _unit = objNull;
+        {
+            if (getPlayerUID _x isEqualTo _uid) exitWith {
+                _unit = _x;
+            };
+        } forEach allPlayers;
+        if (!isNull _unit) then {
+            [_unit, _uid] call FUNC(storePlayerData);
+            _count = _count + 1;
+        };
+    };
+} forEach _members;
+INFO_2("Snapshot of %1 players took %2 ms",_count,round ((diag_tickTime - _startedAt) * 1000));

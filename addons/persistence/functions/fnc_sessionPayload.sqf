@@ -9,14 +9,20 @@
 
     Parameter(s):
         0: Partial save <BOOL> (default: false)
+        1: Frozen members. Empty means every stored player <ARRAY>
 
     Return Value:
         persistence_save event data <HASHMAP>
 
     Example:
-        [false] call uksf_persistence_fnc_sessionPayload
+        [false, _members] call uksf_persistence_fnc_sessionPayload
 */
-params [["_partial", false, [false]]];
+params [["_partial", false, [false]], ["_members", []]];
+
+private _uids = GVAR(playerUids);
+if (_members isNotEqualTo []) then {
+    _uids = _members select {_x#2 isEqualTo "player"} apply {_x#0};
+};
 
 private _fnc_copy = {
     params ["_value"];
@@ -74,7 +80,7 @@ private _playersHashmap = createHashMap;
             ["diveState",     if (count _playerData > 10) then {[_playerData#10] call _fnc_copy} else {[false]}]
         ]];
     };
-} forEach GVAR(playerUids);
+} forEach _uids;
 
 private _session = createHashMapFromArray [
     ["dateTime",       [GVAR(dataNamespace) getVariable [QGVAR(dateTime), []]] call _fnc_copy],

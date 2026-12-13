@@ -34,6 +34,7 @@ isNil {
     _body = str [_type, _data];
     toFixed -1;
 };
+GVAR(wireBody) = _body;
 private _result = "uksf" callExtension ["event", [_body]];
 private _response = _result#0;
 private _seq = parseNumber _response;

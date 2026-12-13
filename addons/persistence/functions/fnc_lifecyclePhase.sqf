@@ -35,11 +35,19 @@ if (_phase isEqualTo "capture") exitWith {
         [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
         ["capture", "done", ""] call FUNC(lifecycleDelivered);
     };
-    call FUNC(snapshotPlayers);
+    GVAR(captureMembers) = _members;
+    [_members] call FUNC(snapshotPlayers);
     GVAR(staged) = false;
     GVAR(captureResolved) = false;
     GVAR(stagedPayload) = nil;
-    private _resolveAt = diag_tickTime + (_deadline max 0.1);
+    GVAR(stagedProfile) = nil;
+    private _resolveAt = missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), diag_tickTime + (_deadline max 0.1)];
+    if (diag_tickTime >= _resolveAt) exitWith {
+        GVAR(captureResolved) = true;
+        GVAR(staged) = false;
+        [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
+        ["capture", "failed", ""] call FUNC(lifecycleDelivered);
+    };
     [{
         params ["_args", "_idPFH"];
         if (GVAR(captureResolved)) exitWith {
@@ -65,7 +73,19 @@ if (_phase isEqualTo "capture") exitWith {
             [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
             ["capture", "failed", ""] call FUNC(lifecycleDelivered);
         };
-        GVAR(stagedPayload) = [false] call FUNC(sessionPayload);
+        private _frozenUids = GVAR(captureMembers) select {_x#2 isEqualTo "player"} apply {_x#0};
+        private _held = createHashMap;
+        {
+            if !(_x in _frozenUids) then {
+                _held set [_x, GVAR(dataNamespace) getVariable [_x, []]];
+                GVAR(dataNamespace) setVariable [_x, nil];
+            };
+        } forEach GVAR(playerUids);
+        GVAR(stagedPayload) = [false, GVAR(captureMembers)] call FUNC(sessionPayload);
+        GVAR(stagedProfile) = [GVAR(dataNamespace)] call CBA_fnc_serializeNamespace;
+        {
+            GVAR(dataNamespace) setVariable [_x, _y];
+        } forEach _held;
         GVAR(staged) = true;
         ["capture", "done", ""] call FUNC(lifecycleDelivered);
     }, []] call FUNC(shutdownSave);

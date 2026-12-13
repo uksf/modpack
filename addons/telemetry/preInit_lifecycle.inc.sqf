@@ -6,6 +6,9 @@ GVAR(sealStarted) = false;
     params ["_phase", "_runId", "_goal", "_deadline", "_hold"];
     if (_phase isEqualTo "drain") then {
         GVAR(phaseHold) = _hold;
+        if (_goal isEqualTo "shutdown") then {
+            GVAR(flushUntil) = diag_tickTime + _deadline;
+        };
     };
     if (isServer) then {
         _this call FUNC(lifecyclePhase);

@@ -183,6 +183,11 @@ addMissionEventHandler ["BuildingChanged", {
     params [["_goal", "end", [""]]];
     [_goal] call EFUNC(lifecycle,request);
 }] call CBA_fnc_addEventHandler;
+GVAR(playDecided) = [];
+GVAR(admittedUids) = [];
+GVAR(playPending) = [];
+GVAR(playWatch) = -1;
+[QGVAR(playWait), {_this call FUNC(decidePlay)}] call CBA_fnc_addEventHandler;
 [QEGVAR(lifecycle,phase), {_this call FUNC(lifecyclePhase)}] call CBA_fnc_addEventHandler;
 ["persistence"] call EFUNC(lifecycle,register);
 

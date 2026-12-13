@@ -5,9 +5,9 @@
 
     Description:
         Waits until an event the extension queued is no longer pending, or
-        the budget elapses, then calls the callback. Lifecycle uses this for
-        the mission_ended and shutdown_stopping budgets. It does not decide
-        whether a save was stored.
+        the budget elapses, then calls the callback. A budget of zero does
+        not start a wait. Lifecycle uses this for the mission_ended and
+        shutdown_stopping budgets. It does not decide whether a save was stored.
 
     Parameter(s):
         0: Delivery sequence number <NUMBER>
@@ -25,6 +25,9 @@ params ["_seq", "_timeout", "_callback", ["_callbackArgs", []]];
 
 if (_seq <= 0) exitWith {
     ["unsent", _callbackArgs] call _callback;
+};
+if (_timeout <= 0) exitWith {
+    ["timeout", _callbackArgs] call _callback;
 };
 
 [{

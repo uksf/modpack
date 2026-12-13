@@ -20,7 +20,12 @@ params [["_partial", false, [false]]];
 if (!GVAR(dataSaved)) exitWith {0};
 
 private _startedAt = diag_tickTime;
-profileNamespace setVariable [GVAR(key), [GVAR(dataNamespace)] call CBA_fnc_serializeNamespace];
+private _profile = if (missionNamespace getVariable [QGVAR(terminalSubmit), false] && {!isNil QGVAR(stagedProfile)}) then {
+    GVAR(stagedProfile)
+} else {
+    [GVAR(dataNamespace)] call CBA_fnc_serializeNamespace
+};
+profileNamespace setVariable [GVAR(key), _profile];
 private _serialisedAt = diag_tickTime;
 saveProfileNamespace;
 INFO_2("Profile save: serialise %1 ms, write %2 ms",round ((_serialisedAt - _startedAt) * 1000),round ((diag_tickTime - _serialisedAt) * 1000));

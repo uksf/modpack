@@ -40,10 +40,13 @@ private _fnc_deadline = {
 };
 
 private _fnc_members = {
+    private _admitted = missionNamespace getVariable [QEGVAR(persistence,admittedUids), []];
     private _members = [];
     {
-        _members pushBack [getPlayerUID _x, owner _x, "player"];
-    } forEach (call CBA_fnc_players);
+        if ((getPlayerUID _x) in _admitted) then {
+            _members pushBack [getPlayerUID _x, owner _x, "player"];
+        };
+    } forEach allPlayers;
     {
         if (_x isKindOf "HeadlessClient_F") then {
             _members pushBack [getPlayerUID _x, owner _x, "hc"];
@@ -159,6 +162,10 @@ diag_log text format ["[LC] phase %1 %2 %3 %4 %5", _mode, GVAR(runId), GVAR(goal
             GVAR(reports) set [_phase, _bucket];
             if (_phase isEqualTo "shutdown" && {_x isEqualTo "persistence"} && {GVAR(saveOutcome) isEqualTo ""}) then {
                 GVAR(saveOutcome) = "timeout";
+            };
+            if (_x isEqualTo "persistence" && {_phase in ["capture", "shutdown"]} && {GVAR(saveSkipped) isEqualTo false}) then {
+                GVAR(saveSkipped) = true;
+                diag_log text "[LC] event saveSkipped";
             };
             diag_log text format ["[LC] report %1 %2 failed timeout", _x, _phase];
         };

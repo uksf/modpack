@@ -119,3 +119,38 @@ addMissionEventHandler ["MarkerDeleted", {
     [QEGVAR(lifecycle,playerReady), ["persistence", getPlayerUID player]] call CBA_fnc_serverEvent;
 }] call CBA_fnc_addEventHandler;
 
+[QGVAR(playAdmit), {
+    GVAR(playAdmitted) = true;
+    setPlayerRespawnTime GVAR(respawnNormal);
+    diag_log text format ["[LC] play respawn %1", GVAR(respawnNormal)];
+}] call CBA_fnc_addEventHandler;
+
+GVAR(playAdmitted) = false;
+GVAR(playHeld) = false;
+GVAR(respawnNormal) = 1;
+[{
+    params ["_args", "_idPFH"];
+    if (isNull player) exitWith {};
+    if (GVAR(playAdmitted)) exitWith {
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+    };
+    if (!GVAR(playHeld)) then {
+        GVAR(respawnNormal) = playerRespawnTime;
+        if (GVAR(respawnNormal) < 1 || {GVAR(respawnNormal) >= 1e5}) then {
+            GVAR(respawnNormal) = getMissionConfigValue ["respawnDelay", 1];
+        };
+        if (GVAR(respawnNormal) >= 1e5) then {
+            GVAR(respawnNormal) = 1;
+        };
+        GVAR(playHeld) = true;
+        GVAR(playWaitAt) = 0;
+        diag_log text format ["[LC] play hold %1", GVAR(respawnNormal)];
+    };
+    setPlayerRespawnTime 1e6;
+    if (getPlayerUID player isEqualTo "") exitWith {};
+    if (diag_tickTime >= GVAR(playWaitAt)) then {
+        GVAR(playWaitAt) = diag_tickTime + 1;
+        [QGVAR(playWait), [getPlayerUID player, clientOwner]] call CBA_fnc_serverEvent;
+    };
+}, 0, []] call CBA_fnc_addPerFrameHandler;
+
