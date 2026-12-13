@@ -64,10 +64,11 @@ if (!isServer) exitWith {};
     if (_hcUid isNotEqualTo "") then {
         [_hcUid, owner _hc] call uksf_persistence_fnc_decidePlay;
     };
+    uksf_lifecycle_participants pushBackUnique "lc_probe";
     uksf_lifecycle_deadlines = createHashMapFromArray [["freeze", 900]];
     ["freeze"] call uksf_lifecycle_fnc_phase;
     private _frozen = +uksf_lifecycle_members;
-    ["h4-frozen-new-owner", (_frozen findIf {_x isEqualTo [_uid, _pendingOwner, "player"]}) >= 0 && {(_frozen findIf {_x#2 isEqualTo "player" && {_x#1 isNotEqualTo _pendingOwner}}) < 0}, str _frozen] call _fnc_set;
+    ["h4-frozen-new-owner", (_frozen findIf {_x isEqualTo [_uid, _pendingOwner, "player"]}) >= 0 && {(_frozen findIf {_x#0 isEqualTo _uid && {_x#2 isEqualTo "player"} && {_x#1 isNotEqualTo _pendingOwner}}) < 0}, str _frozen] call _fnc_set;
 
     uksf_lifecycle_locked = true;
     diag_log text "[LC-TEST] NEED join-locked";
