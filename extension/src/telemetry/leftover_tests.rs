@@ -106,6 +106,43 @@ fn client_segment_scan_reads_the_direct_producer_directory() {
     assert_eq!(super::super::segno::peek(&root, None, "run", "7").unwrap(), 5);
 }
 
+#[cfg(windows)]
+fn locked_expired_file(root: &Path) -> (PathBuf, fs::File) {
+    use std::os::windows::fs::OpenOptionsExt;
+    let path = file(root, "bad", "1", Duration::from_secs(4 * 86400));
+    let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+    (path, lock)
+}
+
+#[cfg(windows)]
+#[test]
+fn client_open_survives_locked_expired_folder_and_removes_another() {
+    let root = temp("locked-open");
+    let (bad, _lock) = locked_expired_file(&root);
+    let good = file(&root, "good", "2", Duration::from_secs(4 * 86400));
+    let slot = identity::for_role("client").unwrap();
+    let session = super::super::spool::Session::open(&root, &slot, "new", "3", "client", super::super::spool::Limits::for_role("client")).unwrap();
+    assert!(bad.exists());
+    assert!(!good.exists());
+    session.seal().unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn uploader_continues_past_locked_expired_folder() {
+    let _runtime = super::super::runtime_lock();
+    let root = temp("locked-uploader");
+    let (bad, _lock) = locked_expired_file(&root);
+    let good = file(&root, "good", "2", Duration::from_secs(4 * 86400));
+    let slot = identity::for_role("client").unwrap();
+    let mut uploader = Uploader::production(root.clone());
+    uploader.place(&root, &slot, "current", "3");
+    uploader.configure("client", "", "");
+    uploader.tick(Instant::now());
+    assert!(bad.exists());
+    assert!(!good.exists());
+}
+
 #[test]
 fn client_open_leaves_host_open_segment_untouched() {
     let root = temp("host-open");

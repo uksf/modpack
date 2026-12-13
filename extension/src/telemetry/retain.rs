@@ -7,7 +7,34 @@ const AGE: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 
 pub fn remove_expired(root: &Path, keep: Option<&Path>, now: SystemTime) -> io::Result<()> {
     let mut dirs = Vec::new();
-    collect_producer_dirs(root, 2, &mut dirs)?;
+    if super::disk::absent(root)? {
+        return Ok(());
+    }
+    for entry in fs::read_dir(root)? {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                log::warn!("client spool cleanup scan failed: {error}");
+                continue;
+            }
+        };
+        if matches!(entry.file_name().to_str(), Some("v3" | "quarantine")) {
+            continue;
+        }
+        match entry.file_type() {
+            Ok(kind) if !kind.is_dir() => continue,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                log::warn!("client spool cleanup scan failed for {}: {error}", entry.path().display());
+                continue;
+            }
+            Ok(_) => {}
+        }
+        if let Err(error) = collect_producer_dirs(&entry.path(), 1, &mut dirs) && error.kind() != io::ErrorKind::NotFound {
+            log::warn!("client spool cleanup scan failed for {}: {error}", entry.path().display());
+        }
+    }
     for dir in dirs {
         if keep.is_some_and(|path| same_dir(path, &dir)) {
             continue;
@@ -107,6 +134,9 @@ pub(super) fn collect_producer_dirs(dir: &Path, depth: u8, out: &mut Vec<PathBuf
     }
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        if depth == 2 && matches!(entry.file_name().to_str(), Some("v3" | "quarantine")) {
+            continue;
+        }
         if entry.file_type()?.is_dir() {
             collect_producer_dirs(&entry.path(), depth - 1, out)?;
         }
