@@ -14,12 +14,6 @@ struct Held {
     _lock: SlotLock,
 }
 
-impl Drop for Held {
-    fn drop(&mut self) {
-        let _ = super::retain::reclaim_released(&self.slot_dir, std::time::SystemTime::now());
-    }
-}
-
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 static ACTIVE: Mutex<Option<PathBuf>> = Mutex::new(None);
 static GATE: Mutex<Gate> = Mutex::new(Gate { stop: true, busy: false });
@@ -53,6 +47,7 @@ pub fn adopt(slot_dir: PathBuf, file_lock: SlotLock) {
     *lock(&HELD) = Some(Held { slot_dir, _lock: file_lock });
 }
 
+#[cfg(test)]
 pub fn release() {
     *lock(&HELD) = None;
 }
@@ -81,10 +76,6 @@ pub fn maintenance_started() -> bool {
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
-
-#[cfg(test)]
-#[path = "reclaim_tests.rs"]
-mod reclaim_tests;
 
 #[cfg(test)]
 #[path = "release_preserves_tests.rs"]
