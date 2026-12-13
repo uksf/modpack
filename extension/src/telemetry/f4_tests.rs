@@ -172,7 +172,7 @@ fn writer_open_retires_a_released_token_only() {
 #[test]
 fn a_missing_client_token_stays_missing() {
     let root = temp("missing");
-    let place_slot = slot("launch-missing");
+    let place_slot = Slot { server: String::new(), slot: "client".into(), launch: String::new() };
     let mut uploader = Uploader::production(root.clone());
     uploader.place(&root, &place_slot, "run1", "2");
     uploader.configure("client", "http://127.0.0.1:1", "memory-token");
