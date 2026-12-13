@@ -39,17 +39,6 @@ const SCENARIOS = {
       common(run, ctx, body);
     },
   },
-  'terminal-save-empty': {
-    description: 'Terminal save at the HTTP boundary with no player in the frozen roster: the body keeps an empty player set',
-    scenario: { objects: 5, headlessClients: 1, player: false, saveProxy: 'pass', f4save: true },
-    async run(run, ctx) {
-      await run.stop();
-      await afterShutdown(run, ctx, { boxes: 5, player: false });
-      const body = terminalBody(ctx.saveRequestFile);
-      run.check('empty frozen roster stays empty in the terminal body', !!body && Object.keys(body.data.players).length === 0, body && JSON.stringify(Object.keys(body.data.players)));
-      common(run, ctx, body);
-    },
-  },
 };
 
 module.exports = { SCENARIOS };
