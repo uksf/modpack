@@ -52,6 +52,22 @@ fn disappearing_file_does_not_abort_cleanup() {
 }
 
 #[test]
+fn old_internal_trees_are_left_alone() {
+    let root = std::env::temp_dir().join(format!("uksf-retain-internal-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    for name in ["v3", "quarantine"] {
+        let dir = root.join(name).join("1");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("old.seg.gz");
+        fs::write(&file, b"old").unwrap();
+        set_age(&file, Duration::from_secs(4 * 86400)).unwrap();
+    }
+    remove_expired(&root, None, SystemTime::now()).unwrap();
+    assert!(root.join("v3/1/old.seg.gz").exists());
+    assert!(root.join("quarantine/1/old.seg.gz").exists());
+}
+
+#[test]
 fn expired_empty_producer_is_removed() {
     let root = std::env::temp_dir().join(format!("uksf-retain-empty-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
