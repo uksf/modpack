@@ -37,8 +37,18 @@ if (call EFUNC(lifecycle,canPlay)) exitWith {
 
 diag_log text format ["[LC] play refused %1", _uid];
 deleteVehicle _corpse;
+if (missionNamespace getVariable [QGVAR(playPending) + _uid, false]) exitWith {};
+missionNamespace setVariable [QGVAR(playPending) + _uid, true];
 [{
-    params ["_entity"];
-    if (isNull _entity) exitWith {};
-    [_entity, objNull] call FUNC(gatePlay);
-}, {call EFUNC(lifecycle,canPlay) || {isNull (_this select 0)}}, [_entity]] call CBA_fnc_waitUntilAndExecute;
+    params ["_args", "_idPFH"];
+    _args params ["_entity", "_uid"];
+    if (isNull _entity) exitWith {
+        missionNamespace setVariable [QGVAR(playPending) + _uid, false];
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+    };
+    if (call EFUNC(lifecycle,canPlay)) then {
+        missionNamespace setVariable [QGVAR(playPending) + _uid, false];
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+        [_entity, objNull] call FUNC(gatePlay);
+    };
+}, 0.5, [_entity, _uid]] call CBA_fnc_addPerFrameHandler;
