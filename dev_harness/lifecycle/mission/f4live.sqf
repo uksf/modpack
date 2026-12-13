@@ -22,7 +22,7 @@ if (!isServer) exitWith {};
     private _fnc_controls = {
         params ["_owner"];
         private _unit = call _fnc_player;
-        !isNull _unit && {alive _unit} && {owner _unit isEqualTo _owner} && {_unit getVariable ["uksf_persistence_admitted", false]}
+        _owner > 2 && {!isNull _unit} && {alive _unit} && {owner _unit isEqualTo _owner} && {_unit getVariable ["uksf_persistence_admitted", false]}
     };
     private _fnc_until = {
         params ["_seconds", "_condition"];
