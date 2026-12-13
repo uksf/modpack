@@ -9,15 +9,14 @@ UKSF Modpack — a collection of Arma 3 addons (mods) for the UKSF community, bu
 - **Build tool**: HEMTT for all addon builds and validation (`hemtt.toml`). `hemtt` is on PATH — invoke directly.
 - **Version source of truth**: `addons/main/script_version.hpp` (`MAJOR.MINOR.PATCHLVL`).
 
-## Brain & skills
+## Knowledge and skills
 
-Deep, current, cross-repo knowledge lives in the Brain vault (`E:/Workspace/workshop/Brain`, via `mcp__brain__*`) — read before non-trivial work:
-- `entities/arma3-modpack-stack.md` — toolchain, CBA macros, lint rules (superset of this file)
-- `entities/uksf-workspace-layout.md` — cross-repo symlinks, PBO/config-cache paths, HEMTT env quirks (broken `sqf.event_unknown` lint, prefix collisions, `VERSION_CONFIG` 2-part rule)
-- `work/arma-modpack/index.md` + `backlog.md` — current work hub & open tasks
-- `concepts/arma-config-patch-merge-semantics.md` — silent config-merge failure (onion-walk all 3rd-party class overrides; `hemtt check` misses runtime merge bugs)
+Install the UKSF agent kit from [`uksf/agents`](https://github.com/uksf/agents). Its README has the steps for Claude Code and pi. Read the `uksf-knowledge` skill before non-trivial work. These pages matter most here:
+- `references/entities/arma3-modpack-stack.md`: toolchain, CBA macros, lint rules (superset of this file)
+- `references/concepts/arma-config-patch-merge-semantics.md`: silent config-merge failure (onion-walk all 3rd-party class overrides; `hemtt check` misses runtime merge bugs)
+- `references/concepts/sqf-code-review-criteria.md`: what to check when you review SQF
 
-Skills: `arma-config-syntax` (before editing any `.cpp`/`.hpp`), `arma-config-cache` (static class/inheritance lookups via `@cache/config_*.cpp` — prefer over launching the game), `sqf-command-lookup` (SQF), `uksf-knowledge` (verified Arma facts and the SQF code review criteria), `arma-dev-test-server` (verify SQF ingame headless), `uksf-server` (dedi build/RPT/signing), `modpack-changelog` (release notes).
+Skills: `arma-config-syntax` (before editing any `.cpp`/`.hpp`), `arma-config-cache` (static class/inheritance lookups in the released config export — prefer over launching the game), `sqf-command-lookup` (SQF), `arma-dev-test-server` (verify SQF ingame). Set your local paths first with `uksf-setup`.
 
 ## Build and Validation Commands
 
