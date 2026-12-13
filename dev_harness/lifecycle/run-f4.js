@@ -5,7 +5,7 @@ const { acquire } = require('../client/gpulock');
 const { settingsPath } = require('./lib/api');
 const { buildMission, isRunning, killPid, armaProcesses } = require('./lib/arma');
 const { stage } = require('./lib/scratch');
-const { startReceipt } = require('./lib/receipt');
+const http = require('http');
 
 const USAGE = 'usage: node run-f4.js --api <api checkout> --uksf <@uksf build> [--port 2446] [--stub 5546] [--label fail-before]';
 
@@ -63,7 +63,26 @@ function newestRpt(dir, since) {
   });
   fs.writeFileSync(path.join(paths.configs, 'f4.cfg'), config(mission.replace('.pbo', '')));
   const release = await acquire(`lifecycle f4 ${opts.label}`);
-  const stub = await startReceipt(opts.stub, path.join(out, 'stub.log'));
+  const stubLog = path.join(out, 'stub.log');
+  const stub = await new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', chunk => chunks.push(chunk));
+      req.on('end', () => {
+        fs.appendFileSync(stubLog, `${req.method} ${req.url}\n`);
+        const saveId = req.headers['x-save-id'];
+        const sha = req.headers['x-save-sha256'];
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (saveId && sha) {
+          res.end(JSON.stringify({ status: 'committed', saveId, sha256: sha }));
+          return;
+        }
+        res.end('{}');
+      });
+    });
+    server.once('error', reject);
+    server.listen(opts.stub, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${opts.stub}`, stop() { server.close(); } }));
+  });
   const started = Date.now();
   const child = spawn(path.join(paths.server, 'arma3server_x64.exe'), [
     `-port=${opts.port}`, `-config=${path.join(paths.configs, 'f4.cfg')}`, `-cfg=${paths.perf}`,
