@@ -99,8 +99,11 @@ function parseArgs(argv) {
         if (def.scenario.saveProxy) {
           const receiptFile = path.join(out, `${name}-receipt.log`);
           fs.rmSync(receiptFile, { force: true });
-          proxy = await startSaveProxy({ listen: 5520, target: `http://127.0.0.1:${apiPort}`, mode: def.scenario.saveProxy, receiptFile });
+          const requestFile = path.join(out, `${name}-request.log`);
+          fs.rmSync(requestFile, { force: true });
+          proxy = await startSaveProxy({ listen: 5520, target: `http://127.0.0.1:${apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile });
           ctx.saveReceiptFile = receiptFile;
+          ctx.saveRequestFile = requestFile;
           restoreWrap = installServerWrap(ctx.vars.SERVER_PATH_DEV, proxy.url);
           log(`save proxy ${proxy.url} mode ${def.scenario.saveProxy}`);
         }

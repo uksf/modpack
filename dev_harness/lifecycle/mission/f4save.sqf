@@ -1,2 +1,40 @@
 if (!isServer) exitWith {};
-diag_log text "[LC-TEST] f4save-pending";
+
+lc_terminalValue = "before-capture";
+["lc_terminal", {lc_terminalValue}, {}] call uksf_persistence_fnc_registerSerializer;
+
+lc_fnc_saveRecord = {
+    [[3000.5, 3000.5, 0], [], 0, "", [], 0, [], false, [], [], [false]]
+};
+
+[] spawn {
+    waitUntil { !isNil "uksf_persistence_playerUids" && {!isNil "uksf_persistence_dataNamespace"} && {missionNamespace getVariable ["uksf_persistence_loaded", false]} };
+    uksf_persistence_playerUids pushBackUnique "storeduid00000001";
+    uksf_persistence_dataNamespace setVariable ["storeduid00000001", call lc_fnc_saveRecord];
+    diag_log text "[LC-SAVE] stored storeduid00000001";
+};
+
+["uksf_lifecycle_phase", {
+    params ["_phase"];
+    if (_phase isEqualTo "freeze") then {
+        uksf_persistence_playerUids pushBackUnique "lateuid0000000001";
+        uksf_persistence_dataNamespace setVariable ["lateuid0000000001", call lc_fnc_saveRecord];
+        diag_log text format ["[LC-SAVE] frozen %1", uksf_lifecycle_members];
+    };
+    if (_phase isNotEqualTo "capture") exitWith {};
+    [] spawn {
+        waitUntil { missionNamespace getVariable ["uksf_persistence_staged", false] };
+        lc_terminalValue = "mutated-after-capture";
+        uksf_persistence_dataNamespace setVariable ["lc_terminal", "mutated-after-capture"];
+        uksf_persistence_dataNamespace setVariable ["uksf_persistence_objects", []];
+        {
+            uksf_persistence_dataNamespace setVariable [_x, [[1.5, 1.5, 0], [], 0, "mutated-after-capture", [], 1, [], true, [], [], [false]]];
+        } forEach uksf_persistence_playerUids;
+        diag_log text "[LC-SAVE] mutated";
+    };
+}] call CBA_fnc_addEventHandler;
+
+["uksf_lifecycle_saveSubmitted", {
+    private _profile = str (profileNamespace getVariable [uksf_persistence_key, ""]);
+    diag_log text format ["[LC-SAVE] profile mutated=%1 late=%2 stored=%3 bytes=%4", "mutated-after-capture" in _profile, "lateuid0000000001" in _profile, "storeduid00000001" in _profile, count _profile];
+}] call CBA_fnc_addEventHandler;
