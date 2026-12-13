@@ -114,7 +114,13 @@ function newestRpt(dir, since) {
     fs.writeFileSync(path.join(out, 'checks.txt'), lines.join('\n'));
     console.log(lines.join('\n'));
     console.log(`rpt ${rpt || 'none'} lines ${lines.length}`);
-    const failed = /\[LC-TEST\] DONE (?!0 )/.test(text) || !/\[LC-TEST\] DONE/.test(text) || !/\[LC\] command #shutdown/.test(text);
+    const commandStart = text.match(/\[LC-TEST\] h4-command-start ([\d.]+) ([\d.]+)/);
+    const shutdown = text.match(/\[LC\] command #shutdown ([\d.]+)/);
+    const commandPass = !!commandStart && !!shutdown && Number(shutdown[1]) <= Number(commandStart[2]) + 0.15 &&
+      text.indexOf('[LC] event mission_ended') < text.indexOf('[LC] event shutdown_stopping') &&
+      text.indexOf('[LC] event shutdown_stopping') < text.indexOf('[LC] command #shutdown') && text.includes('[LC] event mission_ended');
+    console.log(`h4-command-cutoff ${commandPass} ${commandStart?.[0]} ${shutdown?.[0]}`);
+    const failed = /\[LC-TEST\] DONE (?!0 )/.test(text) || !/\[LC-TEST\] DONE/.test(text) || !commandPass;
     process.exitCode = failed ? 1 : 0;
   } finally {
     if (pid && isRunning(pid)) { killPid(pid); console.log(`stopped ${pid}`); }

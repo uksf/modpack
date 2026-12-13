@@ -9,8 +9,6 @@ use super::format;
 use super::identity::Slot;
 use super::uploader::Uploader;
 
-const HOST_DLL: &str = r"C:\Users\Tim\.agent-scratch\opdata\f4-b2\host\bin\Debug\net10.0\TelemetryHost.dll";
-
 struct Api {
     child: Child,
     url: String,
@@ -31,12 +29,12 @@ fn temp(name: &str) -> PathBuf {
     path
 }
 
-fn start_api() -> Api {
+fn start_api(host_dll: &std::ffi::OsStr) -> Api {
     let root = temp("store");
     let ready = root.join("ready");
     let storage = root.join("objects");
     let child = Command::new("dotnet")
-        .arg(HOST_DLL)
+        .arg(host_dll)
         .arg(&ready)
         .arg(&storage)
         .spawn()
@@ -165,7 +163,11 @@ fn success(api: &Api, role: &str, slot_name: &str, run: &str, base: &str, status
 
 #[test]
 fn native_flush_uses_the_test_api_receipt() {
-    let api = start_api();
+    let Some(host_dll) = std::env::var_os("UKSF_RECEIPT_API_HOST_DLL").filter(|path| !path.is_empty()) else {
+        eprintln!("SKIP native_flush_uses_the_test_api_receipt: UKSF_RECEIPT_API_HOST_DLL is not set");
+        return;
+    };
+    let api = start_api(&host_dll);
     let mode = Arc::new(Mutex::new(String::new()));
     let (port, stop) = proxy(&api.url, Arc::clone(&mode));
     let via = format!("http://127.0.0.1:{port}");
