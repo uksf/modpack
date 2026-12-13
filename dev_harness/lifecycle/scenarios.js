@@ -1,6 +1,7 @@
 const fs = require('fs'), path = require('path');
 const { spawn } = require('child_process');
 const { isRunning, killPid } = require('./lib/arma');
+const { dediArgs } = require('./lib/launch_args');
 
 const { sleep, fullKey, order, afterShutdown } = require('./lib/checks');
 
@@ -8,7 +9,8 @@ function spawnBareServer(ctx, name, apiUrl, port) {
   const profiles = path.join(ctx.out, name);
   fs.mkdirSync(profiles, { recursive: true });
   const exe = path.join(ctx.vars.SERVER_PATH_DEV, 'arma3server_x64.exe');
-  const child = spawn(exe, [`-port=${port}`, `-profiles=${profiles}`, `-name=${name}`, `-apiUrl=${apiUrl}`, '-world=empty'],
+  const launch = String(ctx.runToken || 'launch').replace(/[^A-Za-z0-9_-]/g, '') || 'launch';
+  const child = spawn(exe, dediArgs({ name, port, profiles, apiUrl, server: name, launch }),
     { cwd: ctx.vars.SERVER_PATH_DEV, detached: true, stdio: 'ignore' });
   child.unref();
   return child.pid;

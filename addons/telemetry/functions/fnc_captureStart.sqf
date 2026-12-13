@@ -35,7 +35,10 @@ if (_result isEqualTo "error: spool root") exitWith {
     };
     false
 };
-if (_result isNotEqualTo "ok") exitWith {false};
+if (_result isNotEqualTo "ok") exitWith {
+    diag_log format ["[uksf_telemetry] capture open refused: %1", _result];
+    false
+};
 GVAR(runId) = _runId;
 GVAR(producerId) = _producerId;
 GVAR(role) = _role;
@@ -51,6 +54,7 @@ GVAR(captureNextWeather) = diag_tickTime;
 GVAR(lastWeather) = [];
 GVAR(captureNextFps) = diag_tickTime + 10;
 GVAR(captureNextControl) = diag_tickTime;
+GVAR(captureNextAdopt) = 0;
 GVAR(captureWatched) = [];
 GVAR(captureProjectiles) = [];
 GVAR(captureLastFlush) = diag_tickTime;
@@ -65,7 +69,7 @@ if (_role isEqualTo "server") then {
     [26, [_producerId, clientOwner, "", "__SERVER__", "server"]] call FUNC(eventEmit);
 };
 if (hasInterface) then {
-    ["unit", {
+    GVAR(captureZeusHandler) = ["unit", {
         params ["_newUnit"];
         if (isNull _newUnit) exitWith {};
         if (_newUnit isEqualTo player) then {

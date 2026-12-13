@@ -41,7 +41,21 @@ pub fn groups(default_stamp: &str, rows: &str) -> (Vec<FrameGroup>, u64) {
 
 fn marker_stamp(value: &Value) -> Option<String> {
     let Value::Arr(fields) = value else { return None };
-    if fields.len() != 3 || text(&fields[0]).as_deref() != Some("#") {
+    if fields.first().and_then(text).as_deref() != Some("#") {
+        return None;
+    }
+    if fields.len() == 6 {
+        let year = whole_number(&fields[1])?;
+        let month = whole_number(&fields[2])?;
+        let day = whole_number(&fields[3])?;
+        let seconds = whole_number(&fields[4])?;
+        let millis = whole_number(&fields[5])?;
+        if year < 1970 || !(1..=12).contains(&month) || !(1..=31).contains(&day) || seconds > 86_399 || millis > 999 {
+            return None;
+        }
+        return Some(format!("[{year},{month},{day},{seconds},{millis}]"));
+    }
+    if fields.len() != 3 {
         return None;
     }
     let seconds = whole_number(&fields[1])?;
@@ -113,5 +127,15 @@ mod tests {
         assert_eq!(decoded[0].rows[0].fields.len(), 1);
         assert_eq!(decoded[0].rows[1].kind, "20");
         assert_eq!(decoded[0].rows[1].fields.len(), 0);
+    }
+
+    #[test]
+    fn dated_stamp_keeps_the_calendar_day() {
+        let rows = r##"[["#",2026,12,11,86399,800],[0,"anchor",1]]"##;
+        let (decoded, gaps) = groups("[0,0]", rows);
+        assert_eq!(gaps, 0);
+        assert_eq!(decoded.len(), 1);
+        let text = String::from_utf8(encode_batch(&decoded[0].stamp, &decoded[0].rows)).unwrap();
+        assert!(text.starts_with("S\t2026\t12\t11\t86399\t800\n"), "{text}");
     }
 }

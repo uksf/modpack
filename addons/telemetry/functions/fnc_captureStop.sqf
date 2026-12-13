@@ -16,6 +16,13 @@ if (isServer && {isNil QGVAR(missionEnded)}) then {
     GVAR(missionEnded) = true;
     [20, []] call FUNC(eventEmit);
 };
+private _zeus = missionNamespace getVariable [QGVAR(captureZeusHandler), -1];
+if (_zeus >= 0) then {
+    ["unit", _zeus] call CBA_fnc_removePlayerEventHandler;
+};
+missionNamespace setVariable [QGVAR(captureZeusHandler), -1];
+missionNamespace setVariable [QGVAR(controlSeen), nil];
+missionNamespace setVariable [QGVAR(controlState), nil];
 removeMissionEventHandler ["EachFrame", GVAR(captureFrameHandler)];
 removeMissionEventHandler ["Ended", GVAR(captureEndedHandler)];
 removeMissionEventHandler ["EntityCreated", GVAR(captureCreatedHandler)];

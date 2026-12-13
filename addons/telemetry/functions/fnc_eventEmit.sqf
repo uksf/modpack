@@ -16,8 +16,7 @@
 params ["_kind", "_fields", ["_stamp", []]];
 if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
 if (_stamp isEqualTo []) then {
-    private _utc = systemTimeUTC;
-    _stamp = [(_utc select 3) * 3600 + (_utc select 4) * 60 + (_utc select 5), _utc select 6];
+    _stamp = call FUNC(captureStamp);
 };
 private _row = [_kind];
 _row append _fields;

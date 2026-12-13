@@ -9,10 +9,7 @@ function dirs(dir) {
 }
 
 function stampFrom(parts) {
-  const numbers = parts.map(Number);
-  if (numbers.length === 1) return numbers[0];
-  if (numbers.length === 2) return numbers[0] * 1000 + numbers[1];
-  return ((numbers[0] * 60 + numbers[1]) * 60 + numbers[2]) * 1000 + (numbers[3] || 0);
+  return spool.stampValue(parts);
 }
 
 function rowFrom(line, stamp, openedMs, clockOffsetMs) {
@@ -21,7 +18,8 @@ function rowFrom(line, stamp, openedMs, clockOffsetMs) {
   const fields = raw.slice(2).map(spool.decodeField);
   const num = (value) => value !== undefined && value !== '' && Number.isFinite(+value) ? +value : NaN;
   return {
-    stamp,
+    stamp: stamp && stamp.ms,
+    absolute: !!(stamp && stamp.absolute),
     openedMs,
     clockOffsetMs,
     kind: Number.isFinite(numericKind) ? numericKind : raw[1],
@@ -42,9 +40,10 @@ function rowsFromLines(plain, bytes) {
   let runId = '';
   let producerId = '';
   let role = '';
+  let seg = '';
   let openedMs = 0;
   let clockOffsetMs = 0;
-  let stamp = null;
+  let stamp = { ms: null, absolute: false };
   const rows = [];
   for (const line of text.split('\n')) {
     if (line.startsWith('H\t')) {
@@ -52,6 +51,7 @@ function rowsFromLines(plain, bytes) {
       runId = parts[1] || '';
       producerId = parts[2] || '';
       role = parts[3] || '';
+      seg = parts[4] || '';
       openedMs = Number(parts[5]) || 0;
       clockOffsetMs = Number(parts[6]) || 0;
     } else if (line.startsWith('S\t')) {
@@ -60,7 +60,7 @@ function rowsFromLines(plain, bytes) {
       rows.push(rowFrom(line, stamp, openedMs, clockOffsetMs));
     }
   }
-  return { header: { runId, producerId, role, openedMs }, rows, bytes, openedMs, clockOffsetMs };
+  return { header: { runId, producerId, role, seg, openedMs }, rows, bytes, openedMs, clockOffsetMs };
 }
 
 function rowsFromGzip(file) {
@@ -94,4 +94,100 @@ function readV3(root) {
   return spool.applyHandoffs(producers);
 }
 
-module.exports = { readV3, rowsFromGzip, rowsFromLines };
+function segmentName(seg, fallback) {
+  const number = Number(seg);
+  return Number.isFinite(number) ? `${String(number).padStart(6, '0')}.seg.gz` : fallback;
+}
+
+function segmentsIn(root, runId) {
+  const found = [];
+  if (!root || !fs.existsSync(path.join(root, 'v3'))) return found;
+  for (const server of dirs(path.join(root, 'v3'))) {
+    for (const slot of dirs(server)) {
+      for (const launch of dirs(slot)) {
+        for (const runDir of dirs(launch)) {
+          if (path.basename(runDir) !== runId) continue;
+          for (const producerDir of dirs(runDir)) {
+            const names = fs.readdirSync(producerDir).filter(name => name.endsWith('.seg.gz')).sort();
+            for (const name of names) {
+              found.push({
+                runId,
+                producerId: path.basename(producerDir),
+                name,
+                ...rowsFromGzip(path.join(producerDir, name)),
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+  return found;
+}
+
+function archiveSegments(storeDir, entries, runId) {
+  const found = [];
+  if (!storeDir || !fs.existsSync(storeDir)) return found;
+  for (const entry of entries || []) {
+    const sha = String(entry.sha256 || entry.Sha256 || '');
+    if (!/^[0-9a-f]{64}$/.test(sha)) continue;
+    const file = path.join(storeDir, sha);
+    if (!fs.existsSync(file)) continue;
+    const parsed = rowsFromGzip(file);
+    if (parsed.header.runId !== runId) continue;
+    found.push({
+      runId,
+      producerId: String(parsed.header.producerId || entry.producerId || entry.ProducerId || ''),
+      name: segmentName(parsed.header.seg || entry.segNo || entry.SegNo, `${sha}.seg.gz`),
+      ...parsed,
+    });
+  }
+  return found;
+}
+
+function producersFromSegments(segments) {
+  const byKey = new Map();
+  for (const segment of segments) {
+    const key = `${segment.runId}/${segment.producerId}`;
+    const producer = byKey.get(key) || {
+      runId: segment.runId,
+      producerId: segment.producerId,
+      parsed: [],
+      bytes: 0,
+      segments: [],
+      manifest: null,
+    };
+    if (producer.segments.includes(segment.name)) continue;
+    producer.segments.push(segment.name);
+    producer.parsed.push(segment);
+    producer.bytes += segment.bytes;
+    byKey.set(key, producer);
+  }
+  const producers = [...byKey.values()].map(producer => ({
+    runId: producer.runId,
+    producerId: producer.producerId,
+    rows: spool.correctTime(producer.parsed.flatMap(segment => segment.rows)),
+    bytes: producer.bytes,
+    segments: producer.segments.sort(),
+    manifest: null,
+  }));
+  return spool.applyHandoffs(producers);
+}
+
+function readCaptured(roots, storeDir, entries, runId) {
+  const segments = [];
+  const seen = new Set();
+  const add = (segment) => {
+    const key = `${segment.producerId}/${segment.name}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    segments.push(segment);
+  };
+  for (const root of roots) {
+    for (const segment of segmentsIn(root, runId)) add(segment);
+  }
+  for (const segment of archiveSegments(storeDir, entries, runId)) add(segment);
+  return producersFromSegments(segments);
+}
+
+module.exports = { readV3, rowsFromGzip, rowsFromLines, readCaptured, archiveSegments };

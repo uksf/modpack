@@ -213,3 +213,24 @@ test('absolute time carries midnight and applies the clock offset', () => {
   assert.equal(rows[1].t, day + 86400000 + 10000 + 250);
   assert.ok(rows[1].t > rows[0].t);
 });
+
+test('a delayed pre-midnight anchor keeps its calendar day', () => {
+  const plain = [
+    'H\trun\t1\tserver\t1\t' + Date.UTC(2026, 11, 11, 23, 50, 0) + '\t0\t0',
+    'S\t2026\t12\t11\t86399\t800',
+    'R\t0\tsample',
+    'S\t2026\t12\t12\t1\t0',
+    'R\t0\tevent',
+    'S\t2026\t12\t11\t86399\t800',
+    'R\t0\tanchor',
+    'S\t2026\t12\t12\t2\t0',
+    'R\t0\tresumed',
+    '',
+  ].join('\n');
+  const { rowsFromLines } = require('./spool_lines');
+  const dated = correctTime(rowsFromLines(Buffer.from(plain), plain.length).rows);
+  assert.equal(dated[0].t, Date.UTC(2026, 11, 11, 23, 59, 59, 800));
+  assert.equal(dated[1].t, Date.UTC(2026, 11, 12, 0, 0, 1, 0));
+  assert.equal(dated[2].t, Date.UTC(2026, 11, 11, 23, 59, 59, 800));
+  assert.equal(dated[3].t, Date.UTC(2026, 11, 12, 0, 0, 2, 0));
+});

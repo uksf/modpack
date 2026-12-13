@@ -1,6 +1,6 @@
 use sha2::{Digest, Sha256};
 
-use crate::telemetry::parse::stamp_parts;
+use crate::telemetry::parse::{dated_parts, stamp_parts};
 use crate::telemetry::row::Sample;
 
 pub fn sha256(bytes: &[u8]) -> [u8; 32] {
@@ -22,8 +22,12 @@ pub fn header_line(run: &str, producer: &str, role: &str, seg: u32, opened_ms: u
 }
 
 pub fn encode_batch(stamp: &str, rows: &[Sample]) -> Vec<u8> {
-    let parts = stamp_parts(stamp);
-    let mut out = format!("S\t{}\t{}\t{}\t{}\n", parts[0], parts[1], parts[2], parts[3]).into_bytes();
+    let mut out = if let Some(parts) = dated_parts(stamp) {
+        format!("S\t{}\t{}\t{}\t{}\t{}\n", parts[0], parts[1], parts[2], parts[3], parts[4]).into_bytes()
+    } else {
+        let parts = stamp_parts(stamp);
+        format!("S\t{}\t{}\t{}\t{}\n", parts[0], parts[1], parts[2], parts[3]).into_bytes()
+    };
     for row in rows {
         out.extend_from_slice(b"R\t");
         out.extend_from_slice(crate::telemetry::row::sanitize(&row.kind).as_bytes());

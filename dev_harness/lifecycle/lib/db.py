@@ -36,6 +36,17 @@ def plain(value):
     return value
 
 
+def telemetry_segments(db, args):
+    rows = []
+    for doc in db.telemetrySegments.find({"runId": args["runId"]}):
+        rows.append({
+            "producerId": doc.get("producerId", doc.get("ProducerId")),
+            "segNo": doc.get("segNo", doc.get("SegNo")),
+            "sha256": doc.get("sha256") or doc.get("Sha256") or "",
+        })
+    return rows
+
+
 def get_variables(db, keys):
     return {key: (db.variables.find_one({"key": key}) or {}).get("item") for key in keys}
 
@@ -166,6 +177,7 @@ OPERATIONS = {
     "delete-persistence": lambda db, args: delete_persistence(db, args["prefix"]),
     "mission-session": lambda db, args: mission_session(db, args["sessionId"]),
     "statistics": lambda db, args: statistics(db, args["sessionId"]),
+    "telemetry-segments": telemetry_segments,
 }
 
 if __name__ == "__main__":
