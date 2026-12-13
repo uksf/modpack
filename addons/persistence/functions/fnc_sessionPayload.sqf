@@ -19,8 +19,9 @@
 params [["_partial", false, [false]]];
 
 private _fnc_copy = {
-    if (_this isEqualType []) exitWith { +_this };
-    _this
+    params ["_value"];
+    if (_value isEqualType []) exitWith { +_value };
+    _value
 };
 
 private _objects = GVAR(dataNamespace) getVariable [QGVAR(objects), []];
