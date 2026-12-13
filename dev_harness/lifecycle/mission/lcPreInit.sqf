@@ -8,23 +8,23 @@ if (missionNamespace getVariable ["lc_captureSpec", false]) then {
 };
 
 if (missionNamespace getVariable ["lc_l5", ""] isNotEqualTo "") then {
-    [] execVM "l5.sqf";
+    call compile preprocessFileLineNumbers "l5.sqf";
 };
 
 if (missionNamespace getVariable ["lc_s11", false]) then {
-    [] execVM "s11.sqf";
+    call compile preprocessFileLineNumbers "s11.sqf";
 };
 
 if (missionNamespace getVariable ["lc_f3", false]) then {
-    [] execVM "f3.sqf";
+    call compile preprocessFileLineNumbers "f3.sqf";
 };
 
 if (missionNamespace getVariable ["lc_f3live", false]) then {
-    [] execVM "f3live.sqf";
+    call compile preprocessFileLineNumbers "f3live.sqf";
 };
 
 if (missionNamespace getVariable ["lc_f4", false]) then {
-    [] execVM "f4.sqf";
+    call compile preprocessFileLineNumbers "f4.sqf";
 };
 
 if (missionNamespace getVariable ["lc_f4live", false]) then {
