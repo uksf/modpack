@@ -12,8 +12,11 @@ UKSF Modpack — a collection of Arma 3 addons (mods) for the UKSF community, bu
 ## Knowledge and skills
 
 Install the UKSF agent kit from [`uksf/agents`](https://github.com/uksf/agents). Its README has the steps for Claude Code and pi. Read the `uksf-knowledge` skill before non-trivial work. These pages matter most here:
-- `references/entities/arma3-modpack-stack.md`: toolchain, CBA macros, lint rules (superset of this file)
-- `references/concepts/arma-config-patch-merge-semantics.md`: silent config-merge failure (onion-walk all 3rd-party class overrides; `hemtt check` misses runtime merge bugs)
+- `references/entities/arma3-modpack-stack.md`: start page. Toolchain, CBA macros, lint rules, and which topic page answers which question
+- `references/concepts/sqf-command-behaviour.md` and `references/concepts/arma-locality-and-headless-clients.md`: SQF traps and where code must run
+- `references/concepts/arma-config-patching.md`: silent config-merge failures that `hemtt check` misses, and how to validate a config change in game
+- `references/concepts/cba-settings.md`: which setting value wins, and why a test run can show the default
+- `references/concepts/arma-pbo-models-and-dependency-patching.md`: the manifests under `patches/`
 - `references/concepts/sqf-code-review-criteria.md`: what to check when you review SQF
 
 Skills: `arma-config-syntax` (before editing any `.cpp`/`.hpp`), `arma-config-cache` (static class/inheritance lookups in the released config export — prefer over launching the game), `sqf-command-lookup` (SQF), `arma-dev-test-server` (verify SQF ingame). Set your local paths first with `uksf-setup`.
