@@ -122,6 +122,19 @@ if (_mode isEqualTo "admitStop") then {
 };
 if (_mode isEqualTo "drain") then {
     ["begin", _hold] call FUNC(drain);
+    if (_hold > 0) then {
+        [{
+            params ["_args", "_idPFH"];
+            _args params ["_releaseAt", "_token"];
+            if (GVAR(phase) isNotEqualTo "drain" || {GVAR(phaseToken) isNotEqualTo _token}) exitWith {
+                [_idPFH] call CBA_fnc_removePerFrameHandler;
+            };
+            if (diag_tickTime < _releaseAt) exitWith {};
+            [_idPFH] call CBA_fnc_removePerFrameHandler;
+            diag_log text "[LC] hold release";
+            ["hold"] call FUNC(drain);
+        }, 0.1, [diag_tickTime + _hold, _token]] call CBA_fnc_addPerFrameHandler;
+    };
 };
 if (_mode isEqualTo "shutdown") then {
     ["enter"] call FUNC(command);

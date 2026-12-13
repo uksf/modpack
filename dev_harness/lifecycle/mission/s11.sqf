@@ -164,6 +164,7 @@ if (!isServer) exitWith {};
     ["h3-one-capture", (missionNamespace getVariable ["uksf_persistence_captureStarts", 0]) isEqualTo (_captures + 1) && {uksf_lifecycle_goal isEqualTo "shutdown"}, str (missionNamespace getVariable ["uksf_persistence_captureStarts", 0])] call _fnc_set;
 
     uksf_lifecycle_kicked = [];
+    uksf_lifecycle_gone = [];
     uksf_lifecycle_ready = createHashMap;
     uksf_lifecycle_members = [["uidA", 2, "player"]];
     uksf_lifecycle_goal = "shutdown";
