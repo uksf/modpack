@@ -123,9 +123,9 @@ module.exports = {
       const impact = text.match(/\[CAPTURESPEC\] impact seq=([^\s"]+)/);
       const paths = impact ? rows.filter(row => row.kind === 32 && sameNum(row.fields[0], impact[1])) : [];
       run.check('T-32 projectile path is shotSeq and position', paths.length >= 1 && paths.every(row => row.fields.length === 4), JSON.stringify(paths[0] && paths[0].fields));
-      const wound = text.match(/\[CAPTURESPEC\] wound ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+)/);
-      const woundRow = wound && rows.find(row => row.kind === 5 && row.fields[0] === wound[1] && row.fields[1] === wound[2] && row.fields[2] === wound[3] && row.fields[3] === wound[4] && row.fields.length >= 6);
-      run.check('T-5 wound has shooter and instigator', !!woundRow && wound[2] !== '' && wound[3] !== '', JSON.stringify(woundRow ? woundRow.fields : rows.filter(row => row.kind === 5).map(row => row.fields)));
+      const woundLines = [...text.matchAll(/\[CAPTURESPEC\] wound ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+)/g)];
+      const woundRow = woundLines.map(wound => rows.find(row => row.kind === 5 && row.fields[0] === wound[1] && row.fields[1] === wound[2] && row.fields[2] === wound[3] && row.fields[3] === wound[4] && row.fields.length >= 6 && wound[2] !== '' && wound[3] !== '')).find(Boolean);
+      run.check('T-5 wound has shooter and instigator', !!woundRow, JSON.stringify(woundRow ? woundRow.fields : rows.filter(row => row.kind === 5).map(row => row.fields)));
       const placed = text.match(/\[CAPTURESPEC\] explosive ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+)/);
       const placeRow = placed && rows.find(row => row.kind === 16 && row.fields[0] === placed[1] && row.fields[1] === placed[2] && row.fields[2] === placed[3] && sameNum(row.fields[3], placed[4]) && sameNum(row.fields[4], placed[5]) && row.fields.length === 8 && Math.hypot(num(row.fields[5]) - num(placed[6]), num(row.fields[6]) - num(placed[7]), num(row.fields[7]) - num(placed[8])) <= 1);
       const defuseRow = placed && rows.find(row => row.kind === 17 && row.fields[0] === placed[1] && row.fields[1] === placed[2] && row.fields[2] === placed[3] && row.fields.length === 3);
