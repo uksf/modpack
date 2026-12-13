@@ -77,6 +77,10 @@ mod ownership_tests;
 mod capacity_tests;
 
 #[cfg(test)]
+#[path = "receipt_api_tests.rs"]
+mod receipt_api_tests;
+
+#[cfg(test)]
 #[path = "midnight_tests.rs"]
 mod midnight_tests;
 

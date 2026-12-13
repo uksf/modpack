@@ -130,8 +130,12 @@ pub fn send(base: &str, job: &Job, bearer: Option<&str>) -> Outcome {
         return Outcome::Conflict;
     }
     if reply.status == 200 && receipt_matches(job, &sha, &reply.body) {
+        let receipt = structured_receipt(job, &sha, &reply.body);
+        if receipt.is_empty() {
+            return Outcome::Retry { error: "receipt mismatch".into() };
+        }
         return match fs::remove_file(&job.path) {
-            Ok(()) => Outcome::Acked { receipt: reply.body, sha },
+            Ok(()) => Outcome::Acked { receipt, sha },
             Err(error) => Outcome::Retry { error: format!("delete failed: {error}") },
         };
     }
@@ -172,6 +176,19 @@ fn receipt_matches(job: &Job, sha: &str, body: &str) -> bool {
         return false;
     }
     value.get("segNo").and_then(serde_json::Value::as_i64) == Some(i64::from(job.seg_no))
+}
+
+fn structured_receipt(job: &Job, sha: &str, body: &str) -> String {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else { return String::new() };
+    let Some(status) = value.get("status").and_then(serde_json::Value::as_str) else { return String::new() };
+    if !matches!(status, "committed" | "duplicate") || !sqf_token(status) || !sqf_token(sha) || !sqf_token(&job.run_id) || !sqf_token(&job.producer_id) {
+        return String::new();
+    }
+    format!("[\"{status}\",\"{sha}\",\"{}\",\"{}\",{}]", job.run_id, job.producer_id, job.seg_no)
+}
+
+fn sqf_token(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 fn producer_matches(sent: &str, value: Option<&serde_json::Value>) -> bool {
