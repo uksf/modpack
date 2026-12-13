@@ -79,8 +79,14 @@ fn expire_folder(dir: &Path, now: SystemTime) -> io::Result<()> {
     Ok(())
 }
 
-pub fn retire_released(slot_dir: &Path, keep: &Path) -> io::Result<()> {
-    retire_tree(slot_dir, 2, keep)
+pub fn retire_released(slot_dir: &Path, keep: &Path) {
+    let mut dirs = Vec::new();
+    collect_client_dirs(slot_dir, &mut dirs);
+    for dir in dirs {
+        if let Err(error) = retire_folder(&dir, keep) {
+            log::warn!("client spool retirement failed for {}: {error}", dir.display());
+        }
+    }
 }
 
 pub fn retire_released_launch(launch_dir: &Path, keep: &Path) -> io::Result<()> {
@@ -91,9 +97,13 @@ fn retire_tree(root: &Path, depth: u8, keep: &Path) -> io::Result<()> {
     let mut dirs = Vec::new();
     collect_producer_dirs(root, depth, &mut dirs)?;
     for dir in dirs {
-        if same_dir(keep, &dir) || pending_segment(&dir)? {
-            continue;
-        }
+        retire_folder(&dir, keep)?;
+    }
+    Ok(())
+}
+
+fn retire_folder(dir: &Path, keep: &Path) -> io::Result<()> {
+    if !same_dir(keep, dir) && !pending_segment(dir)? {
         let token = dir.join("upload.token");
         if token.is_file() {
             fs::remove_file(token)?;
@@ -123,10 +133,44 @@ fn same_dir(left: &Path, right: &Path) -> bool {
     }
 }
 
+pub(super) fn collect_client_dirs(root: &Path, out: &mut Vec<PathBuf>) {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) => {
+            log::warn!("client spool scan failed for {}: {error}", root.display());
+            return;
+        }
+    };
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                log::warn!("client spool scan failed: {error}");
+                continue;
+            }
+        };
+        if matches!(entry.file_name().to_str(), Some("v3" | "quarantine")) {
+            continue;
+        }
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => {
+                if let Err(error) = collect_producer_dirs(&path, 1, out) {
+                    log::warn!("client spool scan failed for {}: {error}", path.display());
+                }
+            }
+            Ok(_) => {}
+            Err(error) => log::warn!("client spool scan failed for {}: {error}", path.display()),
+        }
+    }
+}
+
 pub(super) fn collect_producer_dirs(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) -> io::Result<()> {
     if super::disk::absent(dir)? {
         return Ok(());
     }
+    #[cfg(test)]
+    tests::scan_fault(dir)?;
     if depth == 0 {
         let name = dir.file_name().and_then(|item| item.to_str()).unwrap_or("");
         if super::producer_id::integer_dir_name(name) {

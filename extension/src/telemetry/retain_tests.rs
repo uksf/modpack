@@ -5,6 +5,7 @@ use super::{remove_expired, set_age};
 
 thread_local! {
     static DELETE_DURING_SCAN: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+    static SCAN_FAULT: std::cell::RefCell<Option<(std::path::PathBuf, bool, usize)>> = const { std::cell::RefCell::new(None) };
 }
 
 pub(super) fn delete_during_scan(path: &std::path::Path) {
@@ -14,6 +15,69 @@ pub(super) fn delete_during_scan(path: &std::path::Path) {
             target.replace(None);
         }
     });
+}
+
+pub(super) fn scan_fault(path: &std::path::Path) -> std::io::Result<()> {
+    SCAN_FAULT.with(|fault| {
+        let mut fault = fault.borrow_mut();
+        if let Some((target, remove, count)) = fault.as_mut() && target == path {
+            *count += 1;
+            if *count == 2 {
+                if *remove {
+                    fs::remove_dir_all(path)?;
+                    return Err(std::io::ErrorKind::NotFound.into());
+                }
+                return Err(std::io::ErrorKind::PermissionDenied.into());
+            }
+        }
+        Ok(())
+    })
+}
+
+fn open_client(root: &std::path::Path) {
+    let slot = super::super::identity::for_role("client").unwrap();
+    super::super::spool::Session::open(root, &slot, "current", "9", "client", super::super::spool::Limits::for_role("client")).unwrap();
+}
+
+#[test]
+fn client_open_survives_unreadable_host_folder() {
+    let root = std::env::temp_dir().join(format!("uksf-s26-host-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let host = root.join("srv/dedi");
+    fs::create_dir_all(&host).unwrap();
+    SCAN_FAULT.with(|fault| fault.replace(Some((root.join("srv"), false, 0))));
+    open_client(&root);
+    SCAN_FAULT.with(|fault| fault.replace(None));
+    assert!(host.is_dir());
+    assert!(root.join("current/9").is_dir());
+}
+
+#[test]
+fn client_open_survives_run_removed_during_scan() {
+    let root = std::env::temp_dir().join(format!("uksf-s26-race-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let run = root.join("old");
+    fs::create_dir_all(run.join("1")).unwrap();
+    SCAN_FAULT.with(|fault| fault.replace(Some((run.clone(), true, 0))));
+    open_client(&root);
+    SCAN_FAULT.with(|fault| fault.replace(None));
+    assert!(!run.exists());
+    assert!(root.join("current/9").is_dir());
+}
+
+#[cfg(windows)]
+#[test]
+fn client_open_survives_locked_old_open() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = std::env::temp_dir().join(format!("uksf-s26-locked-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let old = root.join("old/1/000001.open");
+    fs::create_dir_all(old.parent().unwrap()).unwrap();
+    fs::write(&old, b"old\n").unwrap();
+    let _lock = fs::OpenOptions::new().read(true).share_mode(0).open(&old).unwrap();
+    open_client(&root);
+    assert!(old.exists());
+    assert!(root.join("current/9").is_dir());
 }
 
 #[test]
@@ -62,7 +126,12 @@ fn old_internal_trees_are_left_alone() {
         fs::write(&file, b"old").unwrap();
         set_age(&file, Duration::from_secs(4 * 86400)).unwrap();
     }
+    let expired = root.join("run/1/old.seg.gz");
+    fs::create_dir_all(expired.parent().unwrap()).unwrap();
+    fs::write(&expired, b"old").unwrap();
+    set_age(&expired, Duration::from_secs(4 * 86400)).unwrap();
     remove_expired(&root, None, SystemTime::now()).unwrap();
+    assert!(!expired.exists());
     assert!(root.join("v3/1/old.seg.gz").exists());
     assert!(root.join("quarantine/1/old.seg.gz").exists());
 }

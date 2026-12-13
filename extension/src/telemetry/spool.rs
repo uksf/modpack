@@ -54,16 +54,18 @@ impl Session {
                 log::warn!("client spool cleanup failed: {error}");
             }
             let mut dirs = Vec::new();
-            super::retain::collect_producer_dirs(root, 2, &mut dirs)?;
+            super::retain::collect_client_dirs(root, &mut dirs);
             for producer in dirs {
-                disk::seal_leftovers(&producer)?;
+                if let Err(error) = disk::seal_leftovers(&producer) {
+                    log::warn!("client spool recovery failed for {}: {error}", producer.display());
+                }
             }
         } else {
             disk::seal_leftovers(scope)?;
         }
         disk::ensure_dir(&dir)?;
         if role == "client" {
-            super::retain::retire_released(&slot_dir, &dir)?;
+            super::retain::retire_released(&slot_dir, &dir);
         } else {
             super::retain::retire_released_launch(&launch_dir, &dir)?;
         }
