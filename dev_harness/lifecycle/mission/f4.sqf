@@ -68,6 +68,25 @@ if (!isServer) exitWith {};
     [1] call _fnc_until;
     ["h4-delivery-rejected", uksf_persistence_missionSaved isEqualTo false, str uksf_persistence_missionSaved] call _fnc_set;
 
+    uksf_f4_waitResults = createHashMap;
+    {
+        _x params ["_event", "_budget"];
+        private _key = format ["%1-%2", _event, _budget];
+        private _sequence = [_event, createHashMapFromArray [["probe", "f4-cutoff-pending"]]] call uksf_api_fnc_sendEvent;
+        private _deadline = diag_tickTime + _budget;
+        [_sequence, _budget, {
+            params ["_outcome", "_arguments"];
+            _arguments params ["_key"];
+            private _results = uksf_f4_waitResults getOrDefault [_key, []];
+            _results pushBack [_outcome, diag_tickTime];
+            uksf_f4_waitResults set [_key, _results];
+        }, [_key], _deadline] call uksf_api_fnc_whenSent;
+        [_budget + 0.8] call _fnc_until;
+        private _results = uksf_f4_waitResults getOrDefault [_key, []];
+        private _pass = _sequence > 0 && {count _results == 1} && {(_results#0)#0 isEqualTo "timeout"} && {((_results#0)#1) <= _deadline + 0.15};
+        [format ["h4-cutoff-%1", _key], _pass, str [_sequence, _deadline, _results]] call _fnc_set;
+    } forEach [["mission_ended", 0], ["mission_ended", 0.6], ["shutdown_stopping", 0], ["shutdown_stopping", 0.6]];
+
     uksf_lifecycle_goal = "end";
     uksf_lifecycle_phase = "shutdown";
     uksf_lifecycle_phaseDeadlineAt = diag_tickTime + 0.2;

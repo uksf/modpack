@@ -70,6 +70,10 @@ function newestRpt(dir, since) {
       req.on('data', chunk => chunks.push(chunk));
       req.on('end', () => {
         fs.appendFileSync(stubLog, `${req.method} ${req.url}\n`);
+        if (Buffer.concat(chunks).toString().includes('f4-cutoff-pending')) {
+          setTimeout(() => { res.writeHead(200); res.end('{}'); }, 4000);
+          return;
+        }
         const saveId = req.headers['x-save-id'];
         const sha = req.headers['x-save-sha256'];
         res.writeHead(200, { 'Content-Type': 'application/json' });
