@@ -6,6 +6,8 @@ const { Api, build, settingsPath } = require('./lib/api');
 const { Run } = require('./lib/session');
 const { SCENARIOS } = require('./scenarios');
 const { startFocusGuard } = require('../lib/focus-guard');
+const { startSaveProxy } = require('./lib/save-proxy');
+const { installServerWrap } = require('./lib/server-wrap');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus]
 
@@ -90,16 +92,28 @@ function parseArgs(argv) {
       const key = `lc_${name.replace(/-/g, '_')}_${Date.now().toString(36)}`;
       const run = new Run(ctx, { name, persistenceKey: key, ...def.scenario });
       log(`=== ${name}: ${def.description}`);
+      let restoreWrap = () => {};
+      let proxy = null;
       try {
         ctx.serverRecord = db('upsert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
+        if (def.scenario.saveProxy) {
+          const receiptFile = path.join(out, `${name}-receipt.log`);
+          fs.rmSync(receiptFile, { force: true });
+          proxy = await startSaveProxy({ listen: 5520, target: `http://127.0.0.1:${apiPort}`, mode: def.scenario.saveProxy, receiptFile });
+          ctx.saveReceiptFile = receiptFile;
+          restoreWrap = installServerWrap(ctx.vars.SERVER_PATH_DEV, proxy.url);
+          log(`save proxy ${proxy.url} mode ${def.scenario.saveProxy}`);
+        }
         await ctx.api.start();
         await run.launch();
         await def.run(run, ctx);
       } catch (error) {
         run.check('scenario ran to completion', false, error.message);
       } finally {
+        if (proxy) proxy.stop();
         if (!ctx.api.pid) await ctx.api.start().catch(e => log(`API restart failed: ${e.message}`));
         await run.cleanup();
+        restoreWrap();
         if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` });
       }
       for (const c of run.checks) log(`  ${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.detail ? ` (${c.detail})` : ''}`);
