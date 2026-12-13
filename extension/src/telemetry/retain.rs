@@ -16,8 +16,16 @@ pub fn pass(root: &Path, slot_dir: &Path, cap: u64, now: SystemTime) -> io::Resu
 }
 
 pub fn retire_released(slot_dir: &Path, keep: &Path) -> io::Result<()> {
+    retire_tree(slot_dir, 3, keep)
+}
+
+pub fn retire_released_launch(launch_dir: &Path, keep: &Path) -> io::Result<()> {
+    retire_tree(launch_dir, 2, keep)
+}
+
+fn retire_tree(root: &Path, depth: u8, keep: &Path) -> io::Result<()> {
     let mut dirs = Vec::new();
-    collect_producer_dirs(slot_dir, &mut dirs)?;
+    collect_producer_dirs(root, depth, &mut dirs)?;
     for dir in dirs {
         if same_dir(keep, &dir) || pending_segment(&dir)? {
             continue;
@@ -51,28 +59,21 @@ fn same_dir(left: &Path, right: &Path) -> bool {
     }
 }
 
-fn collect_producer_dirs(slot_dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
-    if super::disk::absent(slot_dir)? {
+fn collect_producer_dirs(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    if super::disk::absent(dir)? {
         return Ok(());
     }
-    for launch in fs::read_dir(slot_dir)? {
-        let launch = launch?;
-        if !launch.file_type()?.is_dir() {
-            continue;
+    if depth == 0 {
+        let name = dir.file_name().and_then(|item| item.to_str()).unwrap_or("");
+        if super::producer_id::integer_dir_name(name) {
+            out.push(dir.to_path_buf());
         }
-        for run in fs::read_dir(launch.path())? {
-            let run = run?;
-            if !run.file_type()?.is_dir() {
-                continue;
-            }
-            for producer in fs::read_dir(run.path())? {
-                let producer = producer?;
-                let name = producer.file_name();
-                let name = name.to_string_lossy();
-                if producer.file_type()?.is_dir() && super::producer_id::integer_dir_name(&name) {
-                    out.push(producer.path());
-                }
-            }
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            collect_producer_dirs(&entry.path(), depth - 1, out)?;
         }
     }
     Ok(())

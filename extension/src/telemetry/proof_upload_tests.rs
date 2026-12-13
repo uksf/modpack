@@ -45,7 +45,7 @@ fn a_job_scan_error_is_not_an_empty_queue() {
 }
 
 #[test]
-fn discovery_uploads_a_second_run_and_a_newer_older_launch() {
+fn discovery_uploads_a_second_run_and_leaves_an_earlier_launch() {
     let root = temp("walk-up");
     let place = slot();
     let slot_dir = identity::slot_dir(&root, &place);
@@ -62,7 +62,7 @@ fn discovery_uploads_a_second_run_and_a_newer_older_launch() {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let handle = std::thread::spawn(move || {
-        for _ in 0..3 {
+        for _ in 0..2 {
             let Ok(Some(mut request)) = server.recv_timeout(Duration::from_secs(2)) else { break };
             let url = request.url().to_string();
             let sha = sha_of(&request);
@@ -73,13 +73,13 @@ fn discovery_uploads_a_second_run_and_a_newer_older_launch() {
     let mut uploader = Uploader::production(root.clone());
     uploader.place(&root, &place, "run1", "7");
     uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
-    for _ in 0..6 {
+    for _ in 0..4 {
         uploader.tick(Instant::now());
     }
     let _ = handle.join();
     assert!(!current_a.exists(), "current producer was not uploaded");
     assert!(!current_b.exists(), "second run under the current launch was not uploaded");
-    assert!(!older.exists(), "older launch created after the current launch was not uploaded");
+    assert_eq!(fs::read(&older).unwrap(), b"old-launch");
 }
 
 #[test]

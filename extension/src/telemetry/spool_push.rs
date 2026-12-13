@@ -152,7 +152,7 @@ impl Session {
         if let Some(header) = &self.planned_header {
             return Ok(header.clone());
         }
-        let seg = crate::telemetry::segno::peek(&self.slot_dir, &self.run_id, &self.producer_id)?;
+        let seg = crate::telemetry::segno::peek(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id)?;
         Ok(format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), crate::telemetry::clock::snapshot().0, crate::telemetry::clock::snapshot().1))
     }
 
@@ -160,7 +160,7 @@ impl Session {
         if self.file.is_some() {
             return Ok(());
         }
-        let seg = match crate::telemetry::segno::allocate(&self.slot_dir, &self.run_id, &self.producer_id) {
+        let seg = match crate::telemetry::segno::allocate(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id) {
             Ok(seg) => seg,
             Err(error) if crate::telemetry::segno::is_overflow(&error) => {
                 self.note_overflow();

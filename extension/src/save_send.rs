@@ -65,7 +65,7 @@ fn classify(status: u16, body: &str, save_id: &str, sha256: &str, event: &str) -
     if status == 200 && matching_receipt(body, save_id, sha256) {
         return SendResult::Delivered;
     }
-    if status == 200 || status == 409 {
+    if (200..300).contains(&status) || status == 409 {
         log::error!("{} unconfirmed: seq body hash {sha256}, response status {status}", event_type(event));
         return SendResult::Unconfirmed;
     }

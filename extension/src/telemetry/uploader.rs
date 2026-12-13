@@ -101,7 +101,14 @@ impl Uploader {
             return Tick::Idle;
         }
         let slot_dir = self.root.join("v3").join(&self.server).join(&self.slot);
-        let jobs = match queue::list_jobs(&slot_dir) {
+        let listed = if slot_dir.is_file() {
+            Err(std::io::Error::other("slot path is not a directory"))
+        } else if self.role == "client" {
+            queue::list_jobs(&slot_dir)
+        } else {
+            queue::list_launch(&slot_dir.join(&self.launch))
+        };
+        let jobs = match listed {
             Ok(jobs) => jobs,
             Err(error) => {
                 self.last_error = clip(&error.to_string());
@@ -208,7 +215,11 @@ impl Uploader {
             return;
         }
         let slot_dir = self.root.join("v3").join(&self.server).join(&self.slot);
-        let _ = retain::pass(&self.root, &slot_dir, spool_types::role_cap(&self.role), SystemTime::now());
+        if self.role != "client" && self.launch.is_empty() {
+            return;
+        }
+        let scope = if self.role == "client" { slot_dir } else { slot_dir.join(&self.launch) };
+        let _ = retain::pass(&self.root, &scope, spool_types::role_cap(&self.role), SystemTime::now());
     }
 
     fn finish_ack(&mut self) {

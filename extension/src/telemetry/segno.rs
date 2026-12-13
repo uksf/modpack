@@ -21,15 +21,15 @@ pub fn is_overflow(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|inner| inner.is::<Overflow>())
 }
 
-pub fn allocate(slot_dir: &Path, run: &str, producer: &str) -> io::Result<u32> {
-    let next = peek(slot_dir, run, producer)?;
+pub fn allocate(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
+    let next = peek(slot_dir, launch, run, producer)?;
     write_wire(slot_dir, run, producer, next)?;
     Ok(next)
 }
 
-pub fn peek(slot_dir: &Path, run: &str, producer: &str) -> io::Result<u32> {
+pub fn peek(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
     let marked = read_wire(slot_dir, run, producer)?;
-    let scanned = scan_wire(slot_dir, run, producer)?;
+    let scanned = scan_wire(slot_dir, launch, run, producer)?;
     checked_next(marked.unwrap_or(0).max(scanned))
 }
 
@@ -50,7 +50,10 @@ fn six_digits(stem: &str) -> Option<u32> {
     if stem.len() == 6 && stem.bytes().all(|byte| byte.is_ascii_digit()) { stem.parse().ok() } else { None }
 }
 
-fn scan_wire(slot_dir: &Path, run: &str, producer: &str) -> io::Result<u32> {
+fn scan_wire(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
+    if let Some(name) = launch {
+        return scan_producer(&slot_dir.join(name).join(run).join(producer));
+    }
     let mut max = 0_u32;
     let entries = match fs::read_dir(slot_dir) {
         Ok(entries) => entries,

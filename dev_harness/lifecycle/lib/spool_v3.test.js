@@ -54,3 +54,34 @@ test('readCaptured includes an uploaded segment missing from the spool and does 
   assert.deepEqual(weather.map(row => row.fields[1]), ['0', '0.2']);
   assert.deepEqual(producers[0].segments, ['000001.seg.gz', '000002.seg.gz']);
 });
+
+function merged(localPlain, archivedPlain) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-order-'));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-order-store-'));
+  gzip(producer(root, '1'), '000002.seg.gz', localPlain);
+  const sha = 'ef'.repeat(32);
+  fs.writeFileSync(path.join(store, sha), zlib.gzipSync(Buffer.from(archivedPlain)));
+  return readCaptured([root], store, [{ sha256: sha }], 'run');
+}
+
+test('archived segment 1 is ordered before local segment 2 for dated stamps', () => {
+  const opened = Date.UTC(2026, 11, 11, 23, 50, 0);
+  const archived = `H\trun\t1\tserver\t1\t${opened}\t0\t0\nS\t2026\t12\t11\t86399\t800\nR\t19\tpre\n`;
+  const local = `H\trun\t1\tserver\t2\t${opened}\t0\t0\nS\t2026\t12\t12\t1\t0\nR\t19\tpost\n`;
+  const producers = merged(local, archived);
+  assert.deepEqual(producers[0].segments, ['000001.seg.gz', '000002.seg.gz']);
+  assert.deepEqual(producers[0].rows.map(row => row.fields[0]), ['pre', 'post']);
+  assert.equal(producers[0].rows[0].t, Date.UTC(2026, 11, 11, 23, 59, 59, 800));
+  assert.equal(producers[0].rows[1].t, Date.UTC(2026, 11, 12, 0, 0, 1, 0));
+});
+
+test('archived segment 1 is ordered before local segment 2 for legacy midnight stamps', () => {
+  const opened = Date.UTC(2026, 11, 11, 23, 50, 0);
+  const archived = `H\trun\t1\tserver\t1\t${opened}\t0\t0\nS\t86399800\nR\t19\tpre\n`;
+  const local = `H\trun\t1\tserver\t2\t${opened}\t0\t0\nS\t1000\nR\t19\tpost\n`;
+  const producers = merged(local, archived);
+  assert.deepEqual(producers[0].segments, ['000001.seg.gz', '000002.seg.gz']);
+  assert.deepEqual(producers[0].rows.map(row => row.fields[0]), ['pre', 'post']);
+  assert.equal(producers[0].rows[0].t, Date.UTC(2026, 11, 11, 23, 59, 59, 800));
+  assert.equal(producers[0].rows[1].t, Date.UTC(2026, 11, 12, 0, 0, 1, 0));
+});

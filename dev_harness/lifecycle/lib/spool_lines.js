@@ -145,6 +145,11 @@ function archiveSegments(storeDir, entries, runId) {
   return found;
 }
 
+function segmentNumber(name) {
+  const match = /^(\d+)/.exec(String(name));
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
 function producersFromSegments(segments) {
   const byKey = new Map();
   for (const segment of segments) {
@@ -154,23 +159,24 @@ function producersFromSegments(segments) {
       producerId: segment.producerId,
       parsed: [],
       bytes: 0,
-      segments: [],
       manifest: null,
     };
-    if (producer.segments.includes(segment.name)) continue;
-    producer.segments.push(segment.name);
+    if (producer.parsed.some(item => item.name === segment.name)) continue;
     producer.parsed.push(segment);
     producer.bytes += segment.bytes;
     byKey.set(key, producer);
   }
-  const producers = [...byKey.values()].map(producer => ({
-    runId: producer.runId,
-    producerId: producer.producerId,
-    rows: spool.correctTime(producer.parsed.flatMap(segment => segment.rows)),
-    bytes: producer.bytes,
-    segments: producer.segments.sort(),
-    manifest: null,
-  }));
+  const producers = [...byKey.values()].map(producer => {
+    const ordered = producer.parsed.slice().sort((left, right) => segmentNumber(left.name) - segmentNumber(right.name) || String(left.name).localeCompare(String(right.name)));
+    return {
+      runId: producer.runId,
+      producerId: producer.producerId,
+      rows: spool.correctTime(ordered.flatMap(segment => segment.rows)),
+      bytes: producer.bytes,
+      segments: ordered.map(segment => segment.name),
+      manifest: null,
+    };
+  });
   return spool.applyHandoffs(producers);
 }
 

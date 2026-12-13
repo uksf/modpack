@@ -17,6 +17,7 @@ mod write;
 pub struct Session {
     pub(in crate::telemetry::spool) dir: PathBuf,
     pub(in crate::telemetry::spool) slot_dir: PathBuf,
+    pub(in crate::telemetry::spool) launch: String,
     pub(in crate::telemetry::spool) run_id: String,
     pub(in crate::telemetry::spool) producer_id: String,
     pub(in crate::telemetry::spool) role: String,
@@ -43,14 +44,21 @@ impl Session {
     pub fn open(root: &Path, slot: &Slot, run_id: &str, producer_id: &str, role: &str, limits: Limits) -> io::Result<Self> {
         let slot_dir = super::identity::slot_dir(root, slot);
         let lock = if super::owner::owns(&slot_dir) { None } else { Some(SlotLock::acquire(&slot_dir)?) };
-        disk::seal_leftovers(&slot_dir)?;
+        let launch_dir = super::identity::launch_dir(root, slot);
+        let scope = if role == "client" { &slot_dir } else { &launch_dir };
+        disk::seal_leftovers(scope)?;
         let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
         disk::ensure_dir(&dir)?;
-        super::retain::retire_released(&slot_dir, &dir)?;
+        if role == "client" {
+            super::retain::retire_released(&slot_dir, &dir)?;
+        } else {
+            super::retain::retire_released_launch(&launch_dir, &dir)?;
+        }
         let now = Instant::now();
         Ok(Self {
             dir,
             slot_dir,
+            launch: slot.launch.clone(),
             run_id: run_id.to_string(),
             producer_id: producer_id.to_string(),
             role: role.to_string(),
@@ -84,6 +92,10 @@ impl Session {
 
     pub fn slot_dir(&self) -> &Path {
         &self.slot_dir
+    }
+
+    pub(super) fn scan_launch(&self) -> Option<&str> {
+        if self.role == "client" { None } else { Some(self.launch.as_str()) }
     }
 }
 

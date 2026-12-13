@@ -225,9 +225,10 @@ fn gzip_bytes(bytes: &[u8], dest: &Path) -> io::Result<File> {
 }
 
 #[cfg(test)]
-fn hold_recovery(slot_dir: &Path) {
-    let flag = slot_dir.join("hold-recovery");
-    while flag.exists() {
+fn hold_recovery(dir: &Path) {
+    let own = dir.join("hold-recovery");
+    let parent = dir.parent().map(|parent| parent.join("hold-recovery"));
+    while own.exists() || parent.as_ref().is_some_and(|flag| flag.exists()) {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
