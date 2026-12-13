@@ -2,6 +2,7 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const { execFileSync, spawn } = require('child_process');
 const { acquire } = require('../client/gpulock');
+const { startFocusGuard } = require('../lib/focus-guard');
 const { settingsPath } = require('./lib/api');
 const { buildMission, isRunning, killPid, armaProcesses, Player } = require('./lib/arma');
 const { stage } = require('./lib/scratch');
@@ -69,6 +70,7 @@ function read(file) {
   });
   fs.writeFileSync(path.join(paths.configs, 'f3live.cfg'), config(mission.replace('.pbo', '')));
   const release = await acquire(`lifecycle f3 live ${opts.label}`);
+  const focusGuard = startFocusGuard({ token: opts.label, log: path.join(out, 'focus.log') });
   const stub = await startReceipt(opts.stub, path.join(out, 'stub.log'));
   const started = Date.now();
   const server = spawn(path.join(paths.server, 'arma3server_x64.exe'), [
@@ -102,7 +104,7 @@ function read(file) {
       hc.unref();
       console.log(`hc ${hc.pid}`);
     }
-    player = new Player({ port: opts.port, password: '', mods, log: message => console.log(message), runToken: opts.label, apiUrl: stub.url });
+    player = new Player({ port: opts.port, password: '', mods, log: message => console.log(message), runToken: opts.label, focusGuard, apiUrl: stub.url });
     await player.launch();
     pids.push(player.pid);
     console.log(`player ${player.pid} rpt ${player.rpt}`);
@@ -131,6 +133,7 @@ function read(file) {
     for (const pid of pids) if (pid && isRunning(pid)) { killPid(pid); console.log(`stopped ${pid}`); }
     if (player) player.kill();
     stub.stop();
+    focusGuard.stop();
     release();
   }
 })().catch(error => { console.error(error); process.exit(1); });
