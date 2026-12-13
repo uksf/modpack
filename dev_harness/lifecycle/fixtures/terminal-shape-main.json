@@ -8,6 +8,7 @@
   "data": [
     "dateTime",
     "deletedObjects",
+    "lc_terminal",
     "mapMarkers",
     "objects",
     "players",
