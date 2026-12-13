@@ -9,7 +9,7 @@
 
     Parameter(s):
         0: Partial save <BOOL> (default: false)
-        1: Frozen members. Empty means every stored player <ARRAY>
+        1: Frozen members. Omitted means every stored player. An explicit empty array stays empty <ARRAY>
 
     Return Value:
         persistence_save event data <HASHMAP>
@@ -17,10 +17,12 @@
     Example:
         [false, _members] call uksf_persistence_fnc_sessionPayload
 */
-params [["_partial", false, [false]], ["_members", []]];
+params [["_partial", false, [false]]];
 
+private _explicitMembers = count _this > 1;
+private _members = _this param [1, []];
 private _uids = GVAR(playerUids);
-if (_members isNotEqualTo []) then {
+if (_explicitMembers) then {
     _uids = _members select {_x#2 isEqualTo "player"} apply {_x#0};
 };
 

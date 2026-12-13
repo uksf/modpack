@@ -37,3 +37,10 @@ if (!_captureClosed && {!(_phase in ["drain", "shutdown"])}) then {
 if (_phase in ["freeze", "capture", "drain", "shutdown"]) then {
     [QEGVAR(lifecycle,playerGone), [_uid]] call CBA_fnc_serverEvent;
 };
+private _admittedOwner = GVAR(playOwners) getOrDefault [_uid, -1];
+if (_admittedOwner isEqualTo _id || {_admittedOwner isEqualTo owner _unit}) then {
+    GVAR(playDecided) = GVAR(playDecided) - [_uid];
+    GVAR(admittedUids) = GVAR(admittedUids) - [_uid];
+    GVAR(playOwners) deleteAt _uid;
+};
+GVAR(playPending) = GVAR(playPending) select {_x#0 isNotEqualTo _uid};

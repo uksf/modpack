@@ -29,8 +29,8 @@ const SCENARIOS = {
       run.check('object spawned in game near the player is saved by the marker scan', types.Box_NATO_Wps_F === 1, JSON.stringify(types));
       const wps = ((doc && doc.positions) || {}).Box_NATO_Wps_F || [];
       run.check('saved position keeps sub-centimetre precision', Math.abs(wps[0] - 2998.1234) < 0.001 && Math.abs(wps[1] - 2991.5678) < 0.001, JSON.stringify(wps));
-      const o = order(run, [/\[LC\] playerDisconnected/, /Shutdown save capture started/, /Sending mission_ended/]);
-      run.check('player disconnects before capture, capture before mission_ended', o.ok, o.at.join(','));
+      const o = order(run, [/Shutdown save capture started/, /\[LC\] playerDisconnected/, /Sending mission_ended/]);
+      run.check('capture starts before the player disconnects, then mission_ended', o.ok, o.at.join(','));
     },
   },
   'late-player': {

@@ -65,8 +65,14 @@ if (_phase isEqualTo "capture") exitWith {
         params ["_seq", "_callbackArgs", "_skipped"];
         if (GVAR(captureResolved)) exitWith {};
         GVAR(captureResolved) = true;
-        if ((missionNamespace getVariable [QEGVAR(lifecycle,phase), ""]) isNotEqualTo "capture") exitWith {
+        private _cutoff = missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), 1e12];
+        private _phaseName = missionNamespace getVariable [QEGVAR(lifecycle,phase), ""];
+        if (diag_tickTime >= _cutoff || {_phaseName isNotEqualTo "capture"}) exitWith {
             GVAR(staged) = false;
+            if (_phaseName isEqualTo "capture") then {
+                [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
+                ["capture", "failed", ""] call FUNC(lifecycleDelivered);
+            };
         };
         if (_skipped) exitWith {
             GVAR(staged) = false;
@@ -109,11 +115,22 @@ if (_phase isEqualTo "shutdown") exitWith {
         [QEGVAR(lifecycle,saveSubmitted)] call CBA_fnc_serverEvent;
     };
     private _deliveryBudget = 120;
+    private _deliveryAt = -1;
     if (!isNil QEGVAR(lifecycle,phaseDeadlineAt)) then {
-        _deliveryBudget = (EGVAR(lifecycle,phaseDeadlineAt) - diag_tickTime) max 0;
+        _deliveryAt = EGVAR(lifecycle,phaseDeadlineAt);
+        _deliveryBudget = (_deliveryAt - diag_tickTime) max 0;
+    };
+    if (_deliveryBudget <= 0) exitWith {
+        GVAR(missionSaved) = false;
+        diag_log text "[LC] delivery nowait";
+        ["shutdown", "failed", "timeout"] call FUNC(lifecycleDelivered);
     };
     [_seq, _deliveryBudget, {
         params ["_outcome"];
+        private _cutoff = missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), 1e12];
+        if (diag_tickTime >= _cutoff) then {
+            _outcome = "timeout";
+        };
         diag_log text format ["Shutdown save outcome: %1", _outcome];
         if (_outcome isEqualTo "delivered") then {
             GVAR(missionSaved) = true;
@@ -122,7 +139,7 @@ if (_phase isEqualTo "shutdown") exitWith {
             GVAR(missionSaved) = false;
             ["shutdown", "failed", _outcome] call FUNC(lifecycleDelivered);
         };
-    }] call FUNC(waitForDelivery);
+    }, [], _deliveryAt] call FUNC(waitForDelivery);
 };
 
 [_phase, "done", ""] call FUNC(lifecycleDelivered);

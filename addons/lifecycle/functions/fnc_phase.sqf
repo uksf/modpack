@@ -67,6 +67,9 @@ if (_mode isEqualTo "report") exitWith {
     if (_phase isNotEqualTo GVAR(phase)) exitWith {
         diag_log text format ["[LC] report late %1 %2 %3", _name, _phase, _result];
     };
+    if (!isNil QGVAR(phaseDeadlineAt) && {diag_tickTime >= GVAR(phaseDeadlineAt)} && {_result isEqualTo "done"}) exitWith {
+        diag_log text format ["[LC] report late %1 %2 %3", _name, _phase, _result];
+    };
     private _bucket = GVAR(reports) getOrDefault [_phase, createHashMap];
     if (_name in keys _bucket) exitWith {};
     _bucket set [_name, [_result, _token]];

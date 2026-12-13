@@ -186,6 +186,7 @@ addMissionEventHandler ["BuildingChanged", {
 GVAR(playDecided) = [];
 GVAR(admittedUids) = [];
 GVAR(playPending) = [];
+GVAR(playOwners) = createHashMap;
 GVAR(playWatch) = -1;
 [QGVAR(playWait), {_this call FUNC(decidePlay)}] call CBA_fnc_addEventHandler;
 [QEGVAR(lifecycle,phase), {_this call FUNC(lifecyclePhase)}] call CBA_fnc_addEventHandler;

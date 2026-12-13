@@ -42,24 +42,32 @@ private _fnc_left = {
 };
 
 if (GVAR(goal) isEqualTo "shutdown") exitWith {
+    private _endedAt = if (isNil QGVAR(phaseDeadlineAt)) then {-1} else {GVAR(phaseDeadlineAt)};
     private _endedBudget = (call _fnc_left) min 10;
     diag_log text format ["[LC] closing budget %1", _endedBudget];
     private _seq = [] call EFUNC(api,sendMissionEnded);
     diag_log text "[LC] event mission_ended";
+    if (_endedBudget < 0.5) then {
+        diag_log text "[LC] closing nowait mission_ended";
+    };
     [_seq, _endedBudget, {
         private _left = 0;
+        private _stoppingAt = if (isNil QGVAR(phaseDeadlineAt)) then {-1} else {GVAR(phaseDeadlineAt)};
         if (!isNil QGVAR(phaseDeadlineAt)) then {
             _left = (GVAR(phaseDeadlineAt) - diag_tickTime) max 0;
         };
         private _stoppingBudget = _left min 5;
         private _stopping = ["shutdown_stopping", createHashMapFromArray [["saveOutcome", GVAR(saveOutcome)]]] call EFUNC(api,sendEvent);
         diag_log text format ["[LC] event shutdown_stopping %1", GVAR(saveOutcome)];
+        if (_stoppingBudget < 0.5) then {
+            diag_log text "[LC] closing nowait shutdown_stopping";
+        };
         [_stopping, _stoppingBudget, {
             GVAR(shutdownAt) = diag_tickTime;
             diag_log text format ["[LC] command #shutdown %1", GVAR(shutdownAt)];
             SERVER_COMMAND serverCommand "#shutdown";
-        }] call EFUNC(api,whenSent);
-    }] call EFUNC(api,whenSent);
+        }, [], _stoppingAt] call EFUNC(api,whenSent);
+    }, [], _endedAt] call EFUNC(api,whenSent);
 };
 
 if (GVAR(goal) isEqualTo "restart") then {
@@ -74,7 +82,8 @@ if (GVAR(goal) isEqualTo "restart") then {
 };
 
 private _endBudget = (call _fnc_left) min 5;
-if (_endBudget <= 0) exitWith {
+if (_endBudget < 0.5) exitWith {
+    diag_log text "[LC] closing nowait end";
     if (!GVAR(ended)) then {
         GVAR(locked) = true;
         diag_log text "[LC] end timeout, locked";

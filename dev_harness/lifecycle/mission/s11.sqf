@@ -81,12 +81,23 @@ if (!isServer) exitWith {};
     uksf_telemetry_sealStarted = true;
     uksf_telemetry_admitted = createHashMapFromArray [[2, [9, diag_tickTime]]];
     uksf_telemetry_admitState = createHashMap;
-    private _receipt = "{""status"":""committed"",""sha256"":""abc""}";
+    uksf_lifecycle_runId = "run-s11";
+    private _fnc_receipt = {
+        params ["_producer", "_seg"];
+        createHashMapFromArray [
+            ["status", "committed"],
+            ["sha256", "abc"],
+            ["run", uksf_lifecycle_runId],
+            ["producer", str _producer],
+            ["segNo", _seg]
+        ]
+    };
+    private _receipt = [9, 1] call _fnc_receipt;
     uksf_lifecycle_members = [["uidA", 2, "player"]];
     ["drain", uksf_lifecycle_runId, "shutdown", 45, 30, uksf_lifecycle_members] call uksf_telemetry_fnc_lifecyclePhase;
     ["ready", ["persistence", "uidA"]] call uksf_lifecycle_fnc_drain;
     [3] call _fnc_until;
-    [9, "sealed", _receipt, 0] call uksf_telemetry_fnc_lifecycleSeal;
+    [9, "sealed", _receipt, 0, "abc", 1] call uksf_telemetry_fnc_lifecycleSeal;
     ["h2-receipt-kicks-before-hold", uksf_lifecycle_kicked isEqualTo ["uidA"], str uksf_lifecycle_kicked] call _fnc_set;
 
     lc_telemetryReports = [];
@@ -97,10 +108,10 @@ if (!isServer) exitWith {};
     ["drain", uksf_lifecycle_runId, "shutdown", 45, 30, uksf_lifecycle_members] call uksf_telemetry_fnc_lifecyclePhase;
     ["gone", ["uidA"]] call uksf_lifecycle_fnc_drain;
     waitUntil { diag_tickTime >= _drainStart + 15 };
-    [11, "sealed", _receipt, 0] call uksf_telemetry_fnc_lifecycleSeal;
+    [11, "sealed", [11, 1] call _fnc_receipt, 0, "abc", 1] call uksf_telemetry_fnc_lifecycleSeal;
     ["h2-no-completion-before-dedi", lc_telemetryReports isEqualTo [], str lc_telemetryReports] call _fnc_set;
     waitUntil { diag_tickTime >= _drainStart + 20 };
-    [1, "sealed", _receipt, 0] call uksf_telemetry_fnc_lifecycleSeal;
+    [1, "sealed", [1, 1] call _fnc_receipt, 0, "abc", 1] call uksf_telemetry_fnc_lifecycleSeal;
     ["h2-completion-after-dedi", lc_telemetryReports isEqualTo ["done"], str lc_telemetryReports] call _fnc_set;
     ["h2-no-hc-kick", uksf_lifecycle_kicked find "uidH" < 0, str uksf_lifecycle_kicked] call _fnc_set;
 
@@ -111,7 +122,7 @@ if (!isServer) exitWith {};
     ["drain", uksf_lifecycle_runId, "shutdown", 45, 30, uksf_lifecycle_members] call uksf_telemetry_fnc_lifecyclePhase;
     uksf_telemetry_admitted set [8, [12, diag_tickTime]];
     [12, "sealed", "", 0] call uksf_telemetry_fnc_lifecycleSeal;
-    [1, "sealed", _receipt, 0] call uksf_telemetry_fnc_lifecycleSeal;
+    [1, "sealed", [1, 1] call _fnc_receipt, 0, "abc", 1] call uksf_telemetry_fnc_lifecycleSeal;
     ["h2-pending-and-late-not-required", lc_telemetryReports isEqualTo ["done"], str lc_telemetryReports] call _fnc_set;
 
     lc_telemetryReports = [];

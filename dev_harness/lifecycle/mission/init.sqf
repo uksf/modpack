@@ -28,7 +28,9 @@ lc_fnc_freeze = {
     ["freezeEnd"] call lc_fnc_log;
 };
 
-["uksf_persistence_shutdownStarted", {
+["uksf_lifecycle_phase", {
+    params ["_phase"];
+    if (_phase isNotEqualTo "admitStop") exitWith {};
     ["shutdownStarted"] call lc_fnc_log;
     if (hasInterface && {lc_freeze > 0}) then {[lc_freeze] call lc_fnc_freeze};
 }] call CBA_fnc_addEventHandler;

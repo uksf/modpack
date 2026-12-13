@@ -120,9 +120,11 @@ addMissionEventHandler ["MarkerDeleted", {
 }] call CBA_fnc_addEventHandler;
 
 [QGVAR(playAdmit), {
+    params [["_owner", clientOwner]];
+    if (_owner isNotEqualTo clientOwner) exitWith {};
     GVAR(playAdmitted) = true;
     setPlayerRespawnTime GVAR(respawnNormal);
-    diag_log text format ["[LC] play respawn %1", GVAR(respawnNormal)];
+    diag_log text format ["[LC] play respawn %1 %2", _owner, GVAR(respawnNormal)];
 }] call CBA_fnc_addEventHandler;
 
 GVAR(playAdmitted) = false;
