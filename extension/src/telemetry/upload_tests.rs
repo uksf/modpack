@@ -164,12 +164,12 @@ fn a_server_does_not_upload_an_earlier_launch() {
 }
 
 #[test]
-fn discovery_walks_every_launch_and_run_under_the_slot() {
+fn discovery_walks_runs_and_producers_under_the_client_root() {
     let root = temp("walk");
-    let slot_dir = super::super::identity::slot_dir(&root, &slot());
-    let current_a = slot_dir.join("launch-a").join("run1").join("7").join("000001.seg.gz");
-    let current_b = slot_dir.join("launch-a").join("run2").join("8").join("000002.seg.gz");
-    let older = slot_dir.join("launch-old").join("run9").join("3").join("000004.seg.gz");
+    let slot_dir = root.clone();
+    let current_a = slot_dir.join("run1").join("7").join("000001.seg.gz");
+    let current_b = slot_dir.join("run2").join("8").join("000002.seg.gz");
+    let older = slot_dir.join("run9").join("3").join("000004.seg.gz");
     for path in [&current_a, &current_b, &older] {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, b"seg").unwrap();

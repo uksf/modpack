@@ -95,7 +95,7 @@ pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u6
     let (offset, rtt) = clock::snapshot();
     let error = lock(&LAST_ERROR).clone();
     let config = lock(&CONFIG);
-    let missing = config.role == "client" && uploader::slot_missing_token(&config.root, &config.server, &config.slot);
+    let missing = config.role == "client" && uploader::slot_missing_token(&config.root);
     let token_state = if missing {
         "missing"
     } else {

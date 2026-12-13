@@ -91,7 +91,7 @@ fn the_public_writer_keeps_each_dated_utc_time_across_midnight() {
         .output()
         .unwrap();
     assert!(output.status.success(), "public writer failed: {}", String::from_utf8_lossy(&output.stderr));
-    let path = root.join("v3").join("srv").join("dedi").join("launch-a").join("run-midnight").join("1").join("000001.seg.gz");
+    let path = root.join("srv").join("dedi").join("launch-a").join("run-midnight").join("1").join("000001.seg.gz");
     let bytes = fs::read(&path).unwrap_or_else(|error| panic!("missing segment {}: {error}", path.display()));
     let mut text = String::new();
     GzDecoder::new(bytes.as_slice()).read_to_string(&mut text).unwrap();

@@ -230,7 +230,7 @@ fn a_losing_open_starts_no_maintenance() {
 #[test]
 fn the_writer_fixture_is_a_gzip_of_header_and_rows() {
     let root = temp("fixture");
-    let dir = root.join("v3").join("srv").join("dedi").join("launch-a").join("run1").join("1");
+    let dir = root.join("srv").join("dedi").join("launch-a").join("run1").join("1");
     fs::create_dir_all(&dir).unwrap();
     let plain = b"H\trun1\t1\tserver\t1\t1700000000000\t250\t3\nS\t1\t2\t3\t4\nR\t0\t2:9\t15360.123\t15860.5\t1.25\t0.1\t0.2\t0.3\t4.5\t0\t0\tamov\tSTAND\t\t1\n";
     let open_path = dir.join("000001.open");

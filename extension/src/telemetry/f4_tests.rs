@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use super::disk;
 use super::identity::{self, Slot};
@@ -143,7 +143,9 @@ fn maintenance_does_not_delete_a_token() {
     let dir = identity::producer_dir(&root, &place_slot, "run1", "9");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("upload.token"), b"secret").unwrap();
-    super::retain::pass(&root, &identity::slot_dir(&root, &place_slot), HOST_CAP, SystemTime::now()).unwrap();
+    let mut uploader = Uploader::production(root.clone());
+    uploader.place(&root, &place_slot, "run1", "1");
+    uploader.tick(Instant::now());
     assert!(dir.join("upload.token").exists(), "maintenance deleted a token");
 }
 

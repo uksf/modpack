@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use super::disk;
 use super::identity::{self, Slot};
@@ -240,7 +240,7 @@ fn a_live_writer_keeps_its_token() {
     let place = Slot { server: "srv".into(), slot: "client".into(), launch: "launch-a".into() };
     let token = identity::producer_dir(&root, &place, "run1", "1").join("upload.token");
     assert!(token.exists(), "token was not written");
-    super::retain::pass(&root, &identity::slot_dir(&root, &place), HOST_CAP, SystemTime::now()).unwrap();
+    super::owner::with_active(|keep| super::retain::remove_expired(&root, keep, std::time::SystemTime::now())).unwrap();
     assert!(token.exists(), "live writer token was retired");
     assert_eq!(super::telemetry_seal(), "ok");
 }

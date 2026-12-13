@@ -15,6 +15,8 @@ pub(super) struct Start {
 
 pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
     let Start { root, slot, run, producer, role, runtime_id } = start;
+    let dir = identity::producer_dir(&root, &slot, &run, &producer);
+    let _active = owner::Active::hold(&dir);
     let mut session = match spool::Session::open(&root, &slot, &run, &producer, &role, spool::Limits::for_role(&role)) {
         Ok(mut session) => {
             if let Some(lock) = session.take_lock() {
@@ -28,7 +30,6 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
             return;
         }
     };
-    let _active = owner::Active::hold(session.producer_dir());
     upload::bind_owner(&root, &slot, &role);
     delivery::clear_runtime(runtime_id);
     shared.set_state("open");

@@ -22,19 +22,8 @@ pub enum Outcome {
     Retry { error: String },
 }
 
-pub fn list_jobs(slot_dir: &Path) -> io::Result<Vec<Job>> {
-    let mut jobs = Vec::new();
-    if super::disk::absent(slot_dir)? {
-        return Ok(jobs);
-    }
-    for entry in fs::read_dir(slot_dir)? {
-        let entry = entry?;
-        if kind_dir(&entry)? {
-            walk_launch(&mut jobs, &entry.path())?;
-        }
-    }
-    sort_jobs(&mut jobs);
-    Ok(jobs)
+pub fn list_jobs(root: &Path) -> io::Result<Vec<Job>> {
+    list_launch(root)
 }
 
 pub fn list_launch(launch_dir: &Path) -> io::Result<Vec<Job>> {

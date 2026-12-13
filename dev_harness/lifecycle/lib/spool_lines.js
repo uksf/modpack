@@ -68,28 +68,38 @@ function rowsFromGzip(file) {
   return rowsFromLines(zlib.gunzipSync(buf), buf.length);
 }
 
-function readV3(root) {
-  const producers = [];
-  for (const server of dirs(path.join(root, 'v3'))) {
-    for (const slot of dirs(server)) {
-      for (const launch of dirs(slot)) {
-        for (const runDir of dirs(launch)) {
-          for (const producerDir of dirs(runDir)) {
-            const segments = fs.readdirSync(producerDir).filter(name => name.endsWith('.seg.gz')).sort();
-            const parsed = segments.map(name => ({ name, ...rowsFromGzip(path.join(producerDir, name)) }));
-            const rows = spool.correctTime(parsed.flatMap(segment => segment.rows));
-            producers.push({
-              runId: path.basename(runDir),
-              producerId: path.basename(producerDir),
-              rows,
-              bytes: parsed.reduce((sum, segment) => sum + segment.bytes, 0),
-              segments,
-              manifest: null,
-            });
-          }
-        }
+function producerDirs(root) {
+  const found = [];
+  const collect = (base) => {
+    for (const run of dirs(base)) {
+      for (const producer of dirs(run)) {
+        if (/^(0|-?[1-9]\d*)$/.test(path.basename(producer))) found.push(producer);
       }
     }
+  };
+  collect(root);
+  for (const server of dirs(root)) {
+    for (const slot of dirs(server)) {
+      for (const launch of dirs(slot)) collect(launch);
+    }
+  }
+  return found;
+}
+
+function readSpool(root) {
+  const producers = [];
+  for (const producerDir of producerDirs(root)) {
+    const segments = fs.readdirSync(producerDir).filter(name => name.endsWith('.seg.gz')).sort();
+    const parsed = segments.map(name => ({ name, ...rowsFromGzip(path.join(producerDir, name)) }));
+    const rows = spool.correctTime(parsed.flatMap(segment => segment.rows));
+    producers.push({
+      runId: path.basename(path.dirname(producerDir)),
+      producerId: path.basename(producerDir),
+      rows,
+      bytes: parsed.reduce((sum, segment) => sum + segment.bytes, 0),
+      segments,
+      manifest: null,
+    });
   }
   return spool.applyHandoffs(producers);
 }
@@ -101,25 +111,17 @@ function segmentName(seg, fallback) {
 
 function segmentsIn(root, runId) {
   const found = [];
-  if (!root || !fs.existsSync(path.join(root, 'v3'))) return found;
-  for (const server of dirs(path.join(root, 'v3'))) {
-    for (const slot of dirs(server)) {
-      for (const launch of dirs(slot)) {
-        for (const runDir of dirs(launch)) {
-          if (path.basename(runDir) !== runId) continue;
-          for (const producerDir of dirs(runDir)) {
-            const names = fs.readdirSync(producerDir).filter(name => name.endsWith('.seg.gz')).sort();
-            for (const name of names) {
-              found.push({
-                runId,
-                producerId: path.basename(producerDir),
-                name,
-                ...rowsFromGzip(path.join(producerDir, name)),
-              });
-            }
-          }
-        }
-      }
+  if (!root || !fs.existsSync(root)) return found;
+  for (const producerDir of producerDirs(root)) {
+    if (path.basename(path.dirname(producerDir)) !== runId) continue;
+    const names = fs.readdirSync(producerDir).filter(name => name.endsWith('.seg.gz')).sort();
+    for (const name of names) {
+      found.push({
+        runId,
+        producerId: path.basename(producerDir),
+        name,
+        ...rowsFromGzip(path.join(producerDir, name)),
+      });
     }
   }
   return found;
@@ -196,4 +198,4 @@ function readCaptured(roots, storeDir, entries, runId) {
   return producersFromSegments(segments);
 }
 
-module.exports = { readV3, rowsFromGzip, rowsFromLines, readCaptured, archiveSegments };
+module.exports = { readSpool, producerDirs, rowsFromGzip, rowsFromLines, readCaptured, archiveSegments };

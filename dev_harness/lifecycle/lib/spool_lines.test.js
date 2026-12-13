@@ -15,11 +15,11 @@ function gzip(dir, name, plain) {
 }
 
 function producer(root, id) {
-  return path.join(root, 'v3', 'srv', 'dedi', 'launch-a', 'run', id);
+  return path.join(root, 'srv', 'dedi', 'launch-a', 'run', id);
 }
 
 test('readRun decodes nested fields, midnight, and two producers from gzip', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-v3-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-spool-'));
   const opened = DAY + 23 * 3600 * 1000;
   const nested = 'R\t0\tnight\t1\t2\t3\t0\t0\t0\t0\t0\t0\tamov\tSTAND\t\x1e["pelvis","head"]\t1\n';
   gzip(producer(root, '1'), '000001.seg.gz', `H\trun\t1\tserver\t1\t${opened}\t250\t3\nS\t86390000\n${nested}S\t10000\nR\t0\tnight\t1\t2\t3\t0\t0\t0\t0\t0\t0\tamov\tSTAND\t\t1\n`);
@@ -38,8 +38,18 @@ test('readRun decodes nested fields, midnight, and two producers from gzip', () 
   assert.deepEqual(right.rows.filter(row => row.kind === 0).map(row => row.stamp), [120]);
 });
 
+test('reads a client producer directly beneath its run', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-client-'));
+  gzip(path.join(root, 'run', '7'), '000001.seg.gz', 'H\trun\t7\tclient\t1\t1700000000000\t0\t0\nS\t1000\nR\t19\tclient\n');
+  const producers = readRun(root);
+  assert.equal(producers.length, 1);
+  assert.equal(producers[0].producerId, '7');
+  assert.equal(producers[0].rows[0].fields[0], 'client');
+  assert.equal(readCaptured([root], '', [], 'run')[0].producerId, '7');
+});
+
 test('readCaptured includes an uploaded segment missing from the spool and does not duplicate one still local', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-v3-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-spool-'));
   const store = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-archive-'));
   const local = 'H\trun\t1\tserver\t1\t1700000000000\t0\t0\nS\t1000\nR\t19\t0.8\t0\t0\t1\t-1\n';
   const uploaded = 'H\trun\t1\tserver\t2\t1700000000000\t0\t0\nS\t21000\nR\t19\t0.8\t0.2\t0\t5\t-5\n';

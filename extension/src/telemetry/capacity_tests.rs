@@ -1,3 +1,6 @@
+#[path = "leftover_tests.rs"]
+mod leftover_tests;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -92,7 +95,7 @@ fn a_saturated_current_dedicated_launch_still_drops() {
 }
 
 #[test]
-fn retention_still_quarantines_an_aged_current_file_and_leaves_a_prior_launch() {
+fn host_uploader_leaves_aged_current_and_prior_launches_untouched() {
     let root = temp("retain");
     let current = place("dedi", "launch-new");
     let aged = plant(&identity::producer_dir(&root, &current, "run1", "1"), "000001.seg.gz", 24);
@@ -105,8 +108,7 @@ fn retention_still_quarantines_an_aged_current_file_and_leaves_a_prior_launch() 
     let mut uploader = Uploader::production(root.clone());
     uploader.place(&root, &current, "run1", "1");
     uploader.tick(std::time::Instant::now());
-    assert!(!aged.exists(), "current launch aged file was not quarantined");
+    assert_eq!(fs::read(&aged).unwrap(), b"aged-current");
     assert_eq!(fs::read(&prior).unwrap(), b"aged-prior");
-    let moved = root.join("quarantine").join("v3").join("srv").join("dedi").join("launch-new").join("run1").join("1").join("000001.seg.gz");
-    assert_eq!(fs::read(&moved).unwrap(), b"aged-current");
+    assert!(!root.join("quarantine").exists());
 }

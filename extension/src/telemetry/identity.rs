@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use super::parse;
 
@@ -11,11 +10,11 @@ pub struct Slot {
 }
 
 pub fn for_role(role: &str) -> Result<Slot, &'static str> {
-    if let Some(slot) = resolve() {
-        return Ok(slot);
-    }
     if role == "client" {
         return Ok(client_local());
+    }
+    if let Some(slot) = resolve() {
+        return Ok(slot);
     }
     Err("slot unknown")
 }
@@ -46,11 +45,11 @@ where
 }
 
 pub fn slot_dir(root: &Path, slot: &Slot) -> PathBuf {
-    root.join("v3").join(&slot.server).join(&slot.slot)
+    if slot.slot == "client" { root.to_path_buf() } else { root.join(&slot.server).join(&slot.slot) }
 }
 
 pub fn launch_dir(root: &Path, slot: &Slot) -> PathBuf {
-    slot_dir(root, slot).join(&slot.launch)
+    if slot.slot == "client" { root.to_path_buf() } else { slot_dir(root, slot).join(&slot.launch) }
 }
 
 pub fn producer_dir(root: &Path, slot: &Slot, run: &str, producer: &str) -> PathBuf {
@@ -78,16 +77,10 @@ fn slot_ok(slot: &str) -> bool {
 }
 
 fn client_local() -> Slot {
-    static LAUNCH: Mutex<Option<String>> = Mutex::new(None);
-    let mut guard = LAUNCH.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if guard.is_none() {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|duration| duration.as_nanos()).unwrap_or(0);
-        *guard = Some(format!("c{nanos:x}{:x}", std::process::id()));
-    }
     Slot {
-        server: "local".to_string(),
+        server: String::new(),
         slot: "client".to_string(),
-        launch: guard.clone().unwrap_or_default(),
+        launch: String::new(),
     }
 }
 
@@ -100,11 +93,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn layout_is_v3_server_slot_launch_run_producer() {
+    fn layout_is_server_slot_launch_run_producer() {
         let slot = Slot { server: "srv".to_string(), slot: "dedi".to_string(), launch: "abc".to_string() };
         assert_eq!(
             producer_dir(Path::new("uksf_telemetry"), &slot, "run1", "1"),
-            Path::new("uksf_telemetry").join("v3").join("srv").join("dedi").join("abc").join("run1").join("1")
+            Path::new("uksf_telemetry").join("srv").join("dedi").join("abc").join("run1").join("1")
         );
     }
 

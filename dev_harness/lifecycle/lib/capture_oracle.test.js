@@ -22,7 +22,7 @@ function rowsOf(producers) {
 
 test('a malformed local producer directory does not join a shot', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-oracle-local-'));
-  gzip(path.join(root, 'v3', 'srv', 'dedi', 'launch-a', 'run', '1.0'), '000001.seg.gz', segment('1.0', '5', '5'));
+  gzip(path.join(root, 'srv', 'dedi', 'launch-a', 'run', '1.0'), '000001.seg.gz', segment('1.0', '5', '5'));
   const rows = rowsOf(readCaptured([root], '', [], 'run'));
   assert.equal(rows.length, 2);
   assert.equal(rows[0].producerId, '1.0');
@@ -41,7 +41,7 @@ test('a malformed archive producer does not join a shot', () => {
 
 test('a writer producer directory joins a fixed-decimal sequence', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-oracle-ok-'));
-  gzip(path.join(root, 'v3', 'srv', 'dedi', 'launch-a', 'run', '1'), '000001.seg.gz', segment('1', '5', '5.0000'));
+  gzip(path.join(root, 'srv', 'dedi', 'launch-a', 'run', '1'), '000001.seg.gz', segment('1', '5', '5.0000'));
   const rows = rowsOf(readCaptured([root], '', [], 'run'));
   assert.equal(rows.length, 2);
   assert.equal(joinShots(rows).ok, true);

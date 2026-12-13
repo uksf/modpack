@@ -48,8 +48,11 @@ impl Session {
         let launch_dir = super::identity::launch_dir(root, slot);
         let cap_dir = if role == "client" { slot_dir.clone() } else { launch_dir.clone() };
         let scope = if role == "client" { &slot_dir } else { &launch_dir };
-        disk::seal_leftovers(scope)?;
         let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
+        if role == "client" {
+            super::retain::remove_expired(root, Some(&dir), std::time::SystemTime::now())?;
+        }
+        disk::seal_leftovers(scope)?;
         disk::ensure_dir(&dir)?;
         if role == "client" {
             super::retain::retire_released(&slot_dir, &dir)?;
@@ -87,10 +90,6 @@ impl Session {
 
     pub fn take_lock(&mut self) -> Option<SlotLock> {
         self.lock.take()
-    }
-
-    pub fn producer_dir(&self) -> &Path {
-        &self.dir
     }
 
     pub fn slot_dir(&self) -> &Path {

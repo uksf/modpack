@@ -34,6 +34,11 @@ impl Drop for Active {
     }
 }
 
+pub fn with_active<T>(action: impl FnOnce(Option<&Path>) -> T) -> T {
+    let active = lock(&ACTIVE);
+    action(active.as_deref())
+}
+
 pub fn owns(slot_dir: &Path) -> bool {
     lock(&HELD).as_ref().is_some_and(|held| held.slot_dir == slot_dir)
 }

@@ -1,0 +1,104 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use super::super::identity::{self, Slot};
+use super::super::uploader::Uploader;
+
+fn temp(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("spool-leftover-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    root
+}
+
+fn file(root: &Path, run: &str, producer: &str, age: Duration) -> PathBuf {
+    let dir = root.join(run).join(producer);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("000001.seg.gz");
+    fs::write(&path, b"segment").unwrap();
+    fs::write(dir.join("upload.token"), b"saved-token").unwrap();
+    super::super::retain::set_age(&path, age).unwrap();
+    super::super::retain::set_age(&dir.join("upload.token"), age).unwrap();
+    path
+}
+
+#[test]
+fn client_path_is_run_producer() {
+    let slot = identity::for_role("client").unwrap();
+    assert_eq!(identity::producer_dir(Path::new("spool"), &slot, "run", "7"), Path::new("spool").join("run").join("7"));
+}
+
+#[test]
+fn host_path_is_server_slot_launch_run_producer() {
+    let slot = Slot { server: "srv".into(), slot: "dedi".into(), launch: "launch".into() };
+    assert_eq!(identity::producer_dir(Path::new("spool"), &slot, "run", "7"), Path::new("spool").join("srv").join("dedi").join("launch").join("run").join("7"));
+}
+
+#[test]
+fn uploader_deletes_old_and_uploads_young_with_saved_token() {
+    let _runtime = super::super::runtime_lock();
+    let root = temp("upload");
+    let old = file(&root, "old", "1", Duration::from_secs(3 * 86400 + 60));
+    let young = file(&root, "young", "2", Duration::from_secs(86400));
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    let handle = std::thread::spawn(move || {
+        let mut request = server.recv_timeout(Duration::from_secs(3)).unwrap().unwrap();
+        let auth = request.headers().iter().find(|h| h.field.equiv("Authorization")).unwrap().value.as_str().to_owned();
+        let sha = request.headers().iter().find(|h| h.field.equiv("X-Uksf-Sha256")).unwrap().value.as_str().to_owned();
+        let mut body = Vec::new();
+        request.as_reader().read_to_end(&mut body).unwrap();
+        let reply = format!(r#"{{"status":"committed","sha256":"{sha}","run":"young","producer":2,"segNo":1}}"#);
+        request.respond(tiny_http::Response::from_string(reply)).unwrap();
+        (auth, body)
+    });
+    let slot = identity::for_role("client").unwrap();
+    let mut uploader = Uploader::production(root.clone());
+    uploader.place(&root, &slot, "current", "3");
+    uploader.configure("client", &format!("http://127.0.0.1:{port}"), "");
+    uploader.tick(Instant::now());
+    let (auth, body) = handle.join().unwrap();
+    assert_eq!(auth, "Bearer saved-token");
+    assert_eq!(body, b"segment");
+    assert!(!old.exists());
+    assert!(!root.join("old").exists());
+    assert!(!young.exists());
+    assert!(!root.join("quarantine").exists());
+}
+
+#[test]
+fn current_client_producer_is_not_expired() {
+    let _runtime = super::super::runtime_lock();
+    let root = temp("current");
+    let slot = identity::for_role("client").unwrap();
+    let dir = identity::producer_dir(&root, &slot, "current", "3");
+    fs::create_dir_all(&dir).unwrap();
+    let current = dir.join("000001.seg.gz");
+    fs::write(&current, b"segment").unwrap();
+    super::super::retain::set_age(&current, Duration::from_secs(31 * 86400)).unwrap();
+    let _active = super::super::owner::Active::hold(&dir);
+    let mut uploader = Uploader::production(root.clone());
+    uploader.place(&root, &slot, "current", "3");
+    uploader.configure("client", "", "");
+    uploader.tick(Instant::now());
+    assert!(current.exists());
+    assert!(!root.join("quarantine").exists());
+}
+
+#[test]
+fn host_never_quarantines_old_segments() {
+    let root = temp("host");
+    let slot = Slot { server: "srv".into(), slot: "dedi".into(), launch: "launch".into() };
+    let dir = identity::producer_dir(&root, &slot, "run", "7");
+    fs::create_dir_all(&dir).unwrap();
+    let segment = dir.join("000001.seg.gz");
+    fs::write(&segment, b"old").unwrap();
+    super::super::retain::set_age(&segment, Duration::from_secs(31 * 86400)).unwrap();
+    let mut uploader = Uploader::production(root.clone());
+    uploader.place(&root, &slot, "run", "7");
+    uploader.configure("server", "", "");
+    uploader.tick(Instant::now());
+    assert_eq!(fs::read(&segment).unwrap(), b"old");
+    assert!(!root.join("quarantine").exists());
+}

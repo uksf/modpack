@@ -6,7 +6,6 @@ use std::time::{Duration, Instant, SystemTime};
 use super::identity::Slot;
 use super::queue::{self, Outcome};
 use super::retain;
-use super::spool_types;
 
 const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
 
@@ -96,11 +95,11 @@ impl Uploader {
 
     pub fn tick(&mut self, now: Instant) -> Tick {
         self.retain();
-        if self.slot.is_empty() || self.launch.is_empty() {
+        if self.role != "client" && (self.slot.is_empty() || self.launch.is_empty()) {
             self.pending = 0;
             return Tick::Idle;
         }
-        let slot_dir = self.root.join("v3").join(&self.server).join(&self.slot);
+        let slot_dir = if self.role == "client" { self.root.clone() } else { self.root.join(&self.server).join(&self.slot) };
         let listed = if slot_dir.is_file() {
             Err(std::io::Error::other("slot path is not a directory"))
         } else if self.role == "client" {
@@ -211,15 +210,13 @@ impl Uploader {
     }
 
     fn retain(&self) {
-        if self.server.is_empty() || self.slot.is_empty() {
-            return;
+        if self.role == "client" && !self.root.as_os_str().is_empty() {
+            super::owner::with_active(|keep| {
+                if let Err(error) = retain::remove_expired(&self.root, keep, SystemTime::now()) {
+                    log::warn!("client spool cleanup failed: {error}");
+                }
+            });
         }
-        let slot_dir = self.root.join("v3").join(&self.server).join(&self.slot);
-        if self.role != "client" && self.launch.is_empty() {
-            return;
-        }
-        let scope = if self.role == "client" { slot_dir } else { slot_dir.join(&self.launch) };
-        let _ = retain::pass(&self.root, &scope, spool_types::role_cap(&self.role), SystemTime::now());
     }
 
     fn finish_ack(&mut self) {
@@ -239,12 +236,8 @@ impl Uploader {
     }
 }
 
-pub fn slot_missing_token(root: &Path, server: &str, slot: &str) -> bool {
-    if server.is_empty() || slot.is_empty() {
-        return false;
-    }
-    let slot_dir = root.join("v3").join(server).join(slot);
-    let Ok(jobs) = queue::list_jobs(&slot_dir) else { return false };
+pub fn slot_missing_token(root: &Path) -> bool {
+    let Ok(jobs) = queue::list_jobs(root) else { return false };
     jobs.iter().any(|job| job.path.parent().is_some_and(|dir| super::credential::read(dir).is_err()))
 }
 

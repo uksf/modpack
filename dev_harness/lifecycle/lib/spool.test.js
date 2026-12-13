@@ -184,9 +184,9 @@ test('variable rows keep every field and nested arrays', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('reads a v3 gzip segment written by the rust writer', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-v3-'));
-  const dir = path.join(root, 'v3', 'srv', 'dedi', 'launch-a', 'run1', '1');
+test('reads a gzip segment written by the rust writer', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-spool-'));
+  const dir = path.join(root, 'srv', 'dedi', 'launch-a', 'run1', '1');
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(path.join(__dirname, '../fixtures/writer-segment.bin'), path.join(dir, '000001.seg.gz'));
   const producers = readRun(root);
