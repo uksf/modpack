@@ -136,7 +136,6 @@ fn a_conflict_or_error_keeps_the_file() {
     handle.join().unwrap();
     assert!(path.exists());
     assert_eq!(fs::read(&path).unwrap(), b"conflict");
-    assert!(!root.join("quarantine").exists());
 
     let root = temp("error");
     let path = producer(&root).join("000001.seg.gz");

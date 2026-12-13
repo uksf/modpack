@@ -64,7 +64,6 @@ fn uploader_deletes_old_and_uploads_young_with_saved_token() {
     assert!(!old.exists());
     assert!(!root.join("old").exists());
     assert!(!young.exists());
-    assert!(!root.join("quarantine").exists());
 }
 
 #[test]
@@ -77,13 +76,14 @@ fn current_client_producer_is_not_expired() {
     let current = dir.join("000001.seg.gz");
     fs::write(&current, b"segment").unwrap();
     super::super::retain::set_age(&current, Duration::from_secs(31 * 86400)).unwrap();
+    let expired = file(&root, "expired", "4", Duration::from_secs(4 * 86400));
     let _active = super::super::owner::Active::hold(&dir);
     let mut uploader = Uploader::production(root.clone());
     uploader.place(&root, &slot, "current", "3");
     uploader.configure("client", "", "");
     uploader.tick(Instant::now());
     assert!(current.exists());
-    assert!(!root.join("quarantine").exists());
+    assert!(!expired.exists());
 }
 
 #[test]
@@ -107,18 +107,13 @@ fn client_segment_scan_reads_the_direct_producer_directory() {
 }
 
 #[test]
-fn host_never_quarantines_old_segments() {
-    let root = temp("host");
-    let slot = Slot { server: "srv".into(), slot: "dedi".into(), launch: "launch".into() };
-    let dir = identity::producer_dir(&root, &slot, "run", "7");
-    fs::create_dir_all(&dir).unwrap();
-    let segment = dir.join("000001.seg.gz");
-    fs::write(&segment, b"old").unwrap();
-    super::super::retain::set_age(&segment, Duration::from_secs(31 * 86400)).unwrap();
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &slot, "run", "7");
-    uploader.configure("server", "", "");
-    uploader.tick(Instant::now());
-    assert_eq!(fs::read(&segment).unwrap(), b"old");
-    assert!(!root.join("quarantine").exists());
+fn client_open_leaves_host_open_segment_untouched() {
+    let root = temp("host-open");
+    let host = root.join("srv/dedi/launch/run/1/000001.open");
+    fs::create_dir_all(host.parent().unwrap()).unwrap();
+    fs::write(&host, b"live\n").unwrap();
+    let slot = identity::for_role("client").unwrap();
+    let session = super::super::spool::Session::open(&root, &slot, "client-run", "2", "client", super::super::spool::Limits::for_role("client")).unwrap();
+    assert_eq!(fs::read(host).unwrap(), b"live\n");
+    session.seal().unwrap();
 }

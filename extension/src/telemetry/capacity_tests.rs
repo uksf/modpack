@@ -110,5 +110,12 @@ fn host_uploader_leaves_aged_current_and_prior_launches_untouched() {
     uploader.tick(std::time::Instant::now());
     assert_eq!(fs::read(&aged).unwrap(), b"aged-current");
     assert_eq!(fs::read(&prior).unwrap(), b"aged-prior");
-    assert!(!root.join("quarantine").exists());
+}
+
+#[test]
+fn host_bytes_do_not_count_toward_client_capacity() {
+    let root = temp("host-shared");
+    plant(&root.join("srv/dedi/launch/run/1"), "000001.seg.gz", CLIENT_CAP);
+    let slot = identity::for_role("client").unwrap();
+    assert_eq!(capture(&root, &slot, "client", "run"), (0, 1));
 }

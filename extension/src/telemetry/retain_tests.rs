@@ -21,3 +21,15 @@ fn newest_file_controls_expiration_of_the_whole_producer() {
     assert!(!dir.exists());
     assert!(!root.join("run").exists());
 }
+
+#[test]
+fn expired_empty_producer_is_removed() {
+    let root = std::env::temp_dir().join(format!("uksf-retain-empty-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let dir = root.join("run/1");
+    fs::create_dir_all(&dir).unwrap();
+    let now = SystemTime::now() + Duration::from_secs(4 * 86400);
+    remove_expired(&root, None, now).unwrap();
+    assert!(!dir.exists());
+    assert!(!root.join("run").exists());
+}
