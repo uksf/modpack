@@ -134,10 +134,25 @@ fn same_dir(left: &Path, right: &Path) -> bool {
 }
 
 pub(super) fn collect_client_dirs(root: &Path, out: &mut Vec<PathBuf>) {
-    let entries = match fs::read_dir(root) {
+    collect_client_tree(root, 2, out);
+}
+
+fn collect_client_tree(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
+    if depth == 0 {
+        if dir.file_name().and_then(|name| name.to_str()).is_some_and(super::producer_id::integer_dir_name) {
+            out.push(dir.to_path_buf());
+        }
+        return;
+    }
+    #[cfg(test)]
+    if let Err(error) = tests::scan_fault(dir) {
+        log::warn!("client spool scan failed for {}: {error}", dir.display());
+        return;
+    }
+    let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) => {
-            log::warn!("client spool scan failed for {}: {error}", root.display());
+            log::warn!("client spool scan failed for {}: {error}", dir.display());
             return;
         }
     };
@@ -149,16 +164,12 @@ pub(super) fn collect_client_dirs(root: &Path, out: &mut Vec<PathBuf>) {
                 continue;
             }
         };
-        if matches!(entry.file_name().to_str(), Some("v3" | "quarantine")) {
+        if depth == 2 && matches!(entry.file_name().to_str(), Some("v3" | "quarantine")) {
             continue;
         }
         let path = entry.path();
         match entry.file_type() {
-            Ok(kind) if kind.is_dir() => {
-                if let Err(error) = collect_producer_dirs(&path, 1, out) {
-                    log::warn!("client spool scan failed for {}: {error}", path.display());
-                }
-            }
+            Ok(kind) if kind.is_dir() => collect_client_tree(&path, depth - 1, out),
             Ok(_) => {}
             Err(error) => log::warn!("client spool scan failed for {}: {error}", path.display()),
         }
