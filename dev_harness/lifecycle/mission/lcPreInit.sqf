@@ -1,4 +1,5 @@
 call compile preprocessFileLineNumbers "settings.sqf";
+diag_log text format ["[LC] preInit f4live=%1 f4save=%2 s11=%3", missionNamespace getVariable ["lc_f4live", false], missionNamespace getVariable ["lc_f4save", false], missionNamespace getVariable ["lc_s11", false]];
 
 if (missionNamespace getVariable ["lc_captureSpec", false]) then {
     createMarker ["cap_spec_existing", [14600, 16700]];
