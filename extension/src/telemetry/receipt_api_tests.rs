@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,7 +80,7 @@ fn flush_of(root: &Path, place: &Slot, role: &str, base: &str, run: &str, produc
     (uploader.delivery().to_string(), super::upload::flush_label("sealed"))
 }
 
-fn header(request: &tiny_http::Request, name: &str) -> Option<String> {
+fn header(request: &tiny_http::Request, name: &'static str) -> Option<String> {
     request.headers().iter().find(|item| item.field.equiv(name)).map(|item| item.value.as_str().to_string())
 }
 
