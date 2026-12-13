@@ -1,6 +1,7 @@
 const fs = require('fs'), path = require('path');
 const { isRunning } = require('./lib/arma');
 const { oldEventWindow } = require('./lib/open-checks');
+const { Log } = require('./lib/logs');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -28,9 +29,10 @@ async function openLive(run, ctx, outcome) {
   const drain = await run.logs.server.waitFor(/\[LC\] phase drain \S+ shutdown 45 30/, 120e3);
   run.check('drain waits for participants up to 45 s', !!drain, drain && drain[0]);
   const sealed = await waitLog(run.logs.server, /\[UKSF telemetry\] seal begin/, 60e3);
-  const clientAfter = run.player && run.player.rpt ? fs.readFileSync(run.player.rpt, 'latin1') : '';
+  const client = new Log('client', () => run.player?.rpt);
+  const clientSeal = await client.waitFor(/seal begin/, 60e3);
   if (run.player && run.player.rpt) fs.copyFileSync(run.player.rpt, path.join(ctx.out, 'client.rpt'));
-  run.check('seal starts on phase drain', !!sealed && /seal begin/.test(clientAfter));
+  run.check('seal starts on phase drain', !!sealed && !!clientSeal);
   const ready = await run.logs.server.waitFor(/\[LC\] playerReady telemetry (\S+)/, 90e3);
   run.check('matching receipt sends playerReady', !!ready, ready && ready[1]);
   const kicks = await waitLog(run.logs.server, /\[LC\] kick /, 90e3);
