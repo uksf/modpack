@@ -149,22 +149,18 @@ fn a_conflict_or_error_keeps_the_file() {
 }
 
 #[test]
-fn an_older_launch_of_the_same_slot_is_uploaded() {
+fn a_server_does_not_upload_an_earlier_launch() {
     let root = temp("older");
     fs::create_dir_all(super::super::identity::producer_dir(&root, &slot(), "run1", "7")).unwrap();
     let older = super::super::identity::slot_dir(&root, &slot()).join("launch-old").join("run9").join("3");
     fs::create_dir_all(&older).unwrap();
     let path = older.join("000004.seg.gz");
     fs::write(&path, b"old-launch").unwrap();
-    let (port, handle) = serve(200, "committed");
     let mut uploader = Uploader::production(root.clone());
     uploader.place(&root, &slot(), "run1", "7");
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", "http://127.0.0.1:9", "");
     uploader.tick(Instant::now());
-    let (url, _, body, _) = handle.join().unwrap();
-    assert_eq!(url, "/telemetry/runs/run9/producers/3/segments/4");
-    assert_eq!(body, b"old-launch");
-    assert!(!path.exists());
+    assert_eq!(fs::read(&path).unwrap(), b"old-launch");
 }
 
 #[test]
@@ -246,22 +242,22 @@ fn flush_is_the_current_seal_or_nothing() {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let handle = std::thread::spawn(move || {
-        for _ in 0..2 {
-            let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
-            let url = request.url().to_string();
-            let sha = header(&request, "X-Uksf-Sha256").unwrap_or("").to_string();
-            let _ = request.as_reader().read_to_end(&mut Vec::new());
-            request.respond(tiny_http::Response::from_string(receipt(&url, &sha, "committed")).with_status_code(200)).unwrap();
-        }
+        let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        let url = request.url().to_string();
+        let sha = header(&request, "X-Uksf-Sha256").unwrap_or("").to_string();
+        let _ = request.as_reader().read_to_end(&mut Vec::new());
+        request.respond(tiny_http::Response::from_string(receipt(&url, &sha, "committed")).with_status_code(200)).unwrap();
+        url
     });
     let mut second = uploader(&root, port);
     super::super::delivery::reset();
     super::super::delivery::expect("run1", "7", 5, &super::super::format::hex(&super::super::format::sha256(b"final-seg")));
     second.tick(Instant::now());
-    handle.join().unwrap();
+    let url = handle.join().unwrap();
     let kept = super::flush_label("sealed");
+    assert!(url.contains("/run1/"), "{url}");
     assert!(kept.contains(&super::super::format::hex(&super::super::format::sha256(b"final-seg"))), "{kept}");
     assert!(!kept.contains(&super::super::format::hex(&super::super::format::sha256(b"older-seg"))), "{kept}");
     assert!(!final_path.exists());
-    assert!(!older_path.exists());
+    assert_eq!(fs::read(&older_path).unwrap(), b"older-seg");
 }

@@ -26,6 +26,38 @@ fn bare_200_without_a_receipt_is_unconfirmed() {
 }
 
 #[test]
+fn bare_201_is_unconfirmed_without_retry() {
+    let (url, count, stop) = responding(|_, _| (201, String::new()));
+    let queue = RetryQueue::saves(url, 10, Duration::from_millis(50), Duration::from_secs(120));
+    queue.start();
+    let seq = next_seq();
+    queue.enqueue(seq, r#"["persistence_save",[["key","k"]]]"#.to_string(), "2026-10-09T18:14:21.108Z".to_string());
+
+    assert!(wait_for(|| outcome(seq) == Some(Outcome::Unconfirmed), Duration::from_secs(3)));
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(count.load(AtomicOrdering::SeqCst), 1);
+    assert_ne!(outcome(seq), Some(Outcome::Delivered));
+    queue.stop();
+    stop.store(true, AtomicOrdering::SeqCst);
+}
+
+#[test]
+fn bare_204_is_unconfirmed_without_retry() {
+    let (url, count, stop) = responding(|_, _| (204, String::new()));
+    let queue = RetryQueue::saves(url, 10, Duration::from_millis(50), Duration::from_secs(120));
+    queue.start();
+    let seq = next_seq();
+    queue.enqueue(seq, r#"["persistence_save",[["key","k"]]]"#.to_string(), "2026-10-09T18:14:21.108Z".to_string());
+
+    assert!(wait_for(|| outcome(seq) == Some(Outcome::Unconfirmed), Duration::from_secs(3)));
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(count.load(AtomicOrdering::SeqCst), 1);
+    assert_ne!(outcome(seq), Some(Outcome::Delivered));
+    queue.stop();
+    stop.store(true, AtomicOrdering::SeqCst);
+}
+
+#[test]
 fn a_receipt_with_the_wrong_hash_is_unconfirmed() {
     let (url, count, stop) = responding(|request, _| {
         let save_id = header(request, "X-Save-Id");

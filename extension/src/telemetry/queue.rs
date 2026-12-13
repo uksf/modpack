@@ -33,8 +33,22 @@ pub fn list_jobs(slot_dir: &Path) -> io::Result<Vec<Job>> {
             walk_launch(&mut jobs, &entry.path())?;
         }
     }
-    jobs.sort_by(|left, right| left.modified.cmp(&right.modified).then_with(|| left.path.cmp(&right.path)));
+    sort_jobs(&mut jobs);
     Ok(jobs)
+}
+
+pub fn list_launch(launch_dir: &Path) -> io::Result<Vec<Job>> {
+    let mut jobs = Vec::new();
+    if super::disk::absent(launch_dir)? {
+        return Ok(jobs);
+    }
+    walk_launch(&mut jobs, launch_dir)?;
+    sort_jobs(&mut jobs);
+    Ok(jobs)
+}
+
+fn sort_jobs(jobs: &mut [Job]) {
+    jobs.sort_by(|left, right| left.modified.cmp(&right.modified).then_with(|| left.path.cmp(&right.path)));
 }
 
 fn walk_launch(jobs: &mut Vec<Job>, launch_dir: &Path) -> io::Result<()> {

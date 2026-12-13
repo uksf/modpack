@@ -69,7 +69,7 @@ fn a_segment_scan_error_does_not_start_at_one() {
     let root = temp("scan");
     let file = root.join("not-a-dir");
     fs::write(&file, b"x").unwrap();
-    assert!(super::segno::allocate(&file, "run", "1").is_err());
+    assert!(super::segno::allocate(&file, None, "run", "1").is_err());
     assert!(!root.join("000001.open").exists());
 }
 

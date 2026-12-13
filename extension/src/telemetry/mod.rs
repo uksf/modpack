@@ -68,6 +68,14 @@ mod proof_upload_tests;
 #[path = "parse_stamp_tests.rs"]
 mod parse_stamp_tests;
 
+#[cfg(test)]
+#[path = "ownership_tests.rs"]
+mod ownership_tests;
+
+#[cfg(test)]
+#[path = "midnight_tests.rs"]
+mod midnight_tests;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
