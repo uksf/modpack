@@ -23,6 +23,7 @@ params [["_mode", "finish", [""]]];
 
 if (_mode isEqualTo "enter") exitWith {
     if (GVAR(goal) isNotEqualTo "shutdown" || {GVAR(saveSkipped)}) exitWith {};
+    GVAR(savingSent) = true;
     ["shutdown_saving"] call EFUNC(api,sendEvent);
     diag_log text "[LC] event shutdown_saving";
 };
@@ -31,16 +32,26 @@ if (GVAR(commandStarted)) exitWith {};
 GVAR(commandStarted) = true;
 
 if (GVAR(goal) isEqualTo "shutdown") exitWith {
+    private _remaining = 0;
+    if (!isNil QGVAR(phaseDeadlineAt)) then {
+        _remaining = (GVAR(phaseDeadlineAt) - diag_tickTime) max 0;
+    };
+    private _endedBudget = _remaining min 10;
+    _remaining = (_remaining - _endedBudget) max 0;
+    private _stoppingBudget = _remaining min 5;
+    diag_log text format ["[LC] closing budget %1 %2", _endedBudget, _stoppingBudget];
     private _seq = [] call EFUNC(api,sendMissionEnded);
     diag_log text "[LC] event mission_ended";
-    [_seq, 10, {
+    [_seq, _endedBudget, {
+        params ["", "_stoppingBudget"];
         private _stopping = ["shutdown_stopping", createHashMapFromArray [["saveOutcome", GVAR(saveOutcome)]]] call EFUNC(api,sendEvent);
         diag_log text format ["[LC] event shutdown_stopping %1", GVAR(saveOutcome)];
-        [_stopping, 5, {
-            diag_log text "[LC] command #shutdown";
+        [_stopping, _stoppingBudget, {
+            GVAR(shutdownAt) = diag_tickTime;
+            diag_log text format ["[LC] command #shutdown %1", GVAR(shutdownAt)];
             SERVER_COMMAND serverCommand "#shutdown";
         }] call EFUNC(api,whenSent);
-    }] call EFUNC(api,whenSent);
+    }, _stoppingBudget] call EFUNC(api,whenSent);
 };
 
 if (GVAR(goal) isEqualTo "restart") then {

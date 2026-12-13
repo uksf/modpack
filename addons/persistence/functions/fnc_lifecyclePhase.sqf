@@ -37,8 +37,26 @@ if (_phase isEqualTo "capture") exitWith {
     };
     call FUNC(snapshotPlayers);
     GVAR(staged) = false;
+    GVAR(captureResolved) = false;
+    GVAR(stagedPayload) = nil;
+    private _resolveAt = diag_tickTime + (_deadline max 0.1);
+    [{
+        params ["_args", "_idPFH"];
+        if (GVAR(captureResolved)) exitWith {
+            [_idPFH] call CBA_fnc_removePerFrameHandler;
+        };
+        if (diag_tickTime < (_args select 0)) exitWith {};
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+        if (GVAR(captureResolved)) exitWith {};
+        GVAR(captureResolved) = true;
+        GVAR(staged) = false;
+        [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
+        ["capture", "failed", ""] call FUNC(lifecycleDelivered);
+    }, 0.2, [_resolveAt]] call CBA_fnc_addPerFrameHandler;
     [{
         params ["_seq", "_callbackArgs", "_skipped"];
+        if (GVAR(captureResolved)) exitWith {};
+        GVAR(captureResolved) = true;
         if ((missionNamespace getVariable [QEGVAR(lifecycle,phase), ""]) isNotEqualTo "capture") exitWith {
             GVAR(staged) = false;
         };
@@ -47,6 +65,7 @@ if (_phase isEqualTo "capture") exitWith {
             [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
             ["capture", "failed", ""] call FUNC(lifecycleDelivered);
         };
+        GVAR(stagedPayload) = [false] call FUNC(sessionPayload);
         GVAR(staged) = true;
         ["capture", "done", ""] call FUNC(lifecycleDelivered);
     }, []] call FUNC(shutdownSave);
@@ -63,12 +82,19 @@ if (_phase isEqualTo "shutdown") exitWith {
         };
         ["shutdown", "failed", "unsent"] call FUNC(lifecycleDelivered);
     };
+    GVAR(terminalSubmit) = true;
     private _seq = [false] call FUNC(saveData);
+    GVAR(terminalSubmit) = false;
     if (_seq > 0) then {
         [QEGVAR(lifecycle,saveSubmitted)] call CBA_fnc_serverEvent;
     };
-    [_seq, 120, {
+    private _deliveryBudget = 120;
+    if (!isNil QEGVAR(lifecycle,phaseDeadlineAt)) then {
+        _deliveryBudget = (EGVAR(lifecycle,phaseDeadlineAt) - diag_tickTime) max 0;
+    };
+    [_seq, _deliveryBudget, {
         params ["_outcome"];
+        diag_log text format ["Shutdown save outcome: %1", _outcome];
         if (_outcome isEqualTo "delivered") then {
             GVAR(missionSaved) = true;
             ["shutdown", "done", "delivered"] call FUNC(lifecycleDelivered);

@@ -64,19 +64,22 @@ uksf_dev_resultPosted = true;
         private _kicked = uksf_lifecycle_kicked;
         ["kick-when-both-release", _kicked isEqualTo ["uidA"], str _kicked] call _fnc_set;
 
-        uksf_telemetry_drainPending = [9];
-        uksf_telemetry_drainSealed = [];
+        uksf_telemetry_drainRoster = [[9, "uidA", "player", 2]];
+        uksf_telemetry_drainReceipts = [];
+        uksf_telemetry_drainFailedIds = [];
+        uksf_telemetry_drainReported = false;
         uksf_telemetry_drainFailed = false;
         uksf_telemetry_readySent = [];
-        uksf_telemetry_admitState = createHashMapFromArray [[9, [2, false, "", false, false, false, -1, false, diag_tickTime]]];
         [9, "sealed", "{""status"":""committed"",""sha256"":""abc""}", 0] call uksf_telemetry_fnc_lifecycleSeal;
         private _names = uksf_lifecycle_ready getOrDefault ["uidA", []];
         ["seal-receipt-playerReady", "telemetry" in _names, str _names] call _fnc_set;
 
-        uksf_telemetry_drainPending = [8];
-        uksf_telemetry_drainSealed = [];
+        uksf_telemetry_drainRoster = [[8, "uidB", "player", 3]];
+        uksf_telemetry_drainReceipts = [];
+        uksf_telemetry_drainFailedIds = [];
+        uksf_telemetry_drainReported = false;
         uksf_telemetry_drainFailed = false;
-        uksf_telemetry_admitState = createHashMapFromArray [[8, [3, false, "", false, false, false, -1, false, diag_tickTime]]];
+        uksf_telemetry_readySent = [];
         [8, "sealed", "", 0] call uksf_telemetry_fnc_lifecycleSeal;
         ["seal-empty-scan-failed", uksf_telemetry_drainFailed, str uksf_telemetry_drainFailed] call _fnc_set;
     } else {

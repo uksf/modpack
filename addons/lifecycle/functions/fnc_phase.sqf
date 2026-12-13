@@ -126,25 +126,32 @@ if (_mode isEqualTo "drain") then {
 if (_mode isEqualTo "shutdown") then {
     ["enter"] call FUNC(command);
 };
+GVAR(phaseStartedAt) = diag_tickTime;
+GVAR(phaseDeadlineAt) = diag_tickTime + _deadline;
 diag_log text format ["[LC] phase %1 %2 %3 %4 %5", _mode, GVAR(runId), GVAR(goal), _deadline, _hold];
 [QGVAR(phase), [_mode, GVAR(runId), GVAR(goal), _deadline, _hold, +GVAR(members)]] call CBA_fnc_globalEvent;
 
 [{
-    params ["_phase", "_token"];
-    if (GVAR(phase) isNotEqualTo _phase || {GVAR(phaseToken) isNotEqualTo _token}) exitWith {};
+    params ["_args", "_idPFH"];
+    _args params ["_phase", "_token", "_deadlineAt"];
+    if (GVAR(phase) isNotEqualTo _phase || {GVAR(phaseToken) isNotEqualTo _token}) exitWith {
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+    };
+    if (diag_tickTime < _deadlineAt) exitWith {};
+    [_idPFH] call CBA_fnc_removePerFrameHandler;
     {
         private _bucket = GVAR(reports) getOrDefault [_phase, createHashMap];
         if !(_x in keys _bucket) then {
             _bucket set [_x, ["failed", "timeout"]];
             GVAR(reports) set [_phase, _bucket];
+            if (_phase isEqualTo "shutdown" && {_x isEqualTo "persistence"} && {GVAR(saveOutcome) isEqualTo ""}) then {
+                GVAR(saveOutcome) = "timeout";
+            };
             diag_log text format ["[LC] report %1 %2 failed timeout", _x, _phase];
         };
     } forEach GVAR(participants);
-    if (_phase isEqualTo "drain") exitWith {
-        ["advance"] call FUNC(phase);
-    };
     ["advance"] call FUNC(phase);
-}, [_mode, _token], _deadline] call CBA_fnc_waitAndExecute;
+}, 0.1, [_mode, _token, GVAR(phaseDeadlineAt)]] call CBA_fnc_addPerFrameHandler;
 
 if (_mode isNotEqualTo "drain" && {GVAR(phase) isEqualTo _mode} && {[_mode] call _fnc_allReported}) then {
     ["advance"] call FUNC(phase);

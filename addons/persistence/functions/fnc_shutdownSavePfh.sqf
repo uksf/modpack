@@ -75,6 +75,7 @@ INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,co
     if (!_capReached && {_markers isNotEqualTo [] || {GVAR(saveObjectQueue) isNotEqualTo []}}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
+    if (missionNamespace getVariable [QGVAR(omitCallback), false]) exitWith {};
     if (_capReached) then {
         WARNING_3("Shutdown save capture cap of %1 s reached: %2 objects and %3 markers not captured, publishing nothing",CAPTURE_CAP,count GVAR(saveObjectQueue),count _markers);
         GVAR(saveObjectQueue) = [];

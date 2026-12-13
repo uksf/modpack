@@ -43,7 +43,19 @@ private _fnc_readyFor = {
 if (_mode isEqualTo "begin") exitWith {
     GVAR(hold) = _args;
     if (GVAR(goal) isEqualTo "shutdown" && {_args > 0}) then {
-        [{["hold"] call FUNC(drain)}, [], _args] call CBA_fnc_waitAndExecute;
+        GVAR(drainGen) = (missionNamespace getVariable [QGVAR(drainGen), 0]) + 1;
+        private _gen = GVAR(drainGen);
+        private _releaseAt = diag_tickTime + _args;
+        [{
+            params ["_args", "_idPFH"];
+            _args params ["_releaseAt", "_gen"];
+            if (GVAR(drainGen) isNotEqualTo _gen || {GVAR(phase) isNotEqualTo "drain"}) exitWith {
+                [_idPFH] call CBA_fnc_removePerFrameHandler;
+            };
+            if (diag_tickTime < _releaseAt) exitWith {};
+            [_idPFH] call CBA_fnc_removePerFrameHandler;
+            ["hold"] call FUNC(drain);
+        }, 0.1, [_releaseAt, _gen]] call CBA_fnc_addPerFrameHandler;
     };
     ["check"] call FUNC(drain);
 };

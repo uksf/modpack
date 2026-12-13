@@ -42,9 +42,11 @@ diag_log format ["[UKSF telemetry] seal begin producer %1 tick %2", _producerId,
     private _flushState = "notRequested";
 
     private _hold = missionNamespace getVariable [QGVAR(phaseHold), 0];
-    if (_sealStatus == "sealed" && {_role == "client"} && {_hold > 0}) then {
+    private _flushUntil = missionNamespace getVariable [QGVAR(flushUntil), 0];
+    private _flushing = _flushUntil > 0 || {_role == "client" && {_hold > 0}};
+    if (_sealStatus == "sealed" && {_flushing}) then {
         if (_flushDeadline == 0) then {
-            _flushDeadline = diag_tickTime + _hold;
+            _flushDeadline = if (_flushUntil > 0) then {_flushUntil} else {diag_tickTime + _hold};
             _args set [3, _flushDeadline];
         };
         private _remaining = (0 max ((_flushDeadline - diag_tickTime) * 1000)) toFixed 0;
@@ -58,6 +60,7 @@ diag_log format ["[UKSF telemetry] seal begin producer %1 tick %2", _producerId,
     if (_sealStatus != "sealed" && {_sealStatus != "error"}) then {
         _sealStatus = "timeout";
     };
+    if (_flushUntil > 0 && {_sealStatus == "sealed"} && {_flushState isEqualTo ""} && {diag_tickTime < _flushDeadline}) exitWith {};
     if (_role == "client" && {_sealStatus == "sealed"} && {_flushState isEqualTo ""} && {diag_tickTime < _flushDeadline}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
