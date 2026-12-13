@@ -50,9 +50,17 @@ impl Session {
         let scope = if role == "client" { &slot_dir } else { &launch_dir };
         let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
         if role == "client" {
-            super::retain::remove_expired(root, Some(&dir), std::time::SystemTime::now())?;
+            if let Err(error) = super::retain::remove_expired(root, Some(&dir), std::time::SystemTime::now()) {
+                log::warn!("client spool cleanup failed: {error}");
+            }
+            let mut dirs = Vec::new();
+            super::retain::collect_producer_dirs(root, 2, &mut dirs)?;
+            for producer in dirs {
+                disk::seal_leftovers(&producer)?;
+            }
+        } else {
+            disk::seal_leftovers(scope)?;
         }
-        disk::seal_leftovers(scope)?;
         disk::ensure_dir(&dir)?;
         if role == "client" {
             super::retain::retire_released(&slot_dir, &dir)?;
@@ -94,6 +102,15 @@ impl Session {
 
     pub fn slot_dir(&self) -> &Path {
         &self.slot_dir
+    }
+
+    pub(super) fn capacity_bytes(&self) -> io::Result<u64> {
+        if self.role != "client" {
+            return disk::tree_bytes(&self.cap_dir);
+        }
+        let mut dirs = Vec::new();
+        super::retain::collect_producer_dirs(&self.cap_dir, 2, &mut dirs).map_err(disk::as_inventory)?;
+        dirs.iter().try_fold(0_u64, |total, dir| Ok(total.saturating_add(disk::tree_bytes(dir)?)))
     }
 
     pub(super) fn scan_launch(&self) -> Option<&str> {

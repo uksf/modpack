@@ -12,22 +12,38 @@ pub fn remove_expired(root: &Path, keep: Option<&Path>, now: SystemTime) -> io::
         if keep.is_some_and(|path| same_dir(path, &dir)) {
             continue;
         }
-        let mut newest = None;
-        for entry in fs::read_dir(&dir)? {
-            let entry = entry?;
-            if entry.file_type()?.is_file() {
-                let modified = entry.metadata()?.modified()?;
-                newest = Some(newest.map_or(modified, |previous: SystemTime| previous.max(modified)));
-            }
+        if let Err(error) = expire_folder(&dir, now) && error.kind() != io::ErrorKind::NotFound {
+            log::warn!("client spool cleanup failed for {}: {error}", dir.display());
         }
-        if newest.is_some_and(|modified| now.duration_since(modified).unwrap_or_default() >= AGE) {
-            fs::remove_dir_all(&dir)?;
-            if let Some(run) = dir.parent() {
-                match fs::remove_dir(run) {
-                    Ok(()) => {},
-                    Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty || error.kind() == io::ErrorKind::NotFound => {},
-                    Err(error) => return Err(error),
-                }
+    }
+    Ok(())
+}
+
+fn expire_folder(dir: &Path, now: SystemTime) -> io::Result<()> {
+    let mut newest = None;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if metadata.is_file() {
+            let modified = metadata.modified()?;
+            newest = Some(newest.map_or(modified, |previous: SystemTime| previous.max(modified)));
+        }
+    }
+    let modified = match newest {
+        Some(modified) => modified,
+        None => fs::metadata(dir)?.modified()?,
+    };
+    if now.duration_since(modified).unwrap_or_default() >= AGE {
+        fs::remove_dir_all(dir)?;
+        if let Some(run) = dir.parent() {
+            match fs::remove_dir(run) {
+                Ok(()) => {},
+                Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty || error.kind() == io::ErrorKind::NotFound => {},
+                Err(error) => return Err(error),
             }
         }
     }
@@ -78,7 +94,7 @@ fn same_dir(left: &Path, right: &Path) -> bool {
     }
 }
 
-fn collect_producer_dirs(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) -> io::Result<()> {
+pub(super) fn collect_producer_dirs(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) -> io::Result<()> {
     if super::disk::absent(dir)? {
         return Ok(());
     }
