@@ -87,6 +87,26 @@ fn current_client_producer_is_not_expired() {
 }
 
 #[test]
+fn client_start_removes_expired_producers_before_recovery() {
+    let root = temp("start");
+    let old = file(&root, "old", "1", Duration::from_secs(4 * 86400));
+    let slot = identity::for_role("client").unwrap();
+    let session = super::super::spool::Session::open(&root, &slot, "new", "2", "client", super::super::spool::Limits::for_role("client")).unwrap();
+    assert!(!old.exists());
+    assert!(!root.join("old").exists());
+    session.seal().unwrap();
+}
+
+#[test]
+fn client_segment_scan_reads_the_direct_producer_directory() {
+    let root = temp("segment-scan");
+    let dir = root.join("run").join("7");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("000004.seg.gz"), b"old").unwrap();
+    assert_eq!(super::super::segno::peek(&root, None, "run", "7").unwrap(), 5);
+}
+
+#[test]
 fn host_never_quarantines_old_segments() {
     let root = temp("host");
     let slot = Slot { server: "srv".into(), slot: "dedi".into(), launch: "launch".into() };

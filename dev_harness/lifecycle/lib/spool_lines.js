@@ -73,7 +73,7 @@ function producerDirs(root) {
   const collect = (base) => {
     for (const run of dirs(base)) {
       for (const producer of dirs(run)) {
-        if (/^(0|-?[1-9]\d*)$/.test(path.basename(producer))) found.push(producer);
+        if (fs.readdirSync(producer).some(name => name.endsWith('.seg.gz'))) found.push(producer);
       }
     }
   };

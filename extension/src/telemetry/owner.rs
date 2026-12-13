@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use super::lock::SlotLock;
@@ -15,28 +15,33 @@ struct Held {
 }
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
-static ACTIVE: Mutex<Option<PathBuf>> = Mutex::new(None);
+static ACTIVE: Mutex<Option<(u64, PathBuf)>> = Mutex::new(None);
+static NEXT_ACTIVE: AtomicU64 = AtomicU64::new(1);
 static GATE: Mutex<Gate> = Mutex::new(Gate { stop: true, busy: false });
 static BOUND: AtomicBool = AtomicBool::new(false);
 
-pub struct Active;
+pub struct Active(u64);
 
 impl Active {
     pub fn hold(dir: &Path) -> Self {
-        *lock(&ACTIVE) = Some(dir.to_path_buf());
-        Active
+        let id = NEXT_ACTIVE.fetch_add(1, Ordering::Relaxed);
+        *lock(&ACTIVE) = Some((id, dir.to_path_buf()));
+        Active(id)
     }
 }
 
 impl Drop for Active {
     fn drop(&mut self) {
-        *lock(&ACTIVE) = None;
+        let mut active = lock(&ACTIVE);
+        if active.as_ref().is_some_and(|(id, _)| *id == self.0) {
+            *active = None;
+        }
     }
 }
 
 pub fn with_active<T>(action: impl FnOnce(Option<&Path>) -> T) -> T {
     let active = lock(&ACTIVE);
-    action(active.as_deref())
+    action(active.as_ref().map(|(_, path)| path.as_path()))
 }
 
 pub fn owns(slot_dir: &Path) -> bool {

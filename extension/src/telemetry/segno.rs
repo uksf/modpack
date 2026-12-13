@@ -54,21 +54,7 @@ fn scan_wire(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -
     if let Some(name) = launch {
         return scan_producer(&slot_dir.join(name).join(run).join(producer));
     }
-    let mut max = 0_u32;
-    let entries = match fs::read_dir(slot_dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
-        Err(error) => return Err(error),
-    };
-    for entry in entries {
-        let entry = entry?;
-        if !entry.file_type()?.is_dir() {
-            continue;
-        }
-        let dir = entry.path().join(run).join(producer);
-        max = max.max(scan_producer(&dir)?);
-    }
-    Ok(max)
+    scan_producer(&slot_dir.join(run).join(producer))
 }
 
 fn scan_producer(dir: &Path) -> io::Result<u32> {
