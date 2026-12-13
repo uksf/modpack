@@ -18,9 +18,10 @@ function startSaveProxy({ listen, target, mode, receiptFile, requestFile }) {
         body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body,
       });
       const upBody = Buffer.from(await upstream.arrayBuffer());
-      const save = req.headers['x-uksf-protocol'] === '3' && body.includes('persistence_save');
+      const anySave = body.includes('persistence_save');
+      const save = req.headers['x-uksf-protocol'] === '3' && anySave;
       if (save) fs.appendFileSync(receiptFile, `${upBody.toString('utf8')}\n`);
-      if (save && requestFile) fs.appendFileSync(requestFile, `${JSON.stringify(body.toString('utf8'))}\n`);
+      if (anySave && requestFile) fs.appendFileSync(requestFile, `${JSON.stringify(body.toString('utf8'))}\n`);
       if (save && mode === 'stub') {
         res.writeHead(200);
         res.end();
