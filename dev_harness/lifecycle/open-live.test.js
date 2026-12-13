@@ -1,0 +1,34 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { SCENARIOS } = require('./scenarios-open');
+
+test('open-live waits for the client seal after the server begins sealing', async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-open-live-'));
+  const rpt = path.join(out, 'player.rpt');
+  fs.writeFileSync(rpt, 'client connected\n');
+  const checks = [];
+  const server = {
+    text: () => '[LC-OPEN] old-event-clear\n[UKSF telemetry] seal begin\n',
+    has: () => true,
+    lines: () => ['[UKSF telemetry] seal begin'],
+    waitFor: async () => ['match', 'unconfirmed'],
+  };
+  const run = {
+    player: { rpt },
+    logs: { server },
+    stop: async () => {},
+    check: (name, pass) => checks.push({ name, pass }),
+    headlessClientPids: () => [],
+  };
+  const timer = setTimeout(() => fs.appendFileSync(rpt, '[UKSF telemetry] seal begin\n'), 100);
+  try {
+    await SCENARIOS['open-live'].run(run, { out, saveReceiptFile: path.join(out, 'receipt') });
+    assert.equal(checks.find(check => check.name === 'seal starts on phase drain').pass, true);
+  } finally {
+    clearTimeout(timer);
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
