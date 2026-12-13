@@ -13,20 +13,26 @@ function body(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-function conditionBefore(source, marker) {
-  const at = source.indexOf(marker);
-  assert.ok(at >= 0, `missing ${marker}`);
-  const start = source.lastIndexOf('if (', at);
-  assert.ok(start >= 0, `no if before ${marker}`);
-  let depth = 0;
-  for (let i = start + 3; i < at; i += 1) {
-    if (source[i] === '(') depth += 1;
-    if (source[i] === ')') {
-      depth -= 1;
-      if (depth === 0) return source.slice(start + 4, i);
+function conditions(source, marker) {
+  const stop = source.indexOf(marker);
+  assert.ok(stop >= 0, `missing ${marker}`);
+  const found = [];
+  let at = source.indexOf('if (');
+  while (at >= 0 && at < stop) {
+    let depth = 0;
+    for (let i = at + 3; i < stop; i += 1) {
+      if (source[i] === '(') depth += 1;
+      if (source[i] === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          found.push({ expr: source.slice(at + 4, i), then: source.slice(i + 1, source.indexOf('};', i)).trim() });
+          break;
+        }
+      }
     }
+    at = source.indexOf('if (', at + 4);
   }
-  throw new Error(`unclosed if before ${marker}`);
+  return found;
 }
 
 function splitAnd(expr) {
@@ -47,13 +53,12 @@ function splitAnd(expr) {
 
 function atom(expr, env) {
   const text = expr.trim().replace(/^\{|\}$/g, '').trim();
-  if (text === '_role == "client"') return env.role === 'client';
-  if (text === '_sealStatus == "sealed"') return env.sealStatus === 'sealed';
-  if (text === '_sealStatus != "sealed"') return env.sealStatus !== 'sealed';
-  if (text === '_flushState != "acked"') return env.flushState !== 'acked';
-  if (text === '_flushState isEqualTo ""') return env.flushState === '';
-  if (text === 'diag_tickTime >= _flushDeadline') return env.now >= env.deadline;
-  if (text === 'diag_tickTime < _flushDeadline') return env.now < env.deadline;
+  if (text === '_sealStatus isEqualTo "sealed"') return env.sealStatus === 'sealed';
+  if (text === '_sealStatus isNotEqualTo "sealed"') return env.sealStatus !== 'sealed';
+  if (text === '_sealStatus isNotEqualTo "error"') return env.sealStatus !== 'error';
+  if (text === '_flushing') return env.flushing;
+  if (text === '_rawFlush isEqualTo ""') return env.response === '';
+  if (text === 'diag_tickTime < _flushDeadline') return env.now < env.flushDeadline;
   if (text === 'diag_tickTime < _deadline') return env.now < env.deadline;
   throw new Error(`unhandled seal condition: ${text}`);
 }
@@ -63,30 +68,34 @@ function decide(expr, env) {
 }
 
 function tick(source, env) {
-  let flushState = 'notRequested';
-  if (env.sealStatus === 'sealed' && env.role === 'client') {
-    flushState = env.response;
-    const timeout = conditionBefore(source, '_flushState = "timeout"');
-    if (decide(timeout, { ...env, flushState })) flushState = 'timeout';
+  const state = { ...env, response: env.sealStatus === 'sealed' && env.flushing ? env.response : '' };
+  for (const { expr, then } of conditions(source, 'call CBA_fnc_removePerFrameHandler')) {
+    if (!expr.includes('_sealStatus')) continue;
+    if (!decide(expr, state)) continue;
+    if (then.startsWith('exitWith')) return { waiting: true, sealStatus: state.sealStatus, flush: state.response };
+    if (then.includes('_sealStatus = "timeout";')) state.sealStatus = 'timeout';
   }
-  const wait = conditionBefore(source, 'call CBA_fnc_removePerFrameHandler');
-  return { flushState, waiting: decide(wait, { ...env, flushState }) };
+  return { waiting: false, sealStatus: state.sealStatus, flush: state.response };
 }
 
-test('seal forwards the flush receipt and times out only an empty response', () => {
-  const source = read('fnc_seal.sqf');
-  const committed = tick(source, { response: 'committed', now: 100, deadline: 10, role: 'client', sealStatus: 'sealed' });
-  assert.equal(committed.flushState, 'committed');
-  assert.equal(committed.waiting, false);
-  const duplicate = tick(source, { response: 'duplicate', now: 100, deadline: 10, role: 'client', sealStatus: 'sealed' });
-  assert.equal(duplicate.flushState, 'duplicate');
-  assert.equal(duplicate.waiting, false);
-  const early = tick(source, { response: '', now: 5, deadline: 10, role: 'client', sealStatus: 'sealed' });
-  assert.equal(early.flushState, '');
-  assert.equal(early.waiting, true);
-  const late = tick(source, { response: '', now: 11, deadline: 10, role: 'client', sealStatus: 'sealed' });
-  assert.equal(late.flushState, 'timeout');
-  assert.equal(late.waiting, false);
+const committed = '["committed","5e04","run-server","7",1]';
+
+test('seal forwards the flush receipt and stops waiting without one only at the flush deadline', () => {
+  const source = body(read('fnc_seal.sqf'));
+  assert.match(source, /private _flushState = \[_rawFlush\] call FUNC\(receipt\);/);
+  const base = { sealStatus: 'sealed', flushing: true, deadline: 10, flushDeadline: 20 };
+  assert.deepEqual(tick(source, { ...base, response: committed, now: 5 }), { waiting: false, sealStatus: 'sealed', flush: committed });
+  assert.deepEqual(tick(source, { ...base, response: '', now: 15 }), { waiting: true, sealStatus: 'sealed', flush: '' });
+  assert.deepEqual(tick(source, { ...base, response: '', now: 21 }), { waiting: false, sealStatus: 'sealed', flush: '' });
+  assert.deepEqual(tick(source, { ...base, flushing: false, response: committed, now: 5 }), { waiting: false, sealStatus: 'sealed', flush: '' });
+});
+
+test('an unsealed writer waits until the seal deadline, then reports timeout, and a terminal error reports at once', () => {
+  const source = body(read('fnc_seal.sqf'));
+  const base = { flushing: true, deadline: 10, flushDeadline: 20, response: committed };
+  assert.deepEqual(tick(source, { ...base, sealStatus: 'sealing', now: 5 }), { waiting: true, sealStatus: 'sealing', flush: '' });
+  assert.deepEqual(tick(source, { ...base, sealStatus: 'sealing', now: 11 }), { waiting: false, sealStatus: 'timeout', flush: '' });
+  assert.deepEqual(tick(source, { ...base, sealStatus: 'error', now: 5 }), { waiting: false, sealStatus: 'error', flush: '' });
 });
 
 function fresh(server) {

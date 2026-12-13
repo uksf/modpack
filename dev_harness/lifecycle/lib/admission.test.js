@@ -113,7 +113,7 @@ test('a terminal seal error is reported before the deadline and not replaced by 
   const source = body('fnc_seal.sqf')
   const wait = source.indexOf('diag_tickTime < _deadline')
   const guard = source.slice(Math.max(0, wait - 180), wait)
-  assert.equal(guard.includes('_sealStatus != "error"'), true)
+  assert.equal(guard.includes('_sealStatus isNotEqualTo "error"'), true)
   assert.equal(source.includes('_sealReply'), false)
   const warning = source.indexOf('[_warning] call FUNC(captureLimit)')
   assert.ok(warning >= 0 && warning < wait, 'drained warning must be logged before seal keeps waiting')
