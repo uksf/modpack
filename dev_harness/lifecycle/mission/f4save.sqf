@@ -1,5 +1,6 @@
 if (!isServer) exitWith {};
 
+diag_log text "[LC-SAVE] start";
 lc_terminalValue = "before-capture";
 ["lc_terminal", {lc_terminalValue}, {}] call uksf_persistence_fnc_registerSerializer;
 
@@ -8,7 +9,8 @@ lc_fnc_saveRecord = {
 };
 
 [] spawn {
-    waitUntil { !isNil "uksf_persistence_playerUids" && {!isNil "uksf_persistence_dataNamespace"} && {missionNamespace getVariable ["uksf_persistence_loaded", false]} };
+    waitUntil { !isNil "uksf_persistence_dataNamespace" && {missionNamespace getVariable ["uksf_persistence_loaded", false]} };
+    if (isNil "uksf_persistence_playerUids") then {uksf_persistence_playerUids = []};
     uksf_persistence_playerUids pushBackUnique "storeduid00000001";
     uksf_persistence_dataNamespace setVariable ["storeduid00000001", call lc_fnc_saveRecord];
     diag_log text "[LC-SAVE] stored storeduid00000001";
