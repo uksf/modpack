@@ -47,7 +47,7 @@ if (GVAR(goal) isEqualTo "shutdown") exitWith {
     diag_log text format ["[LC] closing budget %1", _endedBudget];
     private _seq = [] call EFUNC(api,sendMissionEnded);
     diag_log text "[LC] event mission_ended";
-    if (_endedBudget < 0.5) then {
+    if (_endedBudget <= 0) then {
         diag_log text "[LC] closing nowait mission_ended";
     };
     [_seq, _endedBudget, {
@@ -59,7 +59,7 @@ if (GVAR(goal) isEqualTo "shutdown") exitWith {
         private _stoppingBudget = _left min 5;
         private _stopping = ["shutdown_stopping", createHashMapFromArray [["saveOutcome", GVAR(saveOutcome)]]] call EFUNC(api,sendEvent);
         diag_log text format ["[LC] event shutdown_stopping %1", GVAR(saveOutcome)];
-        if (_stoppingBudget < 0.5) then {
+        if (_stoppingBudget <= 0) then {
             diag_log text "[LC] closing nowait shutdown_stopping";
         };
         [_stopping, _stoppingBudget, {

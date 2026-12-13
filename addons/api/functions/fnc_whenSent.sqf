@@ -32,20 +32,30 @@ private _end = diag_tickTime + _timeout;
 if (_deadlineAt >= 0) then {
     _end = _end min _deadlineAt;
 };
-if (_timeout <= 0 || {diag_tickTime >= _end} || {_end - diag_tickTime < 0.5}) exitWith {
+if (_timeout <= 0 || {diag_tickTime >= _end}) exitWith {
     ["timeout", _callbackArgs] call _callback;
 };
 
 [{
     params ["_args", "_idPFH"];
-    _args params ["_seq", "_deadline", "_callback", "_callbackArgs"];
+    _args params ["_seq", "_deadline", "_callback", "_callbackArgs", "_nextPoll"];
+
+    private _now = diag_tickTime;
+    if (_now >= _deadline) exitWith {
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+        ["timeout", _callbackArgs] call _callback;
+    };
+    if (_now < _nextPoll) exitWith {};
 
     private _outcome = ("uksf" callExtension ["delivered", [_seq toFixed 0]])#0;
-    if (_outcome == "pending" && {diag_tickTime < _deadline}) exitWith {};
-    if (_outcome == "pending" || {diag_tickTime >= _deadline}) then {
+    _now = diag_tickTime;
+    if (_now >= _deadline) then {
         _outcome = "timeout";
+    };
+    if (_outcome isEqualTo "pending") exitWith {
+        _args set [4, (_now + 0.5) min _deadline];
     };
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
     [_outcome, _callbackArgs] call _callback;
-}, 0.5, [_seq, _end, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;
+}, 0, [_seq, _end, _callback, _callbackArgs, (diag_tickTime + 0.5) min _end]] call CBA_fnc_addPerFrameHandler;

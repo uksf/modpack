@@ -111,4 +111,5 @@ if (!isServer) exitWith {};
     ] select {!(_x in keys _checks)});
     private _failed = keys _checks select {!((_checks get _x)#0)};
     diag_log text format ["[LC-TEST] DONE %1 %2", count _failed, _failed joinString ","];
+    ["finish"] call uksf_lifecycle_fnc_command;
 };

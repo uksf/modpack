@@ -106,15 +106,15 @@ function newestRpt(dir, since) {
       await new Promise(r => setTimeout(r, 2000));
       rpt = newestRpt(paths.profiles, started) || newestRpt(path.join(paths.profiles, 'l5'), started) || newestRpt(paths.server, started);
       text = rpt && fs.existsSync(rpt) ? fs.readFileSync(rpt, 'latin1') : '';
-      if (/\[LC-TEST\] DONE/.test(text) || /\[LC\] command #shutdown/.test(text)) break;
+      if (/\[LC\] command #shutdown/.test(text)) break;
       if (pid && !isRunning(pid) && text) break;
     }
     if (rpt) fs.copyFileSync(rpt, path.join(out, 'server.rpt'));
-    const lines = text.split(/\r?\n/).filter(line => /\[LC-TEST\]|\[LC\] closing nowait|\[LC\] delivery nowait|\[LC\] report late|\[LC\] event saveSkipped/.test(line));
+    const lines = text.split(/\r?\n/).filter(line => /\[LC-TEST\]|\[LC\] closing|\[LC\] event (saveSkipped|mission_ended|shutdown_stopping)|\[LC\] command #shutdown|\[LC\] delivery nowait|\[LC\] report late/.test(line));
     fs.writeFileSync(path.join(out, 'checks.txt'), lines.join('\n'));
     console.log(lines.join('\n'));
     console.log(`rpt ${rpt || 'none'} lines ${lines.length}`);
-    const failed = /\[LC-TEST\] DONE (?!0 )/.test(text) || !/\[LC-TEST\] DONE/.test(text);
+    const failed = /\[LC-TEST\] DONE (?!0 )/.test(text) || !/\[LC-TEST\] DONE/.test(text) || !/\[LC\] command #shutdown/.test(text);
     process.exitCode = failed ? 1 : 0;
   } finally {
     if (pid && isRunning(pid)) { killPid(pid); console.log(`stopped ${pid}`); }
