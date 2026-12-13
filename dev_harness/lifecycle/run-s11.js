@@ -2,6 +2,7 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const { execFileSync, spawn } = require('child_process');
 const { acquire } = require('../client/gpulock');
+const { startFocusGuard } = require('../lib/focus-guard');
 const { settingsPath } = require('./lib/api');
 const { buildMission, isRunning, killPid, armaProcesses } = require('./lib/arma');
 const { stage } = require('./lib/scratch');
@@ -63,15 +64,17 @@ function newestRpt(dir, since) {
   });
   fs.writeFileSync(path.join(paths.configs, 's11.cfg'), config(mission.replace('.pbo', '')));
   const release = await acquire(`lifecycle s11 ${opts.label}`);
+  const focusGuard = startFocusGuard({ token: opts.label, log: path.join(out, 'focus.log') });
   const stub = await startReceipt(opts.stub, path.join(out, 'stub.log'));
   const started = Date.now();
   const child = spawn(path.join(paths.server, 'arma3server_x64.exe'), [
     `-port=${opts.port}`, `-config=${path.join(paths.configs, 's11.cfg')}`, `-cfg=${paths.perf}`,
     `-profiles=${paths.profiles}`, '-name=l5', `-apiport=${opts.apiPort}`, `-apiUrl=${stub.url}`,
     `-mod=${mods.join(';')}`, '-world=empty', '-autoInit', '-filePatching', '-limitFPS=30',
-    '-uksfTelemetryServer=s11', '-uksfTelemetrySlot=dedi', '-uksfTelemetryLaunch=s11',
+    '-uksfTelemetryServer=s11', '-uksfTelemetrySlot=dedi', '-uksfTelemetryLaunch=s11', `-runToken=${opts.label}`,
   ], { cwd: paths.server, detached: true, stdio: 'ignore' });
   const pid = child.pid;
+  focusGuard.track([pid]);
   child.unref();
   fs.writeFileSync(path.join(out, 'pid'), String(pid));
   console.log(`server ${pid} stub ${stub.url} mission ${mission} out ${out}`);
@@ -94,6 +97,7 @@ function newestRpt(dir, since) {
   } finally {
     if (pid && isRunning(pid)) { killPid(pid); console.log(`stopped ${pid}`); }
     stub.stop();
+    focusGuard.stop();
     release();
   }
 })().catch(error => { console.error(error); process.exit(1); });
