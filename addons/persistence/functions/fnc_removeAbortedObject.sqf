@@ -33,5 +33,5 @@ publicVariable QGVAR(unmarkedObjectIds);
 _allObjects deleteAt _index;
 GVAR(dataNamespace) setVariable [QGVAR(objects), _allObjects];
 if ((missionNamespace getVariable [QEGVAR(lifecycle,goal), ""]) isEqualTo "") then {
-    [false] call FUNC(saveData);
+    call FUNC(saveData);
 };

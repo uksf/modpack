@@ -5,7 +5,7 @@
 
     Description:
         Populates save queue with persistent objects, collects markers, and starts the shutdown saving PFH.
-        Calls the callback with [0, callback arguments, partial save] once the save is staged.
+        Calls the callback with [0, callback arguments] once the save is staged.
 
     Parameter(s):
         0: Callback <CODE>
@@ -15,7 +15,7 @@
         None
 
     Example:
-        [{params ["_seq", "_args", "_partial"]}, []] call uksf_persistence_fnc_shutdownSave
+        [{params ["_seq", "_args"]}, []] call uksf_persistence_fnc_shutdownSave
 */
 params ["_callback", ["_callbackArgs", []]];
 

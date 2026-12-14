@@ -23,6 +23,7 @@ GVAR(loaded) = false;
 GVAR(objectLoadDone) = false;
 GVAR(cargoPending) = 0;
 GVAR(staged) = false;
+GVAR(capturing) = false;
 GVAR(missionSaved) = false;
 
 if (isMultiplayer) then {
