@@ -168,3 +168,22 @@ fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
     server.join().unwrap();
     assert_eq!(super::telemetry_flush(Raw("500".into())), format!("[\"committed\",\"{sha}\",\"run1\",\"1\",1]"));
 }
+
+#[test]
+fn a_replaced_runtime_forgets_its_receipts_and_ignores_other_producers() {
+    let _runtime = super::runtime_lock();
+    let id = |producer: &str, seg_no| SealId { run: "run1".into(), producer: producer.into(), seg_no, sha: "abc".into() };
+    let (old, new) = (u64::MAX - 30, u64::MAX - 31);
+    delivery::bind_runtime(old, "run1", "1");
+    delivery::expect(old, id("1", 3));
+    delivery::note(id("1", 3), "old receipt");
+    assert_eq!(delivery::receipt_for(old), "old receipt");
+    delivery::bind_runtime(new, "run1", "1");
+    delivery::expect(new, id("1", 3));
+    assert_eq!(delivery::receipt_for(old), "");
+    assert_eq!(delivery::receipt_for(new), "", "a receipt from the replaced runtime settled the new one");
+    delivery::note(id("2", 3), "other producer");
+    delivery::note(id("1", 4), "later segment");
+    delivery::note(id("1", 3), "late lower segment");
+    assert_eq!(delivery::receipt_for(new), "");
+}

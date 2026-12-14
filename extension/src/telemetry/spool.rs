@@ -53,10 +53,10 @@ impl Session {
         let scope = if role == "client" { &slot_dir } else { &launch_dir };
         let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
         let numbering = super::segno::Numbering { slot_dir: slot_dir.clone(), launch: if role == "client" { None } else { Some(slot.launch.clone()) } };
-        if role == "client" {
-            if let Err(error) = super::retain::remove_expired(root, Some(&dir), std::time::SystemTime::now()) {
-                log::warn!("client spool cleanup failed: {error}");
-            }
+        if role == "client"
+            && let Err(error) = super::retain::remove_expired(root, Some(&dir), std::time::SystemTime::now())
+        {
+            log::warn!("client spool cleanup failed: {error}");
         }
         #[cfg(test)]
         super::seal_file::hold_recovery(scope);
