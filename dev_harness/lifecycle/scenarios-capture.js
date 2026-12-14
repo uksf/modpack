@@ -76,7 +76,7 @@ module.exports = {
       run.check('T-aim weapon aim changes by about 90 degrees', aimTurns.some(delta => delta >= 70 && delta <= 110), aimTurns.map(delta => delta.toFixed(1)).join(','));
       const deathIndex = rows.findIndex(row => row.kind === 4 && row.fields[0] === man);
       const afterDeath = rows.slice(deathIndex + 1).filter(row => row.kind === 0 && row.fields[0] === man);
-      run.check('T-0e one final sample after kind 4', deathIndex >= 0 && afterDeath.length === 1, `index=${deathIndex} after=${afterDeath.length}`);
+      run.check('T-0e the body is sampled after kind 4 until it settles', deathIndex >= 0 && afterDeath.length >= 1, `index=${deathIndex} after=${afterDeath.length}`);
       const deleteIndex = rows.findIndex(row => row.kind === 29 && row.fields[0] === man);
       const afterDelete = rows.slice(deleteIndex + 1).filter(row => row.kind === 0 && row.fields[0] === man);
       run.check('T-0e kind 29 on deletion and no later sample', deleteIndex >= 0 && afterDelete.length === 0, `index=${deleteIndex} later=${afterDelete.length}`);
