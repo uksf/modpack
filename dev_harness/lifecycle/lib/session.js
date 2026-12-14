@@ -41,7 +41,7 @@ class Run {
     const missionName = buildMission(ctx.vars.MISSIONS_PATH, {
       world: scenario.world, headlessClients: scenario.headlessClients, ownerCapture: scenario.ownerCapture || false, player: scenario.player, persistenceKey: scenario.persistenceKey, objects: scenario.objects, offset: scenario.offset,
       freeze: scenario.freeze, serverFreeze: scenario.serverFreeze, legacyCopy: scenario.legacyCopy, vehicles: scenario.vehicles,
-      createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze, captureSpec: scenario.captureSpec || false,
+      createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze, captureHold: scenario.captureHold || 0, captureSpec: scenario.captureSpec || false,
       l5: scenario.l5 || '', sealProbe: !!scenario.sealProbe, f4save: !!scenario.f4save,
     });
     this.since = Date.now();

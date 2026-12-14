@@ -120,12 +120,12 @@ const SCENARIOS = {
   },
   'stop-during-restart': {
     description: 'A website stop arrives during the #restart save: the restart hands over to one full shutdown, a repeated shutdown is a no-op',
-    scenario: { objects: 40 },
+    scenario: { objects: 40, captureHold: 8 },
     async run(run, ctx) {
       await run.command('restart');
       run.check('restart capture started', await run.logs.server.waitFor(/Shutdown save capture started/, 60e3));
       await run.stop();
-      await run.command('shutdown');
+      await run.stop();
       await afterShutdown(run, ctx, { boxes: 40 });
       run.check('the upgrade is not a second capture', run.logs.server.lines(/Shutdown save capture started/).length === 1, run.logs.server.lines(/Shutdown save capture started/).join(' | '));
       run.check('the mission is not restarted', run.logs.server.lines(/\[LC\] loaded server /).length === 1 && !run.logs.server.has(/\[LC\] command #restart/));

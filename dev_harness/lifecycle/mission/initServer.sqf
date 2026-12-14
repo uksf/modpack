@@ -44,6 +44,21 @@ lc_fnc_createObjects = {
     ["ready", count ([uksf_persistence_persistentObjectsHash] call CBA_fnc_hashKeys)] call lc_fnc_log;
 };
 
+if (lc_captureHold > 0) then {
+    ["uksf_lifecycle_phase", {
+        params ["_phase"];
+        if (_phase isNotEqualTo "capture") exitWith {
+            if ("harnessHold" in uksf_lifecycle_participants) then {
+                ["report", ["harnessHold", _phase, "done"]] call uksf_lifecycle_fnc_phase;
+            };
+        };
+        uksf_lifecycle_participants pushBackUnique "harnessHold";
+        [{
+            ["report", ["harnessHold", "capture", "done"]] call uksf_lifecycle_fnc_phase;
+        }, [], lc_captureHold] call CBA_fnc_waitAndExecute;
+    }] call CBA_fnc_addEventHandler;
+};
+
 if (lc_captureFreeze > 0) then {
     [{(missionNamespace getVariable ["lc_loadedCount", 0]) > 0 && {(missionNamespace getVariable ["uksf_persistence_saveObjectQueue", []]) isNotEqualTo []}}, {
         [lc_captureFreeze] call lc_fnc_freeze;
