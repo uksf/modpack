@@ -4,7 +4,7 @@
         UKSF
     Description:
         Visit the share of one ring that is due this frame. A cursor walks the ring and each frame adds count * frame time / interval visits of credit, so every entry is visited once per interval without deadlines, scans or shifts.
-        A frame visits each entry at most once, and an entry already sampled at this time is passed over. Credit beyond one visit is dropped after a long frame.
+        A frame visits each entry at most once, and an entry already sampled at this time is passed over. Whole credit a frame cannot spend is dropped, so a long frame does not cause a burst of catch-up samples.
         An entry that leaves the ring is replaced by the ring's last entry and goes to the end of the ring the sample chose.
         Ring: entries, interval, cursor, credit. Entry index 2 holds the previous sample time.
     Parameter(s):
@@ -24,7 +24,7 @@ _ring params ["_entries", "_interval", ["_cursor", 0], ["_credit", 0]];
 private _count = count _entries;
 _credit = _credit + _count * _deltaTime / _interval;
 private _visits = (floor _credit) min _count;
-_credit = (_credit - _visits) min 1;
+_credit = _credit - floor _credit;
 while {_visits > 0 && {_entries isNotEqualTo []}} do {
     _visits = _visits - 1;
     if (_cursor >= count _entries) then {_cursor = 0};
