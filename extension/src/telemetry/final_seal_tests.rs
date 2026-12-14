@@ -112,3 +112,59 @@ fn an_idle_status_has_no_final_segment() {
     let status = super::upload::format_status(&super::upload::Writer::idle(), "");
     assert!(status.ends_with(",[]]"), "{status}");
 }
+
+fn top_level(status: &str) -> Vec<String> {
+    let inner = &status[1..status.len() - 1];
+    let (mut fields, mut current, mut depth, mut quoted) = (Vec::new(), String::new(), 0, false);
+    for ch in inner.chars() {
+        match ch {
+            '"' => quoted = !quoted,
+            '[' if !quoted => depth += 1,
+            ']' if !quoted => depth -= 1,
+            ',' if !quoted && depth == 0 => {
+                fields.push(std::mem::take(&mut current));
+                continue;
+            }
+            _ => {}
+        }
+        current.push(ch);
+    }
+    fields.push(current);
+    fields
+}
+
+fn committed_once() -> (u16, std::thread::JoinHandle<()>) {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    let handle = std::thread::spawn(move || {
+        let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        let _ = request.as_reader().read_to_end(&mut Vec::new());
+        let sha = request.headers().iter().find(|item| item.field.equiv("X-Uksf-Sha256")).map(|item| item.value.as_str().to_string()).unwrap();
+        let parts: Vec<String> = request.url().split('/').filter(|part| !part.is_empty()).map(str::to_string).collect();
+        let body = format!(r#"{{"status":"committed","sha256":"{sha}","run":"{}","producer":{},"segNo":{}}}"#, parts[2], parts[4], parts[6]);
+        request.respond(tiny_http::Response::from_string(body)).unwrap();
+    });
+    (port, handle)
+}
+
+#[test]
+fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
+    let _runtime = super::runtime_lock();
+    let root = temp("shape");
+    place(&root);
+    let status = capture_one_segment("shape");
+    clear_place();
+    let sha = sha(&status);
+    let fields = top_level(&status);
+    assert_eq!(fields.len(), 13, "{status}");
+    assert_eq!(fields[0], "\"sealed\"");
+    assert!(fields[11].starts_with('"') && fields[11].ends_with('"'), "warning moved: {status}");
+    assert_eq!(fields[12], format!("[\"run1\",\"1\",1,\"{sha}\"]"), "final moved: {status}");
+    let (port, server) = committed_once();
+    let mut uploader = super::uploader::Uploader::new(root.clone());
+    uploader.place(&root, &slot());
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.tick(std::time::Instant::now());
+    server.join().unwrap();
+    assert_eq!(super::telemetry_flush(Raw("500".into())), format!("[\"committed\",\"{sha}\",\"run1\",\"1\",1]"));
+}

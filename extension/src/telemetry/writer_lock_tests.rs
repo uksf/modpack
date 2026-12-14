@@ -28,10 +28,6 @@ fn limits(disk_cap: u64) -> Limits {
     }
 }
 
-fn rows(id: &str) -> String {
-    format!(r#"[[0,"{id}",1,2,3,0,0,0,0,0,0,"amov","STAND","",1]]"#)
-}
-
 fn open_session(root: &Path, name: &str, launch: &str, disk_cap: u64) -> Session {
     Session::open(root, &slot(name, launch), "run1", "1", "server", limits(disk_cap)).unwrap()
 }
