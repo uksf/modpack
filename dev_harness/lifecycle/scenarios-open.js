@@ -1,6 +1,6 @@
 const fs = require('fs'), path = require('path');
 const { isRunning } = require('./lib/arma');
-const { oldEventWindow } = require('./lib/open-checks');
+const { oldEventWindow, sealResults } = require('./lib/open-checks');
 const { Log } = require('./lib/logs');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -33,8 +33,6 @@ async function openLive(run, ctx, outcome) {
   const clientSeal = await client.waitFor(/seal begin/, 60e3);
   if (run.player && run.player.rpt) fs.copyFileSync(run.player.rpt, path.join(ctx.out, 'client.rpt'));
   run.check('seal starts on phase drain', !!sealed && !!clientSeal);
-  const ready = await run.logs.server.waitFor(/\[LC\] playerReady telemetry (\S+)/, 90e3);
-  run.check('matching receipt sends playerReady', !!ready, ready && ready[1]);
   const kicks = await waitLog(run.logs.server, /\[LC\] kick /, 90e3);
   const kickLines = kicks || [];
   run.check('player kicked once', kickLines.length === 1, kickLines.join(' | '));
@@ -52,6 +50,11 @@ async function openLive(run, ctx, outcome) {
   }
   const shutdown = await run.logs.server.waitFor(/\[LC\] command #shutdown/, 60e3);
   run.check('save then #shutdown', !!shutdown);
+  const seals = sealResults(run.logs.server.text());
+  const producers = Object.keys(seals);
+  run.check('server, HC and player each report exactly one seal result', producers.length === 2 + run.scenario.headlessClients && producers.every(id => seals[id].length === 1), JSON.stringify(seals));
+  const playerSeal = client.lines(/seal done producer \S+ status \S+ (\S+)/).pop() || '';
+  run.check('the player seal matched its receipt against the final segment', /status sealed done\b/.test(playerSeal) && Object.values(seals).every(([result]) => result === 'done'), playerSeal);
 }
 
 const SCENARIOS = {
