@@ -15,6 +15,9 @@ lc_fnc_freeze = {
 
 ["uksf_lifecycle_phase", {
     params ["_phase"];
+    if (_phase isEqualTo "capture" && {isServer} && {lc_serverFreeze > 0}) exitWith {
+        [{[lc_serverFreeze] call lc_fnc_freeze}] call CBA_fnc_execNextFrame;
+    };
     if (_phase isNotEqualTo "admitStop") exitWith {};
     if (isServer) then {
         lc_frameLast = diag_tickTime;
@@ -24,10 +27,6 @@ lc_fnc_freeze = {
     if (hasInterface && {lc_freeze > 0}) then {[lc_freeze] call lc_fnc_freeze};
 }] call CBA_fnc_addEventHandler;
 
-["uksf_persistence_shutdownFinishing", {
-    ["shutdownFinishing"] call lc_fnc_log;
-    if (isServer && {lc_serverFreeze > 0}) then {[lc_serverFreeze] call lc_fnc_freeze};
-}] call CBA_fnc_addEventHandler;
 addMissionEventHandler ["MPEnded", {["MPEnded"] call lc_fnc_log}];
 addMissionEventHandler ["Ended", {["Ended", _this select 0] call lc_fnc_log}];
 
