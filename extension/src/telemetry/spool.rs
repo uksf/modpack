@@ -131,7 +131,7 @@ impl Session {
             None => disk::usage_current(&self.cap_dir, 0).unwrap_or_else(|generation| generation),
         };
         let used = if self.role == "client" {
-            super::layout::producers(&self.cap_dir).map_err(disk::as_inventory)?.iter().try_fold(0_u64, |total, dir| Ok::<u64, io::Error>(total.saturating_add(disk::tree_bytes(dir)?)))?
+            super::layout::producers(&self.cap_dir).map_err(disk::as_inventory)?.iter().fold(0_u64, |total, dir| total.saturating_add(disk::tree_bytes(dir).inspect_err(|error| super::layout::skipped(dir, error)).unwrap_or(0)))
         } else {
             disk::tree_bytes(&self.cap_dir)?
         };
