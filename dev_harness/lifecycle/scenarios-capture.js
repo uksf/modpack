@@ -92,6 +92,7 @@ module.exports = {
         turretTurns.push(turn(azimuth(turrets[i - 1].fields[4], turrets[i - 1].fields[5]), azimuth(turrets[i].fields[4], turrets[i].fields[5])));
       }
       run.check('T-41 turret traverse of about 90 degrees', turretTurns.some(delta => delta >= 70 && delta <= 110), turretTurns.map(delta => delta.toFixed(1)).join(','));
+      run.check('twin turret directions settle before sampling', /\[CAPTURESPEC\] twinStable true/.test(text));
       const twin = text.match(/\[CAPTURESPEC\] twin (\S+) (\[[^\]]*\]) ([^\s"]+) ([^\s"]+) ([^\s"]+) (\[[^\]]*\]) ([^\s"]+) ([^\s"]+) ([^\s"]+)/);
       const twinRows = twin ? rows.filter(row => row.kind === 41 && row.fields[0] === twin[1]) : [];
       const twinAim = (path) => twinRows.filter(row => JSON.stringify(row.fields[1]) === path).at(-1);

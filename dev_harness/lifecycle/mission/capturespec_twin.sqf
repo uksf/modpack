@@ -38,16 +38,29 @@ _rightUnit moveInTurret [_vehicle, [2]];
 } forEach [[1], [2]];
 _vehicle selectWeaponTurret ["LMG_Minigun_Transport", [1]];
 _vehicle selectWeaponTurret ["LMG_Minigun_Transport", [2]];
-sleep 2;
 private _logged = [];
-{
-    private _path = _x;
-    private _cfg = [_vehicle, _path] call CBA_fnc_getTurret;
-    private _beg = _vehicle selectionPosition getText (_cfg >> "gunBeg");
-    private _end = _vehicle selectionPosition getText (_cfg >> "gunEnd");
-    private _aim = if (_beg isEqualTo _end) then {[0, 0, 0]} else {(_vehicle modelToWorldWorld _end) vectorFromTo (_vehicle modelToWorldWorld _beg)};
-    _logged pushBack [_path, _vehicle currentWeaponTurret _path, _aim];
-} forEach [[1], [2]];
+private _previous = [];
+private _stableSince = diag_tickTime;
+private _deadline = diag_tickTime + 30;
+waitUntil {
+    sleep 0.2;
+    _logged = [];
+    {
+        private _path = _x;
+        private _cfg = [_vehicle, _path] call CBA_fnc_getTurret;
+        private _beg = _vehicle selectionPosition getText (_cfg >> "gunBeg");
+        private _end = _vehicle selectionPosition getText (_cfg >> "gunEnd");
+        private _aim = if (_beg isEqualTo _end) then {[0, 0, 0]} else {(_vehicle modelToWorldWorld _end) vectorFromTo (_vehicle modelToWorldWorld _beg)};
+        _logged pushBack [_path, _vehicle currentWeaponTurret _path, _aim];
+    } forEach [[1], [2]];
+    private _aims = _logged apply {_x#2};
+    if (count _previous != 2 || {(_aims#0 vectorDistance (_previous#0)) > 0.02} || {(_aims#1 vectorDistance (_previous#1)) > 0.02} || {vectorMagnitude (_aims#0) < 0.5} || {vectorMagnitude (_aims#1) < 0.5}) then {
+        _stableSince = diag_tickTime;
+        _previous = _aims;
+    };
+    diag_tickTime - _stableSince >= 2 || {diag_tickTime >= _deadline}
+};
+diag_log format ["[CAPTURESPEC] twinStable %1", diag_tickTime - _stableSince >= 2];
 if (count _logged == 2) then {
     diag_log format ["[CAPTURESPEC] twin %1 %2 %3 %4 %5 %6 %7 %8 %9", netId _vehicle, _logged select 0 select 0, _logged select 0 select 2 select 0, _logged select 0 select 2 select 1, _logged select 0 select 2 select 2, _logged select 1 select 0, _logged select 1 select 2 select 0, _logged select 1 select 2 select 1, _logged select 1 select 2 select 2];
     diag_log format ["[CAPTURESPEC] twinCrew %1", fullCrew [_vehicle, "", false] apply {[ _x select 1, _x select 3, _vehicle currentWeaponTurret (_x select 3) ]}];
