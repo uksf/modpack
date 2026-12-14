@@ -35,7 +35,7 @@ private _fnc_children = {
             params ["", "", "_transition"];
             private _action = [format [QGVAR(saveAnd%1Confirm), _transition], "Confirm", "", {
                 params ["", "", "_transition"];
-                [_transition] call FUNC(saveAndEndMission);
+                [_transition] call EFUNC(lifecycle,request);
             }, {MULTIPLAYER_ADMIN_OR_WHITELISTED}, {}, _transition] call ace_interact_menu_fnc_createAction;
             [[_action, [], _player]]
         }, _transition] call ace_interact_menu_fnc_createAction;

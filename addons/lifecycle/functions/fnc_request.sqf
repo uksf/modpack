@@ -4,11 +4,14 @@
         Tim Beswick
 
     Description:
-        Accepts a terminal goal. Rank is end < restart < shutdown. The same
-        or a lower goal is a no-op. A higher goal before capture closes
-        upgrades in place. After capture closes a new request is refused.
-        An accepted request increments the generation. This does not start
-        a second save.
+        Accepts a terminal goal. A client call is remote executed on the
+        server, which authorises the server-observed caller: an admin, or a
+        whitelisted player on that owner. A local server call, such as an API
+        command, needs no caller. Rank is end < restart < shutdown. The same
+        or a lower goal is a no-op. A higher goal upgrades in place until the
+        terminal command is committed, including while a save is active; it
+        reuses that capture, save and drain. After commitment a request is
+        refused. An accepted request increments the generation.
 
     Parameter(s):
         0: Goal, "end", "restart", or "shutdown" <STRING>
@@ -22,18 +25,24 @@
 params [["_goal", "", [""]]];
 
 if (!isServer) exitWith {
-    [QGVAR(request), [_goal]] call CBA_fnc_serverEvent;
+    [_goal] remoteExecCall [QFUNC(request), 2];
+};
+if (isRemoteExecuted) then {
+    private _caller = remoteExecutedOwner;
+    private _unit = allPlayers param [allPlayers findIf {owner _x isEqualTo _caller}, objNull];
+    if (admin _caller <= 0 && {!(getPlayerUID _unit in WHITELIST)}) then {
+        _goal = "";
+        diag_log text format ["[LC] request unauthorised owner %1", _caller];
+    };
 };
 if !(_goal in ["end", "restart", "shutdown"]) exitWith {};
 
 private _rank = ["end", "restart", "shutdown"];
-private _current = _rank find GVAR(goal);
-private _next = _rank find _goal;
-if (GVAR(goal) isNotEqualTo "" && {_current >= _next}) exitWith {
+if (GVAR(goal) isNotEqualTo "" && {(_rank find GVAR(goal)) >= (_rank find _goal)}) exitWith {
     diag_log text format ["[LC] request ignored %1 during %2", _goal, GVAR(goal)];
 };
-if (GVAR(captureClosed)) exitWith {
-    diag_log text format ["[LC] request refused %1 after capture", _goal];
+if (GVAR(commandStarted)) exitWith {
+    diag_log text format ["[LC] request refused %1 after command", _goal];
 };
 
 GVAR(generation) = GVAR(generation) + 1;

@@ -4,90 +4,99 @@
         Tim Beswick
 
     Description:
-        Kick and drain-end rules. A shutdown kick is one frozen player, via
-        #kick of that owner, when every registered name has playerReady for
-        the uid or the hold has elapsed. An HC is never kicked. A uid already
-        gone is not kicked. Drain ends when every frozen player is gone and
-        every registered participant has reported drain, or at the deadline.
+        The one drain record. Begin starts it with whether upload is required
+        and the release threshold. A seal result records one terminal result
+        per frozen producer; a second or late result is history. A gone
+        connection is recorded by identity. The tick releases a frozen player
+        connection by #kick when every producer on its owner has a result or
+        the release threshold has elapsed, and only while that connection is
+        still current. An HC is never kicked. Drain is settled when upload is
+        not required, or every frozen producer has a result and every frozen
+        player connection is gone. Expire marks the remaining producers timed
+        out.
 
     Parameter(s):
-        0: Mode, "begin", "ready", "gone", "hold", or "check" <STRING>
-        1: Mode arguments <ANY>
+        0: Mode, "begin", "result", "gone", "tick" or "expire" <STRING>
+        1: Begin [upload required, release seconds], result [producer id,
+           "done" or "failed"], gone [[owner, join id]] <ARRAY>
 
     Return Value:
-        None
+        Tick: true when drain is settled <BOOL>
+        Otherwise: None
 
     Example:
-        ["begin", 30] call uksf_lifecycle_fnc_drain
+        ["result", [9, "done"]] call uksf_lifecycle_fnc_drain
 */
 params ["_mode", ["_args", []]];
 
-private _fnc_kick = {
-    params ["_uid"];
-    if (GVAR(goal) isNotEqualTo "shutdown") exitWith {};
-    if (_uid in GVAR(gone) || {_uid in GVAR(kicked)}) exitWith {};
-    private _member = GVAR(members) select {_x#0 isEqualTo _uid && {_x#2 isEqualTo "player"}};
-    if (_member isEqualTo []) exitWith {};
-    GVAR(kicked) pushBack _uid;
-    private _owner = _member#0#1;
-    diag_log text format ["[LC] kick %1 %2", _uid, _owner];
-    SERVER_COMMAND serverCommand format ["#kick %1", _owner];
-};
-
-private _fnc_readyFor = {
-    params ["_uid"];
-    private _names = GVAR(ready) getOrDefault [_uid, []];
-    GVAR(registered) findIf {!(_x in _names)} < 0 && {GVAR(registered) isNotEqualTo []}
-};
-
 if (_mode isEqualTo "begin") exitWith {
-    GVAR(hold) = _args;
-    GVAR(holdReleaseAt) = diag_tickTime + _args;
-    ["check"] call FUNC(drain);
-};
-
-if (_mode isEqualTo "ready") exitWith {
-    _args params ["_name", "_uid"];
-    if (GVAR(phase) isNotEqualTo "drain") exitWith {};
-    if !(_name in GVAR(registered)) exitWith {};
-    private _member = GVAR(members) select {_x#0 isEqualTo _uid && {_x#2 isEqualTo "player"}};
-    if (_member isEqualTo []) exitWith {};
-    private _names = GVAR(ready) getOrDefault [_uid, []];
-    if !(_name in _names) then {
-        _names pushBack _name;
-        GVAR(ready) set [_uid, _names];
-    };
-    diag_log text format ["[LC] playerReady %1 %2", _name, _uid];
-    if ([_uid] call _fnc_readyFor) then {
-        [_uid] call _fnc_kick;
-    };
+    _args params ["_upload", "_hold"];
+    GVAR(drain) = createHashMapFromArray [
+        ["upload", _upload],
+        ["releaseAt", diag_tickTime + _hold],
+        ["results", createHashMap],
+        ["kicked", []]
+    ];
 };
 
 if (_mode isEqualTo "gone") exitWith {
-    private _uid = _args param [0, ""];
-    if (_uid isEqualTo "") exitWith {};
-    GVAR(gone) pushBackUnique _uid;
-    diag_log text format ["[LC] playerGone %1", _uid];
-    if (GVAR(phase) isEqualTo "drain") then {
-        ["check"] call FUNC(drain);
+    _args params ["_identity"];
+    GVAR(gone) pushBackUnique _identity;
+    diag_log text format ["[LC] playerGone %1", _identity];
+};
+
+if (isNil QGVAR(drain)) exitWith {false};
+private _results = GVAR(drain) get "results";
+private _fnc_settled = {GVAR(producers) findIf {!((_x#1) in _results)} < 0};
+
+if (_mode isEqualTo "result") exitWith {
+    _args params ["_producerId", "_result"];
+    if (GVAR(phase) isNotEqualTo "drain" || {diag_tickTime >= GVAR(phaseDeadlineAt)}) exitWith {
+        diag_log text format ["[LC] seal late %1 %2", _producerId, _result];
+    };
+    if (GVAR(producers) findIf {(_x#1) isEqualTo _producerId} < 0 || {_producerId in _results}) exitWith {};
+    _results set [_producerId, _result];
+    diag_log text format ["[LC] seal %1 %2", _producerId, _result];
+    if (call _fnc_settled) then {
+        private _failed = false;
+        {
+            if (_y isNotEqualTo "done") then {
+                _failed = true;
+            };
+        } forEach _results;
+        ["report", ["telemetry", "drain", ["done", "failed"] select _failed]] call FUNC(phase);
     };
 };
 
-if (_mode isEqualTo "hold") exitWith {
-    if (GVAR(phase) isNotEqualTo "drain") exitWith {};
+if (_mode isEqualTo "expire") exitWith {
     {
-        _x params ["_uid", "", "_role"];
-        if (_role isEqualTo "player") then {
-            [_uid] call _fnc_kick;
+        _x params ["", "_producerId"];
+        if !(_producerId in _results) then {
+            _results set [_producerId, "timeout"];
+            diag_log text format ["[LC] seal %1 timeout", _producerId];
         };
-    } forEach GVAR(members);
+    } forEach GVAR(producers);
 };
 
-if (GVAR(phase) isNotEqualTo "drain") exitWith {};
-private _players = GVAR(members) select {_x#2 isEqualTo "player"};
-private _playersGone = _players findIf {!(_x#0 in GVAR(gone))} < 0;
-private _bucket = GVAR(reports) getOrDefault ["drain", createHashMap];
-private _reported = GVAR(registered) findIf {!(_x in keys _bucket)} < 0;
-if (_playersGone && {_reported}) then {
-    ["advance"] call FUNC(phase);
-};
+if !(GVAR(drain) get "upload") exitWith {true};
+
+private _kicked = GVAR(drain) get "kicked";
+private _release = diag_tickTime >= (GVAR(drain) get "releaseAt");
+{
+    _x params ["_uid", "_owner", "_join"];
+    private _identity = [_owner, _join];
+    if (!(_identity in GVAR(gone)) && {!(_identity in _kicked)}) then {
+        private _waiting = GVAR(producers) findIf {(_x#0) isEqualTo _owner && {!((_x#1) in _results)}} >= 0;
+        if (_release || {!_waiting}) then {
+            _kicked pushBack _identity;
+            if (([_owner] call FUNC(connection)) isEqualTo _identity) then {
+                diag_log text format ["[LC] kick %1 %2", _uid, _owner];
+                SERVER_COMMAND serverCommand format ["#kick %1", _owner];
+            } else {
+                GVAR(gone) pushBackUnique _identity;
+            };
+        };
+    };
+} forEach GVAR(members);
+
+(call _fnc_settled) && {GVAR(members) findIf {!([_x#1, _x#2] in GVAR(gone))} < 0}

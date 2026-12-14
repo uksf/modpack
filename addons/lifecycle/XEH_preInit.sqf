@@ -5,7 +5,6 @@ ADDON = false;
 #include "XEH_PREP.hpp"
 
 GVAR(participants) = ["persistence", "telemetry"];
-GVAR(registered) = [];
 GVAR(runId) = call CBA_fnc_createUUID;
 missionNamespace setVariable [QEGVAR(api,sessionId), GVAR(runId)];
 GVAR(generation) = 0;
@@ -14,26 +13,24 @@ GVAR(locked) = false;
 GVAR(goal) = "";
 GVAR(phase) = "";
 GVAR(phaseToken) = 0;
+GVAR(phaseDeadlineAt) = 0;
 GVAR(reports) = createHashMap;
 GVAR(members) = [];
+GVAR(producers) = [];
 GVAR(gone) = [];
-GVAR(ready) = createHashMap;
-GVAR(kicked) = [];
 GVAR(saveSkipped) = false;
-GVAR(saveOutcome) = "";
 GVAR(captureClosed) = false;
 GVAR(commandStarted) = false;
 GVAR(endingSent) = false;
 GVAR(ended) = false;
-GVAR(hold) = 0;
 
 if (isServer) then {
     [QGVAR(report), {["report", _this] call FUNC(phase)}] call CBA_fnc_addEventHandler;
-    [QGVAR(playerReady), {["ready", _this] call FUNC(drain)}] call CBA_fnc_addEventHandler;
-    [QGVAR(playerGone), {
-        params ["_uid"];
-        ["gone", [_uid]] call FUNC(drain);
-    }] call CBA_fnc_addEventHandler;
+    [QGVAR(sealed), {["result", _this] call FUNC(drain)}] call CBA_fnc_addEventHandler;
+    addMissionEventHandler ["PlayerDisconnected", {
+        params ["", "", "", "", "_owner", "_join"];
+        ["gone", [[_owner, _join]]] call FUNC(drain);
+    }];
     [QGVAR(loaded), {call FUNC(loaded)}] call CBA_fnc_addEventHandler;
     [QGVAR(saveSubmitted), {
         if (GVAR(goal) isEqualTo "shutdown") then {
@@ -45,7 +42,6 @@ if (isServer) then {
         GVAR(saveSkipped) = true;
         diag_log text "[LC] event saveSkipped";
     }] call CBA_fnc_addEventHandler;
-    [QGVAR(request), {call FUNC(request)}] call CBA_fnc_addEventHandler;
 
     addMissionEventHandler ["MPEnded", {
         GVAR(ended) = true;

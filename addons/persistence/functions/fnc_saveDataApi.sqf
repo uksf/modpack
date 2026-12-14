@@ -30,8 +30,6 @@ private _eventData = if (missionNamespace getVariable [QGVAR(terminalSubmit), fa
 } else {
     [_partial] call FUNC(sessionPayload)
 };
-GVAR(submittedPayload) = _eventData;
-GVAR(publishCount) = (missionNamespace getVariable [QGVAR(publishCount), 0]) + 1;
 private _data = _eventData getOrDefault ["data", createHashMap];
 private _objectCount = count (_data getOrDefault ["objects", []]);
 private _playerCount = count (_data getOrDefault ["players", createHashMap]);

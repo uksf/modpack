@@ -82,7 +82,6 @@ if (!isNil QEGVAR(lifecycle,phaseDeadlineAt)) then {
     if (!_capReached && {_markers isNotEqualTo [] || {GVAR(saveObjectQueue) isNotEqualTo []}}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
-    if (missionNamespace getVariable [QGVAR(omitCallback), false]) exitWith {};
     if (_capReached) then {
         WARNING_2("Shutdown save capture cap reached: %1 objects and %2 markers not captured, staging partial save",count GVAR(saveObjectQueue),count _markers);
         GVAR(saveObjectQueue) = [];

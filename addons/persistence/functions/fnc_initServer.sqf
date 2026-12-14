@@ -178,18 +178,13 @@ addMissionEventHandler ["BuildingChanged", {
     [QGVAR(receiveInspectSavedData), [_lines], _player] call CBA_fnc_targetEvent;
 }] call CBA_fnc_addEventHandler;
 
-[QGVAR(startShutdown), {["shutdown"] call EFUNC(lifecycle,request)}] call CBA_fnc_addEventHandler;
-[QGVAR(saveAndEndMission), {
-    params [["_goal", "end", [""]]];
-    [_goal] call EFUNC(lifecycle,request);
-}] call CBA_fnc_addEventHandler;
 GVAR(playDecided) = [];
 GVAR(admittedUids) = [];
 GVAR(playPending) = [];
 GVAR(playOwners) = createHashMap;
 GVAR(playWatch) = -1;
 [QGVAR(playWait), {_this call FUNC(decidePlay)}] call CBA_fnc_addEventHandler;
+addMissionEventHandler ["PlayerDisconnected", {_this call FUNC(leavePlay)}];
 [QEGVAR(lifecycle,phase), {_this call FUNC(lifecyclePhase)}] call CBA_fnc_addEventHandler;
-["persistence"] call EFUNC(lifecycle,register);
 
 call FUNC(restoreSessionState);

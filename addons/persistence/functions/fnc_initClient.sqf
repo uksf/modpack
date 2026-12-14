@@ -113,12 +113,6 @@ addMissionEventHandler ["MarkerDeleted", {
     {systemChat _x} forEach _lines;
 }] call CBA_fnc_addEventHandler;
 
-[QEGVAR(lifecycle,phase), {
-    params ["_phase"];
-    if (_phase isNotEqualTo "drain" || {!hasInterface}) exitWith {};
-    [QEGVAR(lifecycle,playerReady), ["persistence", getPlayerUID player]] call CBA_fnc_serverEvent;
-}] call CBA_fnc_addEventHandler;
-
 [QGVAR(playAdmit), {
     params [["_owner", clientOwner]];
     if (_owner isNotEqualTo clientOwner) exitWith {};

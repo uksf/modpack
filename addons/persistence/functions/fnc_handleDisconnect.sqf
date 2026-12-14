@@ -5,7 +5,10 @@
 
     Description:
         Handles client disconnect on server. Headless clients are not players
-        and store nothing.
+        and store nothing. Before freeze every player is stored. From freeze
+        until capture closes only a frozen member's connection is stored, so
+        a late connection never replaces a stored record. After capture
+        closes nothing is stored.
 
     Parameter(s):
         0: Unit <OBJECT>
@@ -30,17 +33,7 @@ if (_unit isKindOf "HeadlessClient_F") exitWith {};
 [GVAR(hashBodies), _uid, _unit] call CBA_fnc_hashSet;
 
 private _phase = missionNamespace getVariable [QEGVAR(lifecycle,phase), ""];
-private _captureClosed = missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false];
-if (!_captureClosed && {!(_phase in ["drain", "shutdown"])}) then {
+private _frozen = (missionNamespace getVariable [QEGVAR(lifecycle,members), []]) findIf {(_x#0) isEqualTo _uid && {(_x#1) isEqualTo owner _unit}} >= 0;
+if (_phase in ["", "admitStop"] || {_frozen && {!(missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false])}}) then {
     [_unit, _uid] call FUNC(storePlayerData);
 };
-if (_phase in ["freeze", "capture", "drain", "shutdown"]) then {
-    [QEGVAR(lifecycle,playerGone), [_uid]] call CBA_fnc_serverEvent;
-};
-private _admittedOwner = GVAR(playOwners) getOrDefault [_uid, -1];
-if (_admittedOwner isEqualTo _id || {_admittedOwner isEqualTo owner _unit}) then {
-    GVAR(playDecided) = GVAR(playDecided) - [_uid];
-    GVAR(admittedUids) = GVAR(admittedUids) - [_uid];
-    GVAR(playOwners) deleteAt _uid;
-};
-GVAR(playPending) = GVAR(playPending) select {_x#0 isNotEqualTo _uid};
