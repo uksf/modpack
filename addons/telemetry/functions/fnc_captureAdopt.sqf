@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Once a second, drop deleted entities from the watch list and re-attach capture to a living watched entity that is local again. Owner disconnect does not always raise Local, and a shot after that would otherwise be missed.
+        Once a second, drop deleted entities from the watch list and enrol a living watched entity that is local again but not sampled. Owner disconnect does not always raise Local; shots, deaths and seat changes in the meantime are claimed by their handlers.
     Parameter(s):
         0: Time <NUMBER>
     Return Value:
@@ -16,8 +16,5 @@ if (_now < GVAR(captureNextAdopt)) exitWith {};
 GVAR(captureNextAdopt) = _now + 1;
 GVAR(captureWatched) = GVAR(captureWatched) select {!isNull _x};
 {
-    if (local _x && {alive _x} && {!(_x getVariable [QGVAR(captureTracked), false])}) then {
-        [12, [netId _x]] call FUNC(eventEmit);
-        [_x] call FUNC(captureTrack);
-    };
+    if (local _x && {alive _x}) then {[_x] call FUNC(captureOwn)};
 } forEach GVAR(captureWatched);

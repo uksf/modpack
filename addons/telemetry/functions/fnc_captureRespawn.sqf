@@ -15,14 +15,7 @@
         [player, _corpse] call uksf_telemetry_fnc_captureRespawn
 */
 params ["_unit"];
-[_unit] call FUNC(captureUntrack);
-private _watchHandlers = _unit getVariable [QGVAR(captureWatchHandlers), []];
-if (count _watchHandlers == 2) then {
-    _unit removeEventHandler ["Local", _watchHandlers select 0];
-    _unit removeEventHandler ["Deleted", _watchHandlers select 1];
-};
-_unit setVariable [QGVAR(captureWatchHandlers), []];
-_unit setVariable [QGVAR(captureWatched), false];
+[_unit] call FUNC(captureUnwatch);
 _unit setVariable [QGVAR(identity), []];
 _unit setVariable [QGVAR(seat), []];
 [_unit] call FUNC(captureTrack);
