@@ -153,10 +153,12 @@ function producersFromSegments(segments) {
   }
   const producers = [...byKey.values()].map(producer => {
     const ordered = producer.parsed.slice().sort((left, right) => segmentNumber(left.name) - segmentNumber(right.name) || String(left.name).localeCompare(String(right.name)));
+    const rows = spool.correctTime(ordered.flatMap(segment => segment.rows));
     return {
       runId: producer.runId,
       producerId: producer.producerId,
-      rows: spool.correctTime(ordered.flatMap(segment => segment.rows)),
+      rows,
+      rawRows: rows,
       bytes: producer.bytes,
       segments: ordered.map(segment => segment.name),
       manifest: null,

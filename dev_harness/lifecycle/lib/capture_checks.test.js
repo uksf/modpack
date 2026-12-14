@@ -1,6 +1,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { joinShots, chronologicalSpan } = require('./capture_checks');
+const { joinShots, chronologicalSpan, unexplainedOwnerSwitches } = require('./capture_checks');
+
+test('an entity sampled by two producers needs a kind 12 handoff for each switch', () => {
+  const sample = (t, id) => ({ kind: 0, t, id });
+  const server = { producerId: '1', rawRows: [sample(0, 'a'), sample(100, 'a'), sample(300, 'b')] };
+  const hc = { producerId: '2', rawRows: [{ kind: 12, t: 150, id: 'a' }, sample(200, 'a'), sample(250, 'b'), sample(400, 'b')] };
+  assert.deepEqual(unexplainedOwnerSwitches([server, hc]), [{ id: 'b', switches: 2, handoffs: 0, producers: ['2', '1'] }]);
+  assert.deepEqual(unexplainedOwnerSwitches([server]), []);
+});
 
 test('shot join requires the producer and a nonempty hit set', () => {
   assert.equal(joinShots([{ kind: 2, producerId: '1', fields: ['5', 'tgt'] }]).ok, false);

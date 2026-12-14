@@ -1,9 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const { readCaptured } = require('./lib/spool_lines');
-const { joinShots, chronologicalSpan } = require('./lib/capture_checks');
+const { readRunSegments } = require('./lib/captured');
+const { joinShots, chronologicalSpan, unexplainedOwnerSwitches } = require('./lib/capture_checks');
 const { sealResults } = require('./lib/open-checks');
-const { binDir } = require('./lib/api');
 
 function azimuth(x, y) {
   return Math.atan2(+x, +y) * 180 / Math.PI;
@@ -35,18 +34,12 @@ module.exports = {
       const clean = value => String(value || '').replace(/["']/g, '');
       const runId = clean((text.match(/\[CAPTURESPEC\] run (\S+)/) || [])[1]);
       const ids = text.match(/\[CAPTURESPEC\] ids man=(\S+) rider=(\S+) veh=(\S+)/);
-      const exe = (text.match(/"([^"]+arma3server_x64.exe)"/) || [])[1];
-      const roots = [
-        path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry'),
-        exe ? path.join(path.dirname(exe), 'uksf_telemetry') : '',
-        path.join(process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3', 'uksf_telemetry'),
-        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry') : '',
-      ];
-      const store = ctx.api ? path.join(binDir(ctx.api.apiDir), 'telemetry') : '';
-      const archived = runId && ctx.db ? ctx.db('telemetry-segments', { runId }) : [];
-      ctx.log(`capture archive ${archived.length} segment(s) from ${store}`);
-      const producers = readCaptured(roots, store, archived, runId);
+      const producers = readRunSegments(run, ctx, runId);
       run.check('captured segments cover every sealed producer', Object.keys(seals).every(id => producers.some(producer => producer.producerId === id)), producers.map(producer => `${producer.producerId}:${producer.segments.join('+')}`).join(','));
+      const switches = unexplainedOwnerSwitches(producers);
+      run.check('raw rows: an entity changes producer only after a kind 12 handoff', switches.length === 0, JSON.stringify(switches.slice(0, 5)));
+      const dropped = producers.reduce((sum, producer) => sum + producer.rawRows.length - producer.rows.length, 0);
+      run.check('raw rows: no kind 0 row comes from a producer that handed the entity off', dropped === 0, String(dropped));
       const rows = producers.flatMap(producer => producer.rows.map(row => Object.assign(row, { producerId: producer.producerId })));
       const of = (kind, id) => rows.filter(row => row.kind === kind && (id === undefined || row.fields[0] === id || row.id === id));
       const probe = id => rows.find(row => row.fields[0] === id);

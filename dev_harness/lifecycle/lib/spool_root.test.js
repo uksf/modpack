@@ -67,6 +67,6 @@ test('an unresolved client spool does not start capture and explains why', () =>
 })
 
 test('the capture harness reads the per-user client spool', () => {
-  const harness = readFileSync(join(here, '../scenarios-capture.js'), 'utf8')
+  const harness = readFileSync(join(here, 'captured.js'), 'utf8')
   assert.match(harness, /LOCALAPPDATA[\s\S]{0,120}UKSF[\s\S]{0,40}telemetry/)
 })

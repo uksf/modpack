@@ -54,4 +54,25 @@ function chronologicalSpan(rows) {
   return count >= 2 ? max - min : 0;
 }
 
-module.exports = { joinShots, chronologicalSpan };
+function unexplainedOwnerSwitches(producers) {
+  const samples = new Map();
+  const handoffs = new Map();
+  for (const producer of producers) {
+    for (const row of producer.rawRows) {
+      if (row.kind === 12) handoffs.set(row.id, (handoffs.get(row.id) || 0) + 1);
+      if (row.kind !== 0) continue;
+      const list = samples.get(row.id) || [];
+      list.push({ t: row.t, producerId: producer.producerId });
+      samples.set(row.id, list);
+    }
+  }
+  const offenders = [];
+  for (const [id, list] of samples) {
+    list.sort((a, b) => a.t - b.t);
+    const switches = list.filter((sample, i) => i > 0 && sample.producerId !== list[i - 1].producerId).length;
+    if (switches > (handoffs.get(id) || 0)) offenders.push({ id, switches, handoffs: handoffs.get(id) || 0, producers: [...new Set(list.map(sample => sample.producerId))] });
+  }
+  return offenders;
+}
+
+module.exports = { joinShots, chronologicalSpan, unexplainedOwnerSwitches };
