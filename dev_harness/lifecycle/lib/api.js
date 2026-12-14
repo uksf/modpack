@@ -6,7 +6,7 @@ const CLAIM = {
   sid: 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/sid',
   role: 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role',
 };
-const ROLES = ['MEMBER', 'CONFIRMED', 'ADMIN', 'COMMAND', 'NCO', 'SERVERS'];
+const ROLES = ['MEMBER', 'CONFIRMED', 'ADMIN', 'SUPERADMIN', 'COMMAND', 'NCO', 'SERVERS'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const b64 = value => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
 

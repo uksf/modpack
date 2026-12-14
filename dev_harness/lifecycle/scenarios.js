@@ -5,6 +5,11 @@ const { dediArgs } = require('./lib/launch_args');
 
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
 
+async function killAll(api) {
+  const targets = await api.request('GET', '/gameservers/killall');
+  return api.request('POST', '/gameservers/killall', targets.json || []);
+}
+
 function spawnBareServer(ctx, name, apiUrl, port) {
   const profiles = path.join(ctx.out, name);
   fs.mkdirSync(profiles, { recursive: true });
@@ -79,7 +84,7 @@ const SCENARIOS = {
     scenario: { objects: 30 },
     async run(run, ctx) {
       await run.command('endMission');
-      const mp = await run.logs.server.waitFor(/\[LC\] MPEnded/, 200e3);
+      const mp = await run.logs.server.waitFor(/\[LC\] MPEnded server /, 200e3);
       run.check('mission ended', mp);
       const o = order(run, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded server /]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
@@ -158,8 +163,8 @@ const SCENARIOS = {
       await sleep(15e3);
       const kill = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill`);
       run.check('kill without confirmation refused', kill.status === 400 && /persistence data/.test(kill.text), `${kill.status} ${kill.text.slice(0, 160)}`);
-      const killAll = await ctx.api.request('POST', '/gameservers/killall');
-      run.check('kill all without confirmation refused', killAll.status === 400 && /persistence data/.test(killAll.text), `${killAll.status} ${killAll.text.slice(0, 160)}`);
+      const refused = await killAll(ctx.api);
+      run.check('kill all without confirmation refused', refused.status === 400 && /persistence data/.test(refused.text), `${refused.status} ${refused.text.slice(0, 160)}`);
       run.check('server still running after refused kills', run.ownProcesses().length > 0);
       const confirmed = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill?confirmDataLoss=true`);
       run.check('confirmed kill accepted', confirmed.status === 200, `${confirmed.status} ${confirmed.text.slice(0, 160)}`);
