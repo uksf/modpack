@@ -1,3 +1,4 @@
+const { tempDir } = require('./tempdirs');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -19,7 +20,7 @@ function producer(root, id) {
 }
 
 test('readSpool decodes nested fields, midnight, and two producers from gzip', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-spool-'));
+  const root = tempDir('uksf-spool-');
   const opened = DAY + 23 * 3600 * 1000;
   const nested = 'R\t0\tnight\t1\t2\t3\t0\t0\t0\t0\t0\t0\tamov\tSTAND\t\x1e["pelvis","head"]\t1\n';
   gzip(producer(root, '1'), '000001.seg.gz', `H\trun\t1\tserver\t1\t${opened}\t250\t3\nS\t86390000\n${nested}S\t10000\nR\t0\tnight\t1\t2\t3\t0\t0\t0\t0\t0\t0\tamov\tSTAND\t\t1\n`);
@@ -39,7 +40,7 @@ test('readSpool decodes nested fields, midnight, and two producers from gzip', (
 });
 
 test('reads a client producer directly beneath its run', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-client-'));
+  const root = tempDir('uksf-client-');
   gzip(path.join(root, 'run', '7'), '000001.seg.gz', 'H\trun\t7\tclient\t1\t1700000000000\t0\t0\nS\t1000\nR\t19\tclient\n');
   const producers = readSpool(root);
   assert.equal(producers.length, 1);
@@ -49,8 +50,8 @@ test('reads a client producer directly beneath its run', () => {
 });
 
 test('readCaptured includes an uploaded segment missing from the spool and does not duplicate one still local', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-spool-'));
-  const store = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-archive-'));
+  const root = tempDir('uksf-spool-');
+  const store = tempDir('uksf-archive-');
   const local = 'H\trun\t1\tserver\t1\t1700000000000\t0\t0\nS\t1000\nR\t19\t0.8\t0\t0\t1\t-1\n';
   const uploaded = 'H\trun\t1\tserver\t2\t1700000000000\t0\t0\nS\t21000\nR\t19\t0.8\t0.2\t0\t5\t-5\n';
   gzip(producer(root, '1'), '000001.seg.gz', local);
@@ -66,8 +67,8 @@ test('readCaptured includes an uploaded segment missing from the spool and does 
 });
 
 function merged(localPlain, archivedPlain) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-order-'));
-  const store = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-order-store-'));
+  const root = tempDir('uksf-order-');
+  const store = tempDir('uksf-order-store-');
   gzip(producer(root, '1'), '000002.seg.gz', localPlain);
   const sha = 'ef'.repeat(32);
   fs.writeFileSync(path.join(store, sha), zlib.gzipSync(Buffer.from(archivedPlain)));
@@ -97,7 +98,7 @@ test('archived segment 1 is ordered before local segment 2 for legacy midnight s
 });
 
 test('the reader holds decoded samples, including anchors and keep-alives, and exposes gaps', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-held-'));
+  const root = tempDir('uksf-held-');
   const sample = (stamp, x) => `S\t${stamp}\nR\t0\tunit\t${x}\t0\t0\t0\t1\t0\t0\t0\t0\tidle\tSTAND\t\t0\n`;
   gzip(producer(root, '1'), '000001.seg.gz', 'H\trun\t1\tserver\t1\t0\t0\t0\n' + sample(1000, 0) + sample(6000, 0) + sample(6800, 0) + sample(7000, 10));
   const rows = readSpool(root)[0].rows;
@@ -137,7 +138,7 @@ test('an integer kind and variable rows keep every field and nested arrays', () 
 });
 
 test('reads a gzip segment written by the rust writer', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-spool-'));
+  const root = tempDir('uksf-spool-');
   const dir = path.join(root, 'srv', 'dedi', 'launch-a', 'run1', '1');
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync(path.join(__dirname, '../fixtures/writer-segment.bin'), path.join(dir, '000001.seg.gz'));

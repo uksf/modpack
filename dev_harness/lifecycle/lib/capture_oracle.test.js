@@ -1,3 +1,4 @@
+const { tempDir } = require('./tempdirs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -21,7 +22,7 @@ function rowsOf(producers) {
 }
 
 test('a malformed local producer directory does not join a shot', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-oracle-local-'));
+  const root = tempDir('uksf-oracle-local-');
   gzip(path.join(root, 'srv', 'dedi', 'launch-a', 'run', '1.0'), '000001.seg.gz', segment('1.0', '5', '5'));
   const rows = rowsOf(readCaptured([root], '', [], 'run'));
   assert.equal(rows.length, 2);
@@ -30,7 +31,7 @@ test('a malformed local producer directory does not join a shot', () => {
 });
 
 test('a malformed archive producer does not join a shot', () => {
-  const store = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-oracle-archive-'));
+  const store = tempDir('uksf-oracle-archive-');
   const sha = 'ab'.repeat(32);
   fs.writeFileSync(path.join(store, sha), zlib.gzipSync(Buffer.from(segment(' 1', '5', '5'))));
   const rows = rowsOf(readCaptured([], store, [{ sha256: sha }], 'run'));
@@ -40,7 +41,7 @@ test('a malformed archive producer does not join a shot', () => {
 });
 
 test('a writer producer directory joins an integer sequence', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-oracle-ok-'));
+  const root = tempDir('uksf-oracle-ok-');
   gzip(path.join(root, 'srv', 'dedi', 'launch-a', 'run', '1'), '000001.seg.gz', segment('1', '5', '5'));
   const rows = rowsOf(readCaptured([root], '', [], 'run'));
   assert.equal(rows.length, 2);

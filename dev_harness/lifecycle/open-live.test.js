@@ -1,3 +1,4 @@
+const { tempDir } = require('./lib/tempdirs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -6,7 +7,7 @@ const path = require('node:path');
 const { SCENARIOS } = require('./scenarios-open');
 
 test('open-live waits for the client seal after the server begins sealing', async () => {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'uksf-open-live-'));
+  const out = tempDir('uksf-open-live-');
   const rpt = path.join(out, 'player.rpt');
   fs.writeFileSync(rpt, 'client connected\n');
   const checks = [];

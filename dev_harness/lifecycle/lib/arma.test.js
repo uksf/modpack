@@ -1,3 +1,4 @@
+const { tempDir } = require('./tempdirs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -8,7 +9,7 @@ const { execFileSync } = require('child_process');
 const { buildMission } = require('./arma');
 
 test('buildMission preserves nested template functions', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mission-test-'));
+  const directory = tempDir('mission-test-');
   try {
     const files = [
       ['description.ext', Buffer.from('persistenceKey = "old";\nonLoadName = "old";\nminPlayers = 1;\nrespawnOnStart = 0;')],

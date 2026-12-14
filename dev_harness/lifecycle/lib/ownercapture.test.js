@@ -1,3 +1,4 @@
+const { tempDir } = require('./tempdirs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -7,7 +8,7 @@ const day = Date.UTC(2026, 11, 14);
 const stamp = ms => `[2026,12,14,${Math.floor(ms / 1000)},${ms % 1000}]`;
 
 function machineLog(lines) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-capture-test-'));
+  const dir = tempDir('owner-capture-test-');
   const file = path.join(dir, 'server.rpt');
   fs.writeFileSync(file, lines.map(line => `20:00:00 ${line}`).join('\n'));
   return { file, dir };
