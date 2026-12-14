@@ -12,7 +12,7 @@
 
     Parameter(s):
         0: Unit <OBJECT>
-        1: Id <NUMBER>
+        1: Join id of the departing connection <NUMBER>
         2: UID <STRING>
         3: Name <STRING>
 
@@ -33,7 +33,7 @@ if (_unit isKindOf "HeadlessClient_F") exitWith {};
 [GVAR(hashBodies), _uid, _unit] call CBA_fnc_hashSet;
 
 private _phase = missionNamespace getVariable [QEGVAR(lifecycle,phase), ""];
-private _frozen = (missionNamespace getVariable [QEGVAR(lifecycle,members), []]) findIf {(_x#0) isEqualTo _uid && {(_x#1) isEqualTo owner _unit}} >= 0;
+private _frozen = (missionNamespace getVariable [QEGVAR(lifecycle,members), []]) findIf {(_x#0) isEqualTo _uid && {(_x#2) isEqualTo _id}} >= 0;
 if (_phase in ["", "admitStop"] || {_frozen && {!(missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false])}}) then {
     [_unit, _uid] call FUNC(storePlayerData);
 };
