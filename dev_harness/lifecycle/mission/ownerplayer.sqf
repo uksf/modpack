@@ -49,5 +49,5 @@ waitUntil {sleep 1; {_x params ["_group", "_owner"]; groupOwner _group != _owner
         sleep 5;
     };
 };
-sleep (lc_ownerCapture select 6);
+sleep (lc_ownerCapture select 4);
 missionNamespace setVariable ["lc_ownerStart", true, true];

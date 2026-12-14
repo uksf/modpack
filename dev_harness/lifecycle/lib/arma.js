@@ -23,7 +23,7 @@ function sqfValue(value) {
   if (typeof value === 'string') return `"${value.replace(/"/g, '""')}"`;
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) return `[${value.map(sqfValue).join(',')}]`;
-  if (value && typeof value === 'object') return sqfValue([value.rateHz, value.seconds, !!value.off, value.infantry ?? 4, value.groups ?? 0, value.vehicles ?? 0, value.settle ?? 15, value.budgetMs ?? 0.3, value.pairs ?? 0, !!value.truth, value.truthLog !== false, value.rowMode ?? 'ext100', value.spread !== false, !!value.playerTest, value.infantryHz ?? 0]);
+  if (value && typeof value === 'object') return sqfValue([value.seconds, value.infantry ?? 4, value.groups ?? 1, value.vehicles ?? 0, value.settle ?? 15, value.pairs ?? 0, !!value.truth, !!value.playerTest]);
   return String(value);
 }
 
@@ -67,7 +67,7 @@ function buildMission(missionsPath, scenario) {
     files.set('description.ext', Buffer.from(description, 'latin1'));
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
-    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerheavy.sqf', 'ownerplayer.sqf', 'ownerschedule.sqf', 'ownertruth.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'capturespec_twin.sqf', 'open.sqf', 'terminalsave.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerplayer.sqf', 'ownertruth.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'capturespec_twin.sqf', 'open.sqf', 'terminalsave.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
     if ((scenario.world || 'VR') === 'Altis') {
       files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
     }

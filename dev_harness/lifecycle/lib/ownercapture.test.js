@@ -1,123 +1,52 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { parse } = require('./ownercapture');
+const { readMachine, samplesFor, report } = require('./ownercapture');
 
-test('reads capture markers and measures rows across midnight', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-capture-test-'));
-  const file = path.join(dir, 'hc.rpt');
-  try {
-    fs.writeFileSync(file, [
-      '20:00:00 [LCOWNER] BEGIN hc HC2 3 on',
-      '20:00:00 [LCOWNER] ROW [[23,59,59,900],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
-      '20:00:00 [LCOWNER] ROW [[23,59,59,950],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
-      '20:00:00 [LCOWNER] ROW [[0,0,0,0],"2:4",["1.00","2.00","3.00"],[0,1,0],[0,0,0],"idle","STAND"]',
-      '20:00:00 [LCOWNER] END hc HC2 3 on',
-      '20:00:00 [LCOWNER] BEGIN hc HC2 2 fps',
-      '20:00:00 [LCOWNER] FPS ["on",40,30,100]',
-      '20:00:00 [LCOWNER] FPS ["off",60,50,200]',
-      '20:00:00 [LCOWNER] END hc HC2 2 fps',
-    ].join('\n'));
-    const [machine] = parse([file], 20, 0.15);
-    assert.equal(machine.role, 'hc');
-    assert.equal(machine.slot, 'HC2');
-    assert.deepEqual(machine.units['2:4'], { rows: 3, rate: 20, target: 20, monotonic: true, maxGapMs: 50 });
-    assert.deepEqual(machine.fps.on, { samples: 1, mean: 40, min: 30 });
-    assert.deepEqual(machine.fps.off, { samples: 1, mean: 60, min: 50 });
-    assert.deepEqual(machine.complete, { on: true, fps: true });
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
+const day = Date.UTC(2026, 11, 14);
+const stamp = ms => `[2026,12,14,${Math.floor(ms / 1000)},${ms % 1000}]`;
 
-test('summarizes heavy windows and handler cost', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-heavy-test-'));
-  const file = path.join(dir, 'server.rpt');
-  try {
-    fs.writeFileSync(file, [
-      '[LCOWNER] WINDOW server server 1 10',
-      '[LCOWNER] WINDOW server server 2 10.2',
-      '[LCOWNER] BEGIN server server 2 on',
-      '[LCOWNER] ROW [[0,0,0,0],"2:1"]',
-      '[LCOWNER] ROW [[0,0,0,50],"2:1"]',
-      '[LCOWNER] END server server 2 on',
-      '[LCOWNER] BEGIN server server 4 fps',
-      '[LCOWNER] FPS ["off1",60,55,100]',
-      '[LCOWNER] FPS ["on",40,35,200]',
-      '[LCOWNER] FPS ["on",50,30,250]',
-      '[LCOWNER] FPS ["off2",58,52,300]',
-      '[LCOWNER] END server server 4 fps',
-      '[LCOWNER] BEGIN server server 2 times',
-      '[LCOWNER] TIME [0.2]',
-      '[LCOWNER] TIME [0.5]',
-      '[LCOWNER] END server server 2 times',
-    ].join('\n'));
-    const [machine] = parse([file], 20, 0.1);
-    assert.ok(Math.abs(machine.measuredSeconds - 0.2) < 1e-10);
-    assert.ok(Math.abs(machine.summary.rate - 10) < 1e-10);
-    assert.equal(machine.summary.unitCount, 1);
-    assert.equal(machine.summary.rows, 2);
-    assert.equal(machine.summary.maxGapMs, 50);
-    assert.equal(machine.summary.monotonic, true);
-    assert.deepEqual(machine.fps.on, { samples: 2, mean: 45, min: 30, p5: 40 });
-    assert.deepEqual(machine.fps.off1, { samples: 1, mean: 60, min: 55, p5: 60 });
-    assert.deepEqual(machine.fps.off2, { samples: 1, mean: 58, min: 52, p5: 58 });
-    assert.deepEqual(machine.handlerMs, { samples: 2, mean: 0.35, p99: 0.5, max: 0.5 });
-    assert.equal(machine.complete.times, true);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('pools alternating windows without counting off time as a capture gap', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-pairs-test-'));
-  const file = path.join(dir, 'server.rpt');
-  try {
-    const row = (ms, stage) => `[[0,0,0,${ms}],"2:1",[],[],[],"","",false,${ms},${stage}]`;
-    fs.writeFileSync(file, [
-      ...[0, 1, 2, 3, 4].map(n => `[LCOWNER] WINDOW server server ${n} ${n}`),
-      '[LCOWNER] BEGIN server server 4 on',
-      ...[row(0, 1), row(50, 1), row(200, 3), row(250, 3)].map(value => `[LCOWNER] ROW ${value}`),
-      '[LCOWNER] END server server 4 on',
-      '[LCOWNER] BEGIN server server 4 fps',
-      ...[['off1', 60], ['on1', 50], ['off2', 70], ['on2', 55]].map(([name, value]) => `[LCOWNER] FPS ["${name}",${value},${value},1]`),
-      '[LCOWNER] END server server 4 fps',
-      '[LCOWNER] BEGIN server server 2 times',
-      '[LCOWNER] TIME [0.1,2,1,3,1]', '[LCOWNER] TIME [0.3,4,0,2,3]',
-      '[LCOWNER] END server server 2 times',
-    ].join('\n'));
-    const [machine] = parse([file], 20, 1);
-    assert.equal(machine.measuredSeconds, 2);
-    assert.equal(machine.units['2:1'].maxGapMs, 50);
-    assert.deepEqual(machine.pooled.on, { samples: 2, mean: 52.5, p5: 50, min: 50 });
-    assert.deepEqual(machine.pooled.off, { samples: 2, mean: 65, p5: 60, min: 60 });
-    assert.deepEqual(machine.paired, { mean: -12.5, min: -15, max: -10, count: 2 });
-    assert.deepEqual(machine.scheduler, { unitsPerFrame: 3, late: 1, skipped: 5 });
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('reports frame counts, deferred reads and benchmark cost without treating frame numbers as milliseconds', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-bench-test-'));
-  const file = path.join(dir, 'server.rpt');
-  try {
-    fs.writeFileSync(file, [
-      '[LCOWNER] BENCH server server 100 2',
-      '[LCOWNER] BEGIN server server 2 times',
-      '[LCOWNER] TIME [1000,30,2,3,1]',
-      '[LCOWNER] TIME [1001,40,1,4,1]',
-      '[LCOWNER] END server server 2 times',
-    ].join('\n'));
-    const [machine] = parse([file], 20, 30);
-    assert.deepEqual(machine.benchmark, { units: 100, iterations: 2000, elapsedSeconds: 2, microsecondsPerUnit: 10 });
-    assert.deepEqual(machine.scheduler, { unitsPerFrame: 35, late: 3, deferred: 7 });
-    assert.equal(machine.handlerMs, null);
-    assert.equal(machine.complete.times, true);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('detects duplicate timestamps and incomplete dumps', () => {
+function machineLog(lines) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-capture-test-'));
   const file = path.join(dir, 'server.rpt');
+  fs.writeFileSync(file, lines.map(line => `20:00:00 ${line}`).join('\n'));
+  return { file, dir };
+}
+
+const row = (ms, id, x) => ({ kind: 0, id, stamp: day + ms, fields: [id, x, 0, 0, 0, 1, 0, 2, 0, 0, 'anim', 'STAND', 0, 0, 0, 0], pos: [x, 0, 0] });
+
+test('maps segment rows to capture windows and compares them with frame truth', () => {
+  const { file, dir } = machineLog([
+    '[LCOWNER] CAPTURE server server run7 1',
+    `[LCOWNER] WINDOW server server 0 10 ${stamp(1000)}`,
+    `[LCOWNER] WINDOW server server 1 20 ${stamp(2000)}`,
+    `[LCOWNER] WINDOW server server 2 30 ${stamp(3000)}`,
+    `[LCOWNER] WINDOW server server 3 40 ${stamp(4000)}`,
+    '[LCOWNER] RESUMED server server ok',
+    '[LCOWNER] BEGIN server server 1 fps',
+    '[LCOWNER] FPS ["on",50,40,1,20]',
+    '[LCOWNER] END server server 1 fps',
+    '[LCOWNER] BEGIN server server 2 truth',
+    `[LCOWNER] TRUTH [${stamp(2500)},"infantry","2:5",["10.0000","0.0000","0.0000"],[2,0,0],[0,1,0],"anim",1,-1]`,
+    `[LCOWNER] TRUTH [${stamp(2700)},"infantry","2:5",["10.4000","0.0000","0.0000"],[2,0,0],[0,1,0],"anim",1,-1]`,
+    '[LCOWNER] END server server 2 truth',
+  ]);
   try {
-    fs.writeFileSync(file, '[LCOWNER] BEGIN server server 3 on\n[LCOWNER] ROW [[1,0],"1:1"]\n[LCOWNER] ROW [[1,0],"1:1"]\n[LCOWNER] END server server 3 on\n');
-    const [machine] = parse([file], 20, 1);
-    assert.equal(machine.units['1:1'].monotonic, false);
-    assert.equal(machine.complete.on, false);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    const machine = readMachine(file);
+    assert.deepEqual([machine.role, machine.runId, machine.producerId, machine.resumed], ['server', 'run7', '1', 'ok']);
+    assert.equal(machine.complete.truth.actual, 2);
+    const producer = { runId: 'run7', producerId: '1', rawRows: [row(1050, '2:5', 9), row(2510, '2:5', 10.03), row(3050, '2:5', 11), row(3500, '2:5', 12)] };
+    const samples = samplesFor(machine, [producer]);
+    assert.deepEqual(samples.map(s => s.stage), [0, 1, 2, 2]);
+    assert.deepEqual(samples[1].velocity, [2, 0, 0]);
+    const result = report(machine, samples);
+    assert.deepEqual(result.onStages, [1]);
+    assert.deepEqual(result.rowsPerOnWindow, [1]);
+    assert.equal(result.offRows, 1);
+    assert.equal(result.sameFrame.count, 1);
+    assert.ok(Math.abs(result.sameFrame.max - 0.01) < 1e-9);
+    assert.equal(samplesFor(machine, []), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

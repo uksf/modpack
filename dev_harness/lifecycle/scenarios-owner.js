@@ -1,75 +1,35 @@
-const fs = require('fs'), path = require('path');
-const { afterShutdown } = require('./lib/checks');
-const { Log } = require('./lib/logs');
-const { parse } = require('./lib/ownercapture');
 const { measureCpu } = require('./lib/ownercpu');
+const { ownerLogs, captureAfterShutdown } = require('./lib/owner-run');
 
-module.exports = {
-  'owner-capture-smoke': {
-    description: 'Owner-local capture on the server and two headless clients, compared with an idle window',
-    scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { rateHz: 20, seconds: 60, off: true, rowMode: 'keep' } },
-    async run(run, ctx) {
-      const logs = [run.logs.server, ...run.logs.hcs];
-      if (run.player?.rpt) logs.push(new Log('client', () => run.player.rpt));
-      for (const log of logs) await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ fps/, 360e3);
-      const report = parse(logs.map(log => log.file), run.scenario.ownerCapture.rateHz, run.scenario.ownerCapture.seconds);
-      fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'ownercapture.json'), JSON.stringify(report, null, 2));
-      run.check('capture reports all mover owners', report.filter(m => ['server', 'hc'].includes(m.role)).length === 1 + run.scenario.headlessClients, JSON.stringify(report.map(m => [m.role, m.slot])));
-      if (run.scenario.player) run.check('player capture report present', report.filter(m => m.role === 'client').length === 1);
-      for (const machine of report) {
-        const units = Object.values(machine.units);
-        const expected = machine.role === 'client' ? 1 : (run.scenario.ownerCapture.infantry ?? 4) + 1;
-        run.check(`${machine.role} ${machine.slot} captured ${expected} units`, units.length === expected && machine.complete.on && machine.complete.fps && !machine.complete.invalid, JSON.stringify(machine.complete));
-        run.check(`${machine.role} ${machine.slot} capture quality`, units.length === expected && units.every(u => u.rate >= u.target * 0.9 && u.monotonic && u.maxGapMs !== null && u.maxGapMs <= 250), JSON.stringify(machine.units));
-        run.check(`${machine.role} ${machine.slot} FPS windows`, !!machine.fps.on && !!machine.fps.off, JSON.stringify(machine.fps));
-      }
-      await run.stop();
-      await afterShutdown(run, ctx, { boxes: 0, player: true });
-    },
-  },
-};
+function owned(options, role) {
+  return role === 'client' ? 1 : options.groups * options.infantry + options.vehicles * 2;
+}
 
-function heavy(rateHz) {
+function benchmark(description, ownerCapture, extra = {}) {
   return {
-    description: `Heavy owner-local capture at ${rateHz} Hz with three FPS windows`,
-    scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { rateHz, seconds: 120, infantry: 10, groups: 25, vehicles: 2, settle: 30 } },
+    description,
+    scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture, ...extra },
     async run(run, ctx) {
-      const logs = [run.logs.server, ...run.logs.hcs];
-      if (run.player?.rpt) logs.push(new Log('client', () => run.player.rpt));
-      const cpu = await measureCpu(run, ctx);
-      run.check('CPU boundary samples present', cpu.length === 1 + run.scenario.headlessClients && cpu.every(machine => machine.boundaries.length === 4), JSON.stringify(cpu));
-      for (const log of logs) await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ times/, 1200e3);
-      const options = run.scenario.ownerCapture;
-      const report = parse(logs.map(log => log.file), options.rateHz, options.seconds);
-      fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'ownercapture.json'), JSON.stringify(report, null, 2));
-      run.check('capture reports all machines', report.length === 1 + run.scenario.headlessClients + Number(run.scenario.player), JSON.stringify(report.map(m => [m.role, m.slot])));
-      for (const machine of report) {
-        const units = Object.values(machine.units);
-        const expected = machine.role === 'client' ? 1 : options.groups * options.infantry + options.vehicles * 2;
-        run.check(`${machine.role} ${machine.slot} captured ${expected} units`, units.length === expected && machine.complete.on && machine.complete.fps && machine.complete.times && !machine.complete.invalid, JSON.stringify(machine.summary));
-        run.check(`${machine.role} ${machine.slot} capture quality`, units.length === expected && units.every(u => u.rate >= u.target * 0.9 && u.monotonic && u.maxGapMs !== null && u.maxGapMs <= 250), JSON.stringify(machine.summary));
-        const windowsComplete = options.pairs ? machine.paired?.count === options.pairs : ['off1', 'on', 'off2'].every(window => machine.fps[window]);
-        run.check(`${machine.role} ${machine.slot} FPS windows and handler`, !!windowsComplete && !!machine.scheduler, JSON.stringify({ fps: machine.fps, handlerMs: machine.handlerMs }));
+      const logs = ownerLogs(run);
+      if (!run.scenario.ownerCapture.pairs) {
+        const cpu = await measureCpu(run, ctx);
+        run.check('CPU boundary samples present', cpu.length === 1 + run.scenario.headlessClients && cpu.every(machine => machine.boundaries.length === 4), JSON.stringify(cpu));
       }
-      await run.stop();
-      await afterShutdown(run, ctx, { boxes: 0, player: run.scenario.player });
+      const reports = await captureAfterShutdown(run, ctx, logs);
+      run.check('capture reports all machines', reports.length === logs.length && reports.every(r => r.machine.producerId), JSON.stringify(reports.map(r => [r.machine.role, r.machine.slot, r.machine.producerId])));
+      for (const { report: r } of reports) {
+        const expected = owned(run.scenario.ownerCapture, r.role);
+        run.check(`${r.role} ${r.slot} captured at least ${expected} units`, r.units >= expected, String(r.units));
+        for (const score of r.scores) run.note(`${r.role} ${r.slot} ${score.kind} ${score.id} linear`, JSON.stringify(score.linear));
+        if (run.scenario.ownerCapture.pairs) run.check(`${r.role} ${r.slot} every truth unit scored against capture`, r.scores.length > 0 && r.scores.every(score => score.linear.count > 0), JSON.stringify(r.scores.map(score => [score.kind, score.rows, score.linear.count])));
+      }
     },
   };
 }
 
-const playerCapture = require('./scenario-player');
-module.exports['owner-capture-player'] = playerCapture;
-module.exports['owner-capture-player-10'] = { ...playerCapture, description: 'Player input and near/far owner-local frame truth at 10 Hz', scenario: { ...playerCapture.scenario, ownerCapture: { ...playerCapture.scenario.ownerCapture, rateHz: 10 } } };
-module.exports['owner-capture-heavy'] = heavy(20);
-module.exports['owner-capture-heavy-10'] = heavy(10);
-
-function accuracy(rateHz) {
-  const scenario = heavy(rateHz);
-  scenario.description = `Alternating owner-capture and frame-truth measurement at ${rateHz} Hz`;
-  scenario.scenario.player = false;
-  Object.assign(scenario.scenario.ownerCapture, { seconds: 30, pairs: 6, truth: true, budgetMs: 0.3 });
-  return scenario;
-}
-
-module.exports['owner-accuracy'] = accuracy(20);
-module.exports['owner-accuracy-10'] = accuracy(10);
+module.exports = {
+  'owner-capture-smoke': benchmark('Owner-local capture on the server, two headless clients and a player, stopped and restarted with captureStop and captureStart and compared with frame truth', { seconds: 30, infantry: 4, groups: 1, vehicles: 1, truth: true }),
+  'owner-capture-heavy': benchmark('Heavy owner-local capture with three FPS windows', { seconds: 120, infantry: 10, groups: 25, vehicles: 2, settle: 30 }),
+  'owner-accuracy': benchmark('Alternating owner-capture and frame-truth windows scored per class', { seconds: 30, infantry: 10, groups: 25, vehicles: 2, settle: 30, pairs: 6, truth: true }, { player: false }),
+  'owner-capture-player': require('./scenario-player'),
+};

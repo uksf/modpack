@@ -1,14 +1,10 @@
 const fs = require('fs');
+const { scoreGroups, targets } = require('./accuracy');
 
-function stampMs(stamp) {
-  if (stamp.length >= 4) return ((stamp[0] * 60 + stamp[1]) * 60 + stamp[2]) * 1000 + stamp[3];
-  return stamp[0] * 3600000 + stamp[1];
-}
-
-function percentile(values, fraction) {
-  const sorted = values.slice().sort((a, b) => a - b);
-  return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)];
-}
+const percentile = (values, fraction) => values.length ? values.slice().sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * fraction) - 1)] : null;
+const stampMs = stamp => Date.UTC(stamp[0], stamp[1] - 1, stamp[2]) + stamp[3] * 1000 + stamp[4];
+const OFF_WINDOW_SLACK_MS = 100;
+const SAME_FRAME_MS = 50;
 
 function* lines(file) {
   const fd = fs.openSync(file, 'r');
@@ -38,66 +34,78 @@ function* records(file) {
   }
 }
 
-function parse(files, target, seconds) {
-  const machines = [];
-  for (const file of files) {
-    if (!file || !fs.existsSync(file)) continue;
-    let current = null;
-    const entries = {};
-    const entryFor = (role, slot) => entries[`${role}:${slot}`] ||= { role, slot, rows: [], fps: [], times: [], ticks: {}, complete: {} };
-    const tables = { ROW: ['on', 'rows'], FPS: ['fps', 'fps'], TIME: ['times', 'times'] };
-    for (const { tag, words, data } of records(file)) {
-      const [role, slot, count, value] = words;
-      if (tag === 'BENCH') {
-        entryFor(role, slot).benchmark = { units: +count, iterations: 2000, elapsedSeconds: +value, microsecondsPerUnit: +count ? +value * 1e6 / (2000 * +count) : null };
-      } else if (tag === 'WINDOW') {
-        entryFor(role, slot).ticks[count] = +value;
-      } else if ((tag === 'BEGIN' || tag === 'END') && ['on', 'fps', 'times'].includes(value)) {
-        const entry = entryFor(role, slot);
-        if (tag === 'BEGIN') current = { entry, window: value, count: +count };
-        else if (current && current.entry === entry && current.window === value && current.count === +count) {
-          entry.complete[value] = entry[value === 'on' ? 'rows' : value].length === +count;
-          current = null;
-        }
-      } else if (tables[tag] && current && tables[tag][0] === current.window) {
-        if (data === null) current.entry.complete.invalid = true;
-        else current.entry[tables[tag][1]].push(tag === 'ROW' ? [data[0], data[1], data[9] ?? null] : data);
-      }
-    }
-    for (const entry of Object.values(entries)) {
-      const stages = Object.keys(entry.ticks).map(Number).sort((a, b) => a - b);
-      const alternating = stages.length > 4;
-      const measuredSeconds = alternating ? stages.filter(stage => stage % 2 === 1 && entry.ticks[stage + 1] !== undefined).reduce((sum, stage) => sum + entry.ticks[stage + 1] - entry.ticks[stage], 0) : entry.ticks[2] > entry.ticks[1] ? entry.ticks[2] - entry.ticks[1] : seconds;
-      const units = {};
-      for (const row of entry.rows) {
-        const time = stampMs(row[0]);
-        (units[row[1]] ||= []).push([time, row[2]]);
-      }
-      const details = Object.fromEntries(Object.entries(units).map(([id, times]) => {
-        const gaps = times.slice(1).map((time, i) => time[1] === times[i][1] ? (time[0] - times[i][0] + 86400000) % 86400000 : null).filter(gap => gap !== null);
-        return [id, { rows: times.length, rate: times.length / measuredSeconds, target, monotonic: gaps.every(gap => gap > 0 && gap < 43200000), maxGapMs: gaps.length ? Math.max(...gaps) : null }];
-      }));
-      const fps = {};
-      for (const window of new Set(['on', 'off', 'off1', 'off2', ...entry.fps.map(row => row[0])])) {
-        const samples = entry.fps.filter(row => row[0] === window);
-        fps[window] = samples.length ? { samples: samples.length, mean: samples.reduce((n, row) => n + row[1], 0) / samples.length, min: Math.min(...samples.map(row => row[2])) } : null;
-        if (samples.length && entry.times.length) fps[window].p5 = percentile(samples.map(row => row[1]), 0.05);
-      }
-      const values = Object.values(details);
-      const times = entry.times.map(row => row[0]);
-      const summary = { unitCount: values.length, rows: entry.rows.length, rate: values.length ? entry.rows.length / measuredSeconds / values.length : 0, maxGapMs: values.length ? Math.max(...values.map(unit => unit.maxGapMs ?? 0)) : null, monotonic: values.every(unit => unit.monotonic) };
-      const handlerMs = !entry.benchmark && times.length ? { samples: times.length, mean: times.reduce((a, b) => a + b, 0) / times.length, p99: percentile(times, 0.99), max: Math.max(...times) } : null;
-      const paired = alternating ? Array.from({ length: Math.floor(stages.length / 2) }, (_, i) => fps[`on${i + 1}`] && fps[`off${i + 1}`] ? fps[`on${i + 1}`].mean - fps[`off${i + 1}`].mean : null).filter(value => value !== null) : [];
-      const pooled = {};
-      for (const window of ['on', 'off']) {
-        const samples = entry.fps.filter(row => new RegExp(`^${window}\\d+$`).test(row[0]));
-        if (samples.length) pooled[window] = { samples: samples.length, mean: samples.reduce((sum, row) => sum + row[1], 0) / samples.length, p5: percentile(samples.map(row => row[1]), 0.05), min: Math.min(...samples.map(row => row[1])) };
-      }
-      const scheduler = entry.times.length && entry.times[0].length >= 4 ? { unitsPerFrame: entry.times.reduce((sum, row) => sum + row[1], 0) / entry.times.length, late: entry.times.reduce((sum, row) => sum + row[2], 0), [entry.benchmark ? 'deferred' : 'skipped']: entry.times.reduce((sum, row) => sum + row[3], 0) } : null;
-      machines.push({ file, role: entry.role, slot: entry.slot, units: details, summary, measuredSeconds, fps, pooled, paired: paired.length ? { mean: paired.reduce((a, b) => a + b, 0) / paired.length, min: Math.min(...paired), max: Math.max(...paired), count: paired.length } : null, handlerMs, scheduler, benchmark: entry.benchmark ?? null, complete: entry.complete });
+function readMachine(file) {
+  const machine = { file, role: null, slot: null, runId: null, producerId: null, windows: [], fps: [], truth: [], complete: {}, restartErrors: [], resumed: null };
+  for (const { tag, words, data } of records(file)) {
+    if (tag === 'CAPTURE') [machine.role, machine.slot, machine.runId, machine.producerId] = words;
+    else if (tag === 'WINDOW') machine.windows.push({ stage: +words[2], tick: +words[3], ms: stampMs(parseJson(words[4]) || []) });
+    else if (tag === 'RESTART') machine.restartErrors.push(words.join(' '));
+    else if (tag === 'RESUMED') machine.resumed = words[2];
+    else if (tag === 'BEGIN') machine.complete[words[3]] = { expected: +words[2], ended: false };
+    else if (tag === 'END' && machine.complete[words[3]]?.expected === +words[2]) machine.complete[words[3]].ended = true;
+    else if (tag === 'FPS' && data) machine.fps.push(data);
+    else if (tag === 'TRUTH' && data) {
+      const [stamp, kind, id, position, velocity, direction, animation, stage, playerDistance] = data;
+      machine.truth.push({ time: stampMs(stamp), kind, id, position: position.map(Number), velocity, direction, animation, stage, playerDistance });
     }
   }
-  return machines;
+  for (const [key, list] of [['fps', machine.fps], ['truth', machine.truth]]) if (machine.complete[key]) machine.complete[key].actual = list.length;
+  return machine;
 }
 
-module.exports = { parse, records };
+function stageAt(windows, time) {
+  let stage = -1;
+  for (const window of windows) if (window.ms <= time) stage = window.stage;
+  return stage;
+}
+
+function samplesFor(machine, producers) {
+  const producer = producers.find(p => p.runId === machine.runId && p.producerId === machine.producerId);
+  if (!producer) return null;
+  return producer.rawRows.filter(row => row.kind === 0 && Number.isFinite(row.stamp)).map(row => {
+    const offset = row.fields.length === 14 ? 10 : 7;
+    return { time: row.stamp, id: row.id, position: row.pos, velocity: row.fields.slice(offset, offset + 3).map(Number), stage: stageAt(machine.windows, row.stamp) };
+  });
+}
+
+function sameFrameErrors(truth, samples) {
+  const errors = [];
+  const byId = new Map();
+  for (const frame of truth) (byId.get(frame.id) || byId.set(frame.id, []).get(frame.id)).push(frame);
+  for (const list of byId.values()) list.sort((a, b) => a.time - b.time);
+  for (const sample of samples) {
+    const list = byId.get(sample.id) || [];
+    let low = 0, high = list.length;
+    while (low < high) { const mid = (low + high) >> 1; if (list[mid].time < sample.time) low = mid + 1; else high = mid; }
+    const best = [list[low - 1], list[low]].filter(Boolean).sort((a, b) => Math.abs(a.time - sample.time) - Math.abs(b.time - sample.time))[0];
+    if (!best || Math.abs(best.time - sample.time) > SAME_FRAME_MS) continue;
+    const dt = (sample.time - best.time) / 1000;
+    errors.push(Math.hypot(...sample.position.map((value, axis) => value - (best.position[axis] + best.velocity[axis] * dt))));
+  }
+  return { count: errors.length, p99: percentile(errors, 0.99), max: errors.length ? Math.max(...errors) : null };
+}
+
+function report(machine, samples) {
+  const last = machine.windows.at(-1)?.stage ?? -1;
+  const onStages = [...new Set(machine.windows.filter(w => w.stage % 2 === 1 && w.stage < last).map(w => w.stage))];
+  const offEdges = machine.windows.filter(w => w.stage % 2 === 0 && w.stage < last);
+  const offRows = samples.filter(s => s.stage % 2 === 0 && s.stage < last && s.stage >= 0 && s.time > offEdges.find(w => w.stage === s.stage).ms + OFF_WINDOW_SLACK_MS);
+  const onSamples = samples.filter(s => onStages.includes(s.stage));
+  const truthIds = [...new Set(machine.truth.map(f => f.id))];
+  const truthOn = machine.truth.filter(f => onStages.includes(f.stage));
+  const scores = truthIds.map(id => {
+    const kind = machine.truth.find(f => f.id === id).kind;
+    const groups = onStages.map(stage => ({ frames: truthOn.filter(f => f.id === id && f.stage === stage), samples: onSamples.filter(s => s.id === id && s.stage === stage) }));
+    return { id, kind, rows: groups.reduce((sum, g) => sum + g.samples.length, 0), linear: scoreGroups(groups, targets[kind] ? kind : 'infantry', 'capture').find(row => row.method === 'linear') };
+  });
+  return {
+    role: machine.role, slot: machine.slot, producerId: machine.producerId, onStages,
+    units: new Set(onSamples.map(s => s.id)).size,
+    rowsPerOnWindow: onStages.map(stage => onSamples.filter(s => s.stage === stage).length),
+    offRows: offRows.length,
+    sameFrame: sameFrameErrors(truthOn, onSamples),
+    scores,
+  };
+}
+
+module.exports = { records, readMachine, samplesFor, stageAt, sameFrameErrors, report, stampMs };

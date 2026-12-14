@@ -16,7 +16,7 @@ lc_fnc_ownerTruthSpawn = {
     private _wp = _infGroup addWaypoint [_infBase, 0];
     _wp setWaypointType "CYCLE";
     _truth pushBack ["infantry", _infantry];
-    private _carIndex = _first + (lc_ownerCapture select 3) * (lc_ownerCapture select 4);
+    private _carIndex = _first + (lc_ownerCapture select 1) * (lc_ownerCapture select 2);
     private _car = _objects select _carIndex;
     _truth pushBack ["ground", _car];
     private _carGroup = group driver _car;

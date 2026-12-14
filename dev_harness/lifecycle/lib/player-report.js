@@ -1,25 +1,8 @@
 const { decimate, scoreGroups } = require('./accuracy');
-const { records } = require('./ownercapture');
 
 const percentile = (values, p) => values.length ? values.slice().sort((a, b) => a - b)[Math.ceil(values.length * p) - 1] : null;
 const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]) || 1)))) * 180 / Math.PI;
-
-function read(file) {
-  const truth = [], rows = [], fps = [], complete = {};
-  for (const { tag, words, data } of records(file)) {
-    const [, , count, kind] = words;
-    if (tag === 'BEGIN' && ['truth', 'on', 'fps'].includes(kind)) complete[kind] = { expected: +count, ended: false };
-    else if (tag === 'END' && complete[kind]?.expected === +count) complete[kind].ended = true;
-    else if (tag === 'TRUTH' && data) {
-      const [time, kind, id, position, velocity, direction, animation, stage, playerDistance] = data;
-      truth.push({ time, kind, id, position: position.map(Number), velocity, direction, animation, stage, playerDistance });
-    } else if (tag === 'ROW' && data) rows.push({ time: data[8], id: data[1], position: data[2].map(Number), velocity: data[4], stage: data[9] });
-    else if (tag === 'FPS' && data) fps.push(data);
-  }
-  for (const [key, data] of Object.entries({ truth, on: rows, fps })) if (complete[key]) complete[key].actual = data.length;
-  return { truth, rows, fps, complete };
-}
 
 function proof(frames) {
   let metres = 0, turns = 0, maxTurn = 0, lastTurn = -Infinity;
@@ -75,11 +58,11 @@ function fpsReport(fps) {
   return { pooled, pairedFrameTimeMs: pairs, pairedMeanMs: pairs.length ? pairs.reduce((a, b) => a + b, 0) / pairs.length : null };
 }
 
-function analyze(machines, schedulerRate = 20) {
+function analyze(machines) {
   const client = machines.find(m => m.role === 'client');
   const player = client?.truth.filter(f => f.kind === 'player') || [];
   const inputProof = proof(player);
-  const complete = machines.every(m => ['truth', 'on', 'fps'].every(k => m.complete[k]?.ended && m.complete[k].expected === m.complete[k].actual));
+  const complete = machines.every(m => ['truth', 'fps'].every(k => m.complete[k]?.ended && m.complete[k].expected === m.complete[k].actual));
   const stepRows = [];
   for (const machine of machines) for (const id of new Set(machine.truth.map(f => f.id))) {
     const frames = machine.truth.filter(f => f.id === id);
@@ -92,23 +75,16 @@ function analyze(machines, schedulerRate = 20) {
   const tagged = phases(player);
   const groups = [...new Set(player.filter(f => f.stage % 2).map(f => f.stage))].map(stage => ({ frames: tagged.filter(f => f.stage === stage), samples: client.rows.filter(r => r.id === player[0].id && r.stage === stage) }));
   result.samplesPerWindow = groups.map(g => g.samples.length);
-  for (const rate of [10, 20]) {
-    result.scores.push(...scoreGroups(groups.map(g => ({ frames: g.frames, samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
-    if (rate <= schedulerRate) {
-      const samples = groups.map(g => ({ frames: g.frames, samples: rate === schedulerRate ? g.samples : decimate(g.samples, rate) }));
-      result.scores.push(...scoreGroups(samples, 'infantry', rate).map(row => ({ source: rate === schedulerRate ? 'scheduler' : 'scheduler-decimated', ...row })));
-    }
-  }
+  for (const rate of [10, 20]) result.scores.push(...scoreGroups(groups.map(g => ({ frames: g.frames, samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
+  result.scores.push(...scoreGroups(groups, 'infantry', 'capture').map(row => ({ source: 'capture', ...row })));
   result.phaseScores = {};
   for (const phase of ['sprint', 'turn', 'stanceChange']) {
     const rows = [];
-    for (const rate of [10, 20]) {
-      rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
-      if (rate <= schedulerRate) rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: rate === schedulerRate ? g.samples : decimate(g.samples, rate) })), 'infantry', rate).map(row => ({ source: rate === schedulerRate ? 'scheduler' : 'scheduler-decimated', ...row })));
-    }
+    for (const rate of [10, 20]) rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
+    rows.push(...scoreGroups(groups.map(g => ({ frames: g.frames.filter(f => f[phase]), samples: g.samples })), 'infantry', 'capture').map(row => ({ source: 'capture', ...row })));
     result.phaseScores[phase] = rows;
   }
   return result;
 }
 
-module.exports = { read, proof, steps, phases, fpsReport, analyze };
+module.exports = { proof, steps, phases, fpsReport, analyze };

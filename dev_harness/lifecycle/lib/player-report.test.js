@@ -12,7 +12,7 @@ test('places all playable mission slots on the Altis airfield', () => {
 });
 
 test('refuses to score a stationary player', () => {
-  const complete = { truth: { ended: true, expected: 2, actual: 2 }, on: { ended: true, expected: 0, actual: 0 }, fps: { ended: true, expected: 0, actual: 0 } };
+  const complete = { truth: { ended: true, expected: 2, actual: 2 }, fps: { ended: true, expected: 0, actual: 0 } };
   const report = analyze([{ role: 'client', truth: [frame(0, 0), frame(100, 0)], rows: [], fps: [], complete }]);
   assert.equal(report.inputProof.pass, false);
   assert.deepEqual(report.scores, []);
@@ -28,18 +28,16 @@ test('proves disjoint sharp turns, stance changes and distance', () => {
   assert.equal(steps(frames).median, 20);
 });
 
-test('labels only the measured scheduler rate as actual', () => {
+test('scores the captured player rows beside the decimated frame grid', () => {
   const truth = Array.from({ length: 24 }, (_, i) => frame(i * 300, i * 20, i === 0 ? 'AmovPercMevaSrasWrflDf' : i === 1 ? 'AmovPknlMstp' : i === 2 ? 'AmovPpneMstp' : 'standing', i % 2 ? [0, -1, 0] : [0, 1, 0]));
-  const complete = Object.fromEntries(['truth', 'on', 'fps'].map(k => [k, { ended: true, expected: 0, actual: 0 }]));
+  const complete = Object.fromEntries(['truth', 'fps'].map(k => [k, { ended: true, expected: 0, actual: 0 }]));
   const machine = { role: 'client', truth, rows: truth, fps: [], complete };
-  const ten = analyze([machine], 10).scores;
-  assert.equal(ten.filter(r => r.source === 'scheduler' && r.rate === 10).length, 4);
-  assert.equal(ten.filter(r => r.source === 'scheduler' && r.rate === 20).length, 0);
-  const twenty = analyze([machine], 20).scores;
-  assert.equal(twenty.filter(r => r.source === 'scheduler-decimated' && r.rate === 10).length, 4);
-  assert.equal(twenty.filter(r => r.source === 'scheduler' && r.rate === 20).length, 4);
-  assert.ok(analyze([machine], 20).samplesPerWindow.every(count => count >= 2));
-  assert.ok(analyze([{ ...machine, rows: [] }], 20).samplesPerWindow.every(count => count === 0));
+  const scores = analyze([machine]).scores;
+  assert.equal(scores.length, 12);
+  assert.deepEqual(scores.filter(r => r.source === 'capture').map(r => r.method), ['hold', 'linear', 'hermite', 'extrapolate']);
+  assert.equal(scores.find(r => r.source === 'capture' && r.method === 'linear').count, 0);
+  assert.deepEqual(analyze([machine]).samplesPerWindow, [24]);
+  assert.deepEqual(analyze([{ ...machine, rows: [] }]).samplesPerWindow, [0]);
 });
 
 test('separates movement phases and filters near steps by actual distance', () => {
