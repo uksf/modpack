@@ -4,7 +4,8 @@
         Tim Beswick
 
     Description:
-        Handles a persistence load chunk received via the API command event.
+        Handles a persistence load chunk that uksf_api_fnc_handleCommand
+        passes directly from the extension callback.
         Stores chunks in a buffer array. When all chunks have arrived,
         reassembles the SQF and parses it into GVAR(apiLoadedSession).
         Does NOT commit data to dataNamespace — the caller decides what to do.

@@ -31,29 +31,9 @@ if (isMultiplayer) then {
     };
 
     if (isServer) then {
-        [QEGVAR(api,command), {
-            params ["_type", "_data"];
-            switch (_type) do {
-                case "persistence_load": {
-                    [_data] call FUNC(handleApiLoadChunk);
-                };
-                case "shutdown": {
-                    ["shutdown"] call EFUNC(lifecycle,request);
-                };
-                case "endMission": {
-                    ["end"] call EFUNC(lifecycle,request);
-                };
-                case "restart": {
-                    ["restart"] call EFUNC(lifecycle,request);
-                };
-            };
-        }] call CBA_fnc_addEventHandler;
-
         call FUNC(loadSession);
         call FUNC(initServer);
     };
-
-
 };
 
 ADDON = true;
