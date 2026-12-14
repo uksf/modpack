@@ -55,7 +55,7 @@ fn client_slot(launch: &str) -> Slot {
 #[test]
 fn missing_token_survives_another_upload_error() {
     let _runtime = super::super::runtime_lock();
-    let root = std::env::temp_dir().join(format!("uksf-f5-token-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("uksf-status-token-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let place = client_slot("launch-a");
     let missing = super::super::identity::producer_dir(&root, &place, "run1", "2");

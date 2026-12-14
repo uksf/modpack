@@ -8,7 +8,7 @@ use super::spool_types::HOST_CAP;
 use super::disk;
 
 fn temp(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("uksf-f5-{name}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("uksf-refusal-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
     root
@@ -87,9 +87,9 @@ fn a_segment_open_failure_counts_accepted_rows_and_stops() {
     let _runtime = super::runtime_lock();
     let root = temp("open-fail");
     place(&root, "hc-51");
-    let opened = super::telemetry_open(crate::raw::Raw("run-f5".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::telemetry_open(crate::raw::Raw("run-refusal".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
     assert_eq!(opened, "ok", "{opened}");
-    let dir = identity::producer_dir(&root, &slot("hc-51"), "run-f5", "1");
+    let dir = identity::producer_dir(&root, &slot("hc-51"), "run-refusal", "1");
     if !block_new_files(&dir) {
         allow_new_files(&dir);
         return;

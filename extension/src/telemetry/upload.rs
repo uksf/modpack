@@ -242,5 +242,5 @@ fn sqf_string(value: &str) -> String {
 mod tests;
 
 #[cfg(test)]
-#[path = "f5_upload_tests.rs"]
-mod f5_upload_tests;
+#[path = "upload_status_tests.rs"]
+mod upload_status_tests;

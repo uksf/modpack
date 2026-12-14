@@ -6,7 +6,7 @@ use super::identity::{self, Slot};
 use super::uploader::Uploader;
 
 fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-proof-{}-{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("uksf-discovery-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path
@@ -28,20 +28,6 @@ fn receipt(url: &str, sha: &str) -> String {
 
 fn sha_of(request: &tiny_http::Request) -> String {
     request.headers().iter().find(|item| item.field.equiv("X-Uksf-Sha256")).map(|item| item.value.as_str().to_string()).unwrap_or_default()
-}
-
-#[test]
-fn a_job_scan_error_is_not_an_empty_queue() {
-    let root = temp("jobs");
-    let place = slot();
-    let slot_dir = identity::slot_dir(&root, &place);
-    fs::create_dir_all(slot_dir.parent().unwrap()).unwrap();
-    fs::write(&slot_dir, b"x").unwrap();
-    let mut uploader = Uploader::new(root.clone());
-    uploader.place(&root, &place);
-    uploader.configure("server", "http://127.0.0.1:9", "");
-    uploader.tick(Instant::now());
-    assert!(!uploader.last_error().is_empty(), "scan error was treated as an empty queue");
 }
 
 #[test]

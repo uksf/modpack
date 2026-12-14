@@ -64,7 +64,7 @@ fn sha(status: &str) -> String {
 }
 
 fn runtime_id() -> u64 {
-    super::RUNTIME.lock().unwrap().as_ref().unwrap().id
+    super::RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().unwrap().id
 }
 
 fn assert_only_exact_receipt_settles(status: &str, count: u64, seg_no: u32) {
@@ -74,9 +74,9 @@ fn assert_only_exact_receipt_settles(status: &str, count: u64, seg_no: u32) {
     delivery::bind_runtime(runtime, "run1", "1");
     delivery::expect(runtime, id(seg_no));
     delivery::note(id(count as u32), "count receipt");
-    assert_eq!(super::telemetry_flush(), "", "a receipt for the segment count settled the producer");
+    assert_eq!(super::telemetry_flush(Raw("500".into())), "", "a receipt for the segment count settled the producer");
     delivery::note(id(seg_no), "exact receipt");
-    assert_eq!(super::telemetry_flush(), "exact receipt");
+    assert_eq!(super::telemetry_flush(Raw("500".into())), "exact receipt");
 }
 
 #[test]

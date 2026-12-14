@@ -30,14 +30,14 @@ pub use open::telemetry_open;
 
 pub use token::{telemetry_issue_token, telemetry_token_result};
 #[cfg(test)] #[path = "spool_tests.rs"] mod spool_tests;
-#[cfg(test)] #[path = "fix_tests.rs"] mod fix_tests;
-#[cfg(test)] #[path = "proof_writer_tests.rs"] mod proof_writer_tests;
-#[cfg(test)] #[path = "f3_tests.rs"] mod f3_tests;
-#[cfg(test)] #[path = "f4_tests.rs"] mod f4_tests;
-#[cfg(test)] #[path = "f5_tests.rs"] mod f5_tests;
-#[cfg(test)] #[path = "f5_boundary_tests.rs"] mod f5_boundary_tests;
-#[cfg(test)] #[path = "f6_tests.rs"] mod f6_tests;
-#[cfg(test)] #[path = "proof_upload_tests.rs"] mod proof_upload_tests;
+#[cfg(test)] #[path = "spool_fault_tests.rs"] mod spool_fault_tests;
+#[cfg(test)] #[path = "writer_lock_tests.rs"] mod writer_lock_tests;
+#[cfg(test)] #[path = "runtime_tests.rs"] mod runtime_tests;
+#[cfg(test)] #[path = "runtime_limit_tests.rs"] mod runtime_limit_tests;
+#[cfg(test)] #[path = "refusal_tests.rs"] mod refusal_tests;
+#[cfg(test)] #[path = "torn_write_tests.rs"] mod torn_write_tests;
+#[cfg(test)] #[path = "partial_write_tests.rs"] mod partial_write_tests;
+#[cfg(test)] #[path = "upload_discovery_tests.rs"] mod upload_discovery_tests;
 #[cfg(test)] #[path = "parse_stamp_tests.rs"] mod parse_stamp_tests;
 #[cfg(test)] #[path = "ownership_tests.rs"] mod ownership_tests;
 #[cfg(test)] #[path = "capacity_tests.rs"] mod capacity_tests;
@@ -177,7 +177,7 @@ pub fn telemetry_token(token: Raw) -> String {
     "ok".to_string()
 }
 
-pub fn telemetry_flush() -> String {
+pub fn telemetry_flush(_remaining_ms: Raw) -> String {
     let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();

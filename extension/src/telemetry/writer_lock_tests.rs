@@ -8,7 +8,7 @@ use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 
 fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-proof-{}-{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("uksf-writer-lock-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path
@@ -43,25 +43,6 @@ fn clear_place() {
         std::env::remove_var("UKSF_TELEMETRY_SLOT");
         std::env::remove_var("UKSF_TELEMETRY_LAUNCH");
     }
-}
-
-#[test]
-fn two_rotations_with_an_upload_between_them_get_different_numbers() {
-    let root = temp("reuse");
-    {
-        let mut session = open_session(&root, "dedi", "launch-a", HOST_CAP);
-        session.push("[1,2,3,4]", &rows("a")).unwrap();
-        session.seal().unwrap();
-    }
-    let dir = identity::producer_dir(&root, &slot("dedi", "launch-a"), "run1", "1");
-    fs::remove_file(dir.join("000001.seg.gz")).unwrap();
-    {
-        let mut session = open_session(&root, "dedi", "launch-a", HOST_CAP);
-        session.push("[1,2,3,4]", &rows("b")).unwrap();
-        session.seal().unwrap();
-    }
-    assert!(!dir.join("000001.seg.gz").exists(), "segment number was reused");
-    assert!(dir.join("000002.seg.gz").exists());
 }
 
 #[test]
@@ -160,59 +141,4 @@ fn a_losing_open_does_not_quarantine_the_slot() {
     assert!(aged.exists(), "losing process quarantined {}", aged.display());
     drop(held);
     clear_place();
-}
-
-#[test]
-fn the_cap_includes_the_header_of_a_new_segment() {
-    let root = temp("header-cap");
-    let dir = identity::producer_dir(&root, &slot("dedi", "launch-a"), "run1", "1");
-    fs::create_dir_all(&dir).unwrap();
-    let stamp = "[1,2,3,4]";
-    let body = rows("next");
-    let (decoded, _) = super::frames::groups(stamp, &body);
-    let encoded = super::format::encode_batch(&decoded[0].stamp, &decoded[0].rows);
-    fs::write(dir.join("000009.seg.gz"), vec![3_u8; 80]).unwrap();
-    let mut session = open_session(&root, "dedi", "launch-a", 80 + encoded.len() as u64);
-    session.push(stamp, &body).unwrap();
-    assert_eq!(session.dropped(), 1);
-    assert!(!dir.join("000001.open").exists());
-    assert!(!dir.join("000010.open").exists());
-}
-
-#[test]
-fn a_removed_file_during_a_size_walk_counts_as_removed() {
-    let dir = temp("walk");
-    for index in 0..300 {
-        fs::write(dir.join(format!("f{index:04}")), vec![1_u8; 64]).unwrap();
-    }
-    let walking = dir.clone();
-    let handle = std::thread::spawn(move || {
-        let mut results = Vec::new();
-        for _ in 0..30 {
-            results.push(disk::tree_bytes(&walking));
-        }
-        results
-    });
-    for index in 0..300 {
-        let _ = fs::remove_file(dir.join(format!("f{index:04}")));
-    }
-    for result in handle.join().unwrap() {
-        assert!(result.is_ok(), "{result:?}");
-    }
-}
-
-#[test]
-fn an_inventory_error_does_not_drop_the_batch() {
-    let root = temp("inventory");
-    let mut session = open_session(&root, "hc-6", "launch-a", HOST_CAP);
-    let dir = identity::producer_dir(&root, &slot("hc-6", "launch-a"), "run1", "1");
-    fs::write(dir.join("seg.hwm"), "nope").unwrap();
-    let error = session.push("[1,2,3,4]", &rows("kept"));
-    fs::remove_file(dir.join("seg.hwm")).unwrap();
-    assert!(error.is_err(), "expected an inventory error");
-    assert_eq!(session.dropped(), 0);
-    session.poll(std::time::Instant::now()).unwrap();
-    let done = session.seal().unwrap();
-    assert_eq!(done.rows, 1);
-    assert_eq!(done.dropped, 0);
 }

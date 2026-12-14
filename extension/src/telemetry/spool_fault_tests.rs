@@ -7,7 +7,7 @@ use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 
 fn temp(name: &str) -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-fix-{}-{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("uksf-fault-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path

@@ -9,7 +9,7 @@ use super::spool_types::HOST_CAP;
 use super::uploader::Uploader;
 
 fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-f4-{}-{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("uksf-limit-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path
