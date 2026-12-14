@@ -99,5 +99,9 @@ if (lc_vehicles) then {
     }] call CBA_fnc_waitUntilAndExecute;
 };
 
+if (missionNamespace getVariable ["lc_reviewProbe", false]) then {
+    call compile preprocessFileLineNumbers "reviewprobe.sqf";
+};
+
 ["uksf_persistence_loadingFinished", {["event"] call lc_fnc_createObjects}] call CBA_fnc_addEventHandler;
 [{["timeout"] call lc_fnc_createObjects}, [], 45] call CBA_fnc_waitAndExecute;
