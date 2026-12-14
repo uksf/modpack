@@ -3,7 +3,7 @@ const { spawn } = require('child_process');
 const { isRunning, killPid } = require('./lib/arma');
 const { dediArgs } = require('./lib/launch_args');
 
-const { sleep, fullKey, order, afterShutdown } = require('./lib/checks');
+const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
 
 function spawnBareServer(ctx, name, apiUrl, port) {
   const profiles = path.join(ctx.out, name);
@@ -93,6 +93,7 @@ const SCENARIOS = {
     async run(run, ctx) {
       await run.command('restart');
       run.check('mission ended for restart', await run.logs.server.waitFor(/\[LC\] MPEnded/, 200e3));
+      checkShutdownFrames(run, 0);
       await run.player.relaunch();
       run.note('player relaunched', `pid ${run.player.pid}`);
       const loads = await run.logs.server.waitForCount(/\[LC\] loaded server /, 2, 300e3);

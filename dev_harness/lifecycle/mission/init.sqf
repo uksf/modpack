@@ -31,6 +31,10 @@ lc_fnc_freeze = {
 ["uksf_lifecycle_phase", {
     params ["_phase"];
     if (_phase isNotEqualTo "admitStop") exitWith {};
+    if (isServer) then {
+        lc_frameLast = diag_tickTime;
+        lc_frameMax = 0;
+    };
     ["shutdownStarted"] call lc_fnc_log;
     if (hasInterface && {lc_freeze > 0}) then {[lc_freeze] call lc_fnc_freeze};
 }] call CBA_fnc_addEventHandler;
@@ -43,6 +47,14 @@ addMissionEventHandler ["MPEnded", {["MPEnded"] call lc_fnc_log}];
 addMissionEventHandler ["Ended", {["Ended", _this select 0] call lc_fnc_log}];
 
 if (isServer) then {
+    ["uksf_lifecycle_report", {
+        params ["_participant", "_phase"];
+        if (_participant isEqualTo "persistence" && {_phase isEqualTo "shutdown"}) then {
+            lc_frameMax = lc_frameMax max (diag_tickTime - lc_frameLast);
+            ["frame", format ["%1 %2", round diag_fps, round (lc_frameMax * 1000)]] call lc_fnc_log;
+            ["shutdownSaveFinished"] call lc_fnc_log;
+        };
+    }] call CBA_fnc_addEventHandler;
     ["uksf_api_missionEnding", {["missionEnding"] call lc_fnc_log}] call CBA_fnc_addEventHandler;
     ["lc_hcPing", {
         params ["_name", "_time", "_state", "_owner", "_ui"];
