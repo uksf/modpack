@@ -119,7 +119,7 @@ const SCENARIOS = {
       fs.rmSync(ctx.saveRequestFile, { force: true });
       const key = fullKey(run.scenario.persistenceKey, run.scenario.world);
       const before = ctx.db('persistence-document', { key });
-      run.scenario.captureFreeze = 56;
+      run.scenario.captureFreeze = 1;
       await run.relaunch('phaseA');
       await run.stop();
       const exited = await run.waitForExit(300e3);

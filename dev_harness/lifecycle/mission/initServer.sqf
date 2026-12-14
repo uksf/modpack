@@ -67,17 +67,21 @@ if ((missionNamespace getVariable ["lc_captureHold", 0]) > 0) then {
 };
 
 if (lc_captureFreeze > 0) then {
-    [{(missionNamespace getVariable ["lc_loadedCount", 0]) > 0 && {(missionNamespace getVariable ["uksf_persistence_saveObjectQueue", []]) isNotEqualTo []}}, {
-        private _queue = uksf_persistence_saveObjectQueue;
-        private _unreached = _queue select {typeOf _x isEqualTo "Box_NATO_Ammo_F"};
-        private _reached = [];
+    lc_captureStagingMargin = 5;
+    lc_fnc_partialPair = {
+        private _queue = missionNamespace getVariable ["uksf_persistence_saveObjectQueue", []];
+        private _unreached = _queue findIf {typeOf _x isEqualTo "Box_NATO_Ammo_F"};
+        if (_unreached < 0) exitWith {[]};
+        private _reached = objNull;
         [uksf_persistence_persistentObjectsHash, {
-            if (typeOf _value isEqualTo "Box_NATO_Ammo_F" && {!(_value in _queue)}) then {_reached pushBack _value};
+            if (isNull _reached && {typeOf _value isEqualTo "Box_NATO_Ammo_F"} && {!(_value in _queue)}) then {_reached = _value};
         }] call CBA_fnc_hashEachPair;
-        if (_reached isNotEqualTo [] && {_unreached isNotEqualTo []}) then {
-            ["partialIds", str [(_reached#0) getVariable ["uksf_persistence_persistenceID", ""], (_unreached#0) getVariable ["uksf_persistence_persistenceID", ""]]] call lc_fnc_log;
-        };
-        [lc_captureFreeze] call lc_fnc_freeze;
+        [[], [_reached, _queue select _unreached]] select !isNull _reached
+    };
+    [{(missionNamespace getVariable ["lc_loadedCount", 0]) > 0 && {(missionNamespace getVariable ["uksf_lifecycle_phase", ""]) isEqualTo "capture"} && {(call lc_fnc_partialPair) isNotEqualTo []}}, {
+        private _pair = call lc_fnc_partialPair;
+        ["partialIds", str (_pair apply {_x getVariable ["uksf_persistence_persistenceID", ""]})] call lc_fnc_log;
+        [(uksf_lifecycle_phaseDeadlineAt - lc_captureStagingMargin + 1 - diag_tickTime) max 0] call lc_fnc_freeze;
     }] call CBA_fnc_waitUntilAndExecute;
 };
 
