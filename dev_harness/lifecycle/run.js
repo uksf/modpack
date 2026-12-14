@@ -15,6 +15,13 @@ Runs lifecycle scenarios against a local API (port 5510, devLocal) that launches
 scenario passes the proxy address to the API as GameServers__ApiUrl, the URL it gives launched servers. Needs non-elevated Steam for the player client. Harness Arma windows are pushed back when they take
 focus unless --allow-focus is given.`;
 
+function removeRunProfiles(profiles, serverName) {
+  if (!profiles || !serverName || !fs.existsSync(profiles)) return;
+  for (const entry of fs.readdirSync(profiles)) {
+    if (entry.startsWith(serverName)) fs.rmSync(path.join(profiles, entry), { recursive: true, force: true });
+  }
+}
+
 function parseArgs(argv) {
   const opts = { names: [], build: true, keepData: false, keepFocus: true };
   for (let i = 0; i < argv.length; i++) {
@@ -116,6 +123,7 @@ function parseArgs(argv) {
         delete ctx.api.extraEnv.GameServers__ApiUrl;
         if (!ctx.api.pid) await ctx.api.start().catch(e => log(`API restart failed: ${e.message}`));
         await run.cleanup();
+        removeRunProfiles(ctx.vars.SERVER_PATH_PROFILES, ctx.serverName);
         if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id });
         if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` });
       }
