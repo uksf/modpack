@@ -34,12 +34,13 @@ const SCENARIOS = {
     },
   },
   'late-player': {
-    description: 'The player client freezes 15 s on shutdown and misses the 10 s drain; its state must still be stored',
+    description: 'The player client freezes 15 s during shutdown; its state must still be stored',
     scenario: { objects: 20, freeze: 15 },
     async run(run, ctx) {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 20 });
-      run.check('drain timed out (precondition)', run.logs.server.has(/Shutdown timeout/), run.logs.server.lines(/Shutdown timeout|All players disconnected/).join(' | '));
+      const client = run.player && run.player.rpt && fs.existsSync(run.player.rpt) ? fs.readFileSync(run.player.rpt, 'latin1') : '';
+      run.check('player froze for 15 s during shutdown', /\[LC\] freezeStart client \S+ 15/.test(client) && /\[LC\] freezeEnd client /.test(client));
     },
   },
   'api-outage-recover': {
@@ -70,7 +71,7 @@ const SCENARIOS = {
       await ctx.api.start();
       run.note('API up');
       await afterShutdown(run, ctx, { boxes: 20, saved: false });
-      run.check('RPT reports the save was not stored', run.logs.server.has(/Shutdown save was not stored by the API: lost/));
+      run.check('RPT reports the save was not stored', run.logs.server.has(/Shutdown save outcome: lost/));
     },
   },
   'end-mission': {
@@ -80,7 +81,7 @@ const SCENARIOS = {
       await run.command('endMission');
       const mp = await run.logs.server.waitFor(/\[LC\] MPEnded/, 200e3);
       run.check('mission ended', mp);
-      const o = order(run, [/Save before mission end: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded/]);
+      const o = order(run, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded/]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
       run.check('API stored 30 boxes', doc && doc.typeCounts.Box_NATO_Ammo_F === 30, JSON.stringify(doc && doc.typeCounts));
@@ -103,7 +104,7 @@ const SCENARIOS = {
       run.check('API stores the marker with named fields', ((restartSave && restartSave.markerTexts) || []).includes('LC Marker'), JSON.stringify(restartSave && restartSave.markerTexts));
       const markers = await run.logs.server.waitForCount(/\[LC\] markers /, 2, 60e3);
       run.check('restarted mission receives the saved marker from the API in SQF order', markers && /"_USER_DEFINED #0\/990\/1",\[3010\.25,2990\.75,0\],"ICON","hd_dot","Solid",\[1,1\],"ColorRed",1,42\.5,"LC Marker"/.test(markers[1]), markers ? markers.join(' | ') : 'no second marker log');
-      const o = order(run, [/Save before mission restart: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded/]);
+      const o = order(run, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded/]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
       if (!await run.logs.server.waitForCount(/\[LC\] remoteReady server \S+ client/, 2, 300e3)) {
         run.check('player rejoins after restart', false);

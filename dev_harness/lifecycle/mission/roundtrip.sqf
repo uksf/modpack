@@ -121,7 +121,9 @@ if (_loaded == 0) exitWith {
         ["uksf_persistence_markerDeleted", ["_USER_DEFINED #0/993/1"]] call CBA_fnc_serverEvent;
     }, [], 2] call CBA_fnc_waitAndExecute;
 
-    ["uksf_persistence_shutdownStarted", {
+    ["uksf_lifecycle_phase", {
+        params ["_phase"];
+        if (_phase isNotEqualTo "capture") exitWith {};
         ["rtA"] call lc_fnc_rtDump;
         ["markersSaved", str uksf_persistence_mapMarkers] call lc_fnc_log;
     }] call CBA_fnc_addEventHandler;
