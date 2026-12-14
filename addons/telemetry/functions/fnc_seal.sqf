@@ -29,7 +29,6 @@ if (GVAR(sealStarted)) exitWith {};
 GVAR(sealStarted) = true;
 
 call FUNC(captureStop);
-GVAR(openAdmission) = [];
 private _producerId = missionNamespace getVariable [QGVAR(producerId), -1];
 private _sealBegun = diag_tickTime;
 diag_log format ["[UKSF telemetry] seal begin producer %1 tick %2", _producerId, _sealBegun];
