@@ -88,6 +88,16 @@ if (_phase isEqualTo "capture") exitWith {
         {
             GVAR(dataNamespace) setVariable [_x, _y];
         } forEach _held;
+        _cutoff = missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), 1e12];
+        _phaseName = missionNamespace getVariable [QEGVAR(lifecycle,phase), ""];
+        if (diag_tickTime >= _cutoff || {_phaseName isNotEqualTo "capture"}) exitWith {
+            GVAR(staged) = false;
+            GVAR(stagedPayload) = nil;
+            GVAR(stagedProfile) = nil;
+            GVAR(stagedPartial) = false;
+            [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
+            ["capture", "failed", ""] call FUNC(lifecycleDelivered);
+        };
         GVAR(staged) = true;
         ["capture", "done", ""] call FUNC(lifecycleDelivered);
     }, []] call FUNC(shutdownSave);
