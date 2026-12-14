@@ -35,7 +35,7 @@ function* records(file) {
 }
 
 function readMachine(file) {
-  const machine = { file, role: null, slot: null, runId: null, producerId: null, windows: [], fps: [], truth: [], complete: {}, restartErrors: [], resumed: null };
+  const machine = { file, role: null, slot: null, runId: null, producerId: null, windows: [], fps: [], truth: [], local: [], complete: {}, restartErrors: [], resumed: null };
   for (const { tag, words, data } of records(file)) {
     if (tag === 'CAPTURE') [machine.role, machine.slot, machine.runId, machine.producerId] = words;
     else if (tag === 'WINDOW') machine.windows.push({ stage: +words[2], tick: +words[3], ms: stampMs(parseJson(words[4]) || []) });
@@ -44,6 +44,7 @@ function readMachine(file) {
     else if (tag === 'BEGIN') machine.complete[words[3]] = { expected: +words[2], ended: false };
     else if (tag === 'END' && machine.complete[words[3]]?.expected === +words[2]) machine.complete[words[3]].ended = true;
     else if (tag === 'FPS' && data) machine.fps.push(data);
+    else if (tag === 'LOCAL' && data) machine.local.push(data);
     else if (tag === 'TRUTH' && data) {
       const [stamp, kind, id, position, velocity, direction, animation, stage, playerDistance] = data;
       machine.truth.push({ time: stampMs(stamp), kind, id, position: position.map(Number), velocity, direction, animation, stage, playerDistance });
@@ -98,9 +99,12 @@ function report(machine, samples) {
     const groups = onStages.map(stage => ({ frames: truthOn.filter(f => f.id === id && f.stage === stage), samples: onSamples.filter(s => s.id === id && s.stage === stage) }));
     return { id, kind, rows: groups.reduce((sum, g) => sum + g.samples.length, 0), linear: scoreGroups(groups, targets[kind] ? kind : 'infantry', 'capture').find(row => row.method === 'linear') };
   });
+  const sampledIds = new Set(onSamples.map(s => s.id));
   return {
     role: machine.role, slot: machine.slot, producerId: machine.producerId, onStages,
-    units: new Set(onSamples.map(s => s.id)).size,
+    units: sampledIds.size,
+    missing: machine.local.filter(([id]) => !sampledIds.has(id)),
+    unlisted: [...sampledIds].filter(id => !machine.local.some(([localId]) => localId === id)),
     rowsPerOnWindow: onStages.map(stage => onSamples.filter(s => s.stage === stage).length),
     offRows: offRows.length,
     sameFrame: sameFrameErrors(truthOn, onSamples),
