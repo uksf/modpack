@@ -5,7 +5,8 @@
 
     Description:
         Persistence participant. Capture samples the frozen members and stages
-        one immutable body and profile that keep every stored player record. A
+        one body and one deep-copied profile in the same frame, so later edits
+        to live persistence arrays reach neither. Both keep every stored player record. A
         mission that is not loaded sends saveSkipped; a capture with work
         remaining at its cap stages a partial body. A capture that finishes
         after the phase deadline or after the phase has moved on stages
@@ -49,7 +50,7 @@ if (_phase isEqualTo "capture") exitWith {
         };
         GVAR(stagedPartial) = _partial;
         GVAR(stagedPayload) = [_partial] call FUNC(sessionPayload);
-        GVAR(stagedProfile) = [GVAR(dataNamespace)] call CBA_fnc_serializeNamespace;
+        GVAR(stagedProfile) = +([GVAR(dataNamespace)] call CBA_fnc_serializeNamespace);
         GVAR(staged) = true;
         ["capture", "done", ""] call FUNC(lifecycleDelivered);
     }, []] call FUNC(shutdownSave);
