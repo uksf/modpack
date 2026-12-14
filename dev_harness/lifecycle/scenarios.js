@@ -189,8 +189,8 @@ const SCENARIOS = {
         run.check('owned orphan killed after 5 min', !isRunning(owned));
         run.check('foreign process survives', isRunning(foreign));
         run.check('tracked server and HC survive', run.ownProcesses().length >= 2, run.ownProcesses().map(p => p.pid).join(','));
-        const killAll = await ctx.api.request('POST', '/gameservers/killall');
-        run.check('kill all accepted with nothing saving', killAll.status === 200, `${killAll.status} ${killAll.text.slice(0, 160)}`);
+        const accepted = await killAll(ctx.api);
+        run.check('kill all accepted with nothing saving', accepted.status === 200, `${accepted.status} ${accepted.text.slice(0, 160)}`);
         run.check('kill all stops the tracked server and HC', await run.waitForExit(60e3));
         run.check('kill all spares the foreign process', isRunning(foreign));
       } finally {
