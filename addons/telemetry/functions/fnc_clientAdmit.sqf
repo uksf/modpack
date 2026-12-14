@@ -5,7 +5,9 @@
 
     Description:
         Handle the server's answer to a hello. Start local capture if it is not running, then store the token once one arrives.
-        A machine without the extension reports it and stops its hellos, as does any refused open except busy or timeout. A newly open capture and a stored token are each reported with an immediate hello. A headless client stops its hellos once capture is open, a player client once its token is stored. An answer after seal, or for another run or producer, is ignored.
+        A machine without the extension reports it and stops its hellos, as does any refused open except busy. A pending open keeps the hellos going until the writer opens, and the next hello reports it open; an open that answers ok is reported with an immediate hello. A headless client stops its hellos once its capture has opened.
+        A player client hands the token to the extension, which persists it off the game thread. Each answer reads the token state from telemetryStatus: stored stops the hellos after one last hello, pending waits for the next answer, none or failed hands the token over again.
+        After seal no capture is opened, but a player client whose capture opened still takes its token, so its sealed spool can upload. An answer for another run or producer is ignored.
 
     Parameter(s):
         0: Run id <STRING>
@@ -20,32 +22,35 @@
 */
 params [["_runId", "", [""]], ["_producerId", 0, [0]], ["_token", "", [""]]];
 
-if (isServer || {_runId isEqualTo ""} || {_producerId < 2} || {GVAR(sealStarted)} || {GVAR(admitDone)}) exitWith {};
+if (isServer || {_runId isEqualTo ""} || {_producerId < 2} || {GVAR(admitDone)}) exitWith {};
 
-private _open = GVAR(captureActive);
-if (!_open) then {
+if (!GVAR(captureActive) && {!GVAR(sealStarted)}) then {
     private _probe = "uksf" callExtension "telemetryStatus";
-    if (_probe isEqualTo "") then {
+    if (_probe isEqualTo "") exitWith {
         GVAR(admitDone) = true;
         [_producerId] call FUNC(alertMissing);
-    } else {
-        if ((_probe select [0, 1]) == "[") then {
-            [(parseSimpleArray _probe) param [11, ""]] call FUNC(captureLimit);
-        };
-        private _result = [_runId, _producerId, ["hc", "client"] select hasInterface] call FUNC(captureStart);
-        _open = _result isEqualTo "ok";
-        if (_open) then {
-            call FUNC(clientHello);
-        } else {
-            if !(_result in ["error: busy", "error: timeout"]) then {GVAR(admitDone) = true};
-        };
     };
+    if ((_probe select [0, 1]) == "[") then {
+        [(parseSimpleArray _probe) param [11, ""]] call FUNC(captureLimit);
+    };
+    private _result = [_runId, _producerId, ["hc", "client"] select hasInterface] call FUNC(captureStart);
+    if (_result isEqualTo "ok") exitWith {
+        call FUNC(clientHello);
+    };
+    if !(_result in ["error: busy", "pending"]) then {GVAR(admitDone) = true};
 };
 
-if (!_open || {GVAR(runId) isNotEqualTo _runId} || {GVAR(producerId) isNotEqualTo _producerId}) exitWith {};
+if (GVAR(admitDone) || {GVAR(runId) isNotEqualTo _runId} || {(missionNamespace getVariable [QGVAR(producerId), 0]) isNotEqualTo _producerId}) exitWith {};
 if (!hasInterface) exitWith {GVAR(admitDone) = true};
-if (_token isEqualTo "" || {GVAR(tokenStored)}) exitWith {};
-if ((["telemetryToken", [_token]] call FUNC(admitExtension)) isNotEqualTo "ok") exitWith {};
-GVAR(tokenStored) = true;
-GVAR(admitDone) = true;
-call FUNC(clientHello);
+if (_token isEqualTo "" || {!GVAR(captureActive) && {!GVAR(sealStarted)}}) exitWith {};
+
+private _status = ["telemetryStatus", []] call FUNC(admitExtension);
+private _tokenState = if ((_status select [0, 1]) == "[") then {(parseSimpleArray _status) param [13, "none"]} else {"none"};
+if (_tokenState isEqualTo "stored") exitWith {
+    GVAR(tokenStored) = true;
+    GVAR(admitDone) = true;
+    call FUNC(clientHello);
+};
+if (_tokenState in ["none", "failed"]) then {
+    ["telemetryToken", [_token]] call FUNC(admitExtension);
+};
