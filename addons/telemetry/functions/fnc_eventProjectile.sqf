@@ -1,0 +1,37 @@
+#include "script_component.hpp"
+/*
+    Author:
+        UKSF
+    Description:
+        Tag a projectile with its shot sequence and attach the hit handlers. A submunition gets the same sequence and handlers, so cluster, airburst and penetrator hits stay attributed. Only projectiles that are not bullets or pellets get a sampled path.
+    Parameter(s):
+        0: Projectile <OBJECT>
+        1: Shot sequence <NUMBER>
+        2: Ammo class <STRING>
+    Return Value:
+        None
+    Example:
+        [_projectile, 4, "R_PG32V_F"] call uksf_telemetry_fnc_eventProjectile
+*/
+params ["_projectile", "_seq", "_ammo"];
+if (isNull _projectile || {!GVAR(captureActive)}) exitWith {};
+_projectile setVariable [QGVAR(shotSeq), _seq];
+_projectile addEventHandler ["HitPart", {
+    params ["_projectile", "_hitEntity", "", "_position", "", "", "_components"];
+    [2, _projectile, _hitEntity, _position, _components] call FUNC(eventHit);
+}];
+_projectile addEventHandler ["HitExplosion", {
+    params ["_projectile", "_hitEntity", "", "_hitSelections"];
+    private _position = getPosASL _projectile;
+    if (_hitSelections isEqualType [] && {count _hitSelections > 0} && {(_hitSelections select 0) isEqualType []} && {count (_hitSelections select 0) > 0}) then {
+        _position = _hitSelections select 0 select 0;
+    };
+    [3, _projectile, _hitEntity, _position, _hitSelections] call FUNC(eventHit);
+}];
+_projectile addEventHandler ["SubmunitionCreated", {
+    params ["_projectile", "_submunition"];
+    [_submunition, _projectile getVariable [QGVAR(shotSeq), 0], typeOf _submunition] call FUNC(eventProjectile);
+}];
+private _simulation = getText (configFile >> "CfgAmmo" >> _ammo >> "simulation");
+if (_simulation in ["", "shotBullet", "shotSpread"]) exitWith {};
+GVAR(captureProjectiles) pushBack [_projectile, _seq, diag_tickTime];

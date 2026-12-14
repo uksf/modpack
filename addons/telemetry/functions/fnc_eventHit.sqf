@@ -1,40 +1,22 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
     Description:
-        Write kind 2 from a HitPart payload. The projectile is the element carrying the shot sequence.
+        Write a projectile hit, kind 2 from HitPart or kind 3 from HitExplosion, under the projectile's shot sequence. A hit with no target carries no selections.
     Parameter(s):
-        0: HitPart payload <ARRAY>
+        0: Event kind <NUMBER>
+        1: Projectile <OBJECT>
+        2: Hit entity <OBJECT>
+        3: Position ASL <ARRAY>
+        4: Hit selections <ARRAY>
     Return Value:
         None
     Example:
-        [_this] call uksf_telemetry_fnc_eventHit
+        [2, _projectile, _hitEntity, _position, _components] call uksf_telemetry_fnc_eventHit
 */
-params ["_hits"];
-if !(_hits isEqualType [] && {_hits isNotEqualTo []}) exitWith {};
-private _rows = if (_hits isNotEqualTo [] && {(_hits select 0) isEqualType []}) then {_hits} else {[_hits]};
-{
-    private _shot = objNull;
-    private _target = objNull;
-    private _position = [0, 0, 0];
-    private _selections = [];
-    private _first = _x param [0, objNull];
-    if (_first isEqualType objNull && {_first getVariable [QGVAR(shotSeq), 0] > 0}) then {
-        _shot = _first;
-        _target = _x param [1, objNull];
-        _position = _x param [3, [0, 0, 0]];
-        _selections = _x param [6, []];
-    } else {
-        _target = _first;
-        _shot = _x param [2, objNull];
-        _position = _x param [3, [0, 0, 0]];
-        _selections = _x param [5, []];
-    };
-    if !(_position isEqualType []) then {_position = [0, 0, 0]};
-    if !(_selections isEqualType []) then {_selections = []};
-    if (isNull _target) then {_selections = []};
-    private _seq = if (_shot isEqualType objNull) then {_shot getVariable [QGVAR(shotSeq), 0]} else {0};
-    private _targetId = if (_target isEqualType objNull && {!isNull _target}) then {netId _target} else {""};
-    [2, [_seq, _targetId, _position select 0, _position select 1, _position select 2, _selections]] call FUNC(eventEmit);
-} forEach _rows;
+params ["_kind", "_projectile", "_target", "_position", "_selections"];
+private _targetId = "";
+if (isNull _target) then {_selections = []} else {_targetId = netId _target};
+if !(_selections isEqualType []) then {_selections = []};
+[_kind, [_projectile getVariable [QGVAR(shotSeq), 0], _targetId, _position select 0, _position select 1, _position select 2, _selections]] call FUNC(eventEmit);

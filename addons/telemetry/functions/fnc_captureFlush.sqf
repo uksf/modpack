@@ -1,9 +1,9 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
     Description:
-        Hand buffered telemetry rows to the extension in bounded chunks.
+        Hand buffered telemetry rows to the extension, one call per 50 rows. Each chunk carries a "#" stamp row before the rows of each stamp. A rise in the extension's cumulative dropped count triggers the segment-limit check.
     Parameter(s):
         None
     Return Value:
@@ -14,17 +14,38 @@
 private _frames = GVAR(captureFrames);
 if (_frames isEqualTo []) exitWith {};
 GVAR(captureFrames) = [];
+private _chunks = [];
+private _chunk = [];
+private _rows = 0;
 {
     _x params ["_stamp", "_frameRows"];
-    for "_offset" from 0 to (count _frameRows - 1) step 50 do {
-        private _chunk = [["#", _stamp select 0, _stamp select 1, _stamp select 2, _stamp select 3, _stamp select 4]];
-        _chunk append (_frameRows select [_offset, 50]);
-        isNil {
-            toFixed 4;
-            private _reply = "uksf" callExtension ["telemetry", [_stamp, _chunk]];
-            toFixed -1;
-            if (_reply isEqualType []) then {_reply = _reply select 0};
-            if (_reply isNotEqualTo "0") then {call FUNC(captureLimit)};
-        };
+    private _marker = ["#"] + _stamp;
+    if (_rows >= 50) then {
+        _chunks pushBack _chunk;
+        _chunk = [];
+        _rows = 0;
     };
+    _chunk pushBack _marker;
+    {
+        if (_rows >= 50) then {
+            _chunks pushBack _chunk;
+            _chunk = [_marker];
+            _rows = 0;
+        };
+        _chunk pushBack _x;
+        _rows = _rows + 1;
+    } forEach _frameRows;
 } forEach _frames;
+_chunks pushBack _chunk;
+isNil {
+    toFixed 4;
+    {
+        private _reply = "uksf" callExtension ["telemetry", [(_x select 0) select [1, 5], _x]];
+        if (_reply isEqualType []) then {_reply = _reply select 0};
+        if (_reply isNotEqualTo GVAR(droppedSeen)) then {
+            GVAR(droppedSeen) = _reply;
+            call FUNC(captureLimit);
+        };
+    } forEach _chunks;
+    toFixed -1;
+};

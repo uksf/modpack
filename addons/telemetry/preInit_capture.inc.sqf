@@ -1,7 +1,17 @@
 GVAR(captureActive) = false;
-GVAR(openRetryId) = -1;
-GVAR(openAdmission) = [];
+GVAR(runId) = "";
+GVAR(nextProducer) = 2;
+GVAR(admitted) = createHashMap;
+GVAR(admitDone) = false;
+GVAR(tokenStored) = false;
+GVAR(reportedProducers) = createHashMap;
+GVAR(alertedProducers) = [];
 GVAR(limitWarned) = [];
+
+[QGVAR(admit), {call FUNC(clientAdmit)}] call CBA_fnc_addEventHandler;
+[QGVAR(extensionMissing), {call FUNC(alertRaise)}] call CBA_fnc_addEventHandler;
+[QGVAR(alertHint), {call FUNC(alertHint)}] call CBA_fnc_addEventHandler;
+
 GVAR(limitCheckAt) = 0;
 GVAR(captureRegisterOne) = {
     params ["_event", "_handler"];

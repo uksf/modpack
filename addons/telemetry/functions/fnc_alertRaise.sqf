@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Record a missing telemetry extension, or an unresolved spool path, for Tim and the logged-in staff.
+        Record a missing telemetry extension, or an unresolved spool path, in the server log once per producer, and hint it to every logged-in admin and Zeus.
 
     Parameter(s):
         0: Player name <STRING>
@@ -30,6 +30,6 @@ if (_reason isNotEqualTo "") then {
     _line = format ["%1: %2 (%3) producer %4", _reason, _name, _uid, _producerId];
     _hint = format ["%1: %2 (%3)", _reason, _name, _uid];
 };
-diag_log text format ["[uksf_telemetry] %1", _line];
+diag_log text format ["[UKSF telemetry] %1", _line];
 
 [QGVAR(alertHint), [_hint]] call CBA_fnc_globalEvent;

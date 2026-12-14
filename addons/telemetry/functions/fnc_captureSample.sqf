@@ -1,10 +1,10 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
     Description:
         Write a sample when its compare key changes, and at least every five seconds.
-        A skipped sample is written first so a later change keeps its anchor.
+        A skipped sample is kept with its kind and written first on the next change, so the change keeps its anchor.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Fields <ARRAY>
@@ -13,32 +13,22 @@
         4: Compare key <STRING>
         5: Kind <NUMBER>
     Return Value:
-        None
+        Whether the compare key changed <BOOL>
     Example:
-        [_entry, _fields, diag_tickTime, _stamp] call uksf_telemetry_fnc_captureSample
+        [_entry, _fields, diag_tickTime, _stamp, _compare, 0] call uksf_telemetry_fnc_captureSample
 */
-params ["_entry", "_fields", "_now", "_stamp", ["_compare", ""], ["_kind", 0]];
-if (_compare isEqualTo "") then {
-    isNil {
-        toFixed 4;
-        _compare = str (_fields select [0, (count _fields) - 1]);
-        toFixed -1;
-    };
+params ["_entry", "_fields", "_now", "_stamp", "_compare", "_kind"];
+private _changed = _compare isNotEqualTo (_entry select 3);
+if (!_changed && {_now - (_entry select 4) < 5}) exitWith {
+    _entry set [5, [_kind, _fields, _stamp]];
+    false
 };
-private _unit = _entry select 0;
-private _gateCompare = str [_kind, _compare];
-private _gate = if (_unit isEqualType objNull) then {_unit getVariable [QGVAR(poseGate), ["", -1]]} else {["", -1]};
-private _entryRecent = _compare isEqualTo (_entry select 3) && {_now - (_entry select 4) < 5};
-private _gateRecent = _gateCompare isEqualTo (_gate select 0) && {_now - (_gate select 1) < 5};
-if (_entryRecent || {_gateRecent}) exitWith {
-    _entry set [5, [_fields, _stamp]];
-};
-if (_compare isNotEqualTo (_entry select 3) && {(_entry select 5) isNotEqualTo []}) then {
-    (_entry select 5) params ["_anchorFields", "_anchorStamp"];
-    [_kind, _anchorFields, _anchorStamp] call FUNC(eventEmit);
+if (_changed && {(_entry select 5) isNotEqualTo []}) then {
+    (_entry select 5) params ["_anchorKind", "_anchorFields", "_anchorStamp"];
+    [_anchorKind, _anchorFields, _anchorStamp] call FUNC(eventEmit);
 };
 [_kind, _fields, _stamp] call FUNC(eventEmit);
 _entry set [3, _compare];
 _entry set [4, _now];
 _entry set [5, []];
-if (_unit isEqualType objNull) then {_unit setVariable [QGVAR(poseGate), [_gateCompare, _now]]};
+_changed

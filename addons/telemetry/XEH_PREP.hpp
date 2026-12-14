@@ -1,3 +1,41 @@
-#include "XEH_PREP_capture.hpp"
-#include "XEH_PREP_client.hpp"
+PREP(captureStart);
+PREP(captureLimit);
+PREP(captureStop);
+PREP(captureTrack);
+PREP(captureUntrack);
+PREP(captureRespawn);
+PREP(captureFrame);
+PREP(captureEntry);
+PREP(captureStamp);
+PREP(captureAdopt);
+PREP(captureSample);
+PREP(captureFlush);
+PREP(eventEmit);
+PREP(eventFired);
+PREP(eventProjectile);
+PREP(eventHit);
+PREP(aimKey);
+PREP(captureClass);
+PREP(captureIdentity);
+PREP(captureFields);
+PREP(captureCompare);
+PREP(captureSeat);
+PREP(captureMounted);
+PREP(captureTurret);
+PREP(captureStatus);
+PREP(captureFinal);
+PREP(captureControl);
+PREP(captureMarkers);
+PREP(captureMarker);
+PREP(captureWorld);
+PREP(captureMembers);
+PREP(admitBegin);
+PREP(admitHello);
+PREP(admitLeave);
+PREP(admitExtension);
+PREP(clientHello);
+PREP(clientAdmit);
+PREP(alertMissing);
+PREP(alertRaise);
+PREP(alertHint);
 #include "XEH_PREP_lifecycle.hpp"

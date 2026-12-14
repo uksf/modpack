@@ -1,4 +1,4 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF

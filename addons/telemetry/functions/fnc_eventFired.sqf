@@ -1,9 +1,9 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
     Description:
-        Record an owned shot, tag the projectile, and attach hit handlers.
+        Record an owned shot and hand its projectile to the projectile tagger.
     Parameter(s):
         FiredMan event parameters
     Return Value:
@@ -31,19 +31,4 @@ if (unitIsUAV _vehicle) then {
 [_magazine, "CfgMagazines"] call FUNC(captureClass);
 [_ammo, "CfgAmmo"] call FUNC(captureClass);
 if (isNull _projectile) exitWith {};
-_projectile setVariable [QGVAR(shotSeq), _seq];
-private _hitPart = _projectile addEventHandler ["HitPart", {[_this] call FUNC(eventHit)}];
-private _explosion = _projectile addEventHandler ["HitExplosion", {
-    params ["_projectile", "_hitEntity", "", "_hitSelections"];
-    private _seq = _projectile getVariable [QGVAR(shotSeq), 0];
-    private _position = getPosASL _projectile;
-    if (_hitSelections isEqualType [] && {count _hitSelections > 0} && {(_hitSelections select 0) isEqualType []} && {count (_hitSelections select 0) > 0}) then {
-        _position = _hitSelections select 0 select 0;
-    };
-    if !(_hitSelections isEqualType []) then {_hitSelections = []};
-    private _targetId = if (isNull _hitEntity) then {""} else {netId _hitEntity};
-    [3, [_seq, _targetId, _position select 0, _position select 1, _position select 2, _hitSelections]] call FUNC(eventEmit);
-}];
-private _simulation = getText (configFile >> "CfgAmmo" >> _ammo >> "simulation");
-private _track = _simulation isNotEqualTo "" && {_simulation isNotEqualTo "shotBullet"} && {_simulation isNotEqualTo "shotSpread"};
-GVAR(captureProjectiles) pushBack [_projectile, _hitPart, _explosion, _seq, diag_tickTime, _track];
+[_projectile, _seq, _ammo] call FUNC(eventProjectile);

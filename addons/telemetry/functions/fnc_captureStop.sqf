@@ -1,4 +1,4 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
@@ -21,8 +21,6 @@ if (_zeus >= 0) then {
     ["unit", _zeus] call CBA_fnc_removePlayerEventHandler;
 };
 missionNamespace setVariable [QGVAR(captureZeusHandler), -1];
-missionNamespace setVariable [QGVAR(controlSeen), nil];
-missionNamespace setVariable [QGVAR(controlState), nil];
 removeMissionEventHandler ["EachFrame", GVAR(captureFrameHandler)];
 removeMissionEventHandler ["Ended", GVAR(captureEndedHandler)];
 removeMissionEventHandler ["EntityCreated", GVAR(captureCreatedHandler)];
@@ -31,7 +29,6 @@ removeMissionEventHandler ["EntityRespawned", GVAR(captureRespawnedHandler)];
 GVAR(captureEventHandlers) = [];
 {removeMissionEventHandler _x} forEach GVAR(captureWorldHandlers);
 GVAR(captureWorldHandlers) = [];
-
 {
     if (!isNull _x) then {
         [_x] call FUNC(captureUntrack);
@@ -43,13 +40,6 @@ GVAR(captureWorldHandlers) = [];
         _x setVariable [QGVAR(captureWatched), false];
     };
 } forEach GVAR(captureWatched);
-{
-    _x params ["_projectile", "_hitPartHandler", "_explosionHandler"];
-    if (!isNull _projectile) then {
-        _projectile removeEventHandler ["HitPart", _hitPartHandler];
-        _projectile removeEventHandler ["HitExplosion", _explosionHandler];
-    };
-} forEach GVAR(captureProjectiles);
 call FUNC(captureFlush);
 GVAR(captureActive) = false;
 GVAR(captureProjectiles) = [];

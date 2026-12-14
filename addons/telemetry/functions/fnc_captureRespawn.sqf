@@ -1,10 +1,11 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
     Description:
         Start a new capture life for a respawned unit. Respawn copies the old unit's
         variables and event handlers, so clear them before tracking the new unit.
+        The corpse stays in the sampler until it rests.
     Parameter(s):
         0: Respawned unit <OBJECT>
         1: Corpse <OBJECT>
@@ -13,8 +14,7 @@
     Example:
         [player, _corpse] call uksf_telemetry_fnc_captureRespawn
 */
-params ["_unit", "_corpse"];
-[_corpse] call FUNC(captureUntrack);
+params ["_unit"];
 [_unit] call FUNC(captureUntrack);
 private _watchHandlers = _unit getVariable [QGVAR(captureWatchHandlers), []];
 if (count _watchHandlers == 2) then {

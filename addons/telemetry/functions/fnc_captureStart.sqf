@@ -1,49 +1,42 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
     Description:
-        Open the local telemetry and start owner-local capture. A new admission invalidates any pending open, including when this open succeeds at once. A later admission for the same run and producer stores its token without reopening. Seal refuses a new open. An unresolved client spool path does not start capture and reports why.
+        Open the local telemetry and start owner-local capture. A call while capture runs for the same run and producer answers ok without reopening. Seal refuses a new open. An unresolved client spool path does not start capture and reports why. The caller retries a busy or timed-out open.
     Parameter(s):
         0: Run identifier <STRING>
         1: Producer identifier <NUMBER>
         2: Producer role <STRING>
     Return Value:
-        Whether capture started or the matching writer accepted the token <BOOL>
+        ok when capture runs for this run and producer, otherwise the refusal <STRING>
     Example:
         ["run", 1, "server"] call uksf_telemetry_fnc_captureStart
 */
 params ["_runId", "_producerId", "_role"];
-if (missionNamespace getVariable [QGVAR(sealStarted), false]) exitWith {false};
-GVAR(openAdmission) = [];
-if (missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {
-    private _same = GVAR(runId) isEqualTo _runId && {GVAR(producerId) isEqualTo _producerId};
-    if (_same) then {
-        [_runId, _producerId] call FUNC(clientReady);
-    };
-    _same
+if (GVAR(sealStarted)) exitWith {"error: sealed"};
+if (GVAR(captureActive)) exitWith {
+    ["error: other run", "ok"] select (GVAR(runId) isEqualTo _runId && {GVAR(producerId) isEqualTo _producerId})
 };
-private _result = "uksf" callExtension ["telemetryOpen", [_runId, _producerId, _role]];
-if (_result isEqualType []) then {_result = _result select 0};
-if (_result isEqualTo "error: busy" || {_result isEqualTo "error: timeout"}) exitWith {
-    [_runId, _producerId, _role] call FUNC(captureRetry);
-    false
-};
+private _result = ["telemetryOpen", [_runId, _producerId, _role]] call FUNC(admitExtension);
+if (_result in ["error: busy", "error: timeout"]) exitWith {_result};
 if (_result isEqualTo "error: spool root") exitWith {
     if (hasInterface) then {
         [_producerId, "Telemetry spool path unresolved"] call FUNC(alertMissing);
     };
-    false
+    _result
 };
 if (_result isNotEqualTo "ok") exitWith {
-    diag_log format ["[uksf_telemetry] capture open refused: %1", _result];
-    false
+    diag_log format ["[UKSF telemetry] capture open refused: %1", _result];
+    _result
 };
 GVAR(runId) = _runId;
 GVAR(producerId) = _producerId;
 GVAR(role) = _role;
 GVAR(captureFrames) = [];
-GVAR(captureRings) = [[[], 0.05], [[], 0.2], [[], 0.2]];
+GVAR(captureRings) = [[[], 0.05], [[], 0.2], [[], 1]];
+GVAR(droppedSeen) = "0";
+GVAR(controlState) = [0, ""];
 GVAR(shotSeq) = 0;
 GVAR(captureClasses) = createHashMap;
 GVAR(timeMult) = timeMultiplier;
@@ -104,12 +97,8 @@ GVAR(captureEndedHandler) = addMissionEventHandler ["Ended", {
         [20, []] call FUNC(eventEmit);
     };
 }];
-[_runId, _producerId] call FUNC(clientReady);
-if (_role isEqualTo "server" && {isServer}) then {
-    call FUNC(admitConnected);
-};
 GVAR(captureFrameHandler) = addMissionEventHandler ["EachFrame", {
     call FUNC(captureFrame);
     call FUNC(captureWorld);
 }];
-true
+"ok"

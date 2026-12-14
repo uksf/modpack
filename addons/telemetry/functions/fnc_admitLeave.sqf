@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Drop a disconnected machine so the next connection gets a new producer id.
+        Drop a disconnected machine and write kind 27 for its producer, so the next connection gets a new producer id.
 
     Parameter(s):
         0: Direct play id <NUMBER>
@@ -20,20 +20,10 @@
     Example:
         addMissionEventHandler ["PlayerDisconnected", {_this call uksf_telemetry_fnc_admitLeave}]
 */
-params ["_id", "_uid", "_name", "_jip", "_owner"];
+params ["", "", "", "", "_owner"];
 
-private _known = GVAR(admitted) getOrDefault [_owner, []];
+private _state = GVAR(admitted) getOrDefault [_owner, []];
 GVAR(admitted) deleteAt _owner;
-if (_known isNotEqualTo []) then {
-    [27, [_known select 0]] call FUNC(eventEmit);
+if (_state isNotEqualTo []) then {
+    [27, [_state select 0]] call FUNC(eventEmit);
 };
-private _finished = [];
-{
-    private _state = GVAR(admitState) get _x;
-    if ((_state select 0) isEqualTo _owner) then {
-        _finished pushBack _x;
-    };
-} forEach (keys GVAR(admitState));
-{
-    GVAR(admitState) deleteAt _x;
-} forEach _finished;

@@ -1,4 +1,4 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
@@ -13,14 +13,11 @@
         [_fields, true] call uksf_telemetry_fnc_captureCompare
 */
 params ["_fields", "_man"];
-private _key = "";
-isNil {
-    toFixed 4;
-    if (_man) then {
-        _key = str ((_fields select [0, 12]) + [[_fields select [12, 3]] call FUNC(aimKey)]);
-    } else {
-        _key = str (_fields select [0, (count _fields) - 1]);
-    };
-    toFixed -1;
+toFixed 4;
+private _key = if (_man) then {
+    str ((_fields select [0, 12]) + [[_fields select [12, 3]] call FUNC(aimKey)])
+} else {
+    str (_fields select [0, (count _fields) - 1])
 };
+toFixed -1;
 _key

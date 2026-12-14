@@ -1,4 +1,4 @@
-#include "\u\uksf\addons\telemetry\script_component.hpp"
+#include "script_component.hpp"
 /*
     Author:
         UKSF
@@ -26,4 +26,3 @@ if (_frames isEqualTo [] || {(_frames select -1 select 0) isNotEqualTo _stamp}) 
 } else {
     (_frames select -1 select 1) pushBack _row;
 };
-GVAR(captureFrames) = _frames;
