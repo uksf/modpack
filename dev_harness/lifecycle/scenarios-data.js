@@ -1,6 +1,8 @@
+const fs = require('fs');
 const { sleep, fullKey, order, afterShutdown } = require('./lib/checks');
 const { probes } = require('./lib/logs');
 const { parseSqf, diff } = require('./lib/sqf');
+const { terminalBody } = require('./lib/terminal-body');
 
 const PLAYER_FIELDS = { vehicle: 1, loadout: 4, earplugs: 7, attached: 8, radios: 9 };
 const WOUND_FIELDS = ['openwounds', 'bandagedwounds', 'stitchedwounds', 'bodypartdamage', 'fractures', 'tourniquets', 'bloodvolume', 'medications'];
@@ -110,13 +112,14 @@ const SCENARIOS = {
   },
   'partial-save': {
     description: 'A capture cut short before the deadline is reported partial and preserves skipped objects',
-    scenario: { objects: 600, createOnce: true },
+    scenario: { objects: 600, createOnce: true, saveProxy: 'pass' },
     async run(run, ctx) {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 600 });
+      fs.rmSync(ctx.saveRequestFile, { force: true });
       const key = fullKey(run.scenario.persistenceKey, run.scenario.world);
       const before = ctx.db('persistence-document', { key });
-      run.scenario.captureFreeze = 56;
+      run.scenario.captureFreeze = 1;
       await run.relaunch('phaseA');
       await run.stop();
       const exited = await run.waitForExit(300e3);
@@ -136,7 +139,8 @@ const SCENARIOS = {
       const [reached, unreached] = ids;
       const oldReached = find(before, reached), newReached = find(after, reached);
       const oldUnreached = find(before, unreached), newUnreached = find(after, unreached);
-      run.check('submitted payload marks this save partial', events(run, 'partialSubmitted').includes('true'), events(run, 'partialSubmitted').join(','));
+      const body = terminalBody(ctx.saveRequestFile);
+      run.check('the persistence_save request at the HTTP boundary is marked partial', !!body && body.event.partial === true, body && JSON.stringify(body.event.partial));
       run.check('a reached object was updated by this save', !!oldReached && !!newReached && oldReached.customName !== 'partial-save-changed' && newReached.customName === 'partial-save-changed', `${reached}: ${oldReached && oldReached.customName} -> ${newReached && newReached.customName}`);
       run.check('an unreached object retains its previous value', !!oldUnreached && !!newUnreached && oldUnreached.customName !== 'partial-save-changed' && newUnreached.customName === oldUnreached.customName, `${unreached}: ${oldUnreached && oldUnreached.customName} -> ${newUnreached && newUnreached.customName}`);
     },

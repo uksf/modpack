@@ -4,11 +4,13 @@
         Tim Beswick
 
     Description:
-        Captures the frozen roster. A player who is not in that list is
-        not written, including one who joins after the roster is taken.
+        Samples the frozen members. A member is sampled only from the unit of
+        its own connection while that connection is still current; a player
+        who is not a member, or a replacement connection for a member's UID,
+        is not written.
 
     Parameter(s):
-        0: Frozen members [[uid, owner, role], ...] <ARRAY>
+        0: Frozen members [[uid, owner, join id], ...] <ARRAY>
 
     Return Value:
         None
@@ -21,18 +23,11 @@ params [["_members", []]];
 private _startedAt = diag_tickTime;
 private _count = 0;
 {
-    _x params ["_uid", "", "_role"];
-    if (_role isEqualTo "player") then {
-        private _unit = objNull;
-        {
-            if (getPlayerUID _x isEqualTo _uid) exitWith {
-                _unit = _x;
-            };
-        } forEach allPlayers;
-        if (!isNull _unit) then {
-            [_unit, _uid] call FUNC(storePlayerData);
-            _count = _count + 1;
-        };
+    _x params ["_uid", "_owner", "_join"];
+    private _index = allPlayers findIf {owner _x isEqualTo _owner && {getPlayerUID _x isEqualTo _uid}};
+    if (_index >= 0 && {([_owner] call EFUNC(lifecycle,connection)) isEqualTo [_owner, _join]}) then {
+        [allPlayers select _index, _uid] call FUNC(storePlayerData);
+        _count = _count + 1;
     };
 } forEach _members;
 INFO_2("Snapshot of %1 players took %2 ms",_count,round ((diag_tickTime - _startedAt) * 1000));

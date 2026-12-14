@@ -71,33 +71,5 @@ function accuracy(rateHz) {
   return scenario;
 }
 
-module.exports['owner-capture-o1'] = accuracy(20);
-module.exports['owner-capture-o1-10'] = accuracy(10);
-const captureOnly = accuracy(20);
-captureOnly.scenario.ownerCapture.truthLog = false;
-module.exports['owner-capture-only'] = captureOnly;
-module.exports['owner-capture-still-check'] = { ...captureOnly, scenario: { ...captureOnly.scenario, stillCheck: true } };
-module.exports['owner-capture-still-combat'] = { ...captureOnly, scenario: { ...captureOnly.scenario, ownerCapture: false, stillCombat: true, stillCheck: true } };
-module.exports['owner-capture-still-benchmark'] = { ...captureOnly, scenario: { ...captureOnly.scenario, ownerCapture: { ...captureOnly.scenario.ownerCapture, seconds: 60, pairs: 4 }, stillBenchmark: true, stillCheck: true } };
-module.exports['owner-capture-still-noise'] = { ...captureOnly, scenario: { ...captureOnly.scenario, ownerCapture: { ...captureOnly.scenario.ownerCapture, seconds: 45, pairs: 1 }, stillNoise: true, stillCheck: true } };
-for (const rowMode of ['discard', 'empty']) {
-  const variant = accuracy(20);
-  Object.assign(variant.scenario.ownerCapture, { truthLog: false, rowMode });
-  module.exports[`owner-capture-rows-${rowMode}`] = variant;
-}
-const batch = accuracy(20);
-Object.assign(batch.scenario.ownerCapture, { truthLog: false, spread: false });
-module.exports['owner-capture-batch'] = batch;
-const infantry5 = accuracy(20);
-Object.assign(infantry5.scenario.ownerCapture, { truthLog: false, infantryHz: 5 });
-module.exports['owner-capture-infantry5'] = infantry5;
-const schedulerCheck = accuracy(20);
-Object.assign(schedulerCheck.scenario.ownerCapture, { seconds: 5, pairs: 2 });
-module.exports['owner-capture-scheduler-check'] = schedulerCheck;
-
-for (const rowMode of ['keep', 'ext', 'ext100']) {
-  const variant = accuracy(20);
-  Object.assign(variant.scenario.ownerCapture, { truthLog: true, infantryHz: 5, rowMode });
-  variant.description = 'Telemetry hand-off ' + rowMode;
-  module.exports['owner-capture-telemetry-' + rowMode] = variant;
-}
+module.exports['owner-accuracy'] = accuracy(20);
+module.exports['owner-accuracy-10'] = accuracy(10);

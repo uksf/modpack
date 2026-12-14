@@ -18,6 +18,7 @@ test('open-live waits for the client seal after the server begins sealing', asyn
   };
   const run = {
     player: { rpt },
+    scenario: { headlessClients: 1 },
     logs: { server },
     stop: async () => {},
     check: (name, pass) => checks.push({ name, pass }),

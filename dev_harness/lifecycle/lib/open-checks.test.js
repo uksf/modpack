@@ -57,3 +57,9 @@ test('the seal probe is started from mission init and not from preInit', () => {
   assert.match(open, /CBA_fnc_waitUntilAndExecute/);
   assert.equal(/\bspawn\b/.test(open), false);
 });
+
+test('seal results are grouped by producer and late or other lines are ignored', () => {
+  const { sealResults } = require('./open-checks');
+  const text = '[LC] seal 2 done\n[LC] seal 3 done\n[LC] seal late 4 done\n[LC] seal 5 timeout\n[LC] seal 2 failed\n[LC] seal begin\n';
+  assert.deepEqual(sealResults(text), { 2: ['done', 'failed'], 3: ['done'], 5: ['timeout'] });
+});

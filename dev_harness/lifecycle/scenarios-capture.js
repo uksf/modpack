@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { readCaptured } = require('./lib/spool_lines');
 const { joinShots, chronologicalSpan } = require('./lib/capture_checks');
+const { sealResults } = require('./lib/open-checks');
 
 function azimuth(x, y) {
   return Math.atan2(+x, +y) * 180 / Math.PI;
@@ -25,7 +26,11 @@ module.exports = {
       const done = await run.logs.server.waitFor(/\[CAPTURESPEC\] DONE/, 480e3);
       run.check('capture spec mission finished', !!done);
       if (!done) return;
+      await run.stop();
+      const exited = await run.waitForExit(300e3);
       const text = run.logs.server.text();
+      const seals = sealResults(text);
+      run.check('every producer sealed through the shutdown drain and the processes exited', exited && Object.keys(seals).length === 2 + run.scenario.headlessClients && Object.values(seals).every(results => results.join() === 'done'), JSON.stringify(seals));
       const clean = value => String(value || '').replace(/["']/g, '');
       const runId = clean((text.match(/\[CAPTURESPEC\] run (\S+)/) || [])[1]);
       const ids = text.match(/\[CAPTURESPEC\] ids man=(\S+) rider=(\S+) veh=(\S+)/);
@@ -40,6 +45,7 @@ module.exports = {
       const archived = runId && ctx.db ? ctx.db('telemetry-segments', { runId }) : [];
       ctx.log(`capture archive ${archived.length} segment(s) from ${store}`);
       const producers = readCaptured(roots, store, archived, runId);
+      run.check('captured segments cover every sealed producer', Object.keys(seals).every(id => producers.some(producer => producer.producerId === id)), producers.map(producer => `${producer.producerId}:${producer.segments.join('+')}`).join(','));
       const rows = producers.flatMap(producer => producer.rows.map(row => Object.assign(row, { producerId: producer.producerId })));
       const of = (kind, id) => rows.filter(row => row.kind === kind && (id === undefined || row.fields[0] === id || row.id === id));
       const probe = id => rows.find(row => row.fields[0] === id);

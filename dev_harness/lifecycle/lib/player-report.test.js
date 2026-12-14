@@ -38,6 +38,8 @@ test('labels only the measured scheduler rate as actual', () => {
   const twenty = analyze([machine], 20).scores;
   assert.equal(twenty.filter(r => r.source === 'scheduler-decimated' && r.rate === 10).length, 4);
   assert.equal(twenty.filter(r => r.source === 'scheduler' && r.rate === 20).length, 4);
+  assert.ok(analyze([machine], 20).samplesPerWindow.every(count => count >= 2));
+  assert.ok(analyze([{ ...machine, rows: [] }], 20).samplesPerWindow.every(count => count === 0));
 });
 
 test('separates movement phases and filters near steps by actual distance', () => {

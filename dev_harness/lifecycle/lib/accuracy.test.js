@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { decimate, score } = require('./o1');
+const { decimate, score } = require('./accuracy');
 
 const frames = Array.from({ length: 101 }, (_, i) => ({ time: i * 10, position: [i * 10 / 6, 0, 0], velocity: [1000 / 6, 0, 0] }));
 

@@ -11,4 +11,10 @@ function oldEventWindow(serverText, clientText = '') {
   return { closed: true, noSeal: !sealed };
 }
 
-module.exports = { oldEventWindow, CLEAR, OLD_EVENT };
+function sealResults(serverText) {
+  const results = {};
+  for (const [, producer, result] of serverText.matchAll(/\[LC\] seal (\S+) (done|failed|timeout)\b/g)) (results[producer] ||= []).push(result);
+  return results;
+}
+
+module.exports = { oldEventWindow, sealResults, CLEAR, OLD_EVENT };

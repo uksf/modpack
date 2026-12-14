@@ -21,7 +21,6 @@ params ["_callback", ["_callbackArgs", []]];
 
 [GVAR(persistentObjectsHash), {GVAR(saveObjectQueue) pushBack _value}] call CBA_fnc_hashEachPair;
 
-GVAR(captureStarts) = (missionNamespace getVariable [QGVAR(captureStarts), 0]) + 1;
 GVAR(persistenceMarkers) = GVAR(persistenceMarkers) - [objNull];
 private _markers = +GVAR(persistenceMarkers);
 TRACE_1("Starting shutdown save",count _markers);

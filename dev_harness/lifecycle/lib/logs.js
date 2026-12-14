@@ -59,7 +59,7 @@ function serverLogs({ profilesPath, installPath, serverName, hcNames, apiPort, s
     const dir = path.join(installPath, 'logs');
     if (!fs.existsSync(dir)) return null;
     return fs.readdirSync(dir).filter(f => /^uksf_.*\.log$/.test(f)).map(f => path.join(dir, f))
-      .filter(f => fs.statSync(f).mtimeMs >= since - 2000)
+      .filter(f => fs.statSync(f).birthtimeMs >= since)
       .find(f => fs.readFileSync(f, 'latin1').includes(`Found API port: ${apiPort}`)) || null;
   });
   return { server, hcs, extension };

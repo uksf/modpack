@@ -4,27 +4,21 @@
         Tim Beswick
 
     Description:
-        Builds one session payload from the namespace. Capture stores the
-        result and terminal submission publishes that value, not a later rebuild.
+        Builds one session payload from the namespace with every stored
+        player record. Capture stores the result and terminal submission
+        publishes that value, not a later rebuild.
 
     Parameter(s):
         0: Partial save <BOOL> (default: false)
-        1: Frozen members. Omitted means every stored player. An explicit empty array stays empty <ARRAY>
 
     Return Value:
         persistence_save event data <HASHMAP>
 
     Example:
-        [false, _members] call uksf_persistence_fnc_sessionPayload
+        [false] call uksf_persistence_fnc_sessionPayload
 */
 params [["_partial", false, [false]]];
 
-private _explicitMembers = count _this > 1;
-private _members = _this param [1, []];
-private _uids = GVAR(playerUids);
-if (_explicitMembers) then {
-    _uids = _members select {_x#2 isEqualTo "player"} apply {_x#0};
-};
 
 private _fnc_copy = {
     params ["_value"];
@@ -82,7 +76,7 @@ private _playersHashmap = createHashMap;
             ["diveState",     if (count _playerData > 10) then {[_playerData#10] call _fnc_copy} else {[false]}]
         ]];
     };
-} forEach _uids;
+} forEach GVAR(playerUids);
 
 private _session = createHashMapFromArray [
     ["dateTime",       [GVAR(dataNamespace) getVariable [QGVAR(dateTime), []]] call _fnc_copy],

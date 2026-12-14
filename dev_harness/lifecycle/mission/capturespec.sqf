@@ -214,11 +214,8 @@ sleep 11;
 _vehicle setFuel 0.98;
 sleep 11;
 
-call uksf_telemetry_fnc_captureStop;
-private _seal = "uksf" callExtension ["telemetrySeal", []];
 diag_log format ["[CAPTURESPEC] ids man=%1 rider=%2 veh=%3", _manId, netId _rider, netId _vehicle];
 diag_log format ["[CAPTURESPEC] aim %1 %2", _aimBefore, _aimAfter];
 diag_log format ["[CAPTURESPEC] turret %1 %2 %3", _turretWeapon, _turretBefore, _turretAfter];
 diag_log format ["[CAPTURESPEC] heading %1 %2 identity %3 %4", _relBefore, _relAfter, _identityBefore, _identityAfter];
-diag_log format ["[CAPTURESPEC] seal %1", _seal];
 diag_log "[CAPTURESPEC] DONE";

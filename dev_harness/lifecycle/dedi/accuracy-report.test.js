@@ -1,10 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { analyze } = require('./o1-report');
+const { analyze } = require('./accuracy-report');
 
 test('reads frame truth and actual scheduler samples in separate dumps', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'o1-rpt-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'accuracy-rpt-'));
   const file = path.join(dir, 'server.rpt');
   try {
     const kinds = ['infantry', 'ground', 'helicopter', 'jet'];

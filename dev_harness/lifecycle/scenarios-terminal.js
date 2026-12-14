@@ -18,17 +18,19 @@ function common(run, ctx, body) {
   run.check('terminal body session, object, player and data fields match main', sameAsMain, JSON.stringify(shape));
   run.check('terminal serializer field is the value captured before the mutation', !!body && body.data.lc_terminal === 'before-capture', body && JSON.stringify(body.data.lc_terminal));
   run.check('terminal body carries no post-capture mutation', !!body && !body.raw.includes('mutated-after-capture') && body.data.objects.length >= run.scenario.objects, body && `${body.data.objects.length} objects`);
-  run.check('terminal body leaves out the late joiner and the unfrozen stored player', !!body && !('lateuid0000000001' in body.data.players) && !('storeduid00000001' in body.data.players), body && Object.keys(body.data.players).join(','));
+  run.check('terminal body leaves out the late joiner', !!body && !('lateuid0000000001' in body.data.players), body && Object.keys(body.data.players).join(','));
+  const stored = body && body.data.players.storeduid00000001;
+  run.check('terminal body keeps the stored record of a player who was not frozen, unchanged', !!stored && stored.position[0] === 3000.5, stored && JSON.stringify(stored.position));
   const text = run.logs.server.text();
   run.check('mutation lands after capture and before submission', text.includes('[LC-SAVE] mutated') && text.indexOf('[LC-SAVE] mutated') < lastIndex(text, /API persistence save: /));
   const profile = run.logs.server.lines(/\[LC-SAVE\] profile /).pop() || '';
-  run.check('terminal profile carries no mutation and no late joiner', /mutated=false late=false stored=false/.test(profile), profile);
+  run.check('terminal profile keeps the stored record and carries no mutation or late joiner', /mutated=false late=false stored=true/.test(profile), profile);
 }
 
 const SCENARIOS = {
   'terminal-save': {
     description: 'Terminal save at the HTTP boundary: frozen player survives disconnect, late joiner absent, post-capture mutation ignored, shape matches main',
-    scenario: { objects: 5, headlessClients: 1, player: true, saveProxy: 'pass', f4save: true },
+    scenario: { objects: 5, headlessClients: 1, player: true, saveProxy: 'pass', terminalSave: true },
     async run(run, ctx) {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 5 });

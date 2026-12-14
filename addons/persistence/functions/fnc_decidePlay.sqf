@@ -4,10 +4,13 @@
         Tim Beswick
 
     Description:
-        Admits or holds one connection. A decision belongs to the owner that
-        sent it. A later owner for the same UID is a new connection and is
-        decided again. While the mission is locked the current owner is kicked
-        and every other admitted connection is left alone.
+        Admits or holds one connection. The server observes the connection
+        identity [owner, join id] of the owner that sent the request and
+        refuses a request whose UID is not that connection's UID. A decision
+        belongs to that identity. A later identity for the same UID is a new
+        connection and is decided again. While the mission is locked the
+        current connection is kicked and every other admitted connection is
+        left alone.
 
     Parameter(s):
         0: Player UID <STRING>
@@ -23,45 +26,40 @@ params ["_uid", "_owner"];
 
 if (!isServer) exitWith {};
 if (_uid isEqualTo "") exitWith {};
+private _identity = [_owner] call EFUNC(lifecycle,connection);
+if (_identity isEqualTo [] || {((getUserInfo (_identity#1)) param [2, ""]) isNotEqualTo _uid}) exitWith {};
 
-private _known = GVAR(playOwners) getOrDefault [_uid, -1];
-if (_known isNotEqualTo -1 && {_known isNotEqualTo _owner}) then {
+private _known = GVAR(playOwners) getOrDefault [_uid, []];
+if (_known isNotEqualTo [] && {_known isNotEqualTo _identity}) then {
     GVAR(playDecided) = GVAR(playDecided) - [_uid];
     GVAR(admittedUids) = GVAR(admittedUids) - [_uid];
     GVAR(playOwners) deleteAt _uid;
-    GVAR(playPending) = GVAR(playPending) select {_x#0 isNotEqualTo _uid};
 };
+GVAR(playPending) = GVAR(playPending) select {_x#0 isNotEqualTo _uid};
 
 if (missionNamespace getVariable [QEGVAR(lifecycle,locked), false]) exitWith {
-    GVAR(playOwners) set [_uid, _owner];
+    GVAR(playOwners) set [_uid, _identity];
     GVAR(playDecided) pushBackUnique _uid;
-    GVAR(playPending) = GVAR(playPending) select {_x#0 isNotEqualTo _uid};
-    diag_log text format ["[LC] play locked %1 %2", _uid, _owner];
+    diag_log text format ["[LC] play locked %1 %2", _uid, _identity];
     SERVER_COMMAND serverCommand format ["#kick %1", _owner];
 };
 
-if (_uid in GVAR(playDecided) && {(GVAR(playOwners) getOrDefault [_uid, -1]) isEqualTo _owner}) exitWith {};
+if (_uid in GVAR(playDecided)) exitWith {};
 
 if (call EFUNC(lifecycle,canPlay)) exitWith {
-    GVAR(playOwners) set [_uid, _owner];
+    GVAR(playOwners) set [_uid, _identity];
     GVAR(playDecided) pushBackUnique _uid;
     GVAR(admittedUids) pushBackUnique _uid;
-    GVAR(playPending) = GVAR(playPending) select {_x#0 isNotEqualTo _uid};
     {
-        if (getPlayerUID _x isEqualTo _uid) exitWith {
+        if (owner _x isEqualTo _owner && {getPlayerUID _x isEqualTo _uid}) exitWith {
             _x setVariable [QGVAR(admitted), true, true];
         };
     } forEach allPlayers;
-    diag_log text format ["[LC] play admitted %1 %2", _uid, _owner];
+    diag_log text format ["[LC] play admitted %1 %2", _uid, _identity];
     [QGVAR(playAdmit), [_owner], _owner] call CBA_fnc_ownerEvent;
 };
 
-private _pendingIndex = GVAR(playPending) findIf {_x#0 isEqualTo _uid};
-if (_pendingIndex < 0) then {
-    GVAR(playPending) pushBack [_uid, _owner];
-} else {
-    GVAR(playPending) set [_pendingIndex, [_uid, _owner]];
-};
+GVAR(playPending) pushBack [_uid, _identity];
 
 if (GVAR(playWatch) isNotEqualTo -1) exitWith {};
 GVAR(playWatch) = [{
@@ -72,8 +70,7 @@ GVAR(playWatch) = [{
     };
     if !(call EFUNC(lifecycle,canPlay)) exitWith {};
     {
-        _x params ["_pendingUid", "_pendingOwner"];
-        [_pendingUid, _pendingOwner] call FUNC(decidePlay);
+        _x params ["_pendingUid", "_pendingIdentity"];
+        [_pendingUid, _pendingIdentity#0] call FUNC(decidePlay);
     } forEach +GVAR(playPending);
-    GVAR(playPending) = GVAR(playPending) select {!((_x#0) in GVAR(playDecided))};
 }, 0.5, []] call CBA_fnc_addPerFrameHandler;
