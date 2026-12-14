@@ -1,7 +1,7 @@
 module.exports = {
   'review-probes': {
     description: 'Persistence capture deadline, fallback cap and staged partial regression probes',
-    scenario: { player: false, headlessClients: 1, reviewProbe: true },
+    scenario: { player: true, headlessClients: 0, reviewProbe: true },
     async run(run) {
       const done = await run.logs.server.waitFor(/\[LC\] reviewDone/, 120e3);
       run.check('review probes finished', !!done);
