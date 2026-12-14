@@ -67,7 +67,7 @@ fn a_sealed_gzip_is_the_fsynced_open_bytes() {
         file.write_all(bytes).unwrap();
         file.sync_all().unwrap();
     }
-    let sealed = disk::seal_open(&open_path).unwrap();
+    let sealed = disk::seal_open(&open_path, &super::segno::Numbering::beside(&open_path)).unwrap();
     assert_eq!(sealed.path, dir.join("000003.seg.gz"));
     assert!(!open_path.exists());
     assert_eq!(disk::gunzip(&fs::read(&sealed.path).unwrap()).unwrap(), bytes);

@@ -4,8 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::format;
-use super::parse;
-use super::producer_id;
 
 pub struct Job {
     pub path: PathBuf,
@@ -16,85 +14,62 @@ pub struct Job {
 }
 
 pub enum Outcome {
-    Acked { receipt: String, sha: String },
+    Acked { receipt: String },
     Auth { status: u16 },
     Conflict,
     Retry { error: String },
 }
 
-pub fn list_jobs(root: &Path) -> io::Result<Vec<Job>> {
-    list_launch(root)
+pub struct Payload {
+    pub bytes: Vec<u8>,
+    pub sha: String,
 }
 
-pub fn list_launch(launch_dir: &Path) -> io::Result<Vec<Job>> {
+pub fn list_jobs(base: &Path) -> io::Result<Vec<Job>> {
     let mut jobs = Vec::new();
-    if super::disk::absent(launch_dir)? {
-        return Ok(jobs);
+    for dir in super::layout::producers(base)? {
+        if let Err(error) = push_dir(&mut jobs, &dir) {
+            super::layout::skipped(&dir, &error);
+        }
     }
-    walk_launch(&mut jobs, launch_dir)?;
-    sort_jobs(&mut jobs);
-    Ok(jobs)
-}
-
-fn sort_jobs(jobs: &mut [Job]) {
     jobs.sort_by(|left, right| left.modified.cmp(&right.modified).then_with(|| left.path.cmp(&right.path)));
-}
-
-fn walk_launch(jobs: &mut Vec<Job>, launch_dir: &Path) -> io::Result<()> {
-    for run in fs::read_dir(launch_dir)? {
-        let run = run?;
-        if !kind_dir(&run)? {
-            continue;
-        }
-        for producer in fs::read_dir(run.path())? {
-            let producer = producer?;
-            if kind_dir(&producer)? {
-                push_dir(jobs, &producer.path())?;
-            }
-        }
-    }
-    Ok(())
+    Ok(jobs)
 }
 
 fn push_dir(jobs: &mut Vec<Job>, dir: &Path) -> io::Result<()> {
     let Some(producer_id) = dir.file_name().and_then(|name| name.to_str()).map(str::to_string) else { return Ok(()) };
-    if !producer_id::integer_dir_name(&producer_id) {
-        return Ok(());
-    }
-    let Some(run_id) = dir.parent().and_then(|path| path.file_name()).and_then(|name| name.to_str()) else { return Ok(()) };
-    if !parse::safe_id(run_id) {
-        return Ok(());
-    }
-    for file in fs::read_dir(dir)? {
-        let file = file?;
+    let Some(run_id) = dir.parent().and_then(|path| path.file_name()).and_then(|name| name.to_str()).map(str::to_string) else { return Ok(()) };
+    for file in super::layout::files(dir)? {
         let name = file.file_name().to_string_lossy().into_owned();
-        let Some(seg_no) = segment_number(&name) else { continue };
+        let Some(seg_no) = super::segno::parse_sealed_name(&name) else { continue };
         let modified = match file.metadata() {
             Ok(meta) => meta.modified().unwrap_or(UNIX_EPOCH),
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
-        jobs.push(Job {
-            path: file.path(),
-            run_id: run_id.to_string(),
-            producer_id: producer_id.clone(),
-            seg_no,
-            modified,
-        });
+        jobs.push(Job { path: file.path(), run_id: run_id.clone(), producer_id: producer_id.clone(), seg_no, modified });
     }
     Ok(())
 }
 
-fn kind_dir(entry: &fs::DirEntry) -> io::Result<bool> {
-    match entry.file_type() {
-        Ok(kind) => Ok(kind.is_dir()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
+pub fn read(job: &Job) -> io::Result<Payload> {
+    let bytes = fs::read(&job.path)?;
+    let sha = format::hex(&format::sha256(&bytes));
+    Ok(Payload { bytes, sha })
 }
 
-fn segment_number(name: &str) -> Option<u32> {
-    super::segno::parse_sealed_name(name)
+pub fn remove_if_same(path: &Path, sha: &str) -> io::Result<()> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if format::hex(&format::sha256(&bytes)) != sha {
+        return Ok(());
+    }
+    fs::remove_file(path)?;
+    super::disk::usage_changed(path);
+    Ok(())
 }
 
 pub fn endpoint(base: &str, job: &Job) -> String {
@@ -102,13 +77,8 @@ pub fn endpoint(base: &str, job: &Job) -> String {
     format!("{base}/telemetry/runs/{}/producers/{}/segments/{}", job.run_id, job.producer_id, job.seg_no)
 }
 
-pub fn send(base: &str, job: &Job, bearer: Option<&str>) -> Outcome {
-    let bytes = match fs::read(&job.path) {
-        Ok(bytes) => bytes,
-        Err(error) => return Outcome::Retry { error: format!("read failed: {error}") },
-    };
-    let sha = format::hex(&format::sha256(&bytes));
-    let reply = match put(&endpoint(base, job), &bytes, &sha, bearer) {
+pub fn deliver(base: &str, job: &Job, payload: &Payload, bearer: Option<&str>) -> Outcome {
+    let reply = match put(&endpoint(base, job), &payload.bytes, &payload.sha, bearer) {
         Ok(reply) => reply,
         Err(error) => return Outcome::Retry { error },
     };
@@ -118,15 +88,11 @@ pub fn send(base: &str, job: &Job, bearer: Option<&str>) -> Outcome {
     if reply.status == 409 {
         return Outcome::Conflict;
     }
-    if reply.status == 200 && receipt_matches(job, &sha, &reply.body) {
-        let receipt = structured_receipt(job, &sha, &reply.body);
-        if receipt.is_empty() {
-            return Outcome::Retry { error: "receipt mismatch".into() };
+    if reply.status == 200 && receipt_matches(job, &payload.sha, &reply.body) {
+        let receipt = structured_receipt(job, &payload.sha, &reply.body);
+        if !receipt.is_empty() {
+            return Outcome::Acked { receipt };
         }
-        return match fs::remove_file(&job.path) {
-            Ok(()) => Outcome::Acked { receipt, sha },
-            Err(error) => Outcome::Retry { error: format!("delete failed: {error}") },
-        };
     }
     Outcome::Retry { error: if reply.status == 200 { "receipt mismatch".into() } else { format!("http {}", reply.status) } }
 }

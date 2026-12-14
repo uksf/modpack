@@ -9,7 +9,7 @@ use super::spool_types::HOST_CAP;
 use super::uploader::Uploader;
 
 fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-f4-{}-{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("uksf-limit-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path
@@ -143,8 +143,8 @@ fn maintenance_does_not_delete_a_token() {
     let dir = identity::producer_dir(&root, &place_slot, "run1", "9");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("upload.token"), b"secret").unwrap();
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &place_slot, "run1", "1");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &place_slot);
     uploader.tick(Instant::now());
     assert!(dir.join("upload.token").exists(), "maintenance deleted a token");
 }
@@ -173,8 +173,8 @@ fn writer_open_retires_a_released_token_only() {
 fn a_missing_client_token_stays_missing() {
     let root = temp("missing");
     let place_slot = Slot { server: String::new(), slot: "client".into(), launch: String::new() };
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &place_slot, "run1", "2");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &place_slot);
     uploader.configure("client", "http://127.0.0.1:1", "memory-token");
     let dir = identity::producer_dir(&root, &place_slot, "run1", "2");
     fs::create_dir_all(&dir).unwrap();
@@ -222,7 +222,7 @@ fn an_exhausted_producer_warns_once_with_its_limit() {
     let root = temp("limit");
     place(&root, "hc-33");
     let opened = super::telemetry_open(crate::raw::Raw("run-limit".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
-    assert_eq!(opened, "ok", "{opened}");
+    assert_eq!(opened, "ok", "{opened} {}", super::telemetry_status());
     let dir = identity::producer_dir(&root, &Slot { server: "srv".into(), slot: "hc-33".into(), launch: "launch-a".into() }, "run-limit", "1");
     fs::write(dir.join("seg.hwm"), "999999").unwrap();
     let _ = super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("overflow")));

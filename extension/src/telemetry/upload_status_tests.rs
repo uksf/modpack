@@ -55,7 +55,7 @@ fn client_slot(launch: &str) -> Slot {
 #[test]
 fn missing_token_survives_another_upload_error() {
     let _runtime = super::super::runtime_lock();
-    let root = std::env::temp_dir().join(format!("uksf-f5-token-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("uksf-status-token-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let place = client_slot("launch-a");
     let missing = super::super::identity::producer_dir(&root, &place, "run1", "2");
@@ -66,40 +66,41 @@ fn missing_token_survives_another_upload_error() {
     fs::write(posted.join("000001.seg.gz"), b"segment").unwrap();
     fs::write(posted.join("upload.token"), "disk-token").unwrap();
     let (base, _reply) = serve(409, b"no");
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &place, "run1", "2");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &place);
     uploader.configure("client", &base, "memory-token");
     uploader.tick(std::time::Instant::now());
     assert!(uploader.last_error().contains("409"), "{}", uploader.last_error());
     assert!(!missing.join("upload.token").exists(), "missing producer gained a token");
 
-    let saved = {
-        let config = super::lock(&super::CONFIG);
-        (config.root.clone(), config.role.clone(), config.token.clone(), config.server.clone(), config.slot.clone(), config.launch.clone())
-    };
-    let saved_error = super::lock(&super::LAST_ERROR).clone();
     {
-        let mut config = super::lock(&super::CONFIG);
-        config.role = "client".into();
-        config.token = "memory-token".into();
-        config.root = root;
-        config.server = "srv".into();
-        config.slot = "client".into();
-        config.launch = "launch-a".into();
+        let mut published = super::lock(&super::PUBLISHED);
+        published.role = "client".into();
+        published.token_present = true;
     }
-    *super::lock(&super::LAST_ERROR) = uploader.last_error().to_string();
-    let status = super::format_status("open", 0, 0, "", 0, 0, "");
-    {
-        let mut config = super::lock(&super::CONFIG);
-        config.root = saved.0;
-        config.role = saved.1;
-        config.token = saved.2;
-        config.server = saved.3;
-        config.slot = saved.4;
-        config.launch = saved.5;
-    }
-    *super::lock(&super::LAST_ERROR) = saved_error;
+    super::publish(&uploader);
+    let status = super::format_status(&super::Writer::idle(), "");
 
     assert_eq!(field(&status, 7), "http 409", "{status}");
     assert_eq!(field(&status, 8), "missing", "{status}");
+}
+
+#[test]
+fn status_returns_while_the_spool_boundary_is_held() {
+    let _runtime = super::super::runtime_lock();
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        super::super::owner::publication(|| {
+            held_tx.send(()).unwrap();
+            let _ = release_rx.recv_timeout(Duration::from_secs(5));
+        })
+    });
+    held_rx.recv().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(super::super::telemetry_status()).unwrap());
+    let status = rx.recv_timeout(Duration::from_secs(2));
+    release_tx.send(()).unwrap();
+    holder.join().unwrap();
+    assert!(status.is_ok(), "status waited for the spool boundary");
 }

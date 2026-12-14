@@ -5,6 +5,7 @@ mod disk;
 mod format;
 mod frames;
 mod identity;
+mod layout;
 mod lock;
 mod open;
 mod owner;
@@ -14,6 +15,7 @@ mod publish;
 mod queue;
 mod retain;
 mod root;
+mod seal_file;
 mod row;
 mod segno;
 mod spool;
@@ -27,62 +29,24 @@ mod writer;
 pub use open::telemetry_open;
 
 pub use token::{telemetry_issue_token, telemetry_token_result};
-
-#[cfg(test)]
-#[path = "spool_tests.rs"]
-mod spool_tests;
-
-#[cfg(test)]
-#[path = "fix_tests.rs"]
-mod fix_tests;
-
-#[cfg(test)]
-#[path = "proof_writer_tests.rs"]
-mod proof_writer_tests;
-
-#[cfg(test)]
-#[path = "f3_tests.rs"]
-mod f3_tests;
-
-#[cfg(test)]
-#[path = "f4_tests.rs"]
-mod f4_tests;
-
-#[cfg(test)]
-#[path = "f5_tests.rs"]
-mod f5_tests;
-
-#[cfg(test)]
-#[path = "f5_boundary_tests.rs"]
-mod f5_boundary_tests;
-
-#[cfg(test)]
-#[path = "f6_tests.rs"]
-mod f6_tests;
-
-#[cfg(test)]
-#[path = "proof_upload_tests.rs"]
-mod proof_upload_tests;
-
-#[cfg(test)]
-#[path = "parse_stamp_tests.rs"]
-mod parse_stamp_tests;
-
-#[cfg(test)]
-#[path = "ownership_tests.rs"]
-mod ownership_tests;
-
-#[cfg(test)]
-#[path = "capacity_tests.rs"]
-mod capacity_tests;
-
-#[cfg(test)]
-#[path = "receipt_api_tests.rs"]
-mod receipt_api_tests;
-
-#[cfg(test)]
-#[path = "midnight_tests.rs"]
-mod midnight_tests;
+#[cfg(test)] #[path = "spool_tests.rs"] mod spool_tests;
+#[cfg(test)] #[path = "spool_fault_tests.rs"] mod spool_fault_tests;
+#[cfg(test)] #[path = "writer_lock_tests.rs"] mod writer_lock_tests;
+#[cfg(test)] #[path = "runtime_tests.rs"] mod runtime_tests;
+#[cfg(test)] #[path = "runtime_limit_tests.rs"] mod runtime_limit_tests;
+#[cfg(test)] #[path = "refusal_tests.rs"] mod refusal_tests;
+#[cfg(test)] #[path = "torn_write_tests.rs"] mod torn_write_tests;
+#[cfg(test)] #[path = "partial_write_tests.rs"] mod partial_write_tests;
+#[cfg(test)] #[path = "upload_discovery_tests.rs"] mod upload_discovery_tests;
+#[cfg(test)] #[path = "parse_stamp_tests.rs"] mod parse_stamp_tests;
+#[cfg(test)] #[path = "ownership_tests.rs"] mod ownership_tests;
+#[cfg(test)] #[path = "capacity_tests.rs"] mod capacity_tests;
+#[cfg(test)] #[path = "receipt_api_tests.rs"] mod receipt_api_tests;
+#[cfg(test)] #[path = "midnight_tests.rs"] mod midnight_tests;
+#[cfg(test)] #[path = "final_seal_tests.rs"] mod final_seal_tests;
+#[cfg(test)] #[path = "publication_tests.rs"] mod publication_tests;
+#[cfg(test)] #[path = "isolation_tests.rs"] mod isolation_tests;
+#[cfg(test)] #[path = "acknowledgement_tests.rs"] mod acknowledgement_tests;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -114,6 +78,7 @@ struct Shared {
     seal: AtomicBool,
     state: Mutex<String>,
     sha: Mutex<String>,
+    final_seal: Mutex<Option<delivery::SealId>>,
 }
 
 impl Shared {
@@ -127,6 +92,7 @@ impl Shared {
             seal: AtomicBool::new(false),
             state: Mutex::new("idle".to_string()),
             sha: Mutex::new(String::new()),
+            final_seal: Mutex::new(None),
         }
     }
 
@@ -153,19 +119,6 @@ static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
 fn drop_rows(shared: &Shared, rows: &str) -> String {
     shared.dropped.fetch_add(parse::count_top(rows), Ordering::Relaxed);
     shared.dropped.load(Ordering::Relaxed).to_string()
-}
-
-pub(super) fn flush_current() -> String {
-    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let Some(runtime) = guard.as_ref() else { return delivery::flush_body() };
-    let id = runtime.id;
-    let state = runtime.shared.state();
-    drop(guard);
-    let body = delivery::flush_for(id);
-    if !body.is_empty() || state == "open" || state == "sealing" {
-        return body;
-    }
-    delivery::flush_body()
 }
 
 pub fn telemetry(stamp: Raw, rows: Raw) -> String {
@@ -224,10 +177,7 @@ pub fn telemetry_token(token: Raw) -> String {
     "ok".to_string()
 }
 
-pub fn telemetry_flush(timeout_ms: Raw) -> String {
-    let Ok(timeout) = upload::parse_timeout(&timeout_ms.0) else {
-        return "error: invalid timeout".to_string();
-    };
+pub fn telemetry_flush(_remaining_ms: Raw) -> String {
     let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();
@@ -236,29 +186,26 @@ pub fn telemetry_flush(timeout_ms: Raw) -> String {
         runtime.shared.set_state("sealing");
         runtime.shared.seal.store(true, Ordering::Relaxed);
     }
-    let state = runtime.shared.state();
-    drop(guard);
-    upload::begin_flush(timeout);
-    upload::flush_label(&state)
+    delivery::receipt_for(runtime.id)
 }
 
 pub fn telemetry_status() -> String {
     let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let (state, segments, bytes, sha, rows, dropped) = if let Some(runtime) = guard.as_ref() {
-        let shared = &runtime.shared;
-        (
-            shared.state(),
-            shared.segments.load(Ordering::Relaxed),
-            shared.bytes.load(Ordering::Relaxed),
-            shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone(),
-            shared.rows.load(Ordering::Relaxed),
-            shared.dropped.load(Ordering::Relaxed),
-        )
-    } else {
-        ("idle".to_string(), 0, 0, String::new(), 0, 0)
+    let Some(runtime) = guard.as_ref() else {
+        return upload::format_status(&upload::Writer::idle(), &warn::status_field());
+    };
+    let shared = &runtime.shared;
+    let writer = upload::Writer {
+        state: shared.state(),
+        segments: shared.segments.load(Ordering::Relaxed),
+        bytes: shared.bytes.load(Ordering::Relaxed),
+        sha: shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone(),
+        rows: shared.rows.load(Ordering::Relaxed),
+        dropped: shared.dropped.load(Ordering::Relaxed),
+        final_seal: shared.final_seal.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone(),
     };
     drop(guard);
-    upload::format_status(&state, segments, bytes, &sha, rows, dropped, &warn::status_field())
+    upload::format_status(&writer, &warn::status_field())
 }
 
 fn publish(session: &spool::Session, shared: &Shared) {
@@ -267,6 +214,3 @@ fn publish(session: &spool::Session, shared: &Shared) {
     shared.bytes.store(bytes, Ordering::Relaxed);
     shared.segments.store(segments, Ordering::Relaxed);
 }
-
-
-

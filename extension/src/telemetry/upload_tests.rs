@@ -24,8 +24,8 @@ fn producer(root: &Path) -> PathBuf {
 }
 
 fn uploader(root: &Path, port: u16) -> Uploader {
-    let mut uploader = Uploader::production(root.to_path_buf());
-    uploader.place(root, &slot(), "run1", "7");
+    let mut uploader = Uploader::new(root.to_path_buf());
+    uploader.place(root, &slot());
     uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
     uploader
 }
@@ -87,21 +87,18 @@ fn a_file_at_slot_launch_run_producer_is_uploaded() {
     assert!(auth.is_none());
     assert!(!path.exists());
     assert!(decoy.exists());
-    assert!(uploader.delivery().contains("committed"));
-    assert_ne!(uploader.delivery(), "acked");
+    assert_eq!(uploader.acknowledged(), 1);
 }
 
 #[test]
 fn an_empty_scan_reports_no_delivery() {
     let root = temp("empty");
     let _dir = producer(&root);
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &slot(), "run1", "7");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &slot());
     uploader.configure("server", "http://127.0.0.1:9", "");
     uploader.tick(Instant::now());
-    assert_eq!(uploader.delivery(), "");
     assert_eq!(uploader.acknowledged(), 0);
-    assert_ne!(uploader.delivery(), "acked");
 }
 
 #[test]
@@ -123,7 +120,7 @@ fn a_matching_duplicate_deletes_and_a_mismatch_keeps_the_file() {
     handle.join().unwrap();
     assert!(path.exists());
     assert_eq!(uploader.last_error(), "receipt mismatch");
-    assert_eq!(uploader.delivery(), "");
+    assert_eq!(uploader.acknowledged(), 0);
 }
 
 #[test]
@@ -155,8 +152,8 @@ fn a_server_does_not_upload_an_earlier_launch() {
     fs::create_dir_all(&older).unwrap();
     let path = older.join("000004.seg.gz");
     fs::write(&path, b"old-launch").unwrap();
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &slot(), "run1", "7");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &slot());
     uploader.configure("server", "http://127.0.0.1:9", "");
     uploader.tick(Instant::now());
     assert_eq!(fs::read(&path).unwrap(), b"old-launch");
@@ -215,48 +212,24 @@ fn a_conflict_does_not_block_the_next_file() {
 #[test]
 fn flush_is_the_current_seal_or_nothing() {
     let _runtime = super::super::runtime_lock();
+    let delivery = super::super::delivery::SealId { run: "run1".into(), producer: "7".into(), seg_no: 3, sha: format::hex(&format::sha256(b"final-bytes")) };
     let root = temp("bind-a");
     let path = producer(&root).join("000003.seg.gz");
     fs::write(&path, b"final-bytes").unwrap();
-    let (port, handle) = serve(200, "committed");
-    let mut first = uploader(&root, port);
-    super::super::delivery::reset();
-    super::super::delivery::expect("run1", "7", 3, &format::hex(&format::sha256(b"final-bytes")));
-    first.tick(Instant::now());
-    handle.join().unwrap();
-    let label = super::flush_label("sealed");
-    assert!(label.contains("committed"), "{label}");
-    assert!(label.contains(&super::super::format::hex(&super::super::format::sha256(b"final-bytes"))));
-
-    super::super::delivery::reset();
-    assert_eq!(super::flush_label("sealed"), "");
-
-    let root = temp("bind-b");
-    let final_path = producer(&root).join("000005.seg.gz");
-    fs::write(&final_path, b"final-seg").unwrap();
     let older = super::super::identity::slot_dir(&root, &slot()).join("launch-old").join("run9").join("3");
     fs::create_dir_all(&older).unwrap();
-    let older_path = older.join("000001.seg.gz");
-    fs::write(&older_path, b"older-seg").unwrap();
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    let handle = std::thread::spawn(move || {
-        let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
-        let url = request.url().to_string();
-        let sha = header(&request, "X-Uksf-Sha256").unwrap_or("").to_string();
-        let _ = request.as_reader().read_to_end(&mut Vec::new());
-        request.respond(tiny_http::Response::from_string(receipt(&url, &sha, "committed")).with_status_code(200)).unwrap();
-        url
-    });
-    let mut second = uploader(&root, port);
-    super::super::delivery::reset();
-    super::super::delivery::expect("run1", "7", 5, &super::super::format::hex(&super::super::format::sha256(b"final-seg")));
-    second.tick(Instant::now());
-    let url = handle.join().unwrap();
-    let kept = super::flush_label("sealed");
-    assert!(url.contains("/run1/"), "{url}");
-    assert!(kept.contains(&super::super::format::hex(&super::super::format::sha256(b"final-seg"))), "{kept}");
-    assert!(!kept.contains(&super::super::format::hex(&super::super::format::sha256(b"older-seg"))), "{kept}");
-    assert!(!final_path.exists());
-    assert_eq!(fs::read(&older_path).unwrap(), b"older-seg");
+    fs::write(older.join("000001.seg.gz"), b"older-seg").unwrap();
+    let (port, handle) = serve(200, "committed");
+    super::super::delivery::bind_runtime(u64::MAX - 1, "run1", "7");
+    super::super::delivery::expect(u64::MAX - 1, delivery.clone());
+    uploader(&root, port).tick(Instant::now());
+    handle.join().unwrap();
+    let flushed = super::super::delivery::receipt_for(u64::MAX - 1);
+    assert!(flushed.contains("committed") && flushed.contains(&delivery.sha), "{flushed}");
+    assert_eq!(fs::read(older.join("000001.seg.gz")).unwrap(), b"older-seg");
+
+    super::super::delivery::bind_runtime(u64::MAX - 2, "run1", "7");
+    assert_eq!(super::super::delivery::receipt_for(u64::MAX - 2), "");
+    super::super::delivery::expect(u64::MAX - 2, delivery);
+    assert_eq!(super::super::delivery::receipt_for(u64::MAX - 2), "", "a replacement runtime inherited the previous receipt");
 }

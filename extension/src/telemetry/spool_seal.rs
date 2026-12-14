@@ -32,7 +32,11 @@ impl Session {
         file.sync_all()?;
         drop(file);
         let open = self.dir.join(format!("{:06}.open", self.seg_no));
-        let sealed = disk::seal_open(&open)?;
+        let sealed = disk::seal_open(&open, &self.numbering)?;
+        self.open_bytes = 0;
+        if let Some(number) = sealed.path.file_name().and_then(|name| name.to_str()).and_then(crate::telemetry::segno::parse_sealed_name) {
+            self.seg_no = number;
+        }
         self.bytes += sealed.bytes;
         self.segments += 1;
         self.sha256 = sealed.sha256;

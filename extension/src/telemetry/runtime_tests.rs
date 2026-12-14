@@ -9,7 +9,7 @@ use super::spool_types::HOST_CAP;
 use super::uploader::Uploader;
 
 fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-f3-{}-{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("uksf-runtime-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path
@@ -60,19 +60,6 @@ fn two_launches_get_distinct_api_keys() {
     let second = identity::producer_dir(&root, &slot("launch-b"), "run1", "1");
     assert!(!second.join("000001.seg.gz").exists(), "second launch reused API key (run1, 1, 1)");
     assert!(second.join("000002.seg.gz").exists(), "second launch did not get a distinct API key");
-}
-
-#[test]
-fn both_names_republish_from_the_source() {
-    let dir = temp("both").join("seg");
-    fs::create_dir_all(&dir).unwrap();
-    let open_path = dir.join("000002.open");
-    let dest = dir.join("000002.seg.gz");
-    fs::write(&open_path, b"H\tkeep\n").unwrap();
-    fs::write(&dest, b"published-gzip").unwrap();
-    disk::salvage_open(&open_path).unwrap();
-    assert!(!open_path.exists());
-    assert_eq!(disk::gunzip(&fs::read(&dest).unwrap()).unwrap(), b"H\tkeep\n");
 }
 
 #[test]
@@ -149,8 +136,8 @@ fn a_later_success_keeps_the_conflict_reason() {
             let _ = request.respond(tiny_http::Response::from_string(body).with_status_code(status));
         }
     });
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &slot("launch-a"), "run1", "7");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &slot("launch-a"));
     uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
     uploader.tick(Instant::now());
     handle.join().unwrap();

@@ -68,10 +68,22 @@ fn token(value: Value) -> Token {
 
 fn scalar(value: &Value) -> Option<String> {
     match value {
-        Value::Num(token) | Value::Str(token) => Some(token.clone()),
+        Value::Num(token) => Some(trim_number(token)),
+        Value::Str(token) => Some(token.clone()),
         Value::Bool(flag) => Some(flag.to_string()),
         Value::Nil => Some(String::new()),
         Value::Arr(_) => None,
+    }
+}
+
+fn trim_number(token: &str) -> String {
+    if !token.contains('.') || token.contains(['e', 'E']) {
+        return token.to_string();
+    }
+    let trimmed = token.trim_end_matches('0').trim_end_matches('.');
+    match trimmed {
+        "-0" | "-" | "" => "0".to_string(),
+        other => other.to_string(),
     }
 }
 
@@ -90,7 +102,7 @@ fn json_array(items: &[Value]) -> String {
 fn json_value(value: &Value) -> String {
     match value {
         Value::Arr(items) => json_array(items),
-        Value::Num(token) => token.clone(),
+        Value::Num(token) => trim_number(token),
         Value::Bool(flag) => flag.to_string(),
         Value::Nil => "null".to_string(),
         Value::Str(token) => json_string(token),
@@ -134,5 +146,14 @@ mod tests {
         assert_eq!(parsed[3].fields[1], Token::List(r#"["pelvis","head"]"#.to_string()));
         assert_eq!(parsed[3].fields[2], Token::List("[]".to_string()));
         assert_eq!(parsed[3].fields[1].encode(), format!("{ARRAY_MARK}[\"pelvis\",\"head\"]"));
+    }
+
+    #[test]
+    fn fixed_point_numbers_drop_trailing_zeros() {
+        let (parsed, gaps) = samples(r#"[[14.0000,5.0000,1.2500,-0.0000,0.5000,100,"7.000",[1.2500,3.0000]]]"#);
+        assert_eq!(gaps, 0);
+        assert_eq!(parsed[0].kind, "14");
+        let fields: Vec<String> = parsed[0].fields.iter().map(Token::encode).collect();
+        assert_eq!(fields.join("|"), format!("5|1.25|0|0.5|100|7.000|{ARRAY_MARK}[1.25,3]"));
     }
 }

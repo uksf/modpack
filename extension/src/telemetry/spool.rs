@@ -39,6 +39,9 @@ pub struct Session {
     pub(in crate::telemetry::spool) sha256: String,
     pub(in crate::telemetry::spool) planned_header: Option<String>,
     pub(in crate::telemetry::spool) deferred: Vec<(String, String)>,
+    pub(in crate::telemetry::spool) numbering: super::segno::Numbering,
+    pub(in crate::telemetry::spool) open_bytes: u64,
+    pub(in crate::telemetry::spool) used: Option<(u64, u64)>,
 }
 
 impl Session {
@@ -49,26 +52,21 @@ impl Session {
         let cap_dir = if role == "client" { slot_dir.clone() } else { launch_dir.clone() };
         let scope = if role == "client" { &slot_dir } else { &launch_dir };
         let dir = super::identity::producer_dir(root, slot, run_id, producer_id);
-        if role == "client" {
-            if let Err(error) = super::retain::remove_expired(root, Some(&dir), std::time::SystemTime::now()) {
-                log::warn!("client spool cleanup failed: {error}");
+        let numbering = super::segno::Numbering { slot_dir: slot_dir.clone(), launch: if role == "client" { None } else { Some(slot.launch.clone()) } };
+        if role == "client"
+            && let Err(error) = super::retain::remove_expired(root, Some(&dir), std::time::SystemTime::now())
+        {
+            log::warn!("client spool cleanup failed: {error}");
+        }
+        #[cfg(test)]
+        super::seal_file::hold_recovery(scope);
+        for producer in super::layout::producers(scope)? {
+            if let Err(error) = disk::seal_leftovers(&producer, &numbering) {
+                log::warn!("telemetry spool recovery failed for {}: {error}", producer.display());
             }
-            let mut dirs = Vec::new();
-            super::retain::collect_client_dirs(root, &mut dirs);
-            for producer in dirs {
-                if let Err(error) = disk::seal_leftovers(&producer) {
-                    log::warn!("client spool recovery failed for {}: {error}", producer.display());
-                }
-            }
-        } else {
-            disk::seal_leftovers(scope)?;
         }
         disk::ensure_dir(&dir)?;
-        if role == "client" {
-            super::retain::retire_released(&slot_dir, &dir);
-        } else {
-            super::retain::retire_released_launch(&launch_dir, &dir)?;
-        }
+        super::retain::retire_released(scope, &dir);
         let now = Instant::now();
         Ok(Self {
             dir,
@@ -95,6 +93,9 @@ impl Session {
             sha256: String::new(),
             planned_header: None,
             deferred: Vec::new(),
+            numbering,
+            open_bytes: 0,
+            used: None,
         })
     }
 
@@ -106,13 +107,36 @@ impl Session {
         &self.slot_dir
     }
 
-    pub(super) fn capacity_bytes(&self) -> io::Result<u64> {
-        if self.role != "client" {
-            return disk::tree_bytes(&self.cap_dir);
+    pub(super) fn admits(&mut self, adding: u64) -> io::Result<bool> {
+        let used = self.capacity_bytes()?;
+        let buffered = self.buf.len() as u64 + adding;
+        let scratch = disk::gzip_bound(self.open_bytes + buffered);
+        Ok(used.saturating_add(buffered).saturating_add(scratch) <= self.limits.disk_cap)
+    }
+
+    pub(super) fn note_written(&mut self, bytes: u64) {
+        self.open_bytes += bytes;
+        if let Some((used, _)) = self.used.as_mut() {
+            *used += bytes;
         }
-        let mut dirs = Vec::new();
-        super::retain::collect_producer_dirs(&self.cap_dir, 2, &mut dirs).map_err(disk::as_inventory)?;
-        dirs.iter().try_fold(0_u64, |total, dir| Ok(total.saturating_add(disk::tree_bytes(dir)?)))
+    }
+
+    fn capacity_bytes(&mut self) -> io::Result<u64> {
+        let generation = match self.used.map(|(used, seen)| (used, disk::usage_current(&self.cap_dir, seen))) {
+            Some((used, Ok(generation))) => {
+                self.used = Some((used, generation));
+                return Ok(used);
+            }
+            Some((_, Err(generation))) => generation,
+            None => disk::usage_current(&self.cap_dir, 0).unwrap_or_else(|generation| generation),
+        };
+        let used = if self.role == "client" {
+            super::layout::producers(&self.cap_dir).map_err(disk::as_inventory)?.iter().try_fold(0_u64, |total, dir| Ok::<u64, io::Error>(total.saturating_add(disk::tree_bytes(dir)?)))?
+        } else {
+            disk::tree_bytes(&self.cap_dir)?
+        };
+        self.used = Some((used, generation));
+        Ok(used)
     }
 
     pub(super) fn scan_launch(&self) -> Option<&str> {

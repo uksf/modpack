@@ -1,19 +1,43 @@
-use std::fs::{self, File};
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+pub use super::seal_file::{gzip_bound, seal_leftovers, seal_open};
+#[cfg(test)]
+pub use super::seal_file::{gunzip, salvage_open};
+
+const CHANGES_KEPT: usize = 64;
+
+struct Changes {
+    generation: u64,
+    recent: Vec<PathBuf>,
+}
+
+static CHANGES: Mutex<Changes> = Mutex::new(Changes { generation: 0, recent: Vec::new() });
+
+pub fn usage_changed(path: &Path) {
+    let mut changes = CHANGES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    changes.generation += 1;
+    changes.recent.push(path.to_path_buf());
+    if changes.recent.len() > CHANGES_KEPT {
+        changes.recent.remove(0);
+    }
+}
+
+pub fn usage_current(domain: &Path, seen: u64) -> Result<u64, u64> {
+    let changes = CHANGES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let unseen = usize::try_from(changes.generation - seen).unwrap_or(usize::MAX);
+    if unseen > changes.recent.len() || changes.recent[changes.recent.len() - unseen..].iter().any(|path| path.starts_with(domain)) {
+        return Err(changes.generation);
+    }
+    Ok(changes.generation)
+}
 
 #[cfg(test)]
-use std::io::Read;
-#[cfg(test)]
-use flate2::read::GzDecoder;
-use flate2::{Compression, GzBuilder};
-
-use super::format;
-
-pub struct Sealed {
-    pub path: PathBuf,
-    pub bytes: u64,
-    pub sha256: String,
+thread_local! {
+    pub static WALKS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 #[derive(Debug)]
@@ -50,7 +74,7 @@ pub fn absent(path: &Path) -> io::Result<bool> {
 pub fn fsync_dir(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
-        File::open(dir)?.sync_all()?;
+        fs::File::open(dir)?.sync_all()?;
     }
     #[cfg(not(unix))]
     {
@@ -85,6 +109,8 @@ pub fn through_last_newline(bytes: &[u8]) -> &[u8] {
 }
 
 pub fn tree_bytes(dir: &Path) -> io::Result<u64> {
+    #[cfg(test)]
+    WALKS.with(|walks| walks.set(walks.get() + 1));
     match fs::metadata(dir) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
         Err(error) => return Err(inventory(error)),
@@ -94,7 +120,7 @@ pub fn tree_bytes(dir: &Path) -> io::Result<u64> {
     let mut total = 0_u64;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(path) = stack.pop() {
-        let entries = fs::read_dir(&path).map_err(inventory)?;
+        let entries = super::layout::read_dir(&path).map_err(inventory)?;
         for entry in entries {
             let entry = match entry {
                 Ok(entry) => entry,
@@ -118,143 +144,4 @@ pub fn tree_bytes(dir: &Path) -> io::Result<u64> {
         }
     }
     Ok(total)
-}
-
-pub fn seal_leftovers(slot_dir: &Path) -> io::Result<()> {
-    #[cfg(test)]
-    hold_recovery(slot_dir);
-    let mut opens = Vec::new();
-    collect_opens(slot_dir, &mut opens)?;
-    for path in opens {
-        salvage_open(&path)?;
-    }
-    Ok(())
-}
-
-pub fn salvage_open(path: &Path) -> io::Result<Option<PathBuf>> {
-    let sealed = publish_open(path, true)?;
-    Ok(sealed.map(|item| item.path))
-}
-
-pub fn seal_open(open: &Path) -> io::Result<Sealed> {
-    publish_open(open, false)?.ok_or_else(|| io::Error::other("empty segment"))
-}
-
-fn publish_open(open: &Path, drop_empty: bool) -> io::Result<Option<Sealed>> {
-    let dest = seg_path(open)?;
-    if !absent(&dest)? {
-        return republish(open, &dest);
-    }
-    let source_mtime = fs::metadata(open)?.modified().ok();
-    let raw = fs::read(open)?;
-    let kept = through_last_newline(&raw);
-    if kept.is_empty() {
-        if drop_empty {
-            fs::remove_file(open)?;
-            return Ok(None);
-        }
-        return Err(io::Error::other("empty segment"));
-    }
-    let sealed = write_gzip(kept, &dest, source_mtime, false)?;
-    fs::remove_file(open)?;
-    Ok(Some(sealed))
-}
-
-fn republish(open: &Path, dest: &Path) -> io::Result<Option<Sealed>> {
-    let source_mtime = fs::metadata(open)?.modified().ok();
-    let raw = fs::read(open)?;
-    let kept = through_last_newline(&raw);
-    if kept.is_empty() {
-        return Err(io::Error::other("empty segment"));
-    }
-    let sealed = write_gzip(kept, dest, source_mtime, true)?;
-    fs::remove_file(open)?;
-    Ok(Some(sealed))
-}
-
-fn write_gzip(bytes: &[u8], dest: &Path, mtime: Option<std::time::SystemTime>, replace: bool) -> io::Result<Sealed> {
-    let tmp = temp_for(dest);
-    let _ = fs::remove_file(&tmp);
-    let output = match gzip_bytes(bytes, &tmp) {
-        Ok(output) => output,
-        Err(error) => {
-            let _ = fs::remove_file(&tmp);
-            return Err(error);
-        }
-    };
-    if let Some(mtime) = mtime
-        && let Err(error) = output.set_modified(mtime)
-    {
-        drop(output);
-        let _ = fs::remove_file(&tmp);
-        return Err(error);
-    }
-    if let Err(error) = output.sync_all() {
-        drop(output);
-        let _ = fs::remove_file(&tmp);
-        return Err(error);
-    }
-    drop(output);
-    let sealed = sealed_from(&tmp)?;
-    let published = if replace { super::publish::durable_replace(&tmp, dest) } else { super::publish::durable_rename(&tmp, dest) };
-    if let Err(error) = published {
-        let _ = fs::remove_file(&tmp);
-        return Err(error);
-    }
-    Ok(Sealed { path: dest.to_path_buf(), ..sealed })
-}
-
-fn sealed_from(path: &Path) -> io::Result<Sealed> {
-    let bytes = fs::read(path)?;
-    Ok(Sealed { path: path.to_path_buf(), bytes: bytes.len() as u64, sha256: format::hex(&format::sha256(&bytes)) })
-}
-
-#[cfg(test)]
-pub fn gunzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
-    let mut decoder = GzDecoder::new(bytes);
-    let mut out = Vec::new();
-    decoder.read_to_end(&mut out)?;
-    Ok(out)
-}
-
-fn gzip_bytes(bytes: &[u8], dest: &Path) -> io::Result<File> {
-    let output = File::create(dest)?;
-    let mut encoder = GzBuilder::new().mtime(0).operating_system(255).write(output, Compression::default());
-    encoder.write_all(bytes)?;
-    encoder.finish()
-}
-
-#[cfg(test)]
-fn hold_recovery(dir: &Path) {
-    let own = dir.join("hold-recovery");
-    let parent = dir.parent().map(|parent| parent.join("hold-recovery"));
-    while own.exists() || parent.as_ref().is_some_and(|flag| flag.exists()) {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-}
-
-fn temp_for(dest: &Path) -> PathBuf {
-    dest.with_file_name(format!("{}.tmp", dest.file_name().and_then(|name| name.to_str()).unwrap_or("seg.gz")))
-}
-
-fn seg_path(open: &Path) -> io::Result<PathBuf> {
-    let name = open.file_name().and_then(|name| name.to_str()).ok_or_else(|| io::Error::other("bad name"))?;
-    let stem = name.strip_suffix(".open").ok_or_else(|| io::Error::other("not open"))?;
-    Ok(open.with_file_name(format!("{stem}.seg.gz")))
-}
-
-fn collect_opens(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
-    if absent(dir)? {
-        return Ok(());
-    }
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if entry.file_type()?.is_dir() {
-            collect_opens(&path, out)?;
-        } else if path.extension().and_then(|ext| ext.to_str()) == Some("open") {
-            out.push(path);
-        }
-    }
-    Ok(())
 }

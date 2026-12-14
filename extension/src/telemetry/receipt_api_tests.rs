@@ -69,13 +69,15 @@ fn structured(status: &str, sha: &str, run: &str, producer: &str, seg: u32) -> S
 
 fn flush_of(root: &Path, place: &Slot, role: &str, base: &str, run: &str, producer: &str, seg: u32, sha: &str) -> (String, String) {
     let _runtime = super::runtime_lock();
-    super::delivery::reset();
-    super::delivery::expect(run, producer, seg, sha);
-    let mut uploader = Uploader::production(root.to_path_buf());
-    uploader.place(root, place, run, producer);
+    let runtime = u64::MAX - 10;
+    super::delivery::bind_runtime(runtime, run, producer);
+    super::delivery::expect(runtime, super::delivery::SealId { run: run.into(), producer: producer.into(), seg_no: seg, sha: sha.into() });
+    let mut uploader = Uploader::new(root.to_path_buf());
+    uploader.place(root, place);
     uploader.configure(role, base, "");
     uploader.tick(Instant::now());
-    (uploader.delivery().to_string(), super::upload::flush_label("sealed"))
+    let receipt = super::delivery::receipt_for(runtime);
+    (receipt.clone(), receipt)
 }
 
 fn header(request: &tiny_http::Request, name: &'static str) -> Option<String> {

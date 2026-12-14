@@ -60,8 +60,8 @@ fn reported(error: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "f7_tests.rs"]
-mod f7_tests;
+#[path = "open_tests.rs"]
+mod open_tests;
 
 fn open_timeout(slot_dir: &std::path::Path) -> Duration {
     #[cfg(test)]

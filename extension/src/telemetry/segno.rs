@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const MARK: &str = "seg.hwm";
 const WIRE: &str = "wire.hwm";
@@ -19,6 +19,27 @@ impl std::error::Error for Overflow {}
 
 pub fn is_overflow(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|inner| inner.is::<Overflow>())
+}
+
+pub struct Numbering {
+    pub slot_dir: PathBuf,
+    pub launch: Option<String>,
+}
+
+impl Numbering {
+    pub fn next(&self, open: &Path) -> io::Result<u32> {
+        let producer_dir = open.parent().ok_or_else(|| io::Error::other("bad segment path"))?;
+        let name = |path: &Path| path.file_name().and_then(|item| item.to_str()).map(str::to_string).ok_or_else(|| io::Error::other("bad segment path"));
+        let producer = name(producer_dir)?;
+        let run = name(producer_dir.parent().ok_or_else(|| io::Error::other("bad segment path"))?)?;
+        allocate(&self.slot_dir, self.launch.as_deref(), &run, &producer)
+    }
+
+    #[cfg(test)]
+    pub fn beside(open: &Path) -> Self {
+        let slot_dir = open.ancestors().nth(3).map(Path::to_path_buf).unwrap_or_default();
+        Self { slot_dir, launch: None }
+    }
 }
 
 pub fn allocate(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
