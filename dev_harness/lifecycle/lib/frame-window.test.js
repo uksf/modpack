@@ -29,3 +29,14 @@ test('shutdown window excludes mission loading and keeps a stall inside shutdown
 test('shutdown window is unavailable without both boundaries', () => {
   assert.deepEqual(shutdownFrameWindow(log(['12:00:00 [LC] shutdownStarted server 100 ']), 0), []);
 });
+
+test('shutdown frame check fails when the window has no samples', () => {
+  const source = log([
+    '12:00:00 [LC] shutdownStarted server 100 ',
+    '12:00:01 [LC] shutdownSaveFinished server 101 ',
+    '12:00:02 [LC] frame server 102 30 20',
+  ]);
+  const results = [];
+  checkShutdownFrames({ logs: { server: source }, check: (name, passed) => results.push(passed) }, 0);
+  assert.deepEqual(results, [false]);
+});
