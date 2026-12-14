@@ -3,6 +3,7 @@ const path = require('path');
 const { readCaptured } = require('./lib/spool_lines');
 const { joinShots, chronologicalSpan } = require('./lib/capture_checks');
 const { sealResults } = require('./lib/open-checks');
+const { binDir } = require('./lib/api');
 
 function azimuth(x, y) {
   return Math.atan2(+x, +y) * 180 / Math.PI;
@@ -41,7 +42,7 @@ module.exports = {
         path.join(process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3', 'uksf_telemetry'),
         process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry') : '',
       ];
-      const store = ctx.api ? path.join(ctx.api.apiDir, 'UKSF.Api', 'bin', 'Debug', 'net10.0', 'telemetry') : '';
+      const store = ctx.api ? path.join(binDir(ctx.api.apiDir), 'telemetry') : '';
       const archived = runId && ctx.db ? ctx.db('telemetry-segments', { runId }) : [];
       ctx.log(`capture archive ${archived.length} segment(s) from ${store}`);
       const producers = readCaptured(roots, store, archived, runId);

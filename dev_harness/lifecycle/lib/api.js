@@ -23,6 +23,13 @@ function mintToken(apiDir) {
   return `${unsigned}.${crypto.createHmac('sha256', key).update(unsigned).digest('base64url')}`;
 }
 
+function binDir(apiDir) {
+  const debug = path.join(apiDir, 'UKSF.Api', 'bin', 'Debug');
+  const found = fs.existsSync(debug) ? fs.readdirSync(debug).filter(name => fs.existsSync(path.join(debug, name, 'UKSF.Api.dll'))).sort().pop() : null;
+  if (!found) throw new Error(`no UKSF.Api.dll under ${debug}`);
+  return path.join(debug, found);
+}
+
 function build(apiDir, log) {
   log(`building API in ${apiDir}`);
   execFileSync('dotnet', ['build', path.join(apiDir, 'UKSF.Api', 'UKSF.Api.csproj'), '-c', 'Debug', '-v', 'q', '-nologo'], { stdio: 'ignore' });
@@ -38,7 +45,7 @@ class Api {
   }
 
   async start() {
-    const bin = path.join(this.apiDir, 'UKSF.Api', 'bin', 'Debug', 'net10.0');
+    const bin = binDir(this.apiDir);
     const logFile = path.join(this.out, `api-${this.port}-${++this.starts}.log`);
     const output = fs.openSync(logFile, 'a');
     const env = { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', Kestrel__Endpoints__Http__Url: this.url, ...this.extraEnv };
@@ -82,4 +89,4 @@ class Api {
   }
 }
 
-module.exports = { Api, build, settingsPath };
+module.exports = { Api, build, settingsPath, binDir };
