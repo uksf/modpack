@@ -37,6 +37,7 @@ module.exports = {
     run.check('complete truth, capture and FPS logs', report.complete);
     run.check('scripted input proven before scoring', report.inputProof.pass, JSON.stringify(report.inputProof));
     run.check('player scores available', report.scores.length === (run.scenario.ownerCapture.rateHz === 20 ? 16 : 12));
+    run.check('every on window holds captured player samples', !!report.samplesPerWindow && report.samplesPerWindow.length === run.scenario.ownerCapture.pairs && report.samplesPerWindow.every(count => count >= 2), JSON.stringify(report.samplesPerWindow));
     await run.stop();
     await run.waitForExit(240e3);
   },

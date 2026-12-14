@@ -91,6 +91,7 @@ function analyze(machines, schedulerRate = 20) {
   if (!inputProof.pass || !complete) return result;
   const tagged = phases(player);
   const groups = [...new Set(player.filter(f => f.stage % 2).map(f => f.stage))].map(stage => ({ frames: tagged.filter(f => f.stage === stage), samples: client.rows.filter(r => r.id === player[0].id && r.stage === stage) }));
+  result.samplesPerWindow = groups.map(g => g.samples.length);
   for (const rate of [10, 20]) {
     result.scores.push(...scoreGroups(groups.map(g => ({ frames: g.frames, samples: decimate(g.frames, rate) })), 'infantry', rate).map(row => ({ source: 'grid', ...row })));
     if (rate <= schedulerRate) {
