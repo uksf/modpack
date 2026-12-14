@@ -75,7 +75,11 @@ public static class FocusGuard {
         var listed = new HashSet<uint>();
         if (pidFile != null) {
             try {
-                foreach (var line in File.ReadAllLines(pidFile)) { uint pid; if (uint.TryParse(line.Trim(), out pid)) listed.Add(pid); }
+                using (var stream = new FileStream(pidFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream)) {
+                    string line;
+                    while ((line = reader.ReadLine()) != null) { uint pid; if (uint.TryParse(line.Trim(), out pid)) listed.Add(pid); }
+                }
             } catch { }
         }
         var found = new HashSet<uint>();
