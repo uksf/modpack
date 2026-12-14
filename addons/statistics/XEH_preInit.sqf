@@ -37,7 +37,7 @@ if (isDedicated) then {
         if (_phase isEqualTo "admitStop" && {_goal isEqualTo "shutdown"}) then {
             call FUNC(stopCollection);
         };
-        if (_phase isEqualTo "drain") then {
+        if (_phase in ["drain", "shutdown"]) then {
             TRACE_1("Shutdown: final server sync",count GVAR(serverBuffer));
             call FUNC(serverSync);
         };
