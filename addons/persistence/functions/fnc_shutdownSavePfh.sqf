@@ -30,6 +30,12 @@ params ["_markers", "_callback", "_callbackArgs"];
 
 INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,count GVAR(saveObjectQueue));
 
+private _startedAt = diag_tickTime;
+private _capAt = _startedAt + FALLBACK_DEADLINE;
+if (!isNil QEGVAR(lifecycle,phaseDeadlineAt)) then {
+    _capAt = EGVAR(lifecycle,phaseDeadlineAt) - STAGING_MARGIN;
+};
+
 [{
     params ["_args", "_idPFH"];
     _args params ["_markers", "_processed", "_startedAt", "_capAt", "_callback", "_callbackArgs"];
@@ -84,4 +90,4 @@ INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,co
     INFO_2("Shutdown save capture finished in %1 s: %2 objects captured",diag_tickTime - _startedAt,count _processed);
     [_capReached, false] call FUNC(finishSaveObjectDataPfh);
     [0, _callbackArgs, _capReached] call _callback;
-}, 0, [_markers, [], diag_tickTime, (missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), diag_tickTime + FALLBACK_DEADLINE]) - STAGING_MARGIN, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;
+}, 0, [_markers, [], _startedAt, _capAt, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;

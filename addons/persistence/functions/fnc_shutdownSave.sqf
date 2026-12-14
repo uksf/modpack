@@ -5,7 +5,7 @@
 
     Description:
         Populates save queue with persistent objects, collects markers, and starts the shutdown saving PFH.
-        Calls the callback with [delivery sequence number, callback arguments, partial save] once the save is sent.
+        Calls the callback with [0, callback arguments, partial save] once the save is staged.
 
     Parameter(s):
         0: Callback <CODE>
