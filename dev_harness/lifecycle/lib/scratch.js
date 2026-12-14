@@ -60,6 +60,8 @@ function apiEnv(paths) {
     UKSF_VAR_SERVER_PATH_PROFILES: paths.profiles,
     UKSF_VAR_SERVER_PATH_CONFIGS: paths.configs,
     UKSF_VAR_SERVER_PATH_PERF: paths.perf,
+    Telemetry__StorageRoot: path.join(paths.root, 'telemetry-archive'),
+    Telemetry__StateRoot: path.join(paths.root, 'telemetry-state'),
   };
 }
 

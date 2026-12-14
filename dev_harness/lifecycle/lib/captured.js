@@ -11,7 +11,7 @@ function readRunSegments(run, ctx, runId) {
     path.join(process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3', 'uksf_telemetry'),
     process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry') : '',
   ];
-  const store = ctx.api ? path.join(binDir(ctx.api.apiDir), 'telemetry') : '';
+  const store = ctx.api ? ctx.api.extraEnv.Telemetry__StorageRoot || path.join(binDir(ctx.api.apiDir), 'telemetry') : '';
   const archived = runId && ctx.db ? ctx.db('telemetry-segments', { runId }) : [];
   ctx.log(`capture archive ${archived.length} segment(s) from ${store}`);
   return readCaptured(roots, store, archived, runId);
