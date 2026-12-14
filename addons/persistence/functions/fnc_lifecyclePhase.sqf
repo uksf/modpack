@@ -41,6 +41,7 @@ if (_phase isEqualTo "capture") exitWith {
     GVAR(captureResolved) = false;
     GVAR(stagedPayload) = nil;
     GVAR(stagedProfile) = nil;
+    GVAR(stagedPartial) = false;
     private _resolveAt = missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), diag_tickTime + (_deadline max 0.1)];
     if (diag_tickTime >= _resolveAt) exitWith {
         GVAR(captureResolved) = true;
@@ -114,8 +115,9 @@ if (_phase isEqualTo "shutdown") exitWith {
         };
         ["shutdown", "failed", "unsent"] call FUNC(lifecycleDelivered);
     };
+    private _partial = missionNamespace getVariable [QGVAR(stagedPartial), false];
     GVAR(terminalSubmit) = true;
-    private _seq = [GVAR(stagedPartial)] call FUNC(saveData);
+    private _seq = [_partial] call FUNC(saveData);
     GVAR(terminalSubmit) = false;
     if (_seq > 0) then {
         [QEGVAR(lifecycle,saveSubmitted)] call CBA_fnc_serverEvent;
@@ -132,12 +134,13 @@ if (_phase isEqualTo "shutdown") exitWith {
         ["shutdown", "failed", "timeout"] call FUNC(lifecycleDelivered);
     };
     [_seq, _deliveryBudget, {
-        params ["_outcome"];
+        params ["_outcome", "_callbackArgs"];
+        _callbackArgs params ["_partial"];
         private _cutoff = missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), 1e12];
         if (diag_tickTime >= _cutoff) then {
             _outcome = "timeout";
         };
-        private _reportedOutcome = if (_outcome isEqualTo "delivered" && {GVAR(stagedPartial)}) then {"partial"} else {_outcome};
+        private _reportedOutcome = if (_outcome isEqualTo "delivered" && {_partial}) then {"partial"} else {_outcome};
         diag_log text format ["Shutdown save outcome: %1", _reportedOutcome];
         if (_outcome isEqualTo "delivered") then {
             GVAR(missionSaved) = true;
@@ -146,7 +149,7 @@ if (_phase isEqualTo "shutdown") exitWith {
             GVAR(missionSaved) = false;
             ["shutdown", "failed", _outcome] call FUNC(lifecycleDelivered);
         };
-    }, [], _deliveryAt] call FUNC(waitForDelivery);
+    }, [_partial], _deliveryAt] call FUNC(waitForDelivery);
 };
 
 [_phase, "done", ""] call FUNC(lifecycleDelivered);
