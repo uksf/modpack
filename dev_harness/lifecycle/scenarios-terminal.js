@@ -28,7 +28,7 @@ function common(run, ctx, body) {
 const SCENARIOS = {
   'terminal-save': {
     description: 'Terminal save at the HTTP boundary: frozen player survives disconnect, late joiner absent, post-capture mutation ignored, shape matches main',
-    scenario: { objects: 5, headlessClients: 1, player: true, saveProxy: 'pass', f4save: true },
+    scenario: { objects: 5, headlessClients: 1, player: true, saveProxy: 'pass', terminalSave: true },
     async run(run, ctx) {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 5 });

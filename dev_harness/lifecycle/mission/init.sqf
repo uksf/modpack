@@ -1,21 +1,6 @@
 call compile preprocessFileLineNumbers "settings.sqf";
-if (hasInterface && {missionNamespace getVariable ["lc_f3live", false]}) then {
-    [{
-        params ["_args", "_idPFH"];
-        if (isNull player) exitWith {};
-        if (alive player) then {
-            diag_log text "[LC-TEST] client-alive";
-            [_idPFH] call CBA_fnc_removePerFrameHandler;
-        };
-    }, 1, []] call CBA_fnc_addPerFrameHandler;
-};
 if (isServer) then {call compile preprocessFileLineNumbers "initServer.sqf"};
 if ((missionNamespace getVariable ["lc_ownerCapture", false]) isEqualType []) then {[] spawn compile preprocessFileLineNumbers "ownercapture.sqf"};
-if (missionNamespace getVariable ["lc_m5m7", false]) then {[] spawn compile preprocessFileLineNumbers "m5m7.sqf"};
-if (isServer && {missionNamespace getVariable ["lc_stillCheck", false]}) then {call compile preprocessFileLineNumbers "stillcheck.sqf"};
-if (missionNamespace getVariable ["lc_stillCombat", false]) then {[] spawn compile preprocessFileLineNumbers "stillcombat.sqf"};
-if (missionNamespace getVariable ["lc_stillBenchmark", false]) then {[] spawn compile preprocessFileLineNumbers "stillbench.sqf"};
-if (missionNamespace getVariable ["lc_stillNoise", false]) then {[] spawn compile preprocessFileLineNumbers "stillnoise.sqf"};
 if (missionNamespace getVariable ["lc_captureSpec", false]) then {[] spawn compile preprocessFileLineNumbers "capturespec.sqf"};
 
 lc_fnc_freeze = {

@@ -19,9 +19,10 @@ lc_fnc_saveRecord = {
 ["uksf_lifecycle_phase", {
     params ["_phase"];
     if (_phase isEqualTo "freeze") then {
-        uksf_persistence_playerUids pushBackUnique "lateuid0000000001";
-        uksf_persistence_dataNamespace setVariable ["lateuid0000000001", call lc_fnc_saveRecord];
-        diag_log text format ["[LC-SAVE] frozen %1", uksf_lifecycle_members];
+        private _late = (createGroup west) createUnit ["B_Soldier_F", [3100, 3100, 0], [], 0, "NONE"];
+        [_late, 0, "lateuid0000000001", "late"] call uksf_persistence_fnc_handleDisconnect;
+        deleteVehicle _late;
+        diag_log text format ["[LC-SAVE] frozen %1 late stored=%2", uksf_lifecycle_members, "lateuid0000000001" in uksf_persistence_playerUids];
     };
     if (_phase isNotEqualTo "capture") exitWith {};
     [] spawn {

@@ -7,12 +7,12 @@ const { Run } = require('./lib/session');
 const { SCENARIOS } = require('./scenarios');
 const { startFocusGuard } = require('../lib/focus-guard');
 const { startSaveProxy } = require('./lib/save-proxy');
-const { installServerWrap } = require('./lib/server-wrap');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus]
 
-Runs lifecycle scenarios against a local API (port 5510, devLocal) that launches a cloned
-"LifecycleTest" server record. Needs non-elevated Steam for the player client. Harness Arma windows are pushed back when they take
+Runs lifecycle scenarios against a local API (port 5510, devLocal) that launches a fresh
+"LifecycleTest-<run>" server record, inserted for each scenario and deleted by its id. A save proxy
+scenario passes the proxy address to the API as GameServers__ApiUrl, the URL it gives launched servers. Needs non-elevated Steam for the player client. Harness Arma windows are pushed back when they take
 focus unless --allow-focus is given.`;
 
 function parseArgs(argv) {
@@ -30,7 +30,6 @@ function parseArgs(argv) {
     else if (a === '--api-port') opts.apiPort = Number(argv[++i]);
     else if (a === '--game-port') opts.gamePort = Number(argv[++i]);
     else if (a === '--server-api-port') opts.serverApiPort = Number(argv[++i]);
-    else if (a === '--server-name') opts.serverName = argv[++i];
     else if (a === '--help' || a === '-h') { console.log(USAGE); process.exit(0); }
     else opts.names.push(a);
   }
@@ -63,14 +62,13 @@ function parseArgs(argv) {
     opts.apiEnv = apiEnv(paths);
   }
   const ctx = {
-    out, log, db, vars, serverName: opts.serverName || 'LifecycleTest', hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: opts.gamePort || 2412, serverApiPort: opts.serverApiPort || 7100,
+    out, log, db, vars, hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: opts.gamePort || 2412, serverApiPort: opts.serverApiPort || 7100,
     modRoot: opts.modRoot ? path.resolve(opts.modRoot) : null,
     uksfPath: path.resolve(opts.uksfPath || (opts.modRoot ? path.join(opts.modRoot, '@uksf') : path.join(__dirname, '..', '..', '.hemttout', 'dev'))),
   };
   if (!fs.existsSync(path.join(ctx.uksfPath, 'addons'))) { console.error(`no @uksf build at ${ctx.uksfPath}`); process.exit(2); }
 
   const release = await acquire('lifecycle harness');
-  fs.rmSync(path.join(vars.SERVER_PATH_PROFILES, ctx.serverName, 'Users', ctx.serverName, `${ctx.serverName}.vars.Arma3Profile`), { force: true });
   const dismisser = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'lib', 'dismiss-acre.ps1'),
     '-Seconds', '86400', '-Log', path.join(out, 'acre-dialogs.log')], { stdio: 'ignore', windowsHide: true });
   ctx.runToken = `lcrun-${process.pid}-${Date.now().toString(36)}`;
@@ -89,13 +87,14 @@ function parseArgs(argv) {
     }
     for (const name of names) {
       const def = SCENARIOS[name];
+      ctx.serverName = `LifecycleTest-${process.pid}-${Date.now().toString(36)}`;
       const key = `lc_${name.replace(/-/g, '_')}_${Date.now().toString(36)}`;
       const run = new Run(ctx, { name, persistenceKey: key, ...def.scenario });
       log(`=== ${name}: ${def.description}`);
-      let restoreWrap = () => {};
       let proxy = null;
+      ctx.serverRecord = null;
       try {
-        ctx.serverRecord = db('upsert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
+        ctx.serverRecord = db('insert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
         if (def.scenario.saveProxy) {
           const receiptFile = path.join(out, `${name}-receipt.log`);
           fs.rmSync(receiptFile, { force: true });
@@ -104,7 +103,7 @@ function parseArgs(argv) {
           proxy = await startSaveProxy({ listen: 5520, target: `http://127.0.0.1:${apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile });
           ctx.saveReceiptFile = receiptFile;
           ctx.saveRequestFile = requestFile;
-          restoreWrap = installServerWrap(ctx.vars.SERVER_PATH_DEV, proxy.url);
+          ctx.api.extraEnv.GameServers__ApiUrl = proxy.url;
           log(`save proxy ${proxy.url} mode ${def.scenario.saveProxy}`);
         }
         await ctx.api.start();
@@ -114,9 +113,10 @@ function parseArgs(argv) {
         run.check('scenario ran to completion', false, error.message);
       } finally {
         if (proxy) proxy.stop();
+        delete ctx.api.extraEnv.GameServers__ApiUrl;
         if (!ctx.api.pid) await ctx.api.start().catch(e => log(`API restart failed: ${e.message}`));
         await run.cleanup();
-        restoreWrap();
+        if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id });
         if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` });
       }
       for (const c of run.checks) log(`  ${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.detail ? ` (${c.detail})` : ''}`);
@@ -127,7 +127,6 @@ function parseArgs(argv) {
     ctx.api?.stop();
     db('setvar', { key: 'SERVER_COMMAND_PASSWORD', value: originalPassword });
     ctx.receipt?.stop();
-    db('delete-server', { name: ctx.serverName });
     for (const world of new Set(names.map(name => SCENARIOS[name].scenario.world || 'VR'))) fs.rmSync(path.join(vars.MISSIONS_PATH, `LifecycleTest.${world}.pbo`), { force: true });
     dismisser.kill();
     ctx.focusGuard.stop();
