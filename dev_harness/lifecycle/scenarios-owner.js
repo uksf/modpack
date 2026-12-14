@@ -7,7 +7,7 @@ const { measureCpu } = require('./lib/ownercpu');
 module.exports = {
   'owner-capture-smoke': {
     description: 'Owner-local capture on the server and two headless clients, compared with an idle window',
-    scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { rateHz: 20, seconds: 60, off: true } },
+    scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { rateHz: 20, seconds: 60, off: true, rowMode: 'keep' } },
     async run(run, ctx) {
       const logs = [run.logs.server, ...run.logs.hcs];
       if (run.player?.rpt) logs.push(new Log('client', () => run.player.rpt));
