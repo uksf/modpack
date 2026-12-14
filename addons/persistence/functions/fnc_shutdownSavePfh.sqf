@@ -24,6 +24,7 @@
 #define TYPE_EXCLUDE_LIST ["UK3CB_BAF_1Rnd_60mm_Mo_Shells_spent","UK3CB_BAF_1Rnd_81mm_Mo_Shells_spent","tbd_mortars_105mm_casing_spent","Helper_Base_F"]
 #define FRAME_BUDGET 0.003
 #define STAGING_MARGIN 5
+#define FALLBACK_DEADLINE 60
 
 params ["_markers", "_callback", "_callbackArgs"];
 
@@ -83,4 +84,4 @@ INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,co
     INFO_2("Shutdown save capture finished in %1 s: %2 objects captured",diag_tickTime - _startedAt,count _processed);
     [_capReached, false] call FUNC(finishSaveObjectDataPfh);
     [0, _callbackArgs, _capReached] call _callback;
-}, 0, [_markers, [], diag_tickTime, EGVAR(lifecycle,phaseDeadlineAt) - STAGING_MARGIN, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;
+}, 0, [_markers, [], diag_tickTime, (missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), diag_tickTime + FALLBACK_DEADLINE]) - STAGING_MARGIN, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;
