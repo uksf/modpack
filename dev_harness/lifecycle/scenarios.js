@@ -2,6 +2,7 @@ const fs = require('fs'), path = require('path');
 const { spawn } = require('child_process');
 const { isRunning, killPid } = require('./lib/arma');
 const { dediArgs } = require('./lib/launch_args');
+const { killOwnTargets } = require('./lib/kill-scope');
 
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
 
@@ -196,11 +197,11 @@ const SCENARIOS = {
         run.check('orphaned HC is still tracked on its row', hcPids.length > 0 && hcPids.every(pid => tracked.includes(pid)), JSON.stringify(after.headlessClients));
         const warned = ctx.db('warnings', { since, pattern: `${ctx.serverName}|${hcPids.join('|') || 'none'}` });
         run.check('the orphaned HC is reported with a warning', warned.length > 0, JSON.stringify(warned.slice(0, 3)));
-        const targets = await ctx.api.request('GET', '/gameservers/killall');
-        const identities = (targets.json || []).map(target => target.processId);
-        run.check('kill all offers exactly the orphaned HC', identities.length === hcPids.length && hcPids.every(pid => identities.includes(pid)), JSON.stringify(targets.json));
-        const accepted = await ctx.api.request('POST', '/gameservers/killall', targets.json || []);
-        run.check('kill all with those identities accepted', accepted.status === 200, `${accepted.status} ${accepted.text.slice(0, 160)}`);
+        const { offered, foreign, response } = await killOwnTargets(ctx.api, [serverPid, ...hcPids]);
+        const identities = offered.map(target => target.processId);
+        run.check('kill all offers exactly the orphaned HC', identities.length === hcPids.length && hcPids.every(pid => identities.includes(pid)), JSON.stringify(offered));
+        if (!response) throw new Error(`kill all not sent: offered identities not launched by this run ${JSON.stringify(foreign)}`);
+        run.check('kill all with those identities accepted', response.status === 200, `${response.status} ${response.text.slice(0, 160)}`);
         run.check('kill all removes the orphaned HC', await run.waitForExit(60e3));
         run.check('kill all spares the untracked process', isRunning(untracked));
       } finally {
