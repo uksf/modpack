@@ -174,28 +174,37 @@ const SCENARIOS = {
     },
   },
   orphans: {
-    description: 'An untracked process of this API dies after 5 min; another API\'s process and the tracked server survive; kill-all spares the foreign process',
+    description: 'Nothing is killed automatically: an HC that outlives its crashed server stays tracked with a warning past 5 min, an untracked Arma process is left alone, and kill all with the exact identities removes the HC only',
     scenario: { player: false, headlessClients: 1, waitForMission: false },
     async run(run, ctx) {
-      const owned = spawnBareServer(ctx, 'lc_orphan_owned', ctx.api.url, ctx.gamePort + 30);
-      const foreign = spawnBareServer(ctx, 'lc_orphan_foreign', 'http://127.0.0.1:5599', ctx.gamePort + 40);
-      run.note('orphans spawned', `owned ${owned}, foreign ${foreign}`);
-      run.extraPids.push(owned, foreign);
+      const untracked = spawnBareServer(ctx, 'lc_orphan_untracked', ctx.api.url, ctx.gamePort + 30);
+      run.extraPids.push(untracked);
       ctx.focusGuard.track(run.extraPids);
       try {
-        await sleep(150e3);
-        run.check('owned orphan alive inside the 5 min grace', isRunning(owned));
-        await sleep(240e3);
-        run.check('owned orphan killed after 5 min', !isRunning(owned));
-        run.check('foreign process survives', isRunning(foreign));
-        run.check('tracked server and HC survive', run.ownProcesses().length >= 2, run.ownProcesses().map(p => p.pid).join(','));
-        const accepted = await killAll(ctx.api);
-        run.check('kill all accepted with nothing saving', accepted.status === 200, `${accepted.status} ${accepted.text.slice(0, 160)}`);
-        run.check('kill all stops the tracked server and HC', await run.waitForExit(60e3));
-        run.check('kill all spares the foreign process', isRunning(foreign));
+        const record = await ctx.api.server(ctx.serverName);
+        const serverPid = record.processId;
+        const hcPids = (record.headlessClients || []).map(hc => hc.processId);
+        run.note('orphan setup', `server ${serverPid}, hc ${hcPids.join(',')}, untracked ${untracked}`);
+        const since = new Date().toISOString();
+        killPid(serverPid);
+        await sleep(330e3);
+        run.check('dedicated server is gone', !isRunning(serverPid));
+        run.check('orphaned HC is kept past 5 min', hcPids.length === 1 && hcPids.every(isRunning), hcPids.join(','));
+        run.check('untracked process is kept past 5 min', isRunning(untracked));
+        const after = await ctx.api.server(ctx.serverName);
+        const tracked = (after.headlessClients || []).map(hc => hc.processId);
+        run.check('orphaned HC is still tracked on its row', hcPids.length > 0 && hcPids.every(pid => tracked.includes(pid)), JSON.stringify(after.headlessClients));
+        const warned = ctx.db('warnings', { since, pattern: `${ctx.serverName}|${hcPids.join('|') || 'none'}` });
+        run.check('the orphaned HC is reported with a warning', warned.length > 0, JSON.stringify(warned.slice(0, 3)));
+        const targets = await ctx.api.request('GET', '/gameservers/killall');
+        const identities = (targets.json || []).map(target => target.processId);
+        run.check('kill all offers exactly the orphaned HC', identities.length === hcPids.length && hcPids.every(pid => identities.includes(pid)), JSON.stringify(targets.json));
+        const accepted = await ctx.api.request('POST', '/gameservers/killall', targets.json || []);
+        run.check('kill all with those identities accepted', accepted.status === 200, `${accepted.status} ${accepted.text.slice(0, 160)}`);
+        run.check('kill all removes the orphaned HC', await run.waitForExit(60e3));
+        run.check('kill all spares the untracked process', isRunning(untracked));
       } finally {
-        killPid(owned);
-        killPid(foreign);
+        killPid(untracked);
       }
     },
   },
