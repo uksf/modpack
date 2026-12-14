@@ -6,7 +6,8 @@
     Description:
         Issues the terminal command for the accepted goal. Shutdown sends
         mission_ended, then shutdown_stopping, then #shutdown, and never
-        sends shutdown_saving without a staged body. Closing waits use only
+        sends shutdown_saving without a staged body. End and restart send
+        mission_ended before their engine commands. Closing waits use only
         the time left until uksf_lifecycle_phaseDeadlineAt and do not start
         after it. End and restart do not retry.
 
@@ -69,6 +70,8 @@ if (GVAR(goal) isEqualTo "shutdown") exitWith {
         }, [], _stoppingAt] call EFUNC(api,whenSent);
     }, [], _endedAt] call EFUNC(api,whenSent);
 };
+
+[] call EFUNC(api,sendMissionEnded);
 
 if (GVAR(goal) isEqualTo "restart") then {
     if !(SERVER_COMMAND serverCommand "#restart") exitWith {

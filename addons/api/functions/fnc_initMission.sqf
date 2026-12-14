@@ -42,8 +42,8 @@ if (uiNamespace getVariable [QGVAR(needsStart), false]) then {
 };
 
 addMissionEventHandler ["MPEnded", {
-    if (missionNamespace getVariable [QEGVAR(lifecycle,commandStarted), false]) exitWith {
-        TRACE_1("MPEnded skipped — lifecycle command in progress",true);
+    if ((missionNamespace getVariable [QEGVAR(lifecycle,commandStarted), false]) && {(missionNamespace getVariable [QEGVAR(lifecycle,goal), ""]) isEqualTo "shutdown"}) exitWith {
+        TRACE_1("MPEnded skipped — lifecycle shutdown in progress",true);
     };
 
     [QGVAR(missionEnding)] call CBA_fnc_localEvent;
