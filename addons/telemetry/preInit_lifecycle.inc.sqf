@@ -1,4 +1,5 @@
 GVAR(sealStarted) = false;
+GVAR(sealResult) = [];
 
 [QEGVAR(lifecycle,phase), {
     params ["_phase", "_runId", "_goal", "_deadline"];

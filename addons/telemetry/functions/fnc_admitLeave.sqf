@@ -5,6 +5,7 @@
 
     Description:
         Drop a disconnected machine and write kind 27 for its producer, so the next connection gets a new producer id.
+        The producer is kept in uksf_telemetry_departed and its departed result [producer, "departed", last seal] goes to the lifecycle drain. The last seal is empty: a producer that leaves has sent no seal to the server, and its leftover spool is copied after exit.
 
     Parameter(s):
         0: Direct play id <NUMBER>
@@ -25,5 +26,9 @@ params ["", "", "", "", "_owner"];
 private _state = GVAR(admitted) getOrDefault [_owner, []];
 GVAR(admitted) deleteAt _owner;
 if (_state isNotEqualTo []) then {
-    [27, [_state select 0]] call FUNC(eventEmit);
+    _state params ["_producerId"];
+    [27, [_producerId]] call FUNC(eventEmit);
+    private _departed = [_producerId, "departed", []];
+    GVAR(departed) pushBack _departed;
+    [QEGVAR(lifecycle,sealed), _departed] call CBA_fnc_localEvent;
 };

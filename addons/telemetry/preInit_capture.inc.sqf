@@ -2,6 +2,7 @@ GVAR(captureActive) = false;
 GVAR(runId) = "";
 GVAR(nextProducer) = 2;
 GVAR(admitted) = createHashMap;
+GVAR(departed) = [];
 GVAR(admitDone) = false;
 GVAR(tokenStored) = false;
 GVAR(reportedProducers) = createHashMap;

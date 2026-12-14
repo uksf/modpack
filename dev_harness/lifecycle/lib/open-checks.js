@@ -13,7 +13,7 @@ function oldEventWindow(serverText, clientText = '') {
 
 function sealResults(serverText) {
   const results = {};
-  for (const [, producer, result] of serverText.matchAll(/\[LC\] seal (\S+) (done|failed|timeout)\b/g)) (results[producer] ||= []).push(result);
+  for (const [, producer, result] of serverText.matchAll(/\[LC\] seal (\S+) (done|sealed|failed|timeout|departed)\b/g)) (results[producer] ||= []).push(result);
   return results;
 }
 

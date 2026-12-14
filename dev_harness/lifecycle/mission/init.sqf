@@ -96,6 +96,12 @@ if (isServer) then {
     }, 0] call CBA_fnc_addPerFrameHandler;
 };
 
+if (!hasInterface && {!isServer}) then {
+    [{!isNull player}, {
+        ["hcIdentity", format ["uid=[%1] type=%2 owner=%3", getPlayerUID player, typeOf player, clientOwner]] call lc_fnc_log;
+    }] call CBA_fnc_waitUntilAndExecute;
+};
+
 if (hasInterface) then {
     [{!isNull player && {alive player} && {!(player isKindOf "HeadlessClient_F")}}, {
         [{

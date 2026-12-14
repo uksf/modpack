@@ -30,7 +30,10 @@ module.exports = {
       const exited = await run.waitForExit(300e3);
       const text = run.logs.server.text();
       const seals = sealResults(text);
-      run.check('every producer sealed through the shutdown drain and the processes exited', exited && Object.keys(seals).length === 2 + run.scenario.headlessClients && Object.values(seals).every(results => results.join() === 'done'), JSON.stringify(seals));
+      const outcomes = Object.values(seals).map(results => results.join());
+      run.check('every producer has one drain result: the kicked HC departed, the rest done, and the processes exited', exited && outcomes.length === 2 + run.scenario.headlessClients && outcomes.filter(outcome => outcome === 'departed').length === run.scenario.headlessClients && outcomes.filter(outcome => outcome === 'done').length === 2, JSON.stringify(seals));
+      const clientSeal = run.player && run.player.rpt && fs.existsSync(run.player.rpt) ? (fs.readFileSync(run.player.rpt, 'latin1').match(/seal begin producer \S+ tick (\S+) sealed before true[\s\S]*?seal done producer \S+ status \S+ (\S+) ms (\d+)/) || []) : [];
+      run.check('the client sealed mid-run answers the drain at once without sealing again', clientSeal.length > 0 && clientSeal[2] === 'done' && +clientSeal[3] < 1000, clientSeal[0] ? clientSeal[0].replace(/\s+/g, ' ').slice(-120) : 'none');
       const clean = value => String(value || '').replace(/["']/g, '');
       const runId = clean((text.match(/\[CAPTURESPEC\] run (\S+)/) || [])[1]);
       const ids = text.match(/\[CAPTURESPEC\] ids man=(\S+) rider=(\S+) veh=(\S+)/);
@@ -116,6 +119,7 @@ module.exports = {
       const fuels = of(33, vehicle).map(row => num(row.fields[1]));
       run.check('T-33 a 0.005 fuel change is written and a smaller change is not', fuels.some(fuel => Math.abs(fuel - 1) < 0.002) && fuels.some(fuel => Math.abs(fuel - 0.98) < 0.01) && !fuels.some(fuel => Math.abs(fuel - 0.996) < 0.002), fuels.map(fuel => fuel.toFixed(4)).join(','));
       run.check('T-26 a client admit writes kind 26', rows.some(row => row.kind === 26 && row.fields[4] === 'client'), String(rows.filter(row => row.kind === 26).length));
+      run.check('T-26 each HC admit writes kind 26 with an HC uid', rows.filter(row => row.kind === 26 && row.fields[4] === 'hc' && /^HC/.test(row.fields[2])).length === run.scenario.headlessClients, JSON.stringify(rows.filter(row => row.kind === 26).map(row => row.fields)));
       const sameNum = (a, b) => Math.abs(num(a) - num(b)) < 0.001;
       const booms = [...text.matchAll(/\[CAPTURESPEC\] boom seq=([^\s"]+) target=([^\s"]+) x=([^\s"]+) y=([^\s"]+) z=([^\s"]+) nsel=([^\s"]+)/g)];
       const explosions = rows.filter(row => row.kind === 3);
