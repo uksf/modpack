@@ -44,7 +44,7 @@ lc_fnc_createObjects = {
     ["ready", count ([uksf_persistence_persistentObjectsHash] call CBA_fnc_hashKeys)] call lc_fnc_log;
 };
 
-if (lc_captureHold > 0) then {
+if ((missionNamespace getVariable ["lc_captureHold", 0]) > 0) then {
     ["uksf_lifecycle_phase", {
         params ["_phase"];
         if (_phase isNotEqualTo "capture") exitWith {

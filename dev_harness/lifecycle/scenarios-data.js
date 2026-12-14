@@ -109,7 +109,7 @@ const SCENARIOS = {
     },
   },
   'partial-save': {
-    description: 'A capture cut short by the 60 s cap is reported partial and does not erase objects it skipped',
+    description: 'A capture cut short by the 60 s cap is skipped and preserves the previous save',
     scenario: { objects: 600, createOnce: true },
     async run(run, ctx) {
       await run.stop();
@@ -121,8 +121,8 @@ const SCENARIOS = {
       run.check('server and HC processes exit', exited, run.ownProcesses().map(p => p.pid).join(','));
       const capped = run.logs.server.lines(/capture cap|uncaptured/i).join(' | ');
       run.check('capture hit the 60 s cap', capped.length > 0, capped);
-      const outcome = run.logs.server.lines(/Shutdown save outcome/).join(' | ');
-      run.check('save outcome reported partial', /outcome: partial/.test(outcome), outcome);
+      const outcome = run.logs.server.lines(/\[LC\] event saveSkipped/).join(' | ');
+      run.check('save outcome reported skipped', /\[LC\] event saveSkipped/.test(outcome), outcome);
       const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
       run.check('mission_ended reports saved=false', /saved: false/.test(ended), ended);
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
