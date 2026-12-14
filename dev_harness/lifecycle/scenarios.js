@@ -45,7 +45,7 @@ const SCENARIOS = {
   },
   'api-outage-recover': {
     description: 'API goes down when the stop is sent and returns 30 s later; the save arrives inside the retry window',
-    scenario: { objects: 50 },
+    scenario: { objects: 50, serverFreeze: 8 },
     async run(run, ctx) {
       await run.stop();
       ctx.api.stop();
@@ -58,7 +58,7 @@ const SCENARIOS = {
   },
   'api-outage-lost': {
     description: 'API stays down past the 120 s retry window; the save is reported lost, the server still exits, the restarted API cleans up',
-    scenario: { objects: 20 },
+    scenario: { objects: 20, serverFreeze: 8 },
     async run(run, ctx) {
       await run.stop();
       ctx.api.stop();

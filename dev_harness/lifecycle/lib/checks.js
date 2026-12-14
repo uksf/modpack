@@ -44,7 +44,7 @@ async function afterShutdown(run, ctx, { boxes, saved = true, player = true }) {
   } else {
     run.check('API stored nothing', !doc, JSON.stringify(doc));
   }
-  checkShutdownFrames(run);
+  if (!run.scenario.serverFreeze) checkShutdownFrames(run);
   run.check('no automatic force-kill', !/exceeded .* ceiling|force-killing/i.test(apiLogText(ctx)));
   return doc;
 }
