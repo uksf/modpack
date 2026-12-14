@@ -123,6 +123,7 @@ const SCENARIOS = {
       run.check('capture hit the cap', capped.length > 0, capped);
       const outcome = run.logs.server.lines(/Shutdown save outcome/).join(' | ');
       run.check('save outcome reported partial', /outcome: partial/.test(outcome), outcome);
+      run.check('partial capture was not skipped', !run.logs.server.has(/\[LC\] event saveSkipped/));
       const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
       run.check('mission_ended reports saved=true', /saved: true/.test(ended), ended);
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
