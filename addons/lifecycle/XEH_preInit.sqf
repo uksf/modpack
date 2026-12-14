@@ -8,7 +8,6 @@ GVAR(participants) = ["persistence", "telemetry"];
 GVAR(runId) = call CBA_fnc_createUUID;
 missionNamespace setVariable [QEGVAR(api,sessionId), GVAR(runId)];
 GVAR(generation) = 0;
-GVAR(admitting) = false;
 GVAR(locked) = false;
 GVAR(goal) = "";
 GVAR(phase) = "";
@@ -31,7 +30,6 @@ if (isServer) then {
         params ["", "", "", "", "_owner", "_join"];
         ["gone", [[_owner, _join]]] call FUNC(drain);
     }];
-    [QGVAR(loaded), {call FUNC(loaded)}] call CBA_fnc_addEventHandler;
     [QGVAR(saveSubmitted), {
         if (GVAR(goal) isEqualTo "shutdown") then {
             ["shutdown_delivering"] call EFUNC(api,sendEvent);

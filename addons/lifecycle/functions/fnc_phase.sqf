@@ -98,13 +98,10 @@ GVAR(phase) = _mode;
 GVAR(phaseToken) = GVAR(phaseToken) + 1;
 GVAR(phaseDeadlineAt) = diag_tickTime + _deadline;
 
-if (_mode isEqualTo "admitStop") then {
-    GVAR(admitting) = false;
-    if (GVAR(goal) isEqualTo "shutdown" && {!GVAR(endingSent)}) then {
-        ["shutdown_ending"] call EFUNC(api,sendEvent);
-        GVAR(endingSent) = true;
-        diag_log text "[LC] event shutdown_ending";
-    };
+if (_mode isEqualTo "admitStop" && {GVAR(goal) isEqualTo "shutdown"} && {!GVAR(endingSent)}) then {
+    ["shutdown_ending"] call EFUNC(api,sendEvent);
+    GVAR(endingSent) = true;
+    diag_log text "[LC] event shutdown_ending";
 };
 if (_mode isEqualTo "freeze") then {
     call FUNC(freeze);

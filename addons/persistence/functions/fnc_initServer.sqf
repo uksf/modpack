@@ -180,9 +180,7 @@ addMissionEventHandler ["BuildingChanged", {
 
 GVAR(playDecided) = [];
 GVAR(admittedUids) = [];
-GVAR(playPending) = [];
 GVAR(playOwners) = createHashMap;
-GVAR(playWatch) = -1;
 [QGVAR(playWait), {_this call FUNC(decidePlay)}] call CBA_fnc_addEventHandler;
 addMissionEventHandler ["PlayerDisconnected", {_this call FUNC(leavePlay)}];
 [QEGVAR(lifecycle,phase), {_this call FUNC(lifecyclePhase)}] call CBA_fnc_addEventHandler;
