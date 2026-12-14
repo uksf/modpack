@@ -1,4 +1,4 @@
-const { decimate, scoreGroups } = require('./o1');
+const { decimate, scoreGroups } = require('./accuracy');
 const { records } = require('./ownercapture');
 
 const percentile = (values, p) => values.length ? values.slice().sort((a, b) => a - b)[Math.ceil(values.length * p) - 1] : null;

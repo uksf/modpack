@@ -64,7 +64,7 @@ function analyze(logs) {
 
 if (require.main === module) {
   const file = process.argv[2];
-  if (!file) { console.error('usage: node o1.js <truth-and-scheduler.json>'); process.exit(2); }
+  if (!file) { console.error('usage: node accuracy.js <truth-and-scheduler.json>'); process.exit(2); }
   console.log(JSON.stringify(analyze(JSON.parse(fs.readFileSync(file, 'utf8'))), null, 2));
 }
 

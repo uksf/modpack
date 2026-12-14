@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const path = require('path');
-const { scoreGroups, decimate, targets } = require('../lib/o1');
+const { scoreGroups, decimate, targets } = require('../lib/accuracy');
 const { records } = require('../lib/ownercapture');
 
 async function analyze(files, rate) {
@@ -56,7 +56,7 @@ async function analyze(files, rate) {
 
 if (require.main === module) {
   const [dir, value] = process.argv.slice(2), rate = Number(value);
-  if (!dir || ![10, 20].includes(rate)) { console.error('usage: node o1-report.js <run dir> <10|20>'); process.exit(2); }
+  if (!dir || ![10, 20].includes(rate)) { console.error('usage: node accuracy-report.js <run dir> <10|20>'); process.exit(2); }
   analyze(['server', 'hc1', 'hc2'].map(name => path.join(dir, `${name}.rpt`)), rate)
     .then(result => { console.log(JSON.stringify(result, null, 2)); if (result.issues.length) process.exitCode = 1; })
     .catch(error => { console.error(error); process.exitCode = 1; });

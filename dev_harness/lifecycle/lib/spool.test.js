@@ -74,7 +74,7 @@ test('lz4 size-prepended block round-trips literals', () => {
 });
 
 test('rowsFromSegment reads a row after the header strings', () => {
-  const text = 'S\t1\t2\t3\t4\nR\tk\tid\t1.5\t2.5\t3.5\t0\t0\t0\t0\t0\t0\ta\ts\t\t0\nS\t1234\nR\t14.0000\t2:1\tSoldier\tWEST\tAlpha\tJosé\t\t\t\t\t\t\t\t\t\t\n';
+  const text = 'S\t1\t2\t3\t4\nR\tk\tid\t1.5\t2.5\t3.5\t0\t0\t0\t0\t0\t0\ta\ts\t\t0\nS\t1234\nR\t14\t2:1\tSoldier\tWEST\tAlpha\tJosé\t\t\t\t\t\t\t\t\t\t\n';
   const plain = Buffer.from(text);
   const length = plain.length - 15;
   const token = Buffer.from([0xf0, ...Array(Math.floor(length / 255)).fill(255), length % 255]);

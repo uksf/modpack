@@ -79,9 +79,6 @@ if (lc_captureFreeze > 0) then {
         };
         [lc_captureFreeze] call lc_fnc_freeze;
     }] call CBA_fnc_waitUntilAndExecute;
-    [{!isNil "uksf_persistence_submittedPayload"}, {
-        ["partialSubmitted", str (uksf_persistence_submittedPayload getOrDefault ["partial", false])] call lc_fnc_log;
-    }] call CBA_fnc_waitUntilAndExecute;
 };
 
 if (lc_vehicles) then {
