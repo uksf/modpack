@@ -92,25 +92,11 @@ fn recovery_gzips_the_prefix_without_rewriting_the_source() {
         perms.set_mode(0o444);
         fs::set_permissions(&open_path, perms).unwrap();
     }
-    let sealed = disk::salvage_open(&open_path).unwrap().unwrap();
+    let sealed = disk::salvage_open(&open_path, &super::segno::Numbering::beside(&open_path)).unwrap().unwrap();
     assert!(!open_path.exists());
     assert_eq!(disk::gunzip(&fs::read(&sealed).unwrap()).unwrap(), complete);
     let modified = fs::metadata(&sealed).unwrap().modified().unwrap();
     assert!(modified < SystemTime::now() - Duration::from_secs(30 * 24 * 60 * 60));
-}
-
-#[test]
-fn both_names_finish_the_barrier_before_the_source_is_removed() {
-    let root = temp("both");
-    let dir = root.join("seg");
-    fs::create_dir_all(&dir).unwrap();
-    let open_path = dir.join("000002.open");
-    let dest = dir.join("000002.seg.gz");
-    fs::write(&open_path, b"H\tkeep\n").unwrap();
-    fs::write(&dest, b"published-gzip").unwrap();
-    disk::salvage_open(&open_path).unwrap();
-    assert!(!open_path.exists());
-    assert_eq!(disk::gunzip(&fs::read(&dest).unwrap()).unwrap(), b"H\tkeep\n");
 }
 
 #[test]
@@ -237,7 +223,7 @@ fn the_writer_fixture_is_a_gzip_of_header_and_rows() {
     fs::write(&open_path, plain).unwrap();
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dev_harness/lifecycle/fixtures/writer-segment.bin");
     let before = fs::read(&fixture).unwrap();
-    let sealed = disk::seal_open(&open_path).unwrap();
+    let sealed = disk::seal_open(&open_path, &super::segno::Numbering::beside(&open_path)).unwrap();
     let generated = disk::gunzip(&fs::read(&sealed.path).unwrap()).unwrap();
     assert_eq!(generated, plain);
     assert_eq!(disk::gunzip(&before).unwrap(), generated, "fixture payload diverged from the generated payload");

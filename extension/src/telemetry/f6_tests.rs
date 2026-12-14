@@ -40,7 +40,7 @@ fn a_partial_write_keeps_the_complete_row_and_charges_the_torn_tail() {
     session.refuse_unwritten();
     assert_eq!(session.dropped(), 1, "charged {}, want only the torn tail", session.dropped());
     drop(session);
-    let sealed = disk::salvage_open(&open_path).unwrap().unwrap();
+    let sealed = disk::salvage_open(&open_path, &super::segno::Numbering::beside(&open_path)).unwrap().unwrap();
     let text = String::from_utf8(disk::gunzip(&fs::read(&sealed).unwrap()).unwrap()).unwrap();
     assert!(text.contains("row-prior"), "{text}");
     assert!(text.contains("row-kept"), "complete row was truncated: {text}");

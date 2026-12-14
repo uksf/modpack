@@ -37,8 +37,8 @@ fn a_job_scan_error_is_not_an_empty_queue() {
     let slot_dir = identity::slot_dir(&root, &place);
     fs::create_dir_all(slot_dir.parent().unwrap()).unwrap();
     fs::write(&slot_dir, b"x").unwrap();
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &place, "run1", "7");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &place);
     uploader.configure("server", "http://127.0.0.1:9", "");
     uploader.tick(Instant::now());
     assert!(!uploader.last_error().is_empty(), "scan error was treated as an empty queue");
@@ -70,8 +70,8 @@ fn discovery_uploads_a_second_run_and_leaves_an_earlier_launch() {
             let _ = request.respond(tiny_http::Response::from_string(receipt(&url, &sha)).with_status_code(200));
         }
     });
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &place, "run1", "7");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &place);
     uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
     for _ in 0..4 {
         uploader.tick(Instant::now());
@@ -107,8 +107,8 @@ fn a_conflict_does_not_block_the_next_file() {
         }
         urls
     });
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &slot(), "run1", "7");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &slot());
     uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
     uploader.tick(Instant::now());
     let urls = handle.join().unwrap();

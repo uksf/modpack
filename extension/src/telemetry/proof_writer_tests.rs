@@ -75,26 +75,10 @@ fn recovery_keeps_the_source_age_on_the_sealed_gzip() {
     fs::write(&open_path, &torn).unwrap();
     let old = SystemTime::now().checked_sub(Duration::from_secs(31 * 24 * 60 * 60)).unwrap();
     File::options().write(true).open(&open_path).unwrap().set_modified(old).unwrap();
-    let sealed = disk::salvage_open(&open_path).unwrap().unwrap();
+    let sealed = disk::salvage_open(&open_path, &super::segno::Numbering::beside(&open_path)).unwrap().unwrap();
     assert_eq!(disk::gunzip(&fs::read(&sealed).unwrap()).unwrap(), complete);
     let modified = fs::metadata(&sealed).unwrap().modified().unwrap();
     assert!(modified < SystemTime::now() - Duration::from_secs(30 * 24 * 60 * 60), "sealed mtime {modified:?}");
-}
-
-#[test]
-fn a_failed_publish_barrier_keeps_the_source() {
-    let dir = temp("barrier").join("seg");
-    fs::create_dir_all(&dir).unwrap();
-    let open_path = dir.join("000002.open");
-    let dest = dir.join("000002.seg.gz");
-    fs::write(&open_path, b"H\tkeep\n").unwrap();
-    fs::create_dir(&dest).unwrap();
-    fs::write(dest.join("keep"), b"published-gzip").unwrap();
-    let result = disk::salvage_open(&open_path);
-    assert!(result.is_err(), "barrier failure must keep the source, got {result:?}");
-    assert!(open_path.exists(), "source was deleted before the barrier finished");
-    assert!(dest.is_dir(), "destination was replaced");
-    assert_eq!(fs::read(dest.join("keep")).unwrap(), b"published-gzip");
 }
 
 #[test]

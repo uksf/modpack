@@ -63,19 +63,6 @@ fn two_launches_get_distinct_api_keys() {
 }
 
 #[test]
-fn both_names_republish_from_the_source() {
-    let dir = temp("both").join("seg");
-    fs::create_dir_all(&dir).unwrap();
-    let open_path = dir.join("000002.open");
-    let dest = dir.join("000002.seg.gz");
-    fs::write(&open_path, b"H\tkeep\n").unwrap();
-    fs::write(&dest, b"published-gzip").unwrap();
-    disk::salvage_open(&open_path).unwrap();
-    assert!(!open_path.exists());
-    assert_eq!(disk::gunzip(&fs::read(&dest).unwrap()).unwrap(), b"H\tkeep\n");
-}
-
-#[test]
 fn a_segment_past_999999_is_refused() {
     let root = temp("bound");
     let mut session = open(&root, "launch-a");
@@ -149,8 +136,8 @@ fn a_later_success_keeps_the_conflict_reason() {
             let _ = request.respond(tiny_http::Response::from_string(body).with_status_code(status));
         }
     });
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &slot("launch-a"), "run1", "7");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &slot("launch-a"));
     uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
     uploader.tick(Instant::now());
     handle.join().unwrap();

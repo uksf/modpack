@@ -17,7 +17,10 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
     let Start { root, slot, run, producer, role, runtime_id } = start;
     let dir = identity::producer_dir(&root, &slot, &run, &producer);
     let _active = owner::Active::hold(&dir);
-    let mut session = match spool::Session::open(&root, &slot, &run, &producer, &role, spool::Limits::for_role(&role)) {
+    owner::stop_uploads();
+    let opened = spool::Session::open(&root, &slot, &run, &producer, &role, spool::Limits::for_role(&role));
+    owner::resume_uploads();
+    let mut session = match opened {
         Ok(mut session) => {
             if let Some(lock) = session.take_lock() {
                 owner::adopt(session.slot_dir().to_path_buf(), lock);
@@ -31,7 +34,7 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
         }
     };
     upload::bind_owner(&root, &slot, &role);
-    delivery::clear_runtime(runtime_id);
+    delivery::bind_runtime(runtime_id, &run, &producer);
     shared.set_state("open");
     let _ = ready.send(Ok(()));
     let mut applied = 0_u64;
@@ -103,7 +106,9 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
     match session.seal() {
         Ok(done) => {
             if done.segments > 0 {
-                delivery::expect_runtime(runtime_id, &run, &producer, done.seg_no, &done.sha256);
+                let id = delivery::SealId { run: run.clone(), producer: producer.clone(), seg_no: done.seg_no, sha: done.sha256.clone() };
+                *shared.final_seal.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(id.clone());
+                delivery::expect(runtime_id, id);
             }
             note_dropped(&shared, done.dropped, &mut applied);
             *shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = done.sha256;

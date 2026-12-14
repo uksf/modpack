@@ -1,72 +1,63 @@
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Mutex, MutexGuard};
 
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct SealId {
-    run: String,
-    producer: String,
-    seg_no: u32,
-    sha: String,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SealId {
+    pub run: String,
+    pub producer: String,
+    pub seg_no: u32,
+    pub sha: String,
 }
 
 struct State {
+    runtime: u64,
+    run: String,
+    producer: String,
     expected: Option<SealId>,
-    by_runtime: HashMap<u64, SealId>,
-    receipts: HashMap<SealId, String>,
+    latest: Option<(SealId, String)>,
 }
 
-static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State { expected: None, by_runtime: HashMap::new(), receipts: HashMap::new() }));
+static STATE: Mutex<State> = Mutex::new(State { runtime: 0, run: String::new(), producer: String::new(), expected: None, latest: None });
 
-#[cfg(test)]
-pub fn reset() {
+pub fn bind_runtime(runtime: u64, run: &str, producer: &str) {
+    *lock() = State { runtime, run: run.to_string(), producer: producer.to_string(), expected: None, latest: None };
+}
+
+pub fn expect(runtime: u64, id: SealId) {
     let mut state = lock();
-    state.expected = None;
-    state.by_runtime.clear();
-    state.receipts.clear();
+    if state.runtime == runtime {
+        state.expected = Some(id);
+    }
 }
 
-pub fn expect_runtime(runtime_id: u64, run: &str, producer: &str, seg_no: u32, sha: &str) {
-    if sha.is_empty() {
+pub fn expected() -> Option<SealId> {
+    lock().expected.clone()
+}
+
+pub fn note(id: SealId, body: &str) {
+    if id.sha.is_empty() || body.is_empty() {
         return;
     }
-    lock().by_runtime.insert(runtime_id, id(run, producer, seg_no, sha));
+    let mut state = lock();
+    if id.run != state.run || id.producer != state.producer {
+        return;
+    }
+    if state.latest.as_ref().is_some_and(|(kept, _)| kept.seg_no > id.seg_no) {
+        return;
+    }
+    state.latest = Some((id, body.to_string()));
 }
 
-pub fn clear_runtime(runtime_id: u64) {
-    lock().by_runtime.remove(&runtime_id);
-}
-
-pub fn flush_for(runtime_id: u64) -> String {
+pub fn receipt_for(runtime: u64) -> String {
     let state = lock();
-    let Some(expected) = state.by_runtime.get(&runtime_id).cloned() else { return String::new() };
-    state.receipts.get(&expected).cloned().unwrap_or_default()
-}
-
-#[cfg(test)]
-pub fn expect(run: &str, producer: &str, seg_no: u32, sha: &str) {
-    if sha.is_empty() {
-        return;
+    if state.runtime != runtime {
+        return String::new();
     }
-    lock().expected = Some(id(run, producer, seg_no, sha));
-}
-
-pub fn note(run: &str, producer: &str, seg_no: u32, sha: &str, body: &str) {
-    if sha.is_empty() || body.is_empty() {
-        return;
+    match (&state.expected, &state.latest) {
+        (Some(expected), Some((id, body))) if expected == id => body.clone(),
+        _ => String::new(),
     }
-    lock().receipts.insert(id(run, producer, seg_no, sha), body.to_string());
 }
 
-pub fn flush_body() -> String {
-    let state = lock();
-    let Some(expected) = state.expected.clone() else { return String::new() };
-    state.receipts.get(&expected).cloned().unwrap_or_default()
-}
-
-fn id(run: &str, producer: &str, seg_no: u32, sha: &str) -> SealId {
-    SealId { run: run.to_string(), producer: producer.to_string(), seg_no, sha: sha.to_string() }
-}
-
-fn lock() -> std::sync::MutexGuard<'static, State> {
+fn lock() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }

@@ -4,11 +4,6 @@ use std::sync::Mutex;
 
 use super::lock::SlotLock;
 
-struct Gate {
-    stop: bool,
-    busy: bool,
-}
-
 struct Held {
     slot_dir: PathBuf,
     _lock: SlotLock,
@@ -17,7 +12,7 @@ struct Held {
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 static ACTIVE: Mutex<Option<(u64, PathBuf)>> = Mutex::new(None);
 static NEXT_ACTIVE: AtomicU64 = AtomicU64::new(1);
-static GATE: Mutex<Gate> = Mutex::new(Gate { stop: true, busy: false });
+static UPLOADS_STOPPED: Mutex<bool> = Mutex::new(false);
 static BOUND: AtomicBool = AtomicBool::new(false);
 
 pub struct Active(u64);
@@ -50,7 +45,27 @@ pub fn owns(slot_dir: &Path) -> bool {
 
 pub fn bind() {
     BOUND.store(true, Ordering::Release);
-    lock(&GATE).stop = false;
+}
+
+pub fn stop_uploads() {
+    *lock(&UPLOADS_STOPPED) = true;
+}
+
+pub fn resume_uploads() {
+    *lock(&UPLOADS_STOPPED) = false;
+}
+
+pub fn publication<T>(action: impl FnOnce() -> T) -> T {
+    let _boundary = lock(&UPLOADS_STOPPED);
+    action()
+}
+
+pub fn upload_phase<T>(action: impl FnOnce() -> T) -> Option<T> {
+    let stopped = lock(&UPLOADS_STOPPED);
+    if *stopped {
+        return None;
+    }
+    Some(action())
 }
 
 pub fn adopt(slot_dir: PathBuf, file_lock: SlotLock) {
@@ -60,22 +75,6 @@ pub fn adopt(slot_dir: PathBuf, file_lock: SlotLock) {
 #[cfg(test)]
 pub fn release() {
     *lock(&HELD) = None;
-}
-
-pub fn begin_tick() -> bool {
-    if !BOUND.load(Ordering::Acquire) {
-        return false;
-    }
-    let mut gate = lock(&GATE);
-    if gate.stop {
-        return false;
-    }
-    gate.busy = true;
-    true
-}
-
-pub fn end_tick() {
-    lock(&GATE).busy = false;
 }
 
 #[cfg(test)]

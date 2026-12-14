@@ -1,0 +1,114 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use super::delivery::{self, SealId};
+use super::identity::Slot;
+use crate::raw::Raw;
+
+fn temp(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("uksf-final-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&path);
+    fs::create_dir_all(&path).unwrap();
+    path
+}
+
+fn place(root: &Path) {
+    unsafe {
+        std::env::set_var("UKSF_TELEMETRY_DIR", root);
+        std::env::set_var("UKSF_TELEMETRY_SERVER", "srv");
+        std::env::set_var("UKSF_TELEMETRY_SLOT", "hc-5");
+        std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-final");
+    }
+}
+
+fn clear_place() {
+    unsafe {
+        std::env::remove_var("UKSF_TELEMETRY_DIR");
+        std::env::remove_var("UKSF_TELEMETRY_SERVER");
+        std::env::remove_var("UKSF_TELEMETRY_SLOT");
+        std::env::remove_var("UKSF_TELEMETRY_LAUNCH");
+    }
+}
+
+fn slot() -> Slot {
+    Slot { server: "srv".into(), slot: "hc-5".into(), launch: "launch-final".into() }
+}
+
+fn capture_one_segment(id: &str) -> String {
+    let opened = super::telemetry_open(Raw("run1".into()), super::producer_id::ProducerId(1), Raw("server".into()));
+    assert_eq!(opened, "ok");
+    super::telemetry(Raw("[1,2,3,4]".into()), Raw(format!(r#"[[0,"{id}",1,2,3,0,0,0,0,0,0,"amov","STAND","",1]]"#)));
+    assert_eq!(super::telemetry_seal(), "ok");
+    for _ in 0..200 {
+        let status = super::telemetry_status();
+        if status.starts_with("[\"sealed\"") || status.starts_with("[\"error\"") {
+            return status;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    super::telemetry_status()
+}
+
+fn segments(status: &str) -> u64 {
+    status.split(',').nth(1).unwrap().parse().unwrap()
+}
+
+fn final_seal(status: &str) -> String {
+    let start = status.rfind(",[").unwrap() + 1;
+    status[start..status.len() - 1].to_string()
+}
+
+fn sha(status: &str) -> String {
+    status.split(',').nth(3).unwrap().trim_matches('"').to_string()
+}
+
+fn runtime_id() -> u64 {
+    super::RUNTIME.lock().unwrap().as_ref().unwrap().id
+}
+
+fn assert_only_exact_receipt_settles(status: &str, count: u64, seg_no: u32) {
+    let sha = sha(status);
+    let runtime = runtime_id();
+    let id = |seg_no| SealId { run: "run1".into(), producer: "1".into(), seg_no, sha: sha.clone() };
+    delivery::bind_runtime(runtime, "run1", "1");
+    delivery::expect(runtime, id(seg_no));
+    delivery::note(id(count as u32), "count receipt");
+    assert_eq!(super::telemetry_flush(), "", "a receipt for the segment count settled the producer");
+    delivery::note(id(seg_no), "exact receipt");
+    assert_eq!(super::telemetry_flush(), "exact receipt");
+}
+
+#[test]
+fn a_resumed_writer_reports_its_own_final_segment() {
+    let _runtime = super::runtime_lock();
+    let root = temp("resume");
+    place(&root);
+    capture_one_segment("first");
+    let status = capture_one_segment("second");
+    clear_place();
+    assert_eq!(segments(&status), 1, "{status}");
+    assert_eq!(final_seal(&status), format!("[\"run1\",\"1\",2,\"{}\"]", sha(&status)));
+    assert_only_exact_receipt_settles(&status, 1, 2);
+}
+
+#[test]
+fn an_allocation_gap_before_the_first_seal_keeps_the_real_number() {
+    let _runtime = super::runtime_lock();
+    let root = temp("gap");
+    let slot_dir = super::identity::slot_dir(&root, &slot());
+    fs::create_dir_all(&slot_dir).unwrap();
+    fs::write(slot_dir.join("wire.hwm"), "run1\t1\t4\n").unwrap();
+    place(&root);
+    let status = capture_one_segment("after-gap");
+    clear_place();
+    assert_eq!(segments(&status), 1, "{status}");
+    assert_eq!(final_seal(&status), format!("[\"run1\",\"1\",5,\"{}\"]", sha(&status)));
+    assert_only_exact_receipt_settles(&status, 1, 5);
+}
+
+#[test]
+fn an_idle_status_has_no_final_segment() {
+    let status = super::upload::format_status(&super::upload::Writer::idle(), "");
+    assert!(status.ends_with(",[]]"), "{status}");
+}

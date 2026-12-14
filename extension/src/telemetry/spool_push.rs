@@ -135,8 +135,7 @@ impl Session {
             None
         };
         let header_len = header.as_ref().map(|text| text.len() as u64).unwrap_or(0);
-        let slot_bytes = self.capacity_bytes()?;
-        if slot_bytes.saturating_add(self.buf.len() as u64).saturating_add(encoded.len() as u64).saturating_add(header_len) > self.limits.disk_cap {
+        if !self.admits(encoded.len() as u64 + header_len)? {
             self.dropped += count;
             return Ok(());
         }
@@ -177,8 +176,7 @@ impl Session {
             let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
             format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms)
         });
-        let slot_bytes = self.capacity_bytes()?;
-        if slot_bytes.saturating_add(header.len() as u64).saturating_add(self.buf.len() as u64) > self.limits.disk_cap {
+        if !self.admits(header.len() as u64)? {
             self.dropped += self.pending_rows;
             self.pending_rows = 0;
             self.buf.clear();
@@ -191,6 +189,7 @@ impl Session {
             return Err(error);
         }
         disk::fsync_dir(&self.dir)?;
+        self.note_written(header.len() as u64);
         self.file = Some(file);
         self.seg_no = seg;
         self.opened = Some(Instant::now());
@@ -218,8 +217,7 @@ impl Session {
         } else {
             0
         };
-        let slot_bytes = self.capacity_bytes()?;
-        if slot_bytes.saturating_add(self.buf.len() as u64).saturating_add(header_len) > self.limits.disk_cap {
+        if !self.admits(header_len)? {
             self.dropped += self.pending_rows;
             self.pending_rows = 0;
             self.buf.clear();
@@ -232,8 +230,11 @@ impl Session {
         let boundary = file.stream_position()?;
         if let Err(error) = super::write::write_body(file, &self.buf, fault) {
             super::write::keep_complete_prefix(file, boundary, &mut self.buf, &mut self.pending_rows, &mut self.rows, &mut self.segment_rows);
+            self.open_bytes = file.stream_position().unwrap_or(self.open_bytes);
+            self.used = None;
             return Err(error);
         }
+        self.note_written(self.buf.len() as u64);
         self.segment_rows += self.pending_rows;
         self.rows += self.pending_rows;
         self.pending_rows = 0;

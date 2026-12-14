@@ -2,10 +2,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-#[cfg(test)]
-use super::identity::Slot;
-use super::queue::{self, Outcome};
+use super::delivery::{self, SealId};
+use super::queue::{self, Job, Outcome};
 use super::retain;
+use super::upload::Config;
 
 const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
 
@@ -22,65 +22,60 @@ pub enum Tick {
 }
 
 pub struct Uploader {
-    pub root: PathBuf,
-    pub base_url: String,
-    pub role: String,
-    pub token: String,
-    pub server: String,
-    pub slot: String,
-    pub launch: String,
-    pub backoff_index: usize,
-    pub not_before: Instant,
+    pub config: Config,
     pub pending: u64,
     acknowledged: u64,
     last_error: String,
     pub auth_failed: bool,
-    pub receipt: String,
+    gated: bool,
     rejected: HashMap<PathBuf, Instant>,
     holds: HashMap<PathBuf, Hold>,
     missing: HashSet<PathBuf>,
+    cleanup: HashMap<PathBuf, String>,
 }
 
 impl Uploader {
-    pub fn production(root: PathBuf) -> Self {
+    pub fn new(root: PathBuf) -> Self {
         Self {
-            root,
-            base_url: String::new(),
-            role: "server".to_string(),
-            token: String::new(),
-            server: String::new(),
-            slot: String::new(),
-            launch: String::new(),
-            backoff_index: 0,
-            not_before: Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
+            config: Config { root, role: "server".to_string(), ..Config::new() },
             pending: 0,
             acknowledged: 0,
             last_error: String::new(),
             auth_failed: false,
-            receipt: String::new(),
+            gated: false,
             rejected: HashMap::new(),
             holds: HashMap::new(),
             missing: HashSet::new(),
+            cleanup: HashMap::new(),
         }
+    }
+
+    pub fn gated(mut self) -> Self {
+        self.gated = true;
+        self
     }
 
     #[cfg(test)]
     pub fn configure(&mut self, role: &str, base_url: &str, token: &str) {
-        self.role = role.to_string();
-        self.base_url = base_url.trim_end_matches('/').to_string();
-        self.token = token.trim().to_string();
+        self.config.role = role.to_string();
+        self.config.base_url = base_url.trim_end_matches('/').to_string();
+        self.config.token = token.trim().to_string();
     }
 
     #[cfg(test)]
-    pub fn place(&mut self, root: &Path, slot: &Slot, _run: &str, _producer: &str) {
-        self.root = root.to_path_buf();
-        self.server = slot.server.clone();
-        self.slot = slot.slot.clone();
-        self.launch = slot.launch.clone();
+    pub fn place(&mut self, root: &Path, slot: &super::identity::Slot) {
+        self.config.root = root.to_path_buf();
+        self.config.server = slot.server.clone();
+        self.config.slot = slot.slot.clone();
+        self.config.launch = slot.launch.clone();
     }
 
     pub fn last_error(&self) -> &str {
         &self.last_error
+    }
+
+    pub fn token_missing(&self) -> bool {
+        !self.missing.is_empty()
     }
 
     #[cfg(test)]
@@ -88,93 +83,93 @@ impl Uploader {
         self.acknowledged
     }
 
-    #[cfg(test)]
-    pub fn delivery(&self) -> &str {
-        &self.receipt
+    fn phase<T>(&self, action: impl FnOnce() -> T) -> Option<T> {
+        if self.gated { super::owner::upload_phase(action) } else { Some(action()) }
     }
 
     pub fn tick(&mut self, now: Instant) -> Tick {
-        self.retain();
-        if self.role != "client" && (self.slot.is_empty() || self.launch.is_empty()) {
+        let client = self.config.role == "client";
+        if !client && (self.config.slot.is_empty() || self.config.launch.is_empty()) {
             self.pending = 0;
             return Tick::Idle;
         }
-        let slot_dir = if self.role == "client" { self.root.clone() } else { self.root.join(&self.server).join(&self.slot) };
-        let listed = if slot_dir.is_file() {
-            Err(std::io::Error::other("slot path is not a directory"))
-        } else if self.role == "client" {
-            queue::list_jobs(&slot_dir)
-        } else {
-            queue::list_launch(&slot_dir.join(&self.launch))
+        let slot_dir = if client { self.config.root.clone() } else { self.config.root.join(&self.config.server).join(&self.config.slot) };
+        let base = if client { slot_dir.clone() } else { slot_dir.join(&self.config.launch) };
+        let Some(listed) = self.phase(|| {
+            if slot_dir.is_file() {
+                return Err(std::io::Error::other("slot path is not a directory"));
+            }
+            retain_client(&self.config);
+            queue::list_jobs(&base)
+        }) else {
+            return Tick::Idle;
         };
-        let jobs = match listed {
+        let mut jobs = match listed {
             Ok(jobs) => jobs,
             Err(error) => {
                 self.last_error = clip(&error.to_string());
                 return Tick::Waiting(now + Duration::from_secs(2));
             }
         };
+        self.settle_cleanup();
         self.forget_left(&jobs);
+        jobs.retain(|job| !self.cleanup.contains_key(&job.path));
         self.pending = jobs.len() as u64;
-        if self.base_url.is_empty() {
+        if self.config.base_url.is_empty() {
             self.last_error = "no base url".to_string();
             return Tick::Idle;
+        }
+        let final_seal = delivery::expected();
+        if let Some(index) = jobs.iter().position(|job| final_seal.as_ref().is_some_and(|id| is_seal(job, id))) {
+            let job = jobs.remove(index);
+            jobs.insert(0, job);
         }
         let mut acted = false;
         let mut waiting: Option<Instant> = None;
         for job in jobs {
+            if delivery::expected() != final_seal {
+                return Tick::Progress;
+            }
             if let Some(hold) = self.holds.get(&job.path) && hold.until > now {
                 waiting = Some(waiting.map_or(hold.until, |until| until.min(hold.until)));
                 continue;
             }
-            let Some(dir) = job.path.parent() else { continue };
-            let token = if self.role == "client" {
-                if self.rejected.get(dir).is_some_and(|until| *until > now) {
-                    self.last_error = "producer token rejected".to_string();
-                    self.auth_failed = true;
-                    continue;
-                }
-                match super::credential::read(dir) {
-                    Ok(token) => {
-                        self.missing.remove(dir);
-                        Some(token)
-                    }
-                    Err(_) => {
-                        self.missing.insert(dir.to_path_buf());
-                        self.last_error = "missing producer token".to_string();
-                        continue;
-                    }
+            let Some(dir) = job.path.parent().map(Path::to_path_buf) else { continue };
+            let token = if client {
+                match self.client_token(&dir, now) {
+                    Some(token) => Some(token),
+                    None => continue,
                 }
             } else {
                 None
             };
-            match queue::send(&self.base_url, &job, token.as_deref()) {
-                Outcome::Acked { receipt, sha } => {
-                    self.holds.remove(&job.path);
-                    if let Some(parent) = job.path.parent() {
-                        self.rejected.remove(parent);
-                    }
-                    super::delivery::note(&job.run_id, &job.producer_id, job.seg_no, &sha, &receipt);
-                    self.receipt = receipt;
-                    self.finish_ack();
+            let Some(read) = self.phase(|| queue::read(&job)) else { break };
+            let payload = match read {
+                Ok(payload) => payload,
+                Err(error) => {
+                    self.arm_file(&job.path, now, &format!("read failed: {error}"));
                     acted = true;
+                    continue;
+                }
+            };
+            acted = true;
+            match queue::deliver(&self.config.base_url, &job, &payload, token.as_deref()) {
+                Outcome::Acked { receipt } => {
+                    self.holds.remove(&job.path);
+                    self.rejected.remove(&dir);
+                    delivery::note(SealId { run: job.run_id.clone(), producer: job.producer_id.clone(), seg_no: job.seg_no, sha: payload.sha.clone() }, &receipt);
+                    self.acknowledged += 1;
+                    self.pending = self.pending.saturating_sub(1);
+                    self.cleanup.insert(job.path.clone(), payload.sha);
+                    self.settle_cleanup();
                 }
                 Outcome::Auth { status } => {
                     self.auth_failed = true;
                     self.last_error = format!("http {status}");
-                    if let Some(parent) = job.path.parent() {
-                        self.rejected.insert(parent.to_path_buf(), now + Duration::from_secs(60));
-                    }
-                    acted = true;
+                    self.rejected.insert(dir, now + Duration::from_secs(60));
                 }
-                Outcome::Conflict => {
-                    self.arm_file(&job.path, now, "http 409");
-                    acted = true;
-                }
-                Outcome::Retry { error } => {
-                    self.arm_file(&job.path, now, &error);
-                    acted = true;
-                }
+                Outcome::Conflict => self.arm_file(&job.path, now, "http 409"),
+                Outcome::Retry { error } => self.arm_file(&job.path, now, &error),
             }
         }
         self.publish_error();
@@ -187,10 +182,42 @@ impl Uploader {
         }
     }
 
-    fn forget_left(&mut self, jobs: &[queue::Job]) {
-        let live: std::collections::HashSet<_> = jobs.iter().map(|job| job.path.clone()).collect();
+    fn client_token(&mut self, dir: &Path, now: Instant) -> Option<String> {
+        if self.rejected.get(dir).is_some_and(|until| *until > now) {
+            self.last_error = "producer token rejected".to_string();
+            self.auth_failed = true;
+            return None;
+        }
+        match super::credential::read(dir) {
+            Ok(token) => {
+                self.missing.remove(dir);
+                Some(token)
+            }
+            Err(_) => {
+                self.missing.insert(dir.to_path_buf());
+                self.last_error = "missing producer token".to_string();
+                None
+            }
+        }
+    }
+
+    fn settle_cleanup(&mut self) {
+        let entries: Vec<(PathBuf, String)> = self.cleanup.iter().map(|(path, sha)| (path.clone(), sha.clone())).collect();
+        for (path, sha) in entries {
+            match self.phase(|| queue::remove_if_same(&path, &sha)) {
+                Some(Ok(())) => {
+                    self.cleanup.remove(&path);
+                }
+                Some(Err(error)) => log::warn!("telemetry cleanup of {} failed: {error}", path.display()),
+                None => return,
+            }
+        }
+    }
+
+    fn forget_left(&mut self, jobs: &[Job]) {
+        let live: HashSet<_> = jobs.iter().map(|job| job.path.clone()).collect();
         self.holds.retain(|path, _| live.contains(path));
-        let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(|parent| parent.to_path_buf())).collect();
+        let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(Path::to_path_buf)).collect();
         self.missing.retain(|dir| parents.contains(dir));
     }
 
@@ -209,23 +236,6 @@ impl Uploader {
         }
     }
 
-    fn retain(&self) {
-        if self.role == "client" && !self.root.as_os_str().is_empty() {
-            super::owner::with_active(|keep| {
-                if let Err(error) = retain::remove_expired(&self.root, keep, SystemTime::now()) {
-                    log::warn!("client spool cleanup failed: {error}");
-                }
-            });
-        }
-    }
-
-    fn finish_ack(&mut self) {
-        self.acknowledged += 1;
-        self.pending = self.pending.saturating_sub(1);
-        self.backoff_index = 0;
-        self.not_before = Instant::now();
-    }
-
     fn arm_file(&mut self, path: &Path, now: Instant, reason: &str) {
         let step = self.holds.get(path).map(|hold| hold.step).unwrap_or(0);
         let delay = BACKOFF[step.min(BACKOFF.len() - 1)];
@@ -236,19 +246,18 @@ impl Uploader {
     }
 }
 
-pub fn slot_missing_token(root: &Path) -> bool {
-    let Ok(jobs) = queue::list_jobs(root) else { return false };
-    jobs.iter().any(|job| job.path.parent().is_some_and(|dir| super::credential::read(dir).is_err()))
+fn retain_client(config: &Config) {
+    if config.role == "client" && !config.root.as_os_str().is_empty() {
+        super::owner::with_active(|keep| {
+            if let Err(error) = retain::remove_expired(&config.root, keep, SystemTime::now()) {
+                log::warn!("client spool cleanup failed: {error}");
+            }
+        });
+    }
 }
 
-pub fn token_label(role: &str, token: &str, auth_failed: bool) -> &'static str {
-    if auth_failed {
-        return "tokenRejected";
-    }
-    if role != "client" {
-        return "none";
-    }
-    if token.is_empty() { "missing" } else { "ready" }
+fn is_seal(job: &Job, id: &SealId) -> bool {
+    job.run_id == id.run && job.producer_id == id.producer && job.seg_no == id.seg_no
 }
 
 fn clip(error: &str) -> String {

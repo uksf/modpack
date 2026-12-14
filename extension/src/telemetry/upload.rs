@@ -1,50 +1,74 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use super::clock;
-use super::uploader::{self, Tick, Uploader};
+use super::delivery::SealId;
+use super::uploader::{Tick, Uploader};
 
 const CLOCK_SAMPLES: u32 = 3;
 const CLOCK_EVERY: Duration = Duration::from_secs(600);
 
-struct Config {
-    root: PathBuf,
-    role: String,
-    base_url: String,
-    token: String,
-    token_gen: u64,
-    server: String,
-    slot: String,
-    launch: String,
+#[derive(Clone)]
+pub struct Config {
+    pub root: PathBuf,
+    pub base_url: String,
+    pub role: String,
+    pub token: String,
+    pub token_gen: u64,
+    pub server: String,
+    pub slot: String,
+    pub launch: String,
 }
 
-struct Snap {
-    root: PathBuf,
-    role: String,
-    base_url: String,
-    token: String,
-    token_gen: u64,
-    server: String,
-    slot: String,
-    launch: String,
+impl Config {
+    pub const fn new() -> Self {
+        Self { root: PathBuf::new(), base_url: String::new(), role: String::new(), token: String::new(), token_gen: 0, server: String::new(), slot: String::new(), launch: String::new() }
+    }
 }
 
-static CONFIG: Mutex<Config> = Mutex::new(Config {
-    root: PathBuf::new(),
-    role: String::new(),
-    base_url: String::new(),
-    token: String::new(),
-    token_gen: 0,
-    server: String::new(),
-    slot: String::new(),
-    launch: String::new(),
-});
-static LAST_ERROR: Mutex<String> = Mutex::new(String::new());
+pub fn token_label(role: &str, token_present: bool, auth_failed: bool, missing: bool) -> &'static str {
+    if role == "client" && missing {
+        return "missing";
+    }
+    if auth_failed {
+        return "tokenRejected";
+    }
+    if role != "client" {
+        return "none";
+    }
+    if token_present { "ready" } else { "missing" }
+}
+
+pub struct Writer {
+    pub state: String,
+    pub segments: u64,
+    pub bytes: u64,
+    pub sha: String,
+    pub rows: u64,
+    pub dropped: u64,
+    pub final_seal: Option<SealId>,
+}
+
+impl Writer {
+    pub fn idle() -> Self {
+        Self { state: "idle".to_string(), segments: 0, bytes: 0, sha: String::new(), rows: 0, dropped: 0, final_seal: None }
+    }
+}
+
+struct Published {
+    pending: u64,
+    error: String,
+    auth_failed: bool,
+    token_missing: bool,
+    role: String,
+    token_present: bool,
+}
+
+static CONFIG: Mutex<Config> = Mutex::new(Config::new());
+static PUBLISHED: Mutex<Published> = Mutex::new(Published { pending: 0, error: String::new(), auth_failed: false, token_missing: false, role: String::new(), token_present: false });
 static STARTED: AtomicBool = AtomicBool::new(false);
-static PENDING: AtomicU64 = AtomicU64::new(0);
-static AUTH_FAILED: AtomicBool = AtomicBool::new(false);
 
 pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &str) {
     {
@@ -56,6 +80,7 @@ pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &s
         config.slot = slot.slot.clone();
         config.launch = slot.launch.clone();
     }
+    lock(&PUBLISHED).role = role.to_string();
     super::owner::bind();
     start_thread();
 }
@@ -76,79 +101,61 @@ pub fn set_token(raw: &str) {
     let mut config = lock(&CONFIG);
     config.token = token.replace("\"\"", "\"");
     config.token_gen = config.token_gen.saturating_add(1);
-    AUTH_FAILED.store(false, Ordering::Relaxed);
-}
-
-pub fn parse_timeout(raw: &str) -> Result<Duration, ()> {
-    let trimmed = raw.trim();
-    let text = trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed);
-    text.parse::<u64>().map(Duration::from_millis).map_err(|_| ())
-}
-
-pub fn begin_flush(_timeout: Duration) {}
-
-pub fn flush_label(_writer_state: &str) -> String {
-    super::flush_current()
-}
-
-pub fn format_status(state: &str, segments: u64, bytes: u64, sha: &str, rows: u64, dropped: u64, warning: &str) -> String {
-    let (offset, rtt) = clock::snapshot();
-    let error = lock(&LAST_ERROR).clone();
-    let config = lock(&CONFIG);
-    let missing = config.role == "client" && uploader::slot_missing_token(&config.root);
-    let token_state = if missing {
-        "missing"
-    } else {
-        uploader::token_label(&config.role, &config.token, AUTH_FAILED.load(Ordering::Relaxed))
-    };
+    let present = !config.token.is_empty();
     drop(config);
+    let mut published = lock(&PUBLISHED);
+    published.token_present = present;
+    published.auth_failed = false;
+}
+
+pub fn format_status(writer: &Writer, warning: &str) -> String {
+    let (offset, rtt) = clock::snapshot();
+    let published = lock(&PUBLISHED);
+    let token_state = token_label(&published.role, published.token_present, published.auth_failed, published.token_missing);
+    let final_seal = match &writer.final_seal {
+        Some(id) => format!("[{},{},{},{}]", sqf_string(&id.run), sqf_string(&id.producer), id.seg_no, sqf_string(&id.sha)),
+        None => "[]".to_string(),
+    };
     format!(
-        "[{},{},{},{},{},{},{},{},{},{},{},{}]",
-        sqf_string(state),
-        segments,
-        bytes,
-        sqf_string(sha),
-        rows,
-        dropped,
-        PENDING.load(Ordering::Relaxed),
-        sqf_string(&error),
+        "[{},{},{},{},{},{},{},{},{},{},{},{},{}]",
+        sqf_string(&writer.state),
+        writer.segments,
+        writer.bytes,
+        sqf_string(&writer.sha),
+        writer.rows,
+        writer.dropped,
+        published.pending,
+        sqf_string(&published.error),
         sqf_string(token_state),
         offset,
         rtt,
-        sqf_string(warning)
+        sqf_string(warning),
+        final_seal
     )
 }
 
 fn publish(uploader: &Uploader) {
-    PENDING.store(uploader.pending, Ordering::Relaxed);
-    *lock(&LAST_ERROR) = uploader.last_error().to_string();
-    AUTH_FAILED.store(uploader.auth_failed, Ordering::Relaxed);
+    let mut published = lock(&PUBLISHED);
+    published.pending = uploader.pending;
+    published.error = uploader.last_error().to_string();
+    published.auth_failed = uploader.auth_failed;
+    published.token_missing = uploader.token_missing();
 }
 
 fn run() {
-    let mut uploader = Uploader::production(PathBuf::new());
-    let mut seen_gen = 0_u64;
+    let mut uploader = Uploader::new(PathBuf::new()).gated();
     let mut clock_not_before = Instant::now();
     let mut burst_left = CLOCK_SAMPLES;
     let mut burst_best: Option<(i64, u32)> = None;
     loop {
-        let snap = snapshot();
-        uploader.root = snap.root.clone();
-        uploader.role = snap.role;
-        uploader.base_url = snap.base_url;
-        uploader.server = snap.server.clone();
-        uploader.slot = snap.slot.clone();
-        uploader.launch = snap.launch.clone();
-        if snap.token_gen != seen_gen {
-            seen_gen = snap.token_gen;
-            uploader.token = snap.token;
+        let config = lock(&CONFIG).clone();
+        if config.token_gen != uploader.config.token_gen {
             uploader.auth_failed = false;
-            uploader.backoff_index = 0;
-            uploader.not_before = Instant::now();
         }
+        uploader.config = config;
         let now = Instant::now();
-        if burst_left > 0 && now >= clock_not_before && !uploader.base_url.is_empty() {
-            match sample_clock(&uploader.base_url) {
+        if burst_left > 0 && now >= clock_not_before && !uploader.config.base_url.is_empty() {
+            match sample_clock(&uploader.config.base_url) {
                 Ok(sample) => {
                     burst_best = Some(clock::prefer(burst_best, sample));
                     burst_left -= 1;
@@ -169,12 +176,7 @@ fn run() {
             std::thread::sleep(Duration::from_millis(20));
             continue;
         }
-        if !super::owner::begin_tick() {
-            std::thread::sleep(Duration::from_millis(50));
-            continue;
-        }
         let tick = uploader.tick(now);
-        super::owner::end_tick();
         publish(&uploader);
         pause(tick);
     }
@@ -191,20 +193,6 @@ fn pause(tick: Tick) {
         }
         Tick::Idle => std::thread::sleep(slice),
         Tick::Progress => std::thread::sleep(Duration::from_millis(20)),
-    }
-}
-
-fn snapshot() -> Snap {
-    let config = lock(&CONFIG);
-    Snap {
-        root: config.root.clone(),
-        role: config.role.clone(),
-        base_url: config.base_url.clone(),
-        token: config.token.clone(),
-        token_gen: config.token_gen,
-        server: config.server.clone(),
-        slot: config.slot.clone(),
-        launch: config.launch.clone(),
     }
 }
 
@@ -256,5 +244,3 @@ mod tests;
 #[cfg(test)]
 #[path = "f5_upload_tests.rs"]
 mod f5_upload_tests;
-
-

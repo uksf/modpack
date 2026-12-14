@@ -105,8 +105,8 @@ fn host_uploader_leaves_aged_current_and_prior_launches_untouched() {
     let prior = plant(&identity::producer_dir(&root, &earlier, "run9", "3"), "000003.seg.gz", 16);
     fs::write(&prior, b"aged-prior").unwrap();
     super::retain::set_age(&prior, Duration::from_secs(31 * 24 * 60 * 60)).unwrap();
-    let mut uploader = Uploader::production(root.clone());
-    uploader.place(&root, &current, "run1", "1");
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &current);
     uploader.tick(std::time::Instant::now());
     assert_eq!(fs::read(&aged).unwrap(), b"aged-current");
     assert_eq!(fs::read(&prior).unwrap(), b"aged-prior");
@@ -118,4 +118,59 @@ fn host_bytes_do_not_count_toward_client_capacity() {
     plant(&root.join("srv/dedi/launch/run/1"), "000001.seg.gz", CLIENT_CAP);
     let slot = identity::for_role("client").unwrap();
     assert_eq!(capture(&root, &slot, "client", "run"), (0, 1));
+}
+
+fn filled(root: &Path, cap: u64) -> Session {
+    let limits = Limits { block_age: Duration::ZERO, max_age: Duration::from_secs(3600), disk_cap: cap, ..Limits::for_role("server") };
+    let mut session = Session::open(root, &place("dedi", "launch-a"), "run1", "1", "server", limits).unwrap();
+    for index in 0..400 {
+        session.push("[1,2,3,4]", &format!(r#"[[0,"row-{index}-{}",1]]"#, index * 7919)).unwrap();
+        session.poll(std::time::Instant::now()).unwrap();
+        if session.dropped() > 0 {
+            break;
+        }
+    }
+    assert!(session.dropped() > 0, "the cap was never reached");
+    session
+}
+
+fn segment(root: &Path) -> u64 {
+    fs::metadata(identity::producer_dir(root, &place("dedi", "launch-a"), "run1", "1").join("000001.seg.gz")).unwrap().len()
+}
+
+#[test]
+fn sealing_at_the_cap_keeps_the_gzip_scratch_inside_it() {
+    let root = temp("scratch-live");
+    let session = filled(&root, 8192);
+    let before = super::disk::tree_bytes(&identity::launch_dir(&root, &place("dedi", "launch-a"))).unwrap();
+    session.seal().unwrap();
+    assert!(before + segment(&root) <= 8192, "peak {} + {} passed the cap", before, segment(&root));
+}
+
+#[test]
+fn recovering_at_the_cap_keeps_the_gzip_scratch_inside_it() {
+    let root = temp("scratch-recover");
+    drop(filled(&root, 8192));
+    let before = super::disk::tree_bytes(&identity::launch_dir(&root, &place("dedi", "launch-a"))).unwrap();
+    Session::open(&root, &place("dedi", "launch-a"), "run1", "1", "server", Limits::for_role("server")).unwrap();
+    assert!(before + segment(&root) <= 8192, "peak {} + {} passed the cap", before, segment(&root));
+}
+
+#[test]
+fn admission_does_not_rewalk_a_large_backlog_per_batch() {
+    let root = temp("walks");
+    let backlog = identity::producer_dir(&root, &place("dedi", "launch-a"), "run0", "2");
+    for index in 0..300 {
+        plant(&backlog, &format!("{:06}.seg.gz", index + 1), 64);
+    }
+    let limits = Limits { block_age: Duration::ZERO, max_age: Duration::from_secs(3600), ..Limits::for_role("server") };
+    let mut session = Session::open(&root, &place("dedi", "launch-a"), "run1", "1", "server", limits).unwrap();
+    let before = super::disk::WALKS.with(std::cell::Cell::get);
+    for index in 0..50 {
+        session.push("[1,2,3,4]", &format!(r#"[[0,"batch-{index}",1]]"#)).unwrap();
+        session.poll(std::time::Instant::now()).unwrap();
+    }
+    let walks = super::disk::WALKS.with(std::cell::Cell::get) - before;
+    assert!(walks <= 2, "admission walked the spool {walks} times for 50 batches");
+    assert_eq!(session.dropped(), 0);
 }
