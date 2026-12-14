@@ -39,7 +39,7 @@ function playerSpawnMission(sqm) {
 function buildMission(missionsPath, scenario) {
   const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-mission-'));
   try {
-    execFileSync(process.execPath, [path.join(os.homedir(), '.pi', 'agent', 'skills', 'arma-dev-test-server', 'scripts', 'pbo-extract.mjs'), path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
+    execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
     const root = path.join(unpacked, 'm');
     const files = new Map();
     function readFiles(directory, prefix = '') {
