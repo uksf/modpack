@@ -126,7 +126,6 @@ function parseArgs(argv) {
   } finally {
     ctx.api?.stop();
     db('setvar', { key: 'SERVER_COMMAND_PASSWORD', value: originalPassword });
-    ctx.receipt?.stop();
     for (const world of new Set(names.map(name => SCENARIOS[name].scenario.world || 'VR'))) fs.rmSync(path.join(vars.MISSIONS_PATH, `LifecycleTest.${world}.pbo`), { force: true });
     dismisser.kill();
     ctx.focusGuard.stop();
