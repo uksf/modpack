@@ -122,7 +122,7 @@ const SCENARIOS = {
       run.scenario.captureFreeze = 1;
       await run.relaunch('phaseA');
       await run.stop();
-      const exited = await run.waitForExit(300e3);
+      const exited = await run.waitForStop(300e3);
       run.check('server and HC processes exit', exited, run.ownProcesses().map(p => p.pid).join(','));
       const capped = run.logs.server.lines(/capture cap|uncaptured/i).join(' | ');
       run.check('capture hit the cap', capped.length > 0, capped);

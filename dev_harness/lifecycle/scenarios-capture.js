@@ -27,7 +27,7 @@ module.exports = {
       run.check('capture spec mission finished', !!done);
       if (!done) return;
       await run.stop();
-      const exited = await run.waitForExit(300e3);
+      const exited = await run.waitForStop(300e3);
       const text = run.logs.server.text();
       const seals = sealResults(text);
       const outcomes = Object.values(seals).map(results => results.join());

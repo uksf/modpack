@@ -30,7 +30,7 @@ function checkShutdownFrames(run, occurrence = -1) {
 }
 
 async function afterShutdown(run, ctx, { boxes, saved = true, player = true }) {
-  const exited = await run.waitForExit(240e3);
+  const exited = await run.waitForStop(240e3);
   run.check('server and HC processes exit', exited, run.ownProcesses().map(p => p.pid).join(','));
   run.check('API record returns to offline', await run.waitForRecordOffline(90e3), run.phasesSeen().join(' > '));
   const outcome = run.logs.server.lines(/Shutdown save outcome/).join(' | ');

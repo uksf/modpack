@@ -16,7 +16,7 @@ async function captureAfterShutdown(run, ctx, logs) {
   for (const log of logs) if (!await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ truth/, 1500e3)) throw new Error(`${log.name} did not finish the capture windows`);
   const files = logs.map(log => log.file);
   await run.stop();
-  run.check('processes exited after the shutdown drain', await run.waitForExit(300e3));
+  run.check('processes exited after the shutdown drain', await run.waitForStop(300e3));
   const machines = files.map(readMachine);
   const producers = readRunSegments(run, ctx, machines[0].runId);
   const reports = machines.map(machine => {

@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Answer a client hello, sent with remoteExecCall so the sender is remoteExecutedOwner. The uid, name and role (client or hc) come from the server's user info for that owner, because a headless client has no player uid of its own. Hellos are ignored until server capture runs, after seal, and from an owner with no user info.
+        Answer a client hello, sent with remoteExecCall so the sender is remoteExecutedOwner. The uid, name and role (client or hc) come from the server's user info for that owner, because a headless client has no player uid of its own. A headless client's remoteExecCall reaches the server with remoteExecutedOwner 0, so then the sender's own clientOwner is used, and only when the server's user info marks that owner headless. Hellos are ignored until server capture runs, after seal, and from an owner with no user info.
         A new owner gets the next producer id, kind 26 and, unless it is a headless client, an upload token request. A known owner keeps its producer id.
         A hello for the owner's producer records whether its capture is open and whether its token is stored. Until the token is stored the server polls the token result, reissues a failed request, and replies with the run, the producer id and the token once issued, empty before that.
 
@@ -12,22 +12,23 @@
         0: Producer id the client holds, 0 for none <NUMBER>
         1: Client capture is open <BOOL>
         2: Client token is stored <BOOL>
+        3: Sender's clientOwner <NUMBER>
 
     Return Value:
         None
 
     Example:
-        [0, false, false] remoteExecCall ["uksf_telemetry_fnc_admitHello", 2]
+        [0, false, false, clientOwner] remoteExecCall ["uksf_telemetry_fnc_admitHello", 2]
 */
-params [["_held", 0, [0]], ["_open", false, [false]], ["_stored", false, [false]]];
+params [["_held", 0, [0]], ["_open", false, [false]], ["_stored", false, [false]], ["_senderOwner", 0, [0]]];
 
 if (!isServer || {!GVAR(captureActive)} || {GVAR(sealStarted)}) exitWith {};
-private _owner = remoteExecutedOwner;
+private _owner = [remoteExecutedOwner, _senderOwner] select (remoteExecutedOwner isEqualTo 0);
 if (_owner < 3) exitWith {};
 private _user = allUsers findIf {((getUserInfo _x) param [1, -1]) isEqualTo _owner};
 if (_user < 0) exitWith {};
 (getUserInfo (allUsers select _user)) params ["", "", ["_uid", ""], "", ["_name", ""], "", "", ["_headless", false]];
-if (_uid isEqualTo "") exitWith {};
+if (_uid isEqualTo "" || {remoteExecutedOwner isEqualTo 0 && {!_headless}}) exitWith {};
 private _role = ["client", "hc"] select _headless;
 
 private _state = GVAR(admitted) getOrDefault [_owner, []];

@@ -150,6 +150,22 @@ class Run {
     return false;
   }
 
+  async waitForStop(timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (this.ownProcesses().length > this.headlessClientPids().length) {
+      if (Date.now() >= deadline) return false;
+      await sleep(2000);
+    }
+    const survivors = this.headlessClientPids();
+    if (survivors.length > 0) {
+      const offered = await this.ctx.api.request('GET', '/gameservers/killall');
+      const targets = (offered.json || []).filter(target => survivors.includes(target.processId));
+      this.note('operator kills surviving HCs', JSON.stringify(targets.map(target => target.processId)));
+      await this.ctx.api.request('POST', '/gameservers/killall', targets);
+    }
+    return this.waitForExit(Math.max(deadline - Date.now(), 60e3));
+  }
+
   async waitForRecordOffline(timeoutMs) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
