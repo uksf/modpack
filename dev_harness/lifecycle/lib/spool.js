@@ -1,59 +1,5 @@
-const fs = require('fs');
-const path = require('path');
-
-function lz4Block(input, size) {
-  const out = Buffer.alloc(size);
-  let ip = 0;
-  let op = 0;
-  while (ip < input.length) {
-    const token = input[ip++];
-    let literal = token >> 4;
-    if (literal === 15) {
-      let extra;
-      do { extra = input[ip++]; literal += extra; } while (extra === 255);
-    }
-    input.copy(out, op, ip, ip + literal);
-    ip += literal;
-    op += literal;
-    if (ip >= input.length) break;
-    const offset = input[ip] | (input[ip + 1] << 8);
-    ip += 2;
-    let match = (token & 15) + 4;
-    if ((token & 15) === 15) {
-      let extra;
-      do { extra = input[ip++]; match += extra; } while (extra === 255);
-    }
-    let from = op - offset;
-    for (let n = 0; n < match; n++) out[op++] = out[from++];
-  }
-  if (op !== size) throw new Error(`lz4 size ${op} != ${size}`);
-  return out;
-}
-
-function decompress(block) {
-  const size = block.readUInt32LE(0);
-  return lz4Block(block.subarray(4), size);
-}
-
 const DAY_MS = 86400000;
 const HALF_DAY_MS = 12 * 3600 * 1000;
-
-function readHeader(buf, offset) {
-  if (buf.subarray(offset, offset + 8).toString('latin1') !== 'UKSFCOL1') throw new Error('bad magic');
-  const openedMs = Number(buf.readBigUInt64LE(offset + 16));
-  let cursor = offset + 8 + 16;
-  const readStr = () => {
-    const len = buf.readUInt16LE(cursor);
-    cursor += 2;
-    const text = buf.subarray(cursor, cursor + len).toString('utf8');
-    cursor += len;
-    return text;
-  };
-  const runId = readStr();
-  const producerId = readStr();
-  const role = readStr();
-  return { end: cursor, runId, producerId, role, openedMs };
-}
 
 function decodeField(text) {
   if (text.charCodeAt(0) === 0x1e) return JSON.parse(text.slice(1));
@@ -87,81 +33,6 @@ function correctTime(rows) {
     prev = { stamp: row.stamp, openedDay };
   }
   return rows;
-}
-
-function rowsFromSegment(file) {
-  const buf = fs.readFileSync(file);
-  const header = readHeader(buf, 0);
-  const rows = [];
-  let cursor = header.end;
-  const end = buf.length - 52;
-  while (cursor + 8 <= end) {
-    const len = buf.readUInt32LE(cursor);
-    if (len > 4 * 1024 * 1024 || cursor + 8 + len > end) break;
-    const payload = buf.subarray(cursor + 8, cursor + 8 + len);
-    cursor += 8 + len;
-    const text = decompress(payload).toString('utf8');
-    let stamp = { ms: null, absolute: false };
-    for (const line of text.split('\n')) {
-      if (line.startsWith('S\t')) {
-        stamp = stampValue(line.split('\t').slice(1));
-      }
-      if (line.startsWith('R\t')) {
-        const raw = line.split('\t');
-        const numericKind = Number(raw[1]);
-        const fields = raw.slice(2).map(decodeField);
-        const num = (value) => typeof value === 'number' ? value : (typeof value === 'string' && value !== '' ? +value : NaN);
-        rows.push({
-          stamp: stamp.ms, absolute: stamp.absolute, openedMs: header.openedMs,
-          kind: Number.isFinite(numericKind) ? numericKind : raw[1],
-          id: typeof fields[0] === 'string' ? fields[0] : raw[2],
-          fields,
-          pos: [num(fields[1]), num(fields[2]), num(fields[3])],
-          dir: [num(fields[4]), num(fields[5]), num(fields[6])],
-          vel: [num(fields[7]), num(fields[8]), num(fields[9])],
-          anim: fields[10], stance: fields[11], parent: fields[12], flags: fields[13],
-        });
-      }
-    }
-  }
-  correctTime(rows);
-  return { header, rows, bytes: buf.length, openedMs: header.openedMs };
-}
-
-function readRun(dir) {
-  const lines = require('./spool_lines');
-  if (lines.producerDirs(dir).some(producer => fs.readdirSync(producer).some(name => name.endsWith('.seg.gz')))) return lines.readSpool(dir);
-  const producers = [];
-  if (!fs.existsSync(dir)) return producers;
-  for (const run of fs.readdirSync(dir)) {
-    const runDir = path.join(dir, run);
-    if (run === 'quarantine' || !fs.statSync(runDir).isDirectory()) continue;
-    for (const producer of fs.readdirSync(runDir)) {
-      const producerDir = path.join(runDir, producer);
-      if (!fs.statSync(producerDir).isDirectory()) continue;
-      const segments = fs.readdirSync(producerDir).filter(name => name.endsWith('.seg')).sort();
-      const parsed = segments.map(name => ({ name, ...rowsFromSegment(path.join(producerDir, name)) }));
-      const manifestPath = path.join(producerDir, 'manifest.json');
-      const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : null;
-      const offsets = new Map((manifest?.segments || []).map(segment => [segment.name, segment.clockOffsetMs || 0]));
-      const rows = [];
-      for (const segment of parsed) {
-        const offset = offsets.get(segment.name) || 0;
-        for (const row of segment.rows) row.clockOffsetMs = offset;
-        rows.push(...segment.rows);
-      }
-      correctTime(rows);
-      producers.push({
-        runId: run,
-        producerId: producer,
-        rows,
-        bytes: parsed.reduce((sum, segment) => sum + segment.bytes, 0),
-        segments,
-        manifest,
-      });
-    }
-  }
-  return applyHandoffs(producers);
 }
 
 function applyHandoffs(producers) {
@@ -229,4 +100,4 @@ function maxError(spoolRows, truthRows) {
   return { maxMetres: max, compared };
 }
 
-module.exports = { decompress, rowsFromSegment, readRun, stateAt, maxError, correctTime, stampValue, decodeField, applyHandoffs };
+module.exports = { stateAt, maxError, correctTime, stampValue, decodeField, applyHandoffs };
