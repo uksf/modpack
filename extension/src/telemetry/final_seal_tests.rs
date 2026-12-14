@@ -33,7 +33,7 @@ fn slot() -> Slot {
 }
 
 fn capture_one_segment(id: &str) -> String {
-    let opened = super::telemetry_open(Raw("run1".into()), super::producer_id::ProducerId(1), Raw("server".into()));
+    let opened = super::open_ready("run1", "server");
     assert_eq!(opened, "ok");
     super::telemetry(Raw("[1,2,3,4]".into()), Raw(format!(r#"[[0,"{id}",1,2,3,0,0,0,0,0,0,"amov","STAND","",1]]"#)));
     assert_eq!(super::telemetry_seal(), "ok");
@@ -52,8 +52,7 @@ fn segments(status: &str) -> u64 {
 }
 
 fn final_seal(status: &str) -> String {
-    let start = status.rfind(",[").unwrap() + 1;
-    status[start..status.len() - 1].to_string()
+    top_level(status)[12].clone()
 }
 
 fn sha(status: &str) -> String {
@@ -107,7 +106,7 @@ fn an_allocation_gap_before_the_first_seal_keeps_the_real_number() {
 #[test]
 fn an_idle_status_has_no_final_segment() {
     let status = super::upload::format_status(&super::upload::Writer::idle(), "");
-    assert!(status.ends_with(",[]]"), "{status}");
+    assert!(status.ends_with(",[],\"none\"]"), "{status}");
 }
 
 fn top_level(status: &str) -> Vec<String> {
@@ -153,10 +152,11 @@ fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
     clear_place();
     let sha = sha(&status);
     let fields = top_level(&status);
-    assert_eq!(fields.len(), 13, "{status}");
+    assert_eq!(fields.len(), 14, "{status}");
     assert_eq!(fields[0], "\"sealed\"");
     assert!(fields[11].starts_with('"') && fields[11].ends_with('"'), "warning moved: {status}");
     assert_eq!(fields[12], format!("[\"run1\",\"1\",1,\"{sha}\"]"), "final moved: {status}");
+    assert_eq!(fields[13], "\"none\"", "token moved: {status}");
     let (port, server) = committed_once();
     let mut uploader = super::uploader::Uploader::new(root.clone());
     uploader.place(&root, &slot());

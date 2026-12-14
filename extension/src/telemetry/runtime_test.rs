@@ -1,6 +1,25 @@
 use std::sync::Mutex;
 
-use super::{telemetry_seal, telemetry_status};
+use super::{telemetry_open, telemetry_seal, telemetry_status};
+
+pub(crate) fn open_ready(run: &str, role: &str) -> String {
+    let opened = telemetry_open(crate::raw::Raw(run.into()), super::producer_id::ProducerId(1), crate::raw::Raw(role.into()));
+    if opened != "pending" {
+        return opened;
+    }
+    for _ in 0..400 {
+        let status = telemetry_status();
+        let state = status.trim_start_matches("[\"").split('"').next().unwrap_or("").to_string();
+        if state == "open" {
+            return "ok".to_string();
+        }
+        if state != "starting" {
+            return format!("error: {state}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    "error: still starting".to_string()
+}
 
 pub(crate) struct RuntimeGuard(std::sync::MutexGuard<'static, ()>);
 

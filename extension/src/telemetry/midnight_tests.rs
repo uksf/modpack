@@ -52,7 +52,7 @@ fn prove(root: &Path) {
         std::env::set_var("UKSF_TELEMETRY_SLOT", "dedi");
         std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
     }
-    let opened = super::telemetry_open(crate::raw::Raw("run-midnight".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::open_ready("run-midnight", "server");
     assert_eq!(opened, "ok", "{opened}");
     for (year, month, day, seconds, millis, id) in [
         (2026, 12, 11, 86399, 800, "sample"),

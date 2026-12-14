@@ -22,6 +22,13 @@ pub fn write(dir: &Path, token: &str) -> io::Result<()> {
     super::disk::fsync_dir(dir)
 }
 
+#[cfg(test)]
+pub fn hold(dir: &Path) {
+    while dir.join("hold-token").exists() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 #[cfg(unix)]
 fn create(path: &Path) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;

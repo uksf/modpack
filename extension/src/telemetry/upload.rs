@@ -49,11 +49,12 @@ pub struct Writer {
     pub rows: u64,
     pub dropped: u64,
     pub final_seal: Option<SealId>,
+    pub token: &'static str,
 }
 
 impl Writer {
     pub fn idle() -> Self {
-        Self { state: "idle".to_string(), segments: 0, bytes: 0, sha: String::new(), rows: 0, dropped: 0, final_seal: None }
+        Self { state: "idle".to_string(), segments: 0, bytes: 0, sha: String::new(), rows: 0, dropped: 0, final_seal: None, token: "none" }
     }
 }
 
@@ -95,11 +96,9 @@ fn start_thread() {
     }
 }
 
-pub fn set_token(raw: &str) {
-    let trimmed = raw.trim();
-    let token = trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed);
+pub fn set_token(token: &str) {
     let mut config = lock(&CONFIG);
-    config.token = token.replace("\"\"", "\"");
+    config.token = token.to_string();
     config.token_gen = config.token_gen.saturating_add(1);
     let present = !config.token.is_empty();
     drop(config);
@@ -117,7 +116,7 @@ pub fn format_status(writer: &Writer, warning: &str) -> String {
         None => "[]".to_string(),
     };
     format!(
-        "[{},{},{},{},{},{},{},{},{},{},{},{},{}]",
+        "[{},{},{},{},{},{},{},{},{},{},{},{},{},{}]",
         sqf_string(&writer.state),
         writer.segments,
         writer.bytes,
@@ -130,7 +129,8 @@ pub fn format_status(writer: &Writer, warning: &str) -> String {
         offset,
         rtt,
         sqf_string(warning),
-        final_seal
+        final_seal,
+        sqf_string(writer.token)
     )
 }
 

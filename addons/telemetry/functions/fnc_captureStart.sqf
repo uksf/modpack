@@ -3,13 +3,14 @@
     Author:
         UKSF
     Description:
-        Open the local telemetry and start owner-local capture. A call while capture runs for the same run and producer answers ok without reopening. Seal refuses a new open. An unresolved client spool path does not start capture and reports why. The caller retries a busy or timed-out open.
+        Open the local telemetry and start owner-local capture. A call while capture runs for the same run and producer answers ok without reopening. Seal refuses a new open. An unresolved client spool path does not start capture and reports why. The caller retries a busy open.
+        While the writer starts, the call answers pending and a per-frame handler polls telemetryStatus every quarter second. When the writer is open, capture starts. When it fails, the failure is logged and capture does not start.
     Parameter(s):
         0: Run identifier <STRING>
         1: Producer identifier <NUMBER>
         2: Producer role <STRING>
     Return Value:
-        ok when capture runs for this run and producer, otherwise the refusal <STRING>
+        ok when capture runs for this run and producer, pending while the writer starts, otherwise the refusal <STRING>
     Example:
         ["run", 1, "server"] call uksf_telemetry_fnc_captureStart
 */
@@ -18,8 +19,28 @@ if (GVAR(sealStarted)) exitWith {"error: sealed"};
 if (GVAR(captureActive)) exitWith {
     ["error: other run", "ok"] select (GVAR(runId) isEqualTo _runId && {GVAR(producerId) isEqualTo _producerId})
 };
+private _opening = missionNamespace getVariable [QGVAR(captureOpening), []];
+if (_opening isNotEqualTo []) exitWith {
+    ["error: other run", "pending"] select (_opening isEqualTo [_runId, _producerId])
+};
 private _result = ["telemetryOpen", [_runId, _producerId, _role]] call FUNC(admitExtension);
-if (_result in ["error: busy", "error: timeout"]) exitWith {_result};
+if (_result isEqualTo "error: busy") exitWith {_result};
+if (_result isEqualTo "pending") exitWith {
+    GVAR(captureOpening) = [_runId, _producerId];
+    [{
+        params ["_args", "_idPFH"];
+        private _status = ["telemetryStatus", []] call FUNC(admitExtension);
+        private _state = if ((_status select [0, 1]) == "[") then {(parseSimpleArray _status) param [0, ""]} else {""};
+        if (_state isEqualTo "starting") exitWith {};
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+        GVAR(captureOpening) = [];
+        if (_state isEqualTo "open") exitWith {
+            _args call FUNC(captureStart);
+        };
+        diag_log format ["[UKSF telemetry] capture open failed: writer %1", _state];
+    }, 0.25, [_runId, _producerId, _role]] call CBA_fnc_addPerFrameHandler;
+    _result
+};
 if (_result isEqualTo "error: spool root") exitWith {
     if (hasInterface) then {
         [_producerId, "Telemetry spool path unresolved"] call FUNC(alertMissing);

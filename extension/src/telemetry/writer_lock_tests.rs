@@ -59,7 +59,7 @@ fn recovery_keeps_the_source_age_on_the_sealed_gzip() {
 #[test]
 fn the_slot_lock_is_held_after_seal() {
     if let Ok(dir) = std::env::var("UKSF_LOCK_AFTER_SEAL") {
-        let result = super::telemetry_open(crate::raw::Raw("run1".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+        let result = super::open_ready("run1", "server");
         let _ = fs::write(Path::new(&dir).join("result"), &result);
         std::process::exit(0);
     }
@@ -73,7 +73,7 @@ fn the_slot_lock_is_held_after_seal() {
         std::env::set_var("UKSF_TELEMETRY_SLOT", "hc-7");
         std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
     }
-    let opened = super::telemetry_open(crate::raw::Raw("run1".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::open_ready("run1", "server");
     assert_eq!(opened, "ok", "{opened}");
     assert_eq!(super::telemetry_seal(), "ok");
     let mut status = String::new();
@@ -102,7 +102,7 @@ fn the_slot_lock_is_held_after_seal() {
 #[test]
 fn a_losing_open_does_not_quarantine_the_slot() {
     if let Ok(dir) = std::env::var("UKSF_LOSING_RETAIN") {
-        let result = super::telemetry_open(crate::raw::Raw("run1".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+        let result = super::open_ready("run1", "server");
         std::thread::sleep(Duration::from_secs(20));
         let _ = fs::write(Path::new(&dir).join("result"), &result);
         std::process::exit(0);

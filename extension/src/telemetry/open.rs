@@ -1,6 +1,5 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
 
 use crossbeam_channel::bounded;
 
@@ -26,6 +25,9 @@ pub fn telemetry_open(run_id: crate::raw::Raw, producer_id: producer_id::Produce
         if runtime.dir == dir && state == "open" {
             return "ok".to_string();
         }
+        if runtime.dir == dir && state == "starting" {
+            return "pending".to_string();
+        }
         if state != "sealed" && state != "error" {
             if state == "open" {
                 runtime.shared.set_state("sealing");
@@ -34,43 +36,27 @@ pub fn telemetry_open(run_id: crate::raw::Raw, producer_id: producer_id::Produce
             return "error: busy".to_string();
         }
     }
+    let slot_dir = identity::slot_dir(&root, &slot);
+    let lock = if super::owner::owns(&slot_dir) {
+        None
+    } else {
+        match super::lock::SlotLock::acquire(&slot_dir) {
+            Ok(lock) => Some(lock),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return "error: busy".to_string(),
+            Err(error) => return format!("error: {error}"),
+        }
+    };
     let runtime_id = super::NEXT_RUNTIME.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = bounded(super::CHANNEL_CAP);
-    let (ready_tx, ready_rx) = bounded(1);
     let shared = Arc::new(Shared::new());
     shared.set_state("starting");
-    let timeout = open_timeout(&identity::slot_dir(&root, &slot));
     *guard = Some(Runtime { id: runtime_id, tx, shared: Arc::clone(&shared), dir });
     drop(guard);
-    let thread_shared = Arc::clone(&shared);
-    let start = writer::Start { root, slot, run: run_id.0, producer: producer_name, role: role.0, runtime_id };
-    std::thread::spawn(move || writer::writer_main(rx, start, thread_shared, ready_tx));
-    match ready_rx.recv_timeout(timeout) {
-        Ok(Ok(())) => "ok".to_string(),
-        Ok(Err(error)) => reported(&error),
-        Err(_) => "error: timeout".to_string(),
-    }
-}
-
-fn reported(error: &str) -> String {
-    if error == "slot locked" {
-        return "error: busy".to_string();
-    }
-    format!("error: {error}")
+    let start = writer::Start { root, slot, run: run_id.0, producer: producer_name, role: role.0, runtime_id, lock };
+    std::thread::spawn(move || writer::writer_main(rx, start, shared));
+    "pending".to_string()
 }
 
 #[cfg(test)]
 #[path = "open_tests.rs"]
 mod open_tests;
-
-fn open_timeout(slot_dir: &std::path::Path) -> Duration {
-    #[cfg(test)]
-    {
-        if slot_dir.join("hold-recovery").exists() {
-            return Duration::from_millis(200);
-        }
-    }
-    #[cfg(not(test))]
-    let _ = slot_dir;
-    Duration::from_secs(10)
-}

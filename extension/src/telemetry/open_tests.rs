@@ -20,8 +20,8 @@ fn exe_root() -> PathBuf {
 
 #[test]
 fn a_contended_slot_lock_is_busy_then_opens_after_release() {
-    if let Ok(dir) = std::env::var("UKSF_F7_LOCK") {
-        let result = super::telemetry_open(crate::raw::Raw("run1".into()), super::super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    if let Ok(dir) = std::env::var("UKSF_OPEN_LOCK_PROBE") {
+        let result = super::super::open_ready("run1", "server");
         fs::write(Path::new(&dir).join("result"), result).unwrap();
         std::process::exit(0);
     }
@@ -31,7 +31,7 @@ fn a_contended_slot_lock_is_busy_then_opens_after_release() {
     let held = super::super::lock::SlotLock::acquire(&super::super::identity::slot_dir(&root, &place("hc-71"))).unwrap();
     let first = Command::new(std::env::current_exe().unwrap())
         .arg("a_contended_slot_lock_is_busy_then_opens_after_release")
-        .env("UKSF_F7_LOCK", &probe)
+        .env("UKSF_OPEN_LOCK_PROBE", &probe)
         .env("UKSF_TELEMETRY_DIR", &root)
         .env("UKSF_TELEMETRY_SERVER", "srv")
         .env("UKSF_TELEMETRY_SLOT", "hc-71")
@@ -44,7 +44,7 @@ fn a_contended_slot_lock_is_busy_then_opens_after_release() {
     let _ = fs::remove_file(probe.join("result"));
     let second = Command::new(std::env::current_exe().unwrap())
         .arg("a_contended_slot_lock_is_busy_then_opens_after_release")
-        .env("UKSF_F7_LOCK", &probe)
+        .env("UKSF_OPEN_LOCK_PROBE", &probe)
         .env("UKSF_TELEMETRY_DIR", &root)
         .env("UKSF_TELEMETRY_SERVER", "srv")
         .env("UKSF_TELEMETRY_SLOT", "hc-71")
@@ -57,10 +57,10 @@ fn a_contended_slot_lock_is_busy_then_opens_after_release() {
 }
 
 fn probe_root() {
-    let probe = std::env::var("UKSF_F7_ROOT").unwrap();
-    let role = std::env::var("UKSF_F7_ROLE").unwrap();
-    let run = std::env::var("UKSF_F7_RUN").unwrap();
-    let opened = super::telemetry_open(crate::raw::Raw(run), super::super::producer_id::ProducerId(1), crate::raw::Raw(role));
+    let probe = std::env::var("UKSF_OPEN_ROOT_PROBE").unwrap();
+    let role = std::env::var("UKSF_OPEN_ROOT_ROLE").unwrap();
+    let run = std::env::var("UKSF_OPEN_ROOT_RUN").unwrap();
+    let opened = super::super::open_ready(&run, &role);
     let token = crate::telemetry::telemetry_token(crate::raw::Raw("secret-token".into()));
     fs::write(Path::new(&probe).join("opened"), opened).unwrap();
     fs::write(Path::new(&probe).join("token"), token).unwrap();
@@ -71,9 +71,9 @@ fn open_as(probe: &Path, role: &str, slot: &str, run: &str, passed: Option<&Path
     let _ = fs::remove_file(probe.join("opened"));
     let mut cmd = Command::new(std::env::current_exe().unwrap());
     cmd.arg("default_spool_root_follows_the_role")
-        .env("UKSF_F7_ROOT", probe)
-        .env("UKSF_F7_ROLE", role)
-        .env("UKSF_F7_RUN", run)
+        .env("UKSF_OPEN_ROOT_PROBE", probe)
+        .env("UKSF_OPEN_ROOT_ROLE", role)
+        .env("UKSF_OPEN_ROOT_RUN", run)
         .env("UKSF_TELEMETRY_SERVER", "srv")
         .env("UKSF_TELEMETRY_SLOT", slot)
         .env("UKSF_TELEMETRY_LAUNCH", "launch-a")
@@ -93,7 +93,7 @@ fn open_as(probe: &Path, role: &str, slot: &str, run: &str, passed: Option<&Path
 
 #[test]
 fn default_spool_root_follows_the_role() {
-    if std::env::var("UKSF_F7_ROOT").is_ok() {
+    if std::env::var("UKSF_OPEN_ROOT_PROBE").is_ok() {
         probe_root();
     }
     let root = temp("root");
