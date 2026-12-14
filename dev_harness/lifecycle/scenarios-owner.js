@@ -20,6 +20,8 @@ function benchmark(description, ownerCapture, extra = {}) {
       for (const { report: r } of reports) {
         const expected = owned(run.scenario.ownerCapture, r.role);
         run.check(`${r.role} ${r.slot} captured at least ${expected} units`, r.units >= expected, String(r.units));
+        run.note(`${r.role} ${r.slot} owned at capture start but never sampled`, JSON.stringify(r.missing));
+        run.note(`${r.role} ${r.slot} sampled but not owned at capture start`, JSON.stringify(r.unlisted));
         for (const score of r.scores) run.note(`${r.role} ${r.slot} ${score.kind} ${score.id} linear`, JSON.stringify(score.linear));
         if (run.scenario.ownerCapture.pairs) run.check(`${r.role} ${r.slot} every truth unit scored against capture`, r.scores.length > 0 && r.scores.every(score => score.linear.count > 0), JSON.stringify(r.scores.map(score => [score.kind, score.rows, score.linear.count])));
       }
@@ -30,6 +32,6 @@ function benchmark(description, ownerCapture, extra = {}) {
 module.exports = {
   'owner-capture-smoke': benchmark('Owner-local capture on the server, two headless clients and a player, stopped and restarted with captureStop and captureStart and compared with frame truth', { seconds: 30, infantry: 4, groups: 1, vehicles: 1, truth: true }),
   'owner-capture-heavy': benchmark('Heavy owner-local capture with three FPS windows', { seconds: 120, infantry: 10, groups: 25, vehicles: 2, settle: 30 }),
-  'owner-accuracy': benchmark('Alternating owner-capture and frame-truth windows scored per class', { seconds: 30, infantry: 10, groups: 25, vehicles: 2, settle: 30, pairs: 6, truth: true }, { player: false }),
+  'owner-accuracy': benchmark('Alternating owner-capture and frame-truth windows scored per class', { seconds: 30, infantry: 10, groups: 25, vehicles: 2, settle: 30, pairs: 6, truth: true }),
   'owner-capture-player': require('./scenario-player'),
 };
