@@ -25,7 +25,7 @@ pub(super) fn scan_fault(path: &std::path::Path) -> std::io::Result<()> {
             if *count == 2 {
                 if *remove {
                     fs::remove_dir_all(path)?;
-                    return Err(std::io::ErrorKind::NotFound.into());
+                    return Ok(());
                 }
                 return Err(std::io::ErrorKind::PermissionDenied.into());
             }
