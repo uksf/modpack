@@ -5,8 +5,8 @@
 
     Description:
         Persistence participant. Capture snapshots frozen players and stages
-        one body. A mission that is not loaded, or a capture that still has
-        work at the cap, sends saveSkipped and publishes nothing. Shutdown
+        one body. A mission that is not loaded sends saveSkipped; a capture
+        with work remaining at its cap stages a partial body. Shutdown
         submits the staged body and reports done only for a matching receipt.
         Any other outcome is failed and the token is that outcome.
 
@@ -62,7 +62,7 @@ if (_phase isEqualTo "capture") exitWith {
         ["capture", "failed", ""] call FUNC(lifecycleDelivered);
     }, 0.2, [_resolveAt]] call CBA_fnc_addPerFrameHandler;
     [{
-        params ["_seq", "_callbackArgs", "_skipped"];
+        params ["_seq", "_callbackArgs", "_partial"];
         if (GVAR(captureResolved)) exitWith {};
         GVAR(captureResolved) = true;
         private _cutoff = missionNamespace getVariable [QEGVAR(lifecycle,phaseDeadlineAt), 1e12];
@@ -74,11 +74,6 @@ if (_phase isEqualTo "capture") exitWith {
                 ["capture", "failed", ""] call FUNC(lifecycleDelivered);
             };
         };
-        if (_skipped) exitWith {
-            GVAR(staged) = false;
-            [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
-            ["capture", "failed", ""] call FUNC(lifecycleDelivered);
-        };
         private _frozenUids = GVAR(captureMembers) select {_x#2 isEqualTo "player"} apply {_x#0};
         private _held = createHashMap;
         {
@@ -87,7 +82,8 @@ if (_phase isEqualTo "capture") exitWith {
                 GVAR(dataNamespace) setVariable [_x, nil];
             };
         } forEach GVAR(playerUids);
-        GVAR(stagedPayload) = [false, GVAR(captureMembers)] call FUNC(sessionPayload);
+        GVAR(stagedPartial) = _partial;
+        GVAR(stagedPayload) = [_partial, GVAR(captureMembers)] call FUNC(sessionPayload);
         GVAR(stagedProfile) = [GVAR(dataNamespace)] call CBA_fnc_serializeNamespace;
         {
             GVAR(dataNamespace) setVariable [_x, _y];
@@ -109,7 +105,7 @@ if (_phase isEqualTo "shutdown") exitWith {
         ["shutdown", "failed", "unsent"] call FUNC(lifecycleDelivered);
     };
     GVAR(terminalSubmit) = true;
-    private _seq = [false] call FUNC(saveData);
+    private _seq = [GVAR(stagedPartial)] call FUNC(saveData);
     GVAR(terminalSubmit) = false;
     if (_seq > 0) then {
         [QEGVAR(lifecycle,saveSubmitted)] call CBA_fnc_serverEvent;
@@ -131,7 +127,8 @@ if (_phase isEqualTo "shutdown") exitWith {
         if (diag_tickTime >= _cutoff) then {
             _outcome = "timeout";
         };
-        diag_log text format ["Shutdown save outcome: %1", _outcome];
+        private _reportedOutcome = if (_outcome isEqualTo "delivered" && {GVAR(stagedPartial)}) then {"partial"} else {_outcome};
+        diag_log text format ["Shutdown save outcome: %1", _reportedOutcome];
         if (_outcome isEqualTo "delivered") then {
             GVAR(missionSaved) = true;
             ["shutdown", "done", "delivered"] call FUNC(lifecycleDelivered);

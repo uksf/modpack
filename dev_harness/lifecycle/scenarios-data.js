@@ -109,22 +109,22 @@ const SCENARIOS = {
     },
   },
   'partial-save': {
-    description: 'A capture cut short by the 60 s cap is skipped and preserves the previous save',
+    description: 'A capture cut short before the deadline is reported partial and preserves skipped objects',
     scenario: { objects: 600, createOnce: true },
     async run(run, ctx) {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 600 });
-      run.scenario.captureFreeze = 61;
+      run.scenario.captureFreeze = 56;
       await run.relaunch('phaseA');
       await run.stop();
       const exited = await run.waitForExit(300e3);
       run.check('server and HC processes exit', exited, run.ownProcesses().map(p => p.pid).join(','));
       const capped = run.logs.server.lines(/capture cap|uncaptured/i).join(' | ');
-      run.check('capture hit the 60 s cap', capped.length > 0, capped);
-      const outcome = run.logs.server.lines(/\[LC\] event saveSkipped/).join(' | ');
-      run.check('save outcome reported skipped', /\[LC\] event saveSkipped/.test(outcome), outcome);
+      run.check('capture hit the cap', capped.length > 0, capped);
+      const outcome = run.logs.server.lines(/Shutdown save outcome/).join(' | ');
+      run.check('save outcome reported partial', /outcome: partial/.test(outcome), outcome);
       const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
-      run.check('mission_ended reports saved=false', /saved: false/.test(ended), ended);
+      run.check('mission_ended reports saved=true', /saved: true/.test(ended), ended);
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
       run.check('API keeps all 600 boxes after a partial capture', doc && doc.typeCounts.Box_NATO_Ammo_F === 600, JSON.stringify(doc && doc.typeCounts));
     },
