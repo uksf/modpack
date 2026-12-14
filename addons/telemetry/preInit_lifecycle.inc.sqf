@@ -7,6 +7,6 @@ GVAR(sealResult) = [];
         _this call FUNC(lifecyclePhase);
     };
     if (_phase isEqualTo "drain") then {
-        [_runId, _goal isEqualTo "shutdown", _deadline] call FUNC(seal);
+        [_runId, _goal isEqualTo "shutdown" && {isServer || hasInterface}, _deadline] call FUNC(seal);
     };
 }] call CBA_fnc_addEventHandler;
