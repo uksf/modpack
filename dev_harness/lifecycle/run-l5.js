@@ -82,7 +82,7 @@ function findRpt(paths, since) {
       text = rpt && fs.existsSync(rpt) ? fs.readFileSync(rpt, 'latin1') : '';
       const saves = (text.match(/API persistence save:/g) || []).length;
       const done = /\[LC-L5\] done/.test(text) || /command #shutdown/.test(text) || /Server shutdown/.test(text);
-      const cap = /publishing nothing|sending partial save/.test(text);
+      const cap = /publishing nothing|Shutdown save outcome: partial/.test(text);
       if (opts.mode === 'handover' && (done || saves >= 2)) break;
       if (opts.mode === 'cap' && (cap || done)) break;
       if (pid && !isRunning(pid) && text) break;
@@ -91,7 +91,7 @@ function findRpt(paths, since) {
     const saves = (text.match(/API persistence save:/g) || []).length;
     const result = {
       mode: opts.mode, uksf: opts.uksf, pid, rpt, saves,
-      partial: /sending partial save/.test(text),
+      partial: /Shutdown save outcome: partial/.test(text),
       nothing: /publishing nothing/.test(text),
       during: /shutdown during capture/.test(text),
       done: (text.match(/\[LC-L5\] done[^\n]*/ ) || [])[0] || '',

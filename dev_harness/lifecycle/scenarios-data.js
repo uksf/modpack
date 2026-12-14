@@ -114,6 +114,8 @@ const SCENARIOS = {
     async run(run, ctx) {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 600 });
+      const key = fullKey(run.scenario.persistenceKey, run.scenario.world);
+      const before = ctx.db('persistence-document', { key });
       run.scenario.captureFreeze = 56;
       await run.relaunch('phaseA');
       await run.stop();
@@ -126,8 +128,17 @@ const SCENARIOS = {
       run.check('partial capture was not skipped', !run.logs.server.has(/\[LC\] event saveSkipped/));
       const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
       run.check('mission_ended reports saved=true', /saved: true/.test(ended), ended);
-      const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
+      const doc = ctx.db('persistence', { key });
       run.check('API keeps all 600 boxes after a partial capture', doc && doc.typeCounts.Box_NATO_Ammo_F === 600, JSON.stringify(doc && doc.typeCounts));
+      const after = ctx.db('persistence-document', { key });
+      const ids = parseSqf(events(run, 'partialIds')[0] || '[]');
+      const find = (session, id) => session && (session.objects || []).find(object => object._id === id || object.id === id);
+      const [reached, unreached] = ids;
+      const oldReached = find(before, reached), newReached = find(after, reached);
+      const oldUnreached = find(before, unreached), newUnreached = find(after, unreached);
+      run.check('submitted payload marks this save partial', events(run, 'partialSubmitted').includes('true'), events(run, 'partialSubmitted').join(','));
+      run.check('a reached object was updated by this save', !!oldReached && !!newReached && oldReached.customName !== 'partial-save-changed' && newReached.customName === 'partial-save-changed', `${reached}: ${oldReached && oldReached.customName} -> ${newReached && newReached.customName}`);
+      run.check('an unreached object retains its previous value', !!oldUnreached && !!newUnreached && oldUnreached.customName !== 'partial-save-changed' && newUnreached.customName === oldUnreached.customName, `${unreached}: ${oldUnreached && oldUnreached.customName} -> ${newUnreached && newUnreached.customName}`);
     },
   },
   stats: {

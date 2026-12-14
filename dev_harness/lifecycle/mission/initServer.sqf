@@ -39,6 +39,13 @@ lc_fnc_createObjects = {
         _marker setMarkerText "LC Marker";
         ["uksf_persistence_markerCreated", [[_marker] call uksf_persistence_fnc_serializeMarker]] call CBA_fnc_serverEvent;
     };
+    if (lc_captureFreeze > 0 && {_loaded > 0}) then {
+        [uksf_persistence_persistentObjectsHash, {
+            if (typeOf _value isEqualTo "Box_NATO_Ammo_F") then {
+                _value setVariable ["ace_cargo_customName", "partial-save-changed"];
+            };
+        }] call CBA_fnc_hashEachPair;
+    };
     if (lc_roundTrip) then {[_saved] call lc_fnc_roundTrip};
     if (lc_stats) then {call lc_fnc_statsServer};
     ["ready", count ([uksf_persistence_persistentObjectsHash] call CBA_fnc_hashKeys)] call lc_fnc_log;
@@ -61,7 +68,19 @@ if ((missionNamespace getVariable ["lc_captureHold", 0]) > 0) then {
 
 if (lc_captureFreeze > 0) then {
     [{(missionNamespace getVariable ["lc_loadedCount", 0]) > 0 && {(missionNamespace getVariable ["uksf_persistence_saveObjectQueue", []]) isNotEqualTo []}}, {
+        private _queue = uksf_persistence_saveObjectQueue;
+        private _unreached = _queue select {typeOf _x isEqualTo "Box_NATO_Ammo_F"};
+        private _reached = [];
+        [uksf_persistence_persistentObjectsHash, {
+            if (typeOf _value isEqualTo "Box_NATO_Ammo_F" && {!(_value in _queue)}) then {_reached pushBack _value};
+        }] call CBA_fnc_hashEachPair;
+        if (_reached isNotEqualTo [] && {_unreached isNotEqualTo []}) then {
+            ["partialIds", str [(_reached#0) getVariable ["uksf_persistence_persistenceID", ""], (_unreached#0) getVariable ["uksf_persistence_persistenceID", ""]]] call lc_fnc_log;
+        };
         [lc_captureFreeze] call lc_fnc_freeze;
+    }] call CBA_fnc_waitUntilAndExecute;
+    [{!isNil "uksf_persistence_submittedPayload"}, {
+        ["partialSubmitted", str (uksf_persistence_submittedPayload getOrDefault ["partial", false])] call lc_fnc_log;
     }] call CBA_fnc_waitUntilAndExecute;
 };
 
