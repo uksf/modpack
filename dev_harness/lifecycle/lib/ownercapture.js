@@ -25,6 +25,19 @@ function* lines(file) {
   } finally { fs.closeSync(fd); }
 }
 
+function parseJson(text) {
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function* records(file) {
+  for (const line of lines(file)) {
+    const match = line.match(/\[LCOWNER\] ([A-Z]+) (.*?)\s*$/);
+    if (!match) continue;
+    const [, tag, rest] = match;
+    yield rest.startsWith('[') ? { tag, words: [], data: parseJson(rest) } : { tag, words: rest.split(' '), data: null };
+  }
+}
+
 function parse(files, target, seconds) {
   const machines = [];
   for (const file of files) {
@@ -32,36 +45,23 @@ function parse(files, target, seconds) {
     let current = null;
     const entries = {};
     const entryFor = (role, slot) => entries[`${role}:${slot}`] ||= { role, slot, rows: [], fps: [], times: [], ticks: {}, complete: {} };
-    for (const line of lines(file)) {
-      const benchmark = line.match(/\[LCOWNER\] BENCH (\S+) (\S+) (\d+) ([\d.]+)/);
-      if (benchmark) {
-        const [, role, slot, count, elapsed] = benchmark;
-        entryFor(role, slot).benchmark = { units: +count, iterations: 2000, elapsedSeconds: +elapsed, microsecondsPerUnit: +count ? +elapsed * 1e6 / (2000 * +count) : null };
-        continue;
-      }
-      const boundary = line.match(/\[LCOWNER\] WINDOW (\S+) (\S+) (\d+) ([\d.]+)/);
-      if (boundary) {
-        entryFor(boundary[1], boundary[2]).ticks[boundary[3]] = +boundary[4];
-        continue;
-      }
-      const marker = line.match(/\[LCOWNER\] (BEGIN|END) (\S+) (\S+) (\d+) (on|fps|times)/);
-      if (marker) {
-        const [, kind, role, slot, count, window] = marker;
+    const tables = { ROW: ['on', 'rows'], FPS: ['fps', 'fps'], TIME: ['times', 'times'] };
+    for (const { tag, words, data } of records(file)) {
+      const [role, slot, count, value] = words;
+      if (tag === 'BENCH') {
+        entryFor(role, slot).benchmark = { units: +count, iterations: 2000, elapsedSeconds: +value, microsecondsPerUnit: +count ? +value * 1e6 / (2000 * +count) : null };
+      } else if (tag === 'WINDOW') {
+        entryFor(role, slot).ticks[count] = +value;
+      } else if ((tag === 'BEGIN' || tag === 'END') && ['on', 'fps', 'times'].includes(value)) {
         const entry = entryFor(role, slot);
-        if (kind === 'BEGIN') current = { entry, window, count: +count };
-        else if (current && current.entry === entry && current.window === window && current.count === +count) {
-          entry.complete[window] = entry[window === 'on' ? 'rows' : window].length === +count;
+        if (tag === 'BEGIN') current = { entry, window: value, count: +count };
+        else if (current && current.entry === entry && current.window === value && current.count === +count) {
+          entry.complete[value] = entry[value === 'on' ? 'rows' : value].length === +count;
           current = null;
         }
-        continue;
-      }
-      const row = line.match(/\[LCOWNER\] (ROW|FPS|TIME) (\[.*\])\s*$/);
-      const fields = { ROW: ['on', 'rows'], FPS: ['fps', 'fps'], TIME: ['times', 'times'] };
-      if (row && current && fields[row[1]][0] === current.window) {
-        try {
-          const data = JSON.parse(row[2]);
-          current.entry[fields[row[1]][1]].push(row[1] === 'ROW' ? [data[0], data[1], data[9] ?? null] : data);
-        } catch { current.entry.complete.invalid = true; }
+      } else if (tables[tag] && current && tables[tag][0] === current.window) {
+        if (data === null) current.entry.complete.invalid = true;
+        else current.entry[tables[tag][1]].push(tag === 'ROW' ? [data[0], data[1], data[9] ?? null] : data);
       }
     }
     for (const entry of Object.values(entries)) {
@@ -100,4 +100,4 @@ function parse(files, target, seconds) {
   return machines;
 }
 
-module.exports = { parse };
+module.exports = { parse, records };

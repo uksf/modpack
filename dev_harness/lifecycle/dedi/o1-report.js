@@ -1,40 +1,33 @@
 #!/usr/bin/env node
-const fs = require('fs'), path = require('path'), readline = require('readline');
+const path = require('path');
 const { scoreGroups, decimate, targets } = require('../lib/o1');
-
-async function lines(file, fn) {
-  const stream = readline.createInterface({ input: fs.createReadStream(file, { encoding: 'latin1' }), crlfDelay: Infinity });
-  for await (const line of stream) fn(line);
-}
+const { records } = require('../lib/ownercapture');
 
 async function analyze(files, rate) {
   const groups = Object.fromEntries(Object.keys(targets).map(kind => [kind, []]));
   const issues = [];
   for (const file of files) {
     const entries = new Map();
+    const rows = [];
     let expected = null, ended = false, actual = 0;
-    await lines(file, line => {
-      const begin = line.match(/\[LCOWNER\] BEGIN \S+ \S+ (\d+) truth/);
-      const end = line.match(/\[LCOWNER\] END \S+ \S+ (\d+) truth/);
-      if (begin) expected = +begin[1];
-      if (end && expected === +end[1]) ended = true;
-      const match = line.match(/\[LCOWNER\] TRUTH (\[.*\])\s*$/);
-      if (!match) return;
-      actual++;
-      const [time, kind, id, position, velocity, , , stage] = JSON.parse(match[1]);
-      if (!targets[kind] || stage % 2 !== 1) return;
-      const key = `${id}:${stage}`;
-      if (!entries.has(key)) entries.set(key, { id, kind, stage, frames: [], samples: [] });
-      entries.get(key).frames.push({ time, position: position.map(Number), velocity });
-    });
+    for (const { tag, words, data } of records(file)) {
+      if (tag === 'BEGIN' && words[3] === 'truth') expected = +words[2];
+      else if (tag === 'END' && words[3] === 'truth' && expected === +words[2]) ended = true;
+      else if (tag === 'ROW' && data) rows.push(data);
+      else if (tag === 'TRUTH' && data) {
+        actual++;
+        const [time, kind, id, position, velocity, , , stage] = data;
+        if (!targets[kind] || stage % 2 !== 1) continue;
+        const key = `${id}:${stage}`;
+        if (!entries.has(key)) entries.set(key, { id, kind, stage, frames: [], samples: [] });
+        entries.get(key).frames.push({ time, position: position.map(Number), velocity });
+      }
+    }
     if (!ended || actual !== expected) issues.push(`${file}: incomplete truth dump (${actual}/${expected})`);
-    await lines(file, line => {
-      const match = line.match(/\[LCOWNER\] ROW (\[.*\])\s*$/);
-      if (!match) return;
-      const row = JSON.parse(match[1]);
+    for (const row of rows) {
       const entry = entries.get(`${row[1]}:${row[9]}`);
       if (entry) entry.samples.push({ time: row[8], position: row[2].map(Number), velocity: row[4] });
-    });
+    }
     for (const entry of entries.values()) {
       if (entry.samples.length < 2) issues.push(`${file}: ${entry.kind} stage ${entry.stage} has ${entry.samples.length} scheduler samples`);
       groups[entry.kind].push(entry);

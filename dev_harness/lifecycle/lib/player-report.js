@@ -1,28 +1,21 @@
-const fs = require('fs'), readline = require('readline');
 const { decimate, scoreGroups } = require('./o1');
+const { records } = require('./ownercapture');
 
 const percentile = (values, p) => values.length ? values.slice().sort((a, b) => a - b)[Math.ceil(values.length * p) - 1] : null;
 const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]) || 1)))) * 180 / Math.PI;
 
-async function read(file) {
+function read(file) {
   const truth = [], rows = [], fps = [], complete = {};
-  const stream = readline.createInterface({ input: fs.createReadStream(file, { encoding: 'latin1' }), crlfDelay: Infinity });
-  for await (const line of stream) {
-    const marker = line.match(/\[LCOWNER\] (BEGIN|END) \S+ \S+ (\d+) (truth|on|fps)/);
-    if (marker) {
-      const [, state, count, kind] = marker;
-      if (state === 'BEGIN') complete[kind] = { expected: +count, ended: false };
-      else if (complete[kind]?.expected === +count) complete[kind].ended = true;
-    }
-    const match = line.match(/\[LCOWNER\] (TRUTH|ROW|FPS) (\[.*\])\s*$/);
-    if (!match) continue;
-    const data = JSON.parse(match[2]);
-    if (match[1] === 'TRUTH') {
+  for (const { tag, words, data } of records(file)) {
+    const [, , count, kind] = words;
+    if (tag === 'BEGIN' && ['truth', 'on', 'fps'].includes(kind)) complete[kind] = { expected: +count, ended: false };
+    else if (tag === 'END' && complete[kind]?.expected === +count) complete[kind].ended = true;
+    else if (tag === 'TRUTH' && data) {
       const [time, kind, id, position, velocity, direction, animation, stage, playerDistance] = data;
       truth.push({ time, kind, id, position: position.map(Number), velocity, direction, animation, stage, playerDistance });
-    } else if (match[1] === 'ROW') rows.push({ time: data[8], id: data[1], position: data[2].map(Number), velocity: data[4], stage: data[9] });
-    else fps.push(data);
+    } else if (tag === 'ROW' && data) rows.push({ time: data[8], id: data[1], position: data[2].map(Number), velocity: data[4], stage: data[9] });
+    else if (tag === 'FPS' && data) fps.push(data);
   }
   for (const [key, data] of Object.entries({ truth, on: rows, fps })) if (complete[key]) complete[key].actual = data.length;
   return { truth, rows, fps, complete };
