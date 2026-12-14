@@ -6,11 +6,8 @@ use super::identity::Slot;
 use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 
-fn temp(name: &str) -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-fault-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-fault-{name}"))
 }
 
 fn slot(launch: &str) -> Slot {
@@ -59,7 +56,8 @@ fn two_rotations_with_an_upload_between_them_get_different_numbers() {
 
 #[test]
 fn a_job_scan_error_is_not_an_empty_queue() {
-    let file = temp("jobs").join("not-a-slot");
+    let root = temp("jobs");
+    let file = root.join("not-a-slot");
     fs::write(&file, b"x").unwrap();
     assert!(super::queue::list_jobs(&file).is_err());
 }
@@ -120,7 +118,8 @@ fn the_cap_includes_the_header_of_a_new_segment() {
 
 #[test]
 fn a_size_walk_of_a_file_is_an_inventory_error() {
-    let file = temp("not-dir").join("file");
+    let root = temp("not-dir");
+    let file = root.join("file");
     fs::write(&file, b"x").unwrap();
     let error = disk::tree_bytes(&file).unwrap_err();
     assert!(disk::is_inventory(&error));

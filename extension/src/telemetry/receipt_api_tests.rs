@@ -22,11 +22,8 @@ impl Drop for Api {
     }
 }
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-receipt-api-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-receipt-api-{name}"))
 }
 
 fn start_api(host_dll: &std::ffi::OsStr) -> Api {

@@ -8,11 +8,8 @@ use super::delivery::{self, SealId};
 use super::identity::{self, Slot};
 use super::uploader::Uploader;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-ack-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-ack-{name}"))
 }
 
 fn slot() -> Slot {

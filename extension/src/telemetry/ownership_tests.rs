@@ -6,11 +6,8 @@ use super::identity::{self, Slot};
 use super::spool::{Limits, Session};
 use super::uploader::Uploader;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-own-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-own-{name}"))
 }
 
 fn slot(name: &str, launch: &str) -> Slot {

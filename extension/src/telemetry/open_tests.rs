@@ -2,11 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-open-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-open-{name}"))
 }
 
 fn place(slot: &str) -> super::super::identity::Slot {

@@ -10,11 +10,8 @@ use super::lock::SlotLock;
 use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 
-fn temp(name: &str) -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-lines-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-lines-{name}"))
 }
 
 fn slot(launch: &str) -> Slot {

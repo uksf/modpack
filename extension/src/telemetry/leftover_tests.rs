@@ -5,11 +5,8 @@ use std::time::{Duration, Instant};
 use super::super::identity::{self, Slot};
 use super::super::uploader::Uploader;
 
-fn temp(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("spool-leftover-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(&root).unwrap();
-    root
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("spool-leftover-{name}"))
 }
 
 fn file(root: &Path, run: &str, producer: &str, age: Duration) -> PathBuf {

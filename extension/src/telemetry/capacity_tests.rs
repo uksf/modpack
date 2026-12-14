@@ -10,11 +10,8 @@ use super::spool::{Limits, Session};
 use super::spool_types::{self, CLIENT_CAP};
 use super::uploader::Uploader;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-cap-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-cap-{name}"))
 }
 
 fn place(slot: &str, launch: &str) -> Slot {

@@ -7,11 +7,8 @@ use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 use super::disk;
 
-fn temp(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("uksf-torn-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(&root).unwrap();
-    root
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-torn-{name}"))
 }
 
 fn slot(name: &str) -> Slot {

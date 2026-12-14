@@ -7,11 +7,8 @@ use super::identity::{self, Slot};
 use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-writer-lock-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-writer-lock-{name}"))
 }
 
 fn slot(name: &str, launch: &str) -> Slot {
@@ -43,7 +40,8 @@ fn clear_place() {
 
 #[test]
 fn recovery_keeps_the_source_age_on_the_sealed_gzip() {
-    let dir = temp("prefix").join("seg");
+    let root = temp("prefix");
+    let dir = root.join("seg");
     fs::create_dir_all(&dir).unwrap();
     let open_path = dir.join("000001.open");
     let complete = b"H\trun1\t1\tserver\t1\t10\t0\t0\nR\t0\tkeep\n";

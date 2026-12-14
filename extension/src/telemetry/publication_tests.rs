@@ -13,11 +13,8 @@ use super::uploader::Uploader;
 const FIRST: &[u8] = b"H\trun1\t7\tserver\t2\t10\t0\t0\nR\t0\tfirst\n";
 const OTHER: &[u8] = b"H\trun1\t7\tserver\t2\t10\t0\t0\nR\t0\tother\n";
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-publication-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-publication-{name}"))
 }
 
 fn slot() -> Slot {

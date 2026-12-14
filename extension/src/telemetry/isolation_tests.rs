@@ -8,11 +8,8 @@ use super::layout::faults;
 use super::spool::{Limits, Session};
 use super::uploader::Uploader;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-isolation-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-isolation-{name}"))
 }
 
 fn rows(id: &str) -> String {

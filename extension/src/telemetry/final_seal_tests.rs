@@ -6,11 +6,8 @@ use super::delivery::{self, SealId};
 use super::identity::Slot;
 use crate::raw::Raw;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-final-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-final-{name}"))
 }
 
 fn place(root: &Path) {

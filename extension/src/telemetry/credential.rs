@@ -60,9 +60,7 @@ mod tests {
 
     #[test]
     fn persists_a_token_without_replacing_an_existing_one() {
-        let dir = std::env::temp_dir().join(format!("uksf-token-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("uksf-token-test");
         write(&dir, "first").unwrap();
         assert!(write(&dir, "second").is_err());
         assert_eq!(read(&dir).unwrap(), "first");

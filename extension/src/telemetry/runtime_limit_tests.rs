@@ -8,11 +8,8 @@ use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 use super::uploader::Uploader;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-limit-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp(name: &str) -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new(&format!("uksf-limit-{name}"))
 }
 
 fn slot(launch: &str) -> Slot {

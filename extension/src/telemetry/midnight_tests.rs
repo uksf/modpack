@@ -5,11 +5,8 @@ use std::time::Duration;
 
 use flate2::read::GzDecoder;
 
-fn temp() -> PathBuf {
-    let path = std::env::temp_dir().join(format!("uksf-midnight-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&path);
-    fs::create_dir_all(&path).unwrap();
-    path
+fn temp() -> crate::test_dir::TestDir {
+    crate::test_dir::TestDir::new("uksf-midnight")
 }
 
 fn chunk(year: u32, month: u32, day: u32, seconds: u32, millis: u32, id: &str) -> (String, String) {

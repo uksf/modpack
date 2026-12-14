@@ -16,6 +16,8 @@ mod raw;
 mod client_commands;
 mod commands;
 mod telemetry;
+#[cfg(test)]
+mod test_dir;
 mod config;
 mod delivery;
 mod file_export;

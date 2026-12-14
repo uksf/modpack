@@ -23,8 +23,7 @@ fn open_client(root: &std::path::Path) {
 
 #[test]
 fn client_open_survives_unreadable_host_folder() {
-    let root = std::env::temp_dir().join(format!("uksf-retain-host-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = crate::test_dir::TestDir::new("uksf-retain-host");
     let host = root.join("srv/dedi");
     fs::create_dir_all(&host).unwrap();
     super::super::layout::faults::deny(&root.join("srv"));
@@ -36,8 +35,7 @@ fn client_open_survives_unreadable_host_folder() {
 
 #[test]
 fn client_open_survives_run_removed_during_scan() {
-    let root = std::env::temp_dir().join(format!("uksf-retain-race-run-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = crate::test_dir::TestDir::new("uksf-retain-race-run");
     let run = root.join("old");
     fs::create_dir_all(run.join("1")).unwrap();
     super::super::layout::faults::vanish(&run);
@@ -50,8 +48,7 @@ fn client_open_survives_run_removed_during_scan() {
 #[test]
 fn client_open_survives_locked_old_open() {
     use std::os::windows::fs::OpenOptionsExt;
-    let root = std::env::temp_dir().join(format!("uksf-retain-locked-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = crate::test_dir::TestDir::new("uksf-retain-locked");
     let old = root.join("old/1/000001.open");
     fs::create_dir_all(old.parent().unwrap()).unwrap();
     fs::write(&old, b"old\n").unwrap();
@@ -63,8 +60,7 @@ fn client_open_survives_locked_old_open() {
 
 #[test]
 fn newest_file_controls_expiration_of_the_whole_producer() {
-    let root = std::env::temp_dir().join(format!("uksf-retain-newest-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = crate::test_dir::TestDir::new("uksf-retain-newest");
     let dir = root.join("run").join("1");
     fs::create_dir_all(&dir).unwrap();
     let old = dir.join("000001.seg.gz");
@@ -82,8 +78,7 @@ fn newest_file_controls_expiration_of_the_whole_producer() {
 
 #[test]
 fn disappearing_file_does_not_abort_cleanup() {
-    let root = std::env::temp_dir().join(format!("uksf-retain-race-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = crate::test_dir::TestDir::new("uksf-retain-race");
     let dir = root.join("run/1");
     fs::create_dir_all(&dir).unwrap();
     let vanished = dir.join("vanished.seg.gz");
@@ -98,8 +93,7 @@ fn disappearing_file_does_not_abort_cleanup() {
 
 #[test]
 fn trees_outside_the_client_layout_are_left_alone() {
-    let root = std::env::temp_dir().join(format!("uksf-retain-internal-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = crate::test_dir::TestDir::new("uksf-retain-internal");
     for name in ["v3/run1/1", "srv/dedi/launch/run1/1"] {
         let dir = root.join(name);
         fs::create_dir_all(&dir).unwrap();
@@ -119,8 +113,7 @@ fn trees_outside_the_client_layout_are_left_alone() {
 
 #[test]
 fn expired_empty_producer_is_removed() {
-    let root = std::env::temp_dir().join(format!("uksf-retain-empty-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = crate::test_dir::TestDir::new("uksf-retain-empty");
     let dir = root.join("run/1");
     fs::create_dir_all(&dir).unwrap();
     let now = SystemTime::now() + Duration::from_secs(4 * 86400);

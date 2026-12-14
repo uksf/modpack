@@ -8,8 +8,7 @@ use super::{adopt, release};
 #[test]
 fn releasing_a_host_slot_leaves_aged_launch_for_copy_owner() {
     for slot_name in ["dedi", "hc-0"] {
-        let root = std::env::temp_dir().join(format!("uksf-release-preserves-{}-{slot_name}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let root = crate::test_dir::TestDir::new(&format!("uksf-release-preserves-{slot_name}"));
         let place = Slot { server: "srv".into(), slot: slot_name.into(), launch: "old".into() };
         let segment = identity::producer_dir(&root, &place, "run", "3").join("000001.seg.gz");
         fs::create_dir_all(segment.parent().unwrap()).unwrap();
