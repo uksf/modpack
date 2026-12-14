@@ -5,7 +5,7 @@ lc_terminalValue = "before-capture";
 ["lc_terminal", {lc_terminalValue}, {}] call uksf_persistence_fnc_registerSerializer;
 
 lc_fnc_saveRecord = {
-    [[3000.5, 3000.5, 0], [], 0, "", [], 0, [], false, [], [], [false]]
+    [[3000.5, 3000.5, 0], ["", "", -1], 0, "", [], 0, [], false, [], [], [false]]
 };
 
 [] spawn {
