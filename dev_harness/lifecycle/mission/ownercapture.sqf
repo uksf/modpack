@@ -143,9 +143,9 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     };
 }];
 waitUntil {sleep 0.1; lc_ownerDone};
-if (lc_ownerCapture param [9, false]) then {call lc_fnc_ownerProfileReport};
 private _resumed = lc_ownerCaptureArgs call uksf_telemetry_fnc_captureStart;
 diag_log text format ["[LCOWNER] RESUMED %1 %2 %3", _role, _slot, _resumed];
+if (lc_ownerCapture param [9, false]) then {call lc_fnc_ownerProfileReport};
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 fps", _role, _slot, count lc_ownerFps];
 {diag_log text format ["[LCOWNER] FPS %1", str _x]} forEach lc_ownerFps;
 diag_log text format ["[LCOWNER] END %1 %2 %3 fps", _role, _slot, count lc_ownerFps];

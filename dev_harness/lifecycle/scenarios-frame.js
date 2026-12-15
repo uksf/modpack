@@ -24,8 +24,13 @@ module.exports = {
       for (const machine of machines) {
         const values = summarize(machine);
         run.check(`${machine.role} ${machine.slot} four complete frame modes`, machine.complete.fps?.ended && machine.complete.fps.expected === machine.complete.fps.actual && modes.every(mode => values[mode].samples > 0) && machine.restartErrors.length === 0, JSON.stringify({ values, complete: machine.complete.fps, restartErrors: machine.restartErrors }));
-        const drop = fpsDrop(values.off.meanFps, values.on.meanFps);
-        run.check(`${machine.role} ${machine.slot} capture-on mean FPS drop is at most 10%`, fpsWithinLimit(values.off.meanFps, values.on.meanFps), JSON.stringify({ off: values.off.meanFps, on: values.on.meanFps, drop }));
+        if (run.scenario.ownerCapture.frameProfile) {
+          const lines = fs.readFileSync(machine.file, 'latin1').match(/\[LCPROFILE\] [^\r\n]+/g) || [];
+          run.check(`${machine.role} ${machine.slot} sampler microbenchmarks ran`, ['fields', 'compare', 'stamp', 'own'].every(name => lines.some(line => new RegExp(` ${name} [1-9]\\d* `).test(line))), lines.join(' | ') || 'no profiling results');
+        } else {
+          const drop = fpsDrop(values.off.meanFps, values.on.meanFps);
+          run.check(`${machine.role} ${machine.slot} capture-on mean FPS drop is at most 10%`, fpsWithinLimit(values.off.meanFps, values.on.meanFps), JSON.stringify({ off: values.off.meanFps, on: values.on.meanFps, drop }));
+        }
       }
       await run.stop();
       const stopped = await run.waitForStop(300e3);
@@ -37,5 +42,5 @@ module.exports = {
 module.exports['frame-profile'] = {
   ...module.exports['frame-breakdown'],
   description: 'Measure cumulative sampler function time during alternating heavy capture modes',
-  scenario: { ...module.exports['frame-breakdown'].scenario, ownerCapture: { ...module.exports['frame-breakdown'].scenario.ownerCapture, frameProfile: true } },
+  scenario: { ...module.exports['frame-breakdown'].scenario, ownerCapture: { ...module.exports['frame-breakdown'].scenario.ownerCapture, seconds: 5, frameProfile: true } },
 };
