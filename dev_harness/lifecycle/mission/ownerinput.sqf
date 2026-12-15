@@ -1,3 +1,4 @@
+player allowDamage false;
 lc_inputStart = diag_tickTime;
 lc_inputHeading = getDir player;
 lc_inputPhases = [
