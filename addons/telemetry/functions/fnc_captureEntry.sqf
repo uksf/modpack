@@ -7,6 +7,7 @@
         Identity, seat and vehicle status are checked once a second while the entry lives.
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
+        Samples carry the frame's UTC stamp.
         Entry: unit, serial, previous sample time, compare key, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since.
     Parameter(s):
         0: Sampler entry <ARRAY>
@@ -41,9 +42,7 @@ if (_resting) then {
         _entry set [10, -1];
     };
 };
-PROFILE_START(stamp)
-private _stamp = call FUNC(captureStamp);
-PROFILE_STOP(stamp)
+private _stamp = GVAR(captureFrameStamp);
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
     [_entry, _stamp] call FUNC(captureFinal);
     _unit setVariable [QGVAR(captureSerial), -1];

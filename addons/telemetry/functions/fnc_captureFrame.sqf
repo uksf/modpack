@@ -4,7 +4,7 @@
         UKSF
     Description:
         Sample due owner-local entities and tracked projectile paths, and flush buffered rows every tenth of a second.
-        Each ring visits its due share of entries through captureRing.
+        Each ring visits its due share of entries through captureRing. Samples taken this frame share one UTC stamp.
     Parameter(s):
         None
     Return Value:
@@ -17,6 +17,9 @@ private _now = diag_tickTime;
 PROFILE_START(adopt)
 [_now] call FUNC(captureAdopt);
 PROFILE_STOP(adopt)
+PROFILE_START(stamp)
+GVAR(captureFrameStamp) = call FUNC(captureStamp);
+PROFILE_STOP(stamp)
 private _rings = GVAR(captureRings);
 private _deltaTime = diag_deltaTime;
 {
