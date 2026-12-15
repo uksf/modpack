@@ -25,6 +25,10 @@ private _man = _group createUnit ["B_Soldier_F", [14600, 16700, 0], [], 0, "NONE
 _man disableAI "ALL";
 _man allowDamage false;
 sleep 6;
+private _watchKey = _man getVariable ["uksf_telemetry_captureWatchKey", -1];
+private _watched = (uksf_telemetry_captureWatched getOrDefault [_watchKey, objNull]) isEqualTo _man;
+private _pending = !isNil {uksf_telemetry_capturePending get _watchKey};
+diag_log format ["[CAPTURESPEC] watch active %1 pending %2", _watched, _pending];
 private _aimBefore = _man weaponDirection currentWeapon _man;
 private _watch = _man getPos [80, (getDir _man) + 90];
 _man doWatch _watch;
@@ -54,6 +58,7 @@ _man setPosASL ((getPosASL _man) vectorAdd [3, 0, 0]);
 sleep 1;
 deleteVehicle _man;
 sleep 2;
+diag_log format ["[CAPTURESPEC] watch deleted %1 pending %2", isNil {uksf_telemetry_captureWatched get _watchKey}, isNil {uksf_telemetry_capturePending get _watchKey}];
 
 private _vehicle = "B_MRAP_01_gmg_F" createVehicle [14640, 16700, 0];
 private _rider = _group createUnit ["B_Soldier_F", [14640, 16712, 0], [], 0, "NONE"];
