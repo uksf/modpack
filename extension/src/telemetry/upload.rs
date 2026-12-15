@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::clock;
 use super::delivery::SealId;
-use super::uploader::Uploader;
+use super::uploader::{Tick, Uploader};
 
 const CLOCK_SAMPLES: u32 = 3;
 const CLOCK_EVERY: Duration = Duration::from_secs(600);
@@ -180,15 +180,18 @@ fn run() {
             continue;
         }
         let generation = super::wake::generation();
-        if super::upload_pace::service(&mut uploader, &mut pace, now, generation).is_none() {
-            let clock_at = (burst_left > 0 && !uploader.config.base_url.is_empty()).then_some(clock_not_before);
+        let clock_at = (burst_left > 0 && !uploader.config.base_url.is_empty()).then_some(clock_not_before);
+        let Some(tick) = super::upload_pace::service(&mut uploader, &mut pace, now, generation) else {
             park(&pace, uploader.next_retry(), clock_at);
             continue;
-        }
+        };
         if super::wake::generation() != generation {
             pace.missed(now);
         }
         publish(&uploader);
+        if let Tick::Waiting(until) = tick {
+            park(&pace, Some(until), clock_at);
+        }
     }
 }
 
