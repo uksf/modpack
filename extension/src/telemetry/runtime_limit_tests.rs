@@ -65,7 +65,7 @@ fn a_persistent_seal_fault_counts_outstanding_rows_and_stops() {
     settle();
     let root = temp("seal-fault");
     place(&root, "hc-31");
-    let opened = super::telemetry_open(crate::raw::Raw("run-seal".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::open_ready("run-seal", "server");
     assert_eq!(opened, "ok", "{opened}");
     let dir = identity::producer_dir(&root, &Slot { server: "srv".into(), slot: "hc-31".into(), launch: "launch-a".into() }, "run-seal", "1");
     fs::write(dir.join("seg.hwm"), "nope").unwrap();
@@ -84,36 +84,6 @@ fn a_persistent_seal_fault_counts_outstanding_rows_and_stops() {
     clear_place();
     assert_eq!(field(&status, 0), "error", "seal kept waiting: {status}");
     assert_eq!(field(&status, 5), "2", "outstanding rows were not counted: {status}");
-}
-
-#[test]
-fn a_timed_out_opener_stays_busy() {
-    let _runtime = super::runtime_lock();
-    settle();
-    let root = temp("open-timeout");
-    let place_slot = Slot { server: "srv".into(), slot: "hc-32".into(), launch: "launch-a".into() };
-    let slot_dir = identity::slot_dir(&root, &place_slot);
-    fs::create_dir_all(&slot_dir).unwrap();
-    fs::write(slot_dir.join("hold-recovery"), b"hold").unwrap();
-    place(&root, "hc-32");
-    let (first_tx, first_rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let result = super::telemetry_open(crate::raw::Raw("run-hold".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
-        let _ = first_tx.send(result);
-    });
-    std::thread::sleep(Duration::from_millis(400));
-    let (second_tx, second_rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let result = super::telemetry_open(crate::raw::Raw("run-hold".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
-        let _ = second_tx.send(result);
-    });
-    let second = second_rx.recv_timeout(Duration::from_secs(1));
-    let _ = fs::remove_file(slot_dir.join("hold-recovery"));
-    let first = first_rx.recv_timeout(Duration::from_secs(2));
-    settle();
-    clear_place();
-    assert_eq!(first.as_ref().ok(), Some(&"error: timeout".to_string()), "recovery hold did not time out the opener: {first:?}");
-    assert_eq!(second.as_ref().ok(), Some(&"error: busy".to_string()), "timed-out opener was not registered: {second:?}");
 }
 
 #[test]
@@ -218,7 +188,7 @@ fn an_exhausted_producer_warns_once_with_its_limit() {
     settle();
     let root = temp("limit");
     place(&root, "hc-33");
-    let opened = super::telemetry_open(crate::raw::Raw("run-limit".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::open_ready("run-limit", "server");
     assert_eq!(opened, "ok", "{opened} {}", super::telemetry_status());
     let dir = identity::producer_dir(&root, &Slot { server: "srv".into(), slot: "hc-33".into(), launch: "launch-a".into() }, "run-limit", "1");
     fs::write(dir.join("seg.hwm"), "999999").unwrap();

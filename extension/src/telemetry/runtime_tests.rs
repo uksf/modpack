@@ -152,9 +152,9 @@ fn a_new_run_is_busy_until_the_previous_writer_finishes() {
         std::env::set_var("UKSF_TELEMETRY_SLOT", "hc-11");
         std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
     }
-    let opened = super::telemetry_open(crate::raw::Raw("run-a".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::open_ready("run-a", "server");
     assert_eq!(opened, "ok", "{opened}");
-    let second = super::telemetry_open(crate::raw::Raw("run-b".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let second = super::open_ready("run-b", "server");
     assert!(second.starts_with("error: busy"), "new run started during seal: {second}");
     let mut status = String::new();
     for _ in 0..80 {
@@ -178,7 +178,7 @@ fn a_writer_error_keeps_the_slot_lock() {
         std::env::set_var("UKSF_TELEMETRY_SLOT", "hc-12");
         std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
     }
-    let opened = super::telemetry_open(crate::raw::Raw("run1".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::open_ready("run1", "server");
     assert_eq!(opened, "ok", "{opened}");
     let pushed = super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("row")));
     assert_eq!(pushed, "0", "{pushed}");
@@ -217,10 +217,16 @@ fn a_live_writer_keeps_its_token() {
         std::env::set_var("UKSF_TELEMETRY_SLOT", "client");
         std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
     }
-    let opened = super::telemetry_open(crate::raw::Raw("run1".into()), super::producer_id::ProducerId(1), crate::raw::Raw("client".into()));
+    let opened = super::open_ready("run1", "client");
     assert_eq!(opened, "ok", "{opened}");
     let stored = super::telemetry_token(crate::raw::Raw("secret-token".into()));
-    assert_eq!(stored, "ok", "{stored}");
+    assert_eq!(stored, "pending", "{stored}");
+    for _ in 0..200 {
+        if super::telemetry_status().ends_with(",\"stored\"]") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let place = Slot { server: "srv".into(), slot: "client".into(), launch: "launch-a".into() };
     let token = identity::producer_dir(&root, &place, "run1", "1").join("upload.token");
     assert!(token.exists(), "token was not written");

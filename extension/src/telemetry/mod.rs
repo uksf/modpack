@@ -47,6 +47,7 @@ pub use token::{telemetry_issue_token, telemetry_token_result};
 #[cfg(test)] #[path = "publication_tests.rs"] mod publication_tests;
 #[cfg(test)] #[path = "isolation_tests.rs"] mod isolation_tests;
 #[cfg(test)] #[path = "acknowledgement_tests.rs"] mod acknowledgement_tests;
+#[cfg(test)] #[path = "admission_tests.rs"] mod admission_tests;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -62,7 +63,7 @@ const CHANNEL_CAP: usize = 256;
 mod runtime_test;
 
 #[cfg(test)]
-pub(crate) use runtime_test::runtime_lock;
+pub(crate) use runtime_test::{open_ready, runtime_lock};
 
 enum Msg {
     Batch { stamp: String, rows: String },
@@ -79,6 +80,7 @@ struct Shared {
     state: Mutex<String>,
     sha: Mutex<String>,
     final_seal: Mutex<Option<delivery::SealId>>,
+    token: Mutex<&'static str>,
 }
 
 impl Shared {
@@ -93,6 +95,7 @@ impl Shared {
             state: Mutex::new("idle".to_string()),
             sha: Mutex::new(String::new()),
             final_seal: Mutex::new(None),
+            token: Mutex::new("none"),
         }
     }
 
@@ -102,6 +105,17 @@ impl Shared {
 
     fn state(&self) -> String {
         self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    fn request_seal(&self) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        match state.as_str() {
+            "open" => *state = "sealing".to_string(),
+            "starting" => {}
+            other => return Err(other.to_string()),
+        }
+        self.seal.store(true, Ordering::Relaxed);
+        Ok(())
     }
 }
 
@@ -157,24 +171,46 @@ pub fn telemetry_seal() -> String {
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();
     };
-    if runtime.shared.state() != "open" {
-        return format!("error: {}", runtime.shared.state());
+    match runtime.shared.request_seal() {
+        Ok(()) => "ok".to_string(),
+        Err(state) => format!("error: {state}"),
     }
-    runtime.shared.set_state("sealing");
-    runtime.shared.seal.store(true, Ordering::Relaxed);
-    "ok".to_string()
 }
 
 pub fn telemetry_token(token: Raw) -> String {
     let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(runtime) = guard.as_ref() else { return "error: not open".to_string() };
+    let state = runtime.shared.state();
+    if state == "starting" || state == "error" {
+        return format!("error: {state}");
+    }
     let trimmed = token.0.trim();
     let value = trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed).replace("\"\"", "\"");
-    if credential::read(&runtime.dir).ok().as_deref() != Some(value.as_str()) && credential::write(&runtime.dir, &value).is_err() {
-        return "error: token persistence".to_string();
+    if value.is_empty() {
+        return "error: empty token".to_string();
     }
-    upload::set_token(&token.0);
-    "ok".to_string()
+    {
+        let mut token_state = runtime.shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if *token_state == "pending" {
+            return "pending".to_string();
+        }
+        *token_state = "pending";
+    }
+    let (id, dir, shared) = (runtime.id, runtime.dir.clone(), Arc::clone(&runtime.shared));
+    drop(guard);
+    std::thread::spawn(move || store_token(id, &dir, &value, &shared));
+    "pending".to_string()
+}
+
+fn store_token(id: u64, dir: &std::path::Path, value: &str, shared: &Shared) {
+    #[cfg(test)]
+    credential::hold(dir);
+    let stored = credential::read(dir).ok().as_deref() == Some(value)
+        || credential::write(dir, value).inspect_err(|error| log::error!("telemetry token persistence failed for {}: {error}", dir.display())).is_ok();
+    if stored && RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().is_some_and(|runtime| runtime.id == id) {
+        upload::set_token(value);
+    }
+    *shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = if stored { "stored" } else { "failed" };
 }
 
 pub fn telemetry_flush(_remaining_ms: Raw) -> String {
@@ -182,10 +218,7 @@ pub fn telemetry_flush(_remaining_ms: Raw) -> String {
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();
     };
-    if runtime.shared.state() == "open" {
-        runtime.shared.set_state("sealing");
-        runtime.shared.seal.store(true, Ordering::Relaxed);
-    }
+    let _ = runtime.shared.request_seal();
     delivery::receipt_for(runtime.id)
 }
 
@@ -203,6 +236,7 @@ pub fn telemetry_status() -> String {
         rows: shared.rows.load(Ordering::Relaxed),
         dropped: shared.dropped.load(Ordering::Relaxed),
         final_seal: shared.final_seal.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone(),
+        token: *shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
     };
     drop(guard);
     upload::format_status(&writer, &warn::status_field())

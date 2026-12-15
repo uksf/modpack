@@ -120,25 +120,34 @@ pub fn tree_bytes(dir: &Path) -> io::Result<u64> {
     let mut total = 0_u64;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(path) = stack.pop() {
-        let entries = super::layout::read_dir(&path).map_err(inventory)?;
+        let entries = match super::layout::read_dir(&path) {
+            Ok(entries) => entries,
+            Err(error) => {
+                super::layout::skipped(&path, &error);
+                continue;
+            }
+        };
         for entry in entries {
             let entry = match entry {
                 Ok(entry) => entry,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(inventory(error)),
+                Err(error) => {
+                    super::layout::skipped(&path, &error);
+                    continue;
+                }
             };
             let kind = match entry.file_type() {
                 Ok(kind) => kind,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(inventory(error)),
+                Err(error) => {
+                    super::layout::skipped(&entry.path(), &error);
+                    continue;
+                }
             };
             if kind.is_dir() {
                 stack.push(entry.path());
             } else if kind.is_file() {
                 match entry.metadata() {
                     Ok(meta) => total = total.saturating_add(meta.len()),
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(inventory(error)),
+                    Err(error) => super::layout::skipped(&entry.path(), &error),
                 }
             }
         }

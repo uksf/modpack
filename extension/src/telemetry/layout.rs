@@ -48,9 +48,17 @@ pub fn read_dir(path: &Path) -> io::Result<fs::ReadDir> {
 }
 
 pub fn skipped(path: &Path, error: &io::Error) {
-    if error.kind() != io::ErrorKind::NotFound {
-        log::warn!("telemetry spool skipped {}: {error}", path.display());
+    static LOGGED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    if error.kind() == io::ErrorKind::NotFound {
+        return;
     }
+    let mut logged = LOGGED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if logged.iter().any(|seen| seen == path) {
+        return;
+    }
+    logged.push(path.to_path_buf());
+    drop(logged);
+    log::warn!("telemetry spool skipped {}: {error}", path.display());
 }
 
 fn directory(entry: io::Result<fs::DirEntry>, parent: &Path) -> Option<PathBuf> {

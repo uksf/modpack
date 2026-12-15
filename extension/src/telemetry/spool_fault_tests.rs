@@ -167,7 +167,7 @@ fn an_inventory_error_does_not_drop_the_batch() {
 #[test]
 fn a_losing_open_starts_no_maintenance() {
     if let Ok(dir) = std::env::var("UKSF_LOSING_OPEN") {
-        let result = super::telemetry_open(crate::raw::Raw("run1".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+        let result = super::open_ready("run1", "server");
         let started = super::owner::maintenance_started();
         let _ = fs::write(std::path::Path::new(&dir).join("result"), format!("{result}\n{started}"));
         std::process::exit(0);
@@ -182,7 +182,7 @@ fn a_losing_open_starts_no_maintenance() {
         std::env::set_var("UKSF_TELEMETRY_SLOT", "dedi");
         std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
     }
-    let opened = super::telemetry_open(crate::raw::Raw("run1".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::open_ready("run1", "server");
     assert_eq!(opened, "ok", "{opened}");
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .arg("a_losing_open_starts_no_maintenance")

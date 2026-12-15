@@ -84,7 +84,7 @@ fn a_segment_open_failure_counts_accepted_rows_and_stops() {
     let _runtime = super::runtime_lock();
     let root = temp("open-fail");
     place(&root, "hc-51");
-    let opened = super::telemetry_open(crate::raw::Raw("run-refusal".into()), super::producer_id::ProducerId(1), crate::raw::Raw("server".into()));
+    let opened = super::open_ready("run-refusal", "server");
     assert_eq!(opened, "ok", "{opened}");
     let dir = identity::producer_dir(&root, &slot("hc-51"), "run-refusal", "1");
     if !block_new_files(&dir) {
@@ -117,8 +117,8 @@ fn a_segment_open_failure_counts_accepted_rows_and_stops() {
 #[test]
 fn a_refused_marker_batch_counts_rows_not_markers() {
     let root = temp("markers");
-    let mut session = open(&root, "hc-f5m");
-    let dir = identity::producer_dir(&root, &slot("hc-f5m"), "run1", "1");
+    let mut session = open(&root, "hc-markers");
+    let dir = identity::producer_dir(&root, &slot("hc-markers"), "run1", "1");
     fs::write(dir.join("seg.hwm"), "nope").unwrap();
     let valid = rows("kept");
     let batch = format!("[[\"#\",1,2],[],{}]", &valid[1..valid.len() - 1]);
@@ -131,12 +131,12 @@ fn a_refused_marker_batch_counts_rows_not_markers() {
 #[test]
 fn an_exhaustion_warning_reaches_the_rpt_once_and_is_drained() {
     let _runtime = super::runtime_lock();
-    super::warn::once("f5-drain", "2", 64);
+    super::warn::once("run-drain", "2", 64);
     let first = super::warn::status_field();
     let second = super::warn::status_field();
-    super::warn::once("f5-drain", "2", 64);
+    super::warn::once("run-drain", "2", 64);
     let third = super::warn::status_field();
-    assert_eq!(first, "segment limit run=f5-drain producer=2 limit=64");
+    assert_eq!(first, "segment limit run=run-drain producer=2 limit=64");
     assert_eq!(second, "");
     assert_eq!(third, "");
 }

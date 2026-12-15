@@ -2,7 +2,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::disk;
 use super::identity;
 use super::layout::faults;
 use super::spool::{Limits, Session};
@@ -92,24 +91,39 @@ fn a_vanishing_run_or_producer_does_not_stop_a_healthy_upload() {
     assert!(!healthy.exists());
 }
 
-#[test]
-fn an_unreadable_client_producer_blocks_admission_but_not_healthy_receipts() {
-    let root = temp("denied");
-    let healthy = plant(&root, "run1", "7", b"healthy");
-    let denied = root.join("run1").join("5");
-    fs::create_dir_all(&denied).unwrap();
-    faults::deny(&denied);
+fn unreadable_folder_does_not_block_capture(denied: &Path, root: &Path) {
+    let healthy = plant(root, "run1", "7", b"healthy");
+    fs::create_dir_all(root.join("run2").join("3")).unwrap();
+    fs::write(root.join("run2").join("3").join("kept.bin"), [1_u8; 4000]).unwrap();
+    fs::create_dir_all(denied).unwrap();
+    faults::deny(denied);
     let (port, handle) = accept(1);
-    let mut uploader = client_uploader(&root, port);
+    let mut uploader = client_uploader(root, port);
     uploader.tick(Instant::now());
     let urls = handle.join().unwrap();
-    let mut session = client_session(&root);
-    let pushed = session.push("[1,2,3,4]", &rows("unknown"));
-    faults::allow(&denied);
+    let limits = |disk_cap| Limits { block_age: Duration::ZERO, disk_cap, ..Limits::for_role("client") };
+    let mut session = Session::open(root, &identity::for_role("client").unwrap(), "current", "9", "client", limits(4000 + 1000)).unwrap();
+    let pushed = session.push("[1,2,3,4]", &rows("kept"));
+    let done = session.seal();
+    faults::allow(denied);
     assert_eq!(urls, ["/telemetry/runs/run1/producers/7/segments/1"]);
-    assert_eq!(uploader.acknowledged(), 1);
     assert!(!healthy.exists());
-    assert!(pushed.as_ref().is_err_and(disk::is_inventory), "unknown bytes were treated as free capacity: {pushed:?}");
-    assert_eq!(session.dropped(), 0);
-    assert!(!root.join("current/9/000001.open").exists());
+    assert!(pushed.is_ok(), "an unreadable folder blocked capture: {pushed:?}");
+    let done = done.unwrap();
+    assert_eq!((done.segments, done.dropped), (1, 0), "readable bytes were not counted or capture was refused");
+    let mut over = Session::open(root, &identity::for_role("client").unwrap(), "later", "9", "client", limits(4000)).unwrap();
+    over.push("[1,2,3,4]", &rows("over")).unwrap();
+    assert_eq!(over.dropped(), 1, "readable bytes were not counted toward the cap");
+}
+
+#[test]
+fn an_unreadable_client_producer_is_skipped_and_readable_bytes_count() {
+    let root = temp("denied-producer");
+    unreadable_folder_does_not_block_capture(&root.join("run1").join("5"), &root);
+}
+
+#[test]
+fn an_unreadable_client_run_is_skipped_and_readable_bytes_count() {
+    let root = temp("denied-run");
+    unreadable_folder_does_not_block_capture(&root.join("run0"), &root);
 }

@@ -43,3 +43,36 @@ fn a_partial_write_keeps_the_complete_row_and_charges_the_torn_tail() {
     assert!(text.contains("row-kept"), "complete row was truncated: {text}");
     assert!(!text.contains("row-lost"), "{text}");
 }
+
+#[test]
+fn rows_left_by_a_partial_write_keep_their_timestamp_in_the_next_segment() {
+    let root = temp("rotate");
+    let place = slot("hc-rotate");
+    let limits = Limits { max_bytes: 4 * 1024 * 1024, max_age: Duration::ZERO, block_age: Duration::from_secs(3600), sync_age: Duration::from_secs(3600), disk_cap: HOST_CAP };
+    let mut session = Session::open(&root, &place, "run1", "1", "server", limits).unwrap();
+    let dir = identity::producer_dir(&root, &place, "run1", "1");
+    session.push("[1,2,3,4]", &format!("[{},{}]", row("row-kept"), row("row-tail"))).unwrap();
+    fs::write(dir.join("body-fault"), b"after-row").unwrap();
+    super::spool::fail_next_body_write();
+    let cut = session.cut();
+    session.poll(Instant::now()).unwrap();
+    let done = session.seal().unwrap();
+    let mut segments: Vec<PathBuf> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.to_string_lossy().ends_with(".seg.gz")).collect();
+    segments.sort();
+    let texts: Vec<String> = segments.iter().map(|path| String::from_utf8(disk::gunzip(&fs::read(path).unwrap()).unwrap()).unwrap()).collect();
+    assert!(cut.is_err(), "the injected write fault did not fire");
+    assert_eq!((done.dropped, done.rows), (0, 2), "{texts:?}");
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    for text in &texts {
+        let mut stamped = false;
+        for line in text.lines() {
+            match line.as_bytes().first() {
+                Some(b'H') => stamped = false,
+                Some(b'S') => stamped = line.starts_with("S\t1\t2\t3\t4"),
+                Some(b'R') => assert!(stamped, "row without its timestamp in segment: {text}"),
+                _ => {}
+            }
+        }
+    }
+    assert!(texts[0].contains("row-kept") && texts[1].contains("row-tail"), "{texts:?}");
+}

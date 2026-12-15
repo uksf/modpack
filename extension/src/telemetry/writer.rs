@@ -11,11 +11,15 @@ pub(super) struct Start {
     pub producer: String,
     pub role: String,
     pub runtime_id: u64,
+    pub lock: Option<lock::SlotLock>,
 }
 
-pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, ready: Sender<Result<(), String>>) {
-    let Start { root, slot, run, producer, role, runtime_id } = start;
+pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) {
+    let Start { root, slot, run, producer, role, runtime_id, lock } = start;
     let dir = identity::producer_dir(&root, &slot, &run, &producer);
+    if let Some(lock) = lock {
+        owner::adopt(identity::slot_dir(&root, &slot), lock);
+    }
     let _active = owner::Active::hold(&dir);
     owner::stop_uploads();
     let opened = spool::Session::open(&root, &slot, &run, &producer, &role, spool::Limits::for_role(&role));
@@ -28,15 +32,14 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>, 
             session
         }
         Err(error) => {
+            log::error!("telemetry open failed: {error}");
             shared.set_state("error");
-            let _ = ready.send(Err(error.to_string()));
             return;
         }
     };
     upload::bind_owner(&root, &slot, &role);
     delivery::bind_runtime(runtime_id, &run, &producer);
     shared.set_state("open");
-    let _ = ready.send(Ok(()));
     let mut applied = 0_u64;
     let mut seal_faults = 0_u8;
     loop {

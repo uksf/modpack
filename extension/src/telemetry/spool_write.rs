@@ -69,7 +69,11 @@ pub(super) fn keep_complete_prefix(file: &mut std::fs::File, boundary: u64, buf:
     *rows += kept_rows;
     *segment_rows += kept_rows;
     *pending -= kept_rows;
+    let stamp = buf[..keep].split_inclusive(|byte| *byte == b'\n').rev().find(|line| line.first() == Some(&b'S')).map(<[u8]>::to_vec);
     buf.drain(..keep);
+    if let Some(stamp) = stamp.filter(|_| buf.first().is_some_and(|byte| *byte != b'S')) {
+        buf.splice(..0, stamp);
+    }
 }
 
 #[cfg(test)]
