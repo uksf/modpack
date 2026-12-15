@@ -100,6 +100,7 @@ if (lc_vehicles) then {
     }] call CBA_fnc_waitUntilAndExecute;
 };
 
+diag_log format ["[LC] samplerEnabled %1", missionNamespace getVariable ["lc_samplerRing", false]];
 if (missionNamespace getVariable ["lc_samplerRing", false]) then {
     call compile preprocessFileLineNumbers "samplerRing.sqf";
 };
