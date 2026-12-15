@@ -8,7 +8,8 @@
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
         Samples carry the frame's UTC stamp.
-        Entry: unit, serial, previous sample time, compare key, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since.
+        A pose that moved at least 0.35 mm since the previous visit differs in its four-decimal compare key, so it is written without building the key; the written fields stand in for the key until a later visit needs it.
+        Entry: unit, serial, previous sample time, compare key or written fields, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, previous visit position.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>
@@ -61,13 +62,22 @@ if (!_resting && {_now >= _identityDue}) then {
 private _changed = false;
 if (_mounted) then {
     PROFILE_START(mounted)
+    _entry set [11, []];
     _changed = [_entry, _now, _stamp] call FUNC(captureMounted);
     PROFILE_STOP(mounted)
 } else {
     private _late = parseNumber (_previous >= 0 && {_now - _previous > 1.5 * _interval});
     private _fields = [_unit, _late] call PROFILED(captureFields);
     PROFILE_START(compare)
-    private _compare = [_fields, _man] call FUNC(captureCompare);
+    private _position = _fields select [1, 3];
+    private _last = _entry select 11;
+    private _compare = _fields;
+    if (_last isEqualTo [] || {(_position vectorDistance _last) < 0.00035}) then {
+        private _written = _entry select 3;
+        if (_written isEqualType []) then {_entry set [3, [_written, _man] call FUNC(captureCompare)]};
+        _compare = [_fields, _man] call FUNC(captureCompare);
+    };
+    _entry set [11, _position];
     PROFILE_STOP(compare)
     PROFILE_START(sample)
     _changed = [_entry, _fields, _now, _stamp, _compare, 0] call PROFILED(captureSample);
