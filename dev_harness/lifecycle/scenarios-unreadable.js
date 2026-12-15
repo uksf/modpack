@@ -16,6 +16,7 @@ module.exports = {
       run.check('server exits after drain', await run.waitForStop(300e3), 'server or HC still running after drain');
       const seals = client.lines(/seal done producer/);
       run.check('client capture seals with a receipt', seals.some(line => /status sealed done/.test(line)), seals.join(' | ') || 'no client seal');
+      ctx.unreadableHandle.remove();
       const producers = stored ? readRunSegments(run, ctx, stored[1]) : [];
       const producer = stored && producers.find(item => item.producerId === stored[2]);
       run.check('client produced a sealed segment', !!producer && producer.segments.length > 0, producer ? producer.segments.join(',') : 'client producer missing');

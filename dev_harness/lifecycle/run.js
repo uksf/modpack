@@ -135,6 +135,7 @@ function parseArgs(argv) {
         if (def.scenario.unreadableRun) {
           unreadable = require('./lib/unreadable').unreadableRun();
           ctx.unreadableRun = unreadable.folder;
+          ctx.unreadableHandle = unreadable;
           log(`unreadable client run ${unreadable.folder}`);
         }
         ctx.serverRecord = db('insert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
@@ -164,6 +165,7 @@ function parseArgs(argv) {
         } finally {
           if (unreadable) unreadable.remove();
           delete ctx.unreadableRun;
+          delete ctx.unreadableHandle;
         }
         removeRunProfiles(ctx.vars.SERVER_PATH_PROFILES, ctx.serverName);
         if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id });

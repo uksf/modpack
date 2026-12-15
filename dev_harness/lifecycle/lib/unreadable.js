@@ -17,11 +17,14 @@ function unreadableRun() {
     fs.rmSync(folder, { recursive: true, force: true });
     throw error;
   }
+  let removed = false;
   return {
     folder,
     remove() {
+      if (removed) return;
       execFileSync('icacls', [folder, '/remove:d', account], { encoding: 'utf8' });
       fs.rmSync(folder, { recursive: true, force: true });
+      removed = true;
     },
   };
 }
