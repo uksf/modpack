@@ -71,4 +71,4 @@ if (!alive _unit) exitWith {};
 GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast), 0]) + 1;
 _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
 private _now = diag_tickTime;
-((GVAR(captureRings) select parseNumber _man) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1];
+((GVAR(captureRings) select parseNumber _man) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, []];
