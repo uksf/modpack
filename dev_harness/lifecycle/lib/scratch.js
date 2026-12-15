@@ -3,6 +3,7 @@ const { execFileSync } = require('child_process');
 
 const JUNCTION = ['Addons', 'AoW', 'Argo', 'Contact', 'Curator', 'Dll', 'Dta', 'Enoch', 'Expansion', 'Heli', 'Jets', 'Kart', 'Keys', 'Mark', 'Orange', 'Tacops', 'Tank', '_CommonRedist'];
 const COPY = ['arma3server_x64.exe', 'OpenAL32.dll', 'steam_api.dll', 'steam_api64.dll', 'steam_appid.txt', 'steamclient.dll', 'steamclient64.dll', 'msvcr100.dll', 'tier0_s.dll', 'tier0_s64.dll', 'vstdlib_s.dll', 'vstdlib_s64.dll'];
+const FIXED_SERVER = process.env.UKSF_LIFECYCLE_SERVER || path.join(os.homedir(), '.local', 'state', 'uksf-lifecycle-harness', 'server');
 
 function refuse(target) {
   const resolved = path.resolve(target);
@@ -17,19 +18,31 @@ function link(source, target) {
   execFileSync('cmd', ['/c', 'mklink', '/J', target, source], { stdio: 'ignore' });
 }
 
+function relink(source, target) {
+  refuse(target);
+  let existing = null;
+  try { existing = fs.lstatSync(target); } catch {}
+  if (existing && !existing.isSymbolicLink()) throw new Error(`refusing to replace ${target}: it is not a junction`);
+  if (existing) fs.unlinkSync(target);
+  fs.symlinkSync(source, target, 'junction');
+}
+
 function stage(sourceServer, perfFile, templatePbo, root) {
   const ROOT = root || fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));
-  const server = path.join(ROOT, 'server');
+  const server = FIXED_SERVER;
   const missions = path.join(server, 'MPMissions');
   refuse(ROOT);
+  refuse(server);
   fs.mkdirSync(missions, { recursive: true });
   fs.mkdirSync(path.join(ROOT, 'profiles'), { recursive: true });
   fs.mkdirSync(path.join(ROOT, 'configs'), { recursive: true });
+  fs.mkdirSync(path.join(ROOT, 'uksf_telemetry'), { recursive: true });
   fs.mkdirSync(path.join(server, 'userconfig'), { recursive: true });
   for (const name of JUNCTION) {
     const source = path.join(sourceServer, name);
     if (fs.existsSync(source)) link(source, path.join(server, name));
   }
+  relink(path.join(ROOT, 'uksf_telemetry'), path.join(server, 'uksf_telemetry'));
   for (const name of COPY) {
     const source = path.join(sourceServer, name);
     const target = path.join(server, name);
@@ -42,15 +55,23 @@ function stage(sourceServer, perfFile, templatePbo, root) {
   if (perfFile && fs.existsSync(perfFile) && !fs.existsSync(perf)) fs.copyFileSync(perfFile, perf);
   if (!fs.existsSync(perf)) fs.writeFileSync(perf, 'MaxMsgSend=128;\n');
   const template = path.join(missions, 'UKSFTemplate.VR.pbo');
-  if (!fs.existsSync(template)) fs.copyFileSync(templatePbo, template);
+  if (fs.existsSync(templatePbo)) fs.copyFileSync(templatePbo, template);
   return {
     root: ROOT,
     server,
     missions,
+    missionsBefore: fs.readdirSync(missions),
     profiles: path.join(ROOT, 'profiles'),
     configs: path.join(ROOT, 'configs'),
     perf,
   };
+}
+
+function clearMissions(paths) {
+  if (!paths) return;
+  for (const name of fs.readdirSync(paths.missions)) {
+    if (!paths.missionsBefore.includes(name)) fs.rmSync(path.join(paths.missions, name), { recursive: true, force: true });
+  }
 }
 
 function apiEnv(paths) {
@@ -65,4 +86,4 @@ function apiEnv(paths) {
   };
 }
 
-module.exports = { stage, apiEnv, refuse };
+module.exports = { stage, clearMissions, apiEnv, refuse };

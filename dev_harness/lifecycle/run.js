@@ -88,6 +88,8 @@ function parseArgs(argv) {
   const results = [];
   const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));
   let activeRun = null;
+  let paths = null;
+  const { stage, clearMissions, apiEnv } = require('./lib/scratch');
   const interrupt = () => {
     try {
       ctx.api?.stop();
@@ -95,6 +97,7 @@ function parseArgs(argv) {
       const owned = [...(activeRun?.ownProcesses() || []), ...armaProcesses().filter(process => process.commandLine.split(/\s+/).some(arg => arg === `-lcRun=${ctx.runToken}` || arg === `-uksfTelemetryLaunch=${ctx.runToken}`))];
       for (const process of owned) if (!killIdentity(process)) log(`interrupt cleanup refused changed identity ${process.pid}`);
       require('./lib/private-mongo').stopMongo(mongo);
+      clearMissions(paths);
       fs.rmSync(scratchRoot, { recursive: true, force: true });
     } catch (error) { console.error(`interrupt cleanup failed: ${error.message}`); }
     dismisser.kill();
@@ -105,8 +108,7 @@ function parseArgs(argv) {
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', interrupt);
   try {
-    const { stage, apiEnv } = require('./lib/scratch');
-    const paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'), scratchRoot);
+    paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'), scratchRoot);
     Object.assign(vars, { SERVER_PATH_DEV: paths.server, SERVER_PATH_PROFILES: paths.profiles, SERVER_PATH_CONFIGS: paths.configs, SERVER_PATH_PERF: paths.perf, MISSIONS_PATH: paths.missions });
     mongo = await require('./lib/private-mongo').startMongo();
     isolated = true;
@@ -184,6 +186,7 @@ function parseArgs(argv) {
     try {
       require('./lib/private-mongo').stopMongo(mongo);
     } finally {
+      clearMissions(paths);
       fs.rmSync(scratchRoot, { recursive: true, force: true });
       dismisser.kill();
       ctx.focusGuard.stop();
