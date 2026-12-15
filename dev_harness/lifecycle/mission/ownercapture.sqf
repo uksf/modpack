@@ -94,7 +94,7 @@ lc_ownerRole = _role;
 lc_ownerSlot = _slot;
 lc_ownerStage = 0;
 lc_ownerPairs = lc_ownerCapture select 5;
-lc_ownerStages = if (lc_ownerPairs > 0) then {lc_ownerPairs * 2} else {3};
+lc_ownerStages = if (lc_ownerCapture param [8, false]) then {13} else {if (lc_ownerPairs > 0) then {lc_ownerPairs * 2} else {3}};
 lc_ownerTruthLocal = (missionNamespace getVariable ["lc_ownerTruth", []]) select {local (_x select 1)};
 if (hasInterface && {lc_ownerCapture select 7}) then {lc_ownerTruthLocal pushBack ["player", player]};
 lc_fnc_ownerWindow = {
@@ -108,6 +108,7 @@ lc_fnc_ownerWindow = {
     };
     diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4 %5", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now, _stamp];
 };
+if (lc_ownerCapture param [8, false]) then {call compile preprocessFileLineNumbers "ownermodes.sqf"};
 lc_ownerDone = false;
 if (hasInterface && {lc_ownerCapture select 7}) then {call compile preprocessFileLineNumbers "ownerinput.sqf"};
 lc_ownerWindowStart = diag_tickTime;
@@ -118,7 +119,11 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         lc_ownerStage = lc_ownerStage + 1;
         lc_ownerWindowStart = _now;
         if (lc_ownerStage < lc_ownerStages) then {
-            lc_ownerWindow = if (lc_ownerPairs > 0) then {if (lc_ownerStage mod 2 == 0) then {format ["off%1", 1 + floor (lc_ownerStage / 2)]} else {format ["on%1", 1 + floor (lc_ownerStage / 2)]}} else {["off1", "on", "off2"] select lc_ownerStage};
+            lc_ownerWindow = if (lc_ownerCapture param [8, false]) then {
+                if (lc_ownerStage mod 2 == 0) then {"off"} else {["event", "sampler", "on"] select ((floor (lc_ownerStage / 2)) mod 3)}
+            } else {
+                if (lc_ownerPairs > 0) then {if (lc_ownerStage mod 2 == 0) then {format ["off%1", 1 + floor (lc_ownerStage / 2)]} else {format ["on%1", 1 + floor (lc_ownerStage / 2)]}} else {["off1", "on", "off2"] select lc_ownerStage}
+            };
         };
         [_now] call lc_fnc_ownerWindow;
     };
@@ -131,7 +136,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         _x params ["_kind", "_unit"];
         lc_ownerTruthRows pushBack [_stamp, _kind, netId _unit, (getPosASL _unit) apply {_x toFixed 4}, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage, if (lc_ownerCapture select 7) then {_unit distance2D (missionNamespace getVariable ["lc_ownerPlayer", _unit])} else {-1}];
     } forEach lc_ownerTruthLocal;
-    if (lc_ownerPairs > 0 || {_now - lc_ownerFpsLast >= 1}) then {
+    if (lc_ownerPairs > 0 || {lc_ownerCapture param [8, false]} || {_now - lc_ownerFpsLast >= 1}) then {
         lc_ownerFpsLast = _now;
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo, diag_deltaTime * 1000];
     };
