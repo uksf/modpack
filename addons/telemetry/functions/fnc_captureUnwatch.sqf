@@ -1,0 +1,21 @@
+#include "script_component.hpp"
+/*
+    Author:
+        UKSF
+    Description:
+        Remove an entity's capture handlers and take it out of the sampler.
+    Parameter(s):
+        0: Entity <OBJECT>
+    Return Value:
+        None
+    Example:
+        [player] call uksf_telemetry_fnc_captureUnwatch
+*/
+params ["_unit"];
+{
+    _x params ["_event", "_handler"];
+    _unit removeEventHandler [_event, _handler];
+} forEach (_unit getVariable [QGVAR(captureWatchHandlers), []]);
+_unit setVariable [QGVAR(captureWatchHandlers), []];
+_unit setVariable [QGVAR(captureWatched), false];
+_unit setVariable [QGVAR(captureSerial), -1];

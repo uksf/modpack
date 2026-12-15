@@ -3,7 +3,9 @@
     Author:
         UKSF
     Description:
-        Watch an entity for locality and add owned, living entities to the sampler.
+        Watch an entity on every machine and enrol it in the local sampler while it is local.
+        Shot, death and seat handlers are attached when the entity is first watched and check locality when they fire, so an owner that gains the entity without a Local event still records its first shot, death or seat change.
+        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial.
     Parameter(s):
         0: Entity <OBJECT>
     Return Value:
@@ -13,53 +15,60 @@
 */
 params ["_unit"];
 if (isNull _unit || {!(_unit isKindOf "CAManBase" || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"})}) exitWith {};
+private _man = _unit isKindOf "CAManBase";
 if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     _unit setVariable [QGVAR(captureWatched), true];
-    private _localHandler = _unit addEventHandler ["Local", {
-        params ["_unit", "_isLocal"];
-        if (_isLocal) then {
-            if (alive _unit) then {
-                [12, [netId _unit]] call FUNC(eventEmit);
-                [_unit] call FUNC(captureTrack);
+    private _handlers = [
+        ["Local", _unit addEventHandler ["Local", {
+            params ["_unit", "_isLocal"];
+            if (_isLocal) then {
+                if (alive _unit) then {[_unit] call FUNC(captureOwn)};
+            } else {
+                [13, [netId _unit]] call FUNC(eventEmit);
+                _unit setVariable [QGVAR(captureSerial), -1];
             };
-        } else {
-            [13, [netId _unit]] call FUNC(eventEmit);
-            [_unit] call FUNC(captureUntrack);
-        };
-    }];
-    private _deletedHandler = _unit addEventHandler ["Deleted", {
-        params ["_unit"];
-        if (local _unit) then {
-            [29, [netId _unit]] call FUNC(eventEmit);
-        };
-        [_unit] call FUNC(captureUntrack);
-    }];
-    _unit setVariable [QGVAR(captureWatchHandlers), [_localHandler, _deletedHandler]];
+        }]],
+        ["Deleted", _unit addEventHandler ["Deleted", {
+            params ["_unit"];
+            if (local _unit) then {[29, [netId _unit]] call FUNC(eventEmit)};
+        }]],
+        ["Killed", _unit addEventHandler ["Killed", {
+            params ["_unit", "_killer", "_instigator"];
+            if ([_unit] call FUNC(captureOwn)) then {
+                [4, [netId _unit, netId _killer, netId _instigator]] call FUNC(eventEmit);
+            };
+        }]]
+    ];
+    if (_man) then {
+        _handlers pushBack ["FiredMan", _unit addEventHandler ["FiredMan", {
+            if ([_this select 0] call FUNC(captureOwn)) then {_this call FUNC(eventFired)};
+        }]];
+        _handlers pushBack ["GetInMan", _unit addEventHandler ["GetInMan", {
+            params ["_unit"];
+            if ([_unit] call FUNC(captureOwn)) then {[_unit] call FUNC(captureSeat)};
+        }]];
+        _handlers pushBack ["SeatSwitchedMan", _unit addEventHandler ["SeatSwitchedMan", {
+            params ["_unit", "_other"];
+            {
+                if (!isNull _x && {[_x] call FUNC(captureOwn)}) then {[_x] call FUNC(captureSeat)};
+            } forEach [_unit, _other];
+        }]];
+        _handlers pushBack ["GetOutMan", _unit addEventHandler ["GetOutMan", {
+            params ["_unit"];
+            if ([_unit] call FUNC(captureOwn)) then {
+                [10, [netId _unit]] call FUNC(eventEmit);
+                _unit setVariable [QGVAR(seat), []];
+            };
+        }]];
+    };
+    _unit setVariable [QGVAR(captureWatchHandlers), _handlers];
     GVAR(captureWatched) pushBack _unit;
 };
-if (!local _unit || {!alive _unit} || {_unit getVariable [QGVAR(captureTracked), false]}) exitWith {};
-_unit setVariable [QGVAR(captureTracked), true];
-private _entries = (GVAR(captureRings) select parseNumber (_unit isKindOf "CAManBase")) select 0;
-private _due = diag_tickTime;
-if (_entries isNotEqualTo []) then {_due = _due max ((_entries select -1) select 1)};
-_entries pushBack [_unit, _due, -1, "", -1, [], diag_tickTime, 0, [], -1, -1];
-private _handlers = [];
-if (_unit isKindOf "CAManBase") then {
-    _handlers pushBack ["FiredMan", _unit addEventHandler ["FiredMan", {_this call FUNC(eventFired)}]];
-    _handlers pushBack ["GetInMan", _unit addEventHandler ["GetInMan", {
-        params ["_unit"];
-        [_unit] call FUNC(captureSeat);
-    }]];
-    _handlers pushBack ["GetOutMan", _unit addEventHandler ["GetOutMan", {
-        params ["_unit"];
-        [10, [netId _unit]] call FUNC(eventEmit);
-        _unit setVariable [QGVAR(seat), []];
-    }]];
-};
-_handlers pushBack ["Killed", _unit addEventHandler ["Killed", {
-    params ["_unit", "_killer", "_instigator"];
-    if (local _unit) then {
-        [4, [netId _unit, netId _killer, netId _instigator]] call FUNC(eventEmit);
-    };
-}]];
-_unit setVariable [QGVAR(captureHandlers), _handlers];
+if (!local _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) >= 0}) exitWith {};
+[_unit] call FUNC(captureIdentity);
+if (_man) then {[_unit] call FUNC(captureSeat)};
+if (!alive _unit) exitWith {};
+GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast), 0]) + 1;
+_unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
+private _now = diag_tickTime;
+((GVAR(captureRings) select parseNumber _man) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1];

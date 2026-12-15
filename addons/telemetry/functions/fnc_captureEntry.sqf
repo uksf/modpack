@@ -6,8 +6,8 @@
         Sample one sampler entry and choose its next ring. Ring 0 holds vehicles at 20 Hz, ring 1 men at 5 Hz, ring 2 entries that have not changed for five seconds at 1 Hz; the first change returns an idle entry to its own ring.
         Identity, seat and vehicle status are checked once a second while the entry lives.
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
-        A non-local entry writes kind 13 and is untracked.
-        Entry: unit, due, previous sample time, compare key, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since.
+        A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
+        Entry: unit, serial, previous sample time, compare key, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>
@@ -18,11 +18,11 @@
         [_entry, diag_tickTime, 0.2] call uksf_telemetry_fnc_captureEntry
 */
 params ["_entry", "_now", "_interval"];
-_entry params ["_unit", "", "_previous", "", "", "", "_changedAt", "_identityDue", "", "_restUntil", "_stillSince"];
-if (isNull _unit) exitWith {-1};
+_entry params ["_unit", "_serial", "_previous", "", "", "", "_changedAt", "_identityDue", "", "_restUntil", "_stillSince"];
+if (isNull _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) isNotEqualTo _serial}) exitWith {-1};
 if (!local _unit) exitWith {
     [13, [netId _unit]] call FUNC(eventEmit);
-    [_unit] call FUNC(captureUntrack);
+    _unit setVariable [QGVAR(captureSerial), -1];
     -1
 };
 if (_restUntil < 0 && {!alive _unit}) then {
@@ -44,7 +44,7 @@ if (_resting) then {
 private _stamp = call FUNC(captureStamp);
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
     [_entry, _stamp] call FUNC(captureFinal);
-    [_unit] call FUNC(captureUntrack);
+    _unit setVariable [QGVAR(captureSerial), -1];
     -1
 };
 private _man = _unit isKindOf "CAManBase";

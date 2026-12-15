@@ -30,15 +30,7 @@ GVAR(captureEventHandlers) = [];
 {removeMissionEventHandler _x} forEach GVAR(captureWorldHandlers);
 GVAR(captureWorldHandlers) = [];
 {
-    if (!isNull _x) then {
-        [_x] call FUNC(captureUntrack);
-        private _handlers = _x getVariable [QGVAR(captureWatchHandlers), []];
-        if (count _handlers == 2) then {
-            _x removeEventHandler ["Local", _handlers select 0];
-            _x removeEventHandler ["Deleted", _handlers select 1];
-        };
-        _x setVariable [QGVAR(captureWatched), false];
-    };
+    if (!isNull _x) then {[_x] call FUNC(captureUnwatch)};
 } forEach GVAR(captureWatched);
 call FUNC(captureFlush);
 GVAR(captureActive) = false;
