@@ -20,9 +20,12 @@ lc_fnc_createObjects = {
             [_box] call uksf_persistence_fnc_markObjectAsPersistent;
         };
         (createVehicle ["Box_NATO_Wps_F", [2998, 2991, 0], [], 0, "CAN_COLLIDE"]) setPosASL [2998.1234, 2991.5678, 5];
-        private _scanMarker = createVehicle ["Land_HelipadEmpty_F", [3004, 2985, 0], [], 0, "CAN_COLLIDE"];
-        _scanMarker setVariable ["uksf_persistence_excluded", true];
-        ["uksf_persistence_addLogisticsMarker", _scanMarker] call CBA_fnc_localEvent;
+        if (missionNamespace getVariable ["lc_markerProbe", false]) then {
+            createVehicle ["Box_NATO_AmmoOrd_F", [3200, 3200, 0], [], 0, "CAN_COLLIDE"];
+            private _scanMarker = createVehicle ["Land_HelipadEmpty_F", [3200, 3200, 0], [], 0, "CAN_COLLIDE"];
+            _scanMarker setVariable ["uksf_persistence_excluded", true];
+            ["uksf_persistence_addLogisticsMarker", _scanMarker] call CBA_fnc_localEvent;
+        };
     };
     private _helipads = nearestObjects [[3004, 2995, 0], ["Land_HelipadEmpty_F"], 2];
     ["helipads", count _helipads] call lc_fnc_log;

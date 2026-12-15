@@ -26,14 +26,15 @@ function spawnBareServer(ctx, name, apiUrl, port) {
 const SCENARIOS = {
   stop: {
     description: 'Website stop with a player and an HC: player drained, save stored, everything exits',
-    scenario: { objects: 50 },
+    scenario: { objects: 50, markerProbe: true },
     async run(run, ctx) {
       await run.stop();
       const doc = await afterShutdown(run, ctx, { boxes: 50 });
       const types = (doc && doc.typeCounts) || {};
       run.check('editor object without an ID is not saved', !types.Box_NATO_Support_F, JSON.stringify(types));
       run.check('editor object with an Eden ID is saved', types.Box_NATO_Grenades_F === 1, JSON.stringify(types));
-      run.check('object spawned in game near the player is saved by the marker scan', types.Box_NATO_Wps_F === 1, JSON.stringify(types));
+      run.check('unmarked object near the player is saved by the player-position scan', types.Box_NATO_Wps_F === 1, JSON.stringify(types));
+      run.check('unmarked object near a separate explicit marker is saved', types.Box_NATO_AmmoOrd_F === 1, JSON.stringify(types));
       const wps = ((doc && doc.positions) || {}).Box_NATO_Wps_F || [];
       run.check('saved position keeps sub-centimetre precision', Math.abs(wps[0] - 2998.1234) < 0.001 && Math.abs(wps[1] - 2991.5678) < 0.001, JSON.stringify(wps));
       const o = order(run, [/Shutdown save capture started/, /\[LC\] playerDisconnected/, /Sending mission_ended/]);
@@ -219,6 +220,6 @@ const SCENARIOS = {
   },
 };
 
-Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS, require('./scenarios-owner'), require('./scenarios-capture'), require('./scenarios-open').SCENARIOS, require('./scenarios-terminal').SCENARIOS, require('./scenarios-upload'), require('./scenarios-sampler'), require('./scenarios-token'));
+Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS, require('./scenarios-owner'), require('./scenarios-capture'), require('./scenarios-open').SCENARIOS, require('./scenarios-terminal').SCENARIOS, require('./scenarios-upload'), require('./scenarios-sampler'), require('./scenarios-token'), require('./scenarios-unconfigured'));
 
 module.exports = { SCENARIOS, fullKey };
