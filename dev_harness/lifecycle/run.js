@@ -60,10 +60,13 @@ function parseArgs(argv) {
   const settings = settingsPath(opts.apiDir);
   const databaseName = `lifecycle_${crypto.randomUUID().replace(/-/g, '')}`;
   let isolated = false;
-  let databaseCreated = false;
+  let mongo = null;
   const db = (op, args = {}) => {
     const env = { ...process.env };
-    if (isolated) env.LIFECYCLE_DB_NAME = databaseName;
+    if (isolated) {
+      env.LIFECYCLE_DB_NAME = databaseName;
+      env.LIFECYCLE_DB_URI = mongo.uri;
+    }
     else delete env.LIFECYCLE_DB_NAME;
     return JSON.parse(execFileSync('python', [path.join(__dirname, 'lib', 'db.py'), settings, op, JSON.stringify(args)], { encoding: 'utf8', env }));
   };
@@ -91,7 +94,7 @@ function parseArgs(argv) {
       const { armaProcesses, killIdentity } = require('./lib/arma');
       const owned = [...(activeRun?.ownProcesses() || []), ...armaProcesses().filter(process => process.commandLine.split(/\s+/).some(arg => arg === `-lcRun=${ctx.runToken}` || arg === `-uksfTelemetryLaunch=${ctx.runToken}`))];
       for (const process of owned) if (!killIdentity(process)) log(`interrupt cleanup refused changed identity ${process.pid}`);
-      if (databaseCreated) db('drop');
+      require('./lib/private-mongo').stopMongo(mongo);
       fs.rmSync(scratchRoot, { recursive: true, force: true });
     } catch (error) { console.error(`interrupt cleanup failed: ${error.message}`); }
     dismisser.kill();
@@ -105,12 +108,10 @@ function parseArgs(argv) {
     const { stage, apiEnv } = require('./lib/scratch');
     const paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'), scratchRoot);
     Object.assign(vars, { SERVER_PATH_DEV: paths.server, SERVER_PATH_PROFILES: paths.profiles, SERVER_PATH_CONFIGS: paths.configs, SERVER_PATH_PERF: paths.perf, MISSIONS_PATH: paths.missions });
-    const sourceUri = JSON.parse(fs.readFileSync(settings, 'utf8')).appSettings.connectionStrings.database;
-    const databaseUri = sourceUri.replace(/\/devLocal(?=\?|$)/, `/${databaseName}`);
-    if (databaseUri === sourceUri) throw new Error('database URI is not devLocal');
+    mongo = await require('./lib/private-mongo').startMongo();
     isolated = true;
     db('initialise');
-    databaseCreated = true;
+    const databaseUri = mongo.uri.replace('/?', `/${databaseName}?`);
     opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: 'brexit' };
     if (opts.build) build(opts.apiDir, log);
     const apiPort = opts.apiPort || 5510;
@@ -165,7 +166,7 @@ function parseArgs(argv) {
     process.removeListener('SIGINT', interrupt);
     process.removeListener('SIGTERM', interrupt);
     try {
-      if (databaseCreated) db('drop');
+      require('./lib/private-mongo').stopMongo(mongo);
     } finally {
       fs.rmSync(scratchRoot, { recursive: true, force: true });
       dismisser.kill();

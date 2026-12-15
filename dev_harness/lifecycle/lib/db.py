@@ -1,6 +1,7 @@
 import os
 import json
 import sys
+import time
 from collections import Counter
 from datetime import datetime
 
@@ -25,7 +26,10 @@ def database(settings_path):
     if target:
         if not target.startswith("lifecycle_") or not target.replace("_", "").isalnum():
             raise SystemExit(f"refusing database name {target}")
-        return MongoClient(uri)[target]
+        target_uri = os.environ.get("LIFECYCLE_DB_URI")
+        if not target_uri:
+            raise SystemExit("isolated database URI is required")
+        return MongoClient(target_uri)[target]
     return MongoClient(uri)[name]
 
 
@@ -203,7 +207,13 @@ if __name__ == "__main__":
     settings, operation, arguments = sys.argv[1], sys.argv[2], json.loads(sys.argv[3] if len(sys.argv) > 3 else "{}")
     target = database(settings)
     if operation == "initialise":
-        source = target.client["devLocal"]
+        target.client.admin.command("replSetInitiate", {"_id": "lifecycle", "members": [{"_id": 0, "host": f"127.0.0.1:{target.client.address[1]}"}]})
+        deadline = time.monotonic() + 30
+        while not target.client.admin.command("hello").get("isWritablePrimary"):
+            if time.monotonic() >= deadline:
+                raise SystemExit("private Mongo did not become primary")
+            time.sleep(0.25)
+        source = MongoClient(connection_string(settings))["devLocal"]
         if target.list_collection_names():
             raise SystemExit(f"refusing to initialise nonempty database {target.name}")
         variables = list(source.variables.find())
