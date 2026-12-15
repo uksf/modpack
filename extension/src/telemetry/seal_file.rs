@@ -103,6 +103,7 @@ fn write_gzip(bytes: &[u8], dest: &Path, open: &Path, mtime: Option<std::time::S
         return Err(error);
     }
     super::disk::usage_changed(dest);
+    super::wake::signal();
     Ok(sealed)
 }
 

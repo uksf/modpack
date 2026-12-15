@@ -19,7 +19,9 @@ pub fn write_url(dir: &Path, url: &str) -> io::Result<()> {
     file.sync_all()?;
     drop(file);
     fs::rename(&temporary, dir.join("upload.url"))?;
-    super::disk::fsync_dir(dir)
+    super::disk::fsync_dir(dir)?;
+    super::wake::signal();
+    Ok(())
 }
 
 pub fn write(dir: &Path, token: &str) -> io::Result<()> {
@@ -33,7 +35,9 @@ pub fn write(dir: &Path, token: &str) -> io::Result<()> {
     let result = result.and_then(|()| fs::hard_link(&temporary, &path));
     let _ = fs::remove_file(temporary);
     result?;
-    super::disk::fsync_dir(dir)
+    super::disk::fsync_dir(dir)?;
+    super::wake::signal();
+    Ok(())
 }
 
 #[cfg(test)]

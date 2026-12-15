@@ -78,6 +78,10 @@ impl Uploader {
         !self.missing.is_empty()
     }
 
+    pub fn next_retry(&self) -> Option<Instant> {
+        self.holds.values().map(|hold| hold.until).chain(self.rejected.values().copied()).min()
+    }
+
     #[cfg(test)]
     pub fn acknowledged(&self) -> u64 {
         self.acknowledged
