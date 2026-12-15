@@ -5,6 +5,7 @@
     Description:
         Open the local telemetry and start owner-local capture. A call while capture runs for the same run and producer answers ok without reopening. Seal refuses a new open. An unresolved client spool path does not start capture and reports why. The caller retries a busy open.
         While the writer starts, the call answers pending and a per-frame handler polls telemetryStatus every quarter second. When the writer is open, capture starts. When it fails, the failure is logged and capture does not start.
+        Every local entity present at start is claimed with kind 12, because another producer may have sampled it before it moved here.
     Parameter(s):
         0: Run identifier <STRING>
         1: Producer identifier <NUMBER>
@@ -77,7 +78,7 @@ GVAR(captureActive) = true;
 call GVAR(captureRegisterEvents);
 GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
 GVAR(captureRespawnedHandler) = addMissionEventHandler ["EntityRespawned", {call FUNC(captureRespawn)}];
-{[_x] call FUNC(captureTrack)} forEach (allUnits + vehicles);
+{[_x, true] call FUNC(captureTrack)} forEach (allUnits + vehicles);
 GVAR(captureWorldHandlers) = [];
 if (_role isEqualTo "server") then {
     [26, [_producerId, clientOwner, "", "__SERVER__", "server"]] call FUNC(eventEmit);

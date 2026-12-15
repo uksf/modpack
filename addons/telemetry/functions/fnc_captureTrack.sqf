@@ -5,15 +5,16 @@
     Description:
         Watch an entity on every machine and enrol it in the local sampler while it is local.
         Shot, death and seat handlers are attached when the entity is first watched and check locality when they fire, so an owner that gains the entity without a Local event still records its first shot, death or seat change.
-        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial.
+        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there.
     Parameter(s):
         0: Entity <OBJECT>
+        1: Claim the entity <BOOL> (Optional, default false)
     Return Value:
         None
     Example:
         [player] call uksf_telemetry_fnc_captureTrack
 */
-params ["_unit"];
+params ["_unit", ["_claim", false]];
 if (isNull _unit || {!(_unit isKindOf "CAManBase" || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"})}) exitWith {};
 private _man = _unit isKindOf "CAManBase";
 if !(_unit getVariable [QGVAR(captureWatched), false]) then {
@@ -65,6 +66,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     GVAR(captureWatched) pushBack _unit;
 };
 if (!local _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) >= 0}) exitWith {};
+if (_claim) then {[12, [netId _unit]] call FUNC(eventEmit)};
 [_unit] call FUNC(captureIdentity);
 if (_man) then {[_unit] call FUNC(captureSeat)};
 if (!alive _unit) exitWith {};

@@ -14,7 +14,6 @@
 params ["_unit"];
 if (!local _unit) exitWith {false};
 if ((_unit getVariable [QGVAR(captureSerial), -1]) < 0 && {alive _unit || {(_unit getVariable [QGVAR(identity), []]) isEqualTo []}}) then {
-    [12, [netId _unit]] call FUNC(eventEmit);
-    [_unit] call FUNC(captureTrack);
+    [_unit, true] call FUNC(captureTrack);
 };
 true
