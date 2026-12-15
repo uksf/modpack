@@ -3,6 +3,8 @@ if (isServer) then {call compile preprocessFileLineNumbers "initServer.sqf"};
 if ((missionNamespace getVariable ["lc_ownerCapture", false]) isEqualType []) then {[] spawn compile preprocessFileLineNumbers "ownercapture.sqf"};
 if (missionNamespace getVariable ["lc_captureSpec", false]) then {[] spawn compile preprocessFileLineNumbers "capturespec.sqf"};
 if (missionNamespace getVariable ["lc_captureLanes", false]) then {[] spawn compile preprocessFileLineNumbers "capturelanes.sqf"};
+if (missionNamespace getVariable ["lc_captureHandoff", false]) then {[] spawn compile preprocessFileLineNumbers "capturehandoff.sqf"};
+if (missionNamespace getVariable ["lc_captureSeat", false]) then {[] spawn compile preprocessFileLineNumbers "captureseat.sqf"};
 if (hasInterface && {missionNamespace getVariable ["lc_tokenProbe", false]}) then {
     [] spawn {
         private _previous = "";

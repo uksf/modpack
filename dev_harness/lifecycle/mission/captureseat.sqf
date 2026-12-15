@@ -1,0 +1,17 @@
+if (!isServer) exitWith {};
+waitUntil {sleep 0.5; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
+private _vehicle = createVehicle ["B_MRAP_01_hmg_F", [3230, 3230, 0], [], 0, "CAN_COLLIDE"];
+private _group = createGroup west;
+private _rider = _group createUnit ["B_Soldier_F", [3232, 3230, 0], [], 0, "NONE"];
+_rider disableAI "MOVE";
+_rider moveInCargo _vehicle;
+sleep 2;
+private _begin = diag_tickTime;
+_rider action ["MoveToGunner", _vehicle];
+sleep 0.1;
+private _weapon = _vehicle currentWeaponTurret [0];
+_rider forceWeaponFire [_weapon, "manual"];
+sleep 0.1;
+_rider action ["MoveToCargo", _vehicle];
+private _elapsed = diag_tickTime - _begin;
+diag_log text format ["[LCSEAT] done %1 %2 %3 %4 %5", netId _rider, netId _vehicle, _elapsed, _weapon, uksf_telemetry_runId];
