@@ -3,6 +3,12 @@ lc_ownerFps = [];
 lc_ownerTruthRows = [];
 lc_ownerFpsLast = -1;
 lc_ownerWindow = "off1";
+[] spawn {
+    while {!(missionNamespace getVariable ["lc_ownerDone", false])} do {
+        {_x allowDamage false} forEach ((allUnits + vehicles) select {local _x && {!isPlayer _x} && {isDamageAllowed _x}});
+        sleep 0.5;
+    };
+};
 private _role = if (isServer) then {"server"} else {if (hasInterface) then {"client"} else {"hc"}};
 waitUntil {sleep 1; isServer || {!isNull player}};
 private _slot = if (isServer) then {"server"} else {vehicleVarName player};
