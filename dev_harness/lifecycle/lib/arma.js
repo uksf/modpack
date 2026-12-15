@@ -68,6 +68,8 @@ function buildMission(missionsPath, scenario) {
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
     for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerplayer.sqf', 'ownertruth.sqf', 'ownerinput.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'capturespec_twin.sqf', 'open.sqf', 'terminalsave.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    files.set('samplerRing.sqf', fs.readFileSync(path.join(MISSION_DIR, 'samplerRing.sqf')));
+    files.set('sampler-ring.sqf', fs.readFileSync(path.join(__dirname, '..', '..', 'telemetry', 'sampler-ring.sqf')));
     if ((scenario.world || 'VR') === 'Altis') {
       files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
     }
