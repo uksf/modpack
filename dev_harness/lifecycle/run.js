@@ -94,7 +94,7 @@ function parseArgs(argv) {
     isolated = true;
     db('initialise');
     databaseCreated = true;
-    opts.apiEnv = { ...apiEnv(paths), AppSettings__ConnectionStrings__Database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: 'brexit' };
+    opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: 'brexit' };
     if (opts.build) build(opts.apiDir, log);
     const apiPort = opts.apiPort || 5510;
     if (apiPort === 5510 && opts.scratch) { console.error('refusing API port 5510'); process.exit(2); }

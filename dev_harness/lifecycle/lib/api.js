@@ -11,7 +11,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const b64 = value => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
 
 function settingsPath(apiDir) {
-  return path.join(apiDir, 'UKSF.Api', 'appsettings.Development.json');
+  return process.env.LIFECYCLE_API_SETTINGS || path.join(apiDir, 'UKSF.Api', 'appsettings.Development.json');
+}
+
+function settingsEnv(value, prefix = '') {
+  return Object.entries(value).reduce((result, [key, item]) => {
+    const name = prefix ? `${prefix}__${key}` : key;
+    if (item !== null && typeof item === 'object') Object.assign(result, settingsEnv(item, name));
+    else if (item !== null) result[name] = String(item);
+    return result;
+  }, {});
 }
 
 function mintToken(apiDir) {
@@ -48,7 +57,8 @@ class Api {
     const bin = binDir(this.apiDir);
     const logFile = path.join(this.out, `api-${this.port}-${++this.starts}.log`);
     const output = fs.openSync(logFile, 'a');
-    const env = { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', Kestrel__Endpoints__Http__Url: this.url, ...this.extraEnv };
+    const settings = JSON.parse(fs.readFileSync(settingsPath(this.apiDir), 'utf8'));
+    const env = { ...process.env, ...settingsEnv(settings), ASPNETCORE_ENVIRONMENT: 'Development', Kestrel__Endpoints__Http__Url: this.url, ...this.extraEnv };
     if (this.verifyMode) env.UKSF_VERIFY_MODE = '1';
     const child = spawn('dotnet', [path.join(bin, 'UKSF.Api.dll')], { cwd: bin, env, stdio: ['ignore', output, output], detached: false });
     this.pid = child.pid;
@@ -89,4 +99,4 @@ class Api {
   }
 }
 
-module.exports = { Api, build, settingsPath, binDir };
+module.exports = { Api, build, settingsPath, settingsEnv, binDir };
