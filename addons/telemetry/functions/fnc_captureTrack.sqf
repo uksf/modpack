@@ -74,4 +74,4 @@ GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast
 _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
 private _now = diag_tickTime;
 private _ring = if (!_man) then {0} else {[3, 1] select isPlayer _unit};
-((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, []];
+((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man];

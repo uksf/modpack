@@ -27,14 +27,21 @@ private _deltaTime = diag_deltaTime;
     [_rings, _forEachIndex, _now, _deltaTime, PROFILED(captureEntry)] call PROFILED(captureRing);
     PROFILE_STOP(ring)
 } forEach _rings;
-GVAR(captureProjectiles) = GVAR(captureProjectiles) select {!isNull (_x select 0)};
-{
-    _x params ["_projectile", "_seq", "_next"];
-    if (_now >= _next) then {
-        [32, [_seq] + (getPosASL _projectile)] call FUNC(eventEmit);
-        _x set [2, _now + 0.1];
+private _projectiles = GVAR(captureProjectiles);
+private _index = 0;
+while {_index < count _projectiles} do {
+    private _entry = _projectiles select _index;
+    _entry params ["_projectile", "_seq", "_next"];
+    if (isNull _projectile) then {
+        _projectiles deleteAt _index;
+    } else {
+        if (_now >= _next) then {
+            [32, [_seq] + (getPosASL _projectile)] call FUNC(eventEmit);
+            _entry set [2, _now + 0.1];
+        };
+        _index = _index + 1;
     };
-} forEach GVAR(captureProjectiles);
+};
 if (_now - GVAR(captureLastFlush) >= 0.1) then {
     PROFILE_START(flush)
     call FUNC(captureFlush);
