@@ -13,7 +13,8 @@ module.exports = {
       run.check('original producer stores its token', !!first, first ? first[0] : 'original token not stored');
       await run.player.relaunch();
       const admissions = await run.logs.server.waitForCount(/\[LC\] play admitted /, 2, 180e3);
-      const second = await client.waitFor(/\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 120e3);
+      const rejoinedClient = new Log('rejoined-client', () => run.player.rpt);
+      const second = await rejoinedClient.waitFor(/\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 120e3);
       run.check('rejoined connection stores a new producer token', !!first && !!second && first[1] === second[1] && first[2] !== second[2], `first ${first ? first[0] : 'missing'} second ${second ? second[0] : 'missing'}`);
       const lines = run.logs.server.lines(/\[LC\] play admitted /);
       run.check('same UID is admitted twice with different connection identities', !!admissions && lines.filter(line => line.includes(run.playerUid)).length >= 2 && new Set(lines.filter(line => line.includes(run.playerUid)).map(line => line.slice(line.indexOf(run.playerUid) + run.playerUid.length))).size >= 2, lines.join(' | ') || 'missing admissions');
