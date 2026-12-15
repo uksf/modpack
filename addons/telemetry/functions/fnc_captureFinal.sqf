@@ -14,7 +14,8 @@
 */
 params ["_entry", "_stamp"];
 private _unit = _entry select 0;
-if (_unit isKindOf "CAManBase" && {!isNull objectParent _unit}) exitWith {
+private _man = _unit isKindOf "CAManBase";
+if (_man && {!isNull objectParent _unit}) exitWith {
     [_entry, diag_tickTime, _stamp, true] call FUNC(captureMounted);
 };
-[0, [_unit, 0] call FUNC(captureFields), _stamp] call FUNC(eventEmit);
+[0, [_unit, 0, _man] call FUNC(captureFields), _stamp] call FUNC(eventEmit);

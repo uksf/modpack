@@ -67,7 +67,7 @@ if (_mounted) then {
     PROFILE_STOP(mounted)
 } else {
     private _late = parseNumber (_previous >= 0 && {_now - _previous > 1.5 * _interval});
-    private _fields = [_unit, _late] call PROFILED(captureFields);
+    private _fields = [_unit, _late, _man] call PROFILED(captureFields);
     PROFILE_START(compare)
     private _position = _fields select [1, 3];
     private _last = _entry select 11;

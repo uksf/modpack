@@ -1,5 +1,6 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const { execFileSync } = require('child_process');
+const { createHash } = require('crypto');
 
 const JUNCTION = ['Addons', 'AoW', 'Argo', 'Contact', 'Curator', 'Dll', 'Dta', 'Enoch', 'Expansion', 'Heli', 'Jets', 'Kart', 'Keys', 'Mark', 'Orange', 'Tacops', 'Tank', '_CommonRedist'];
 const COPY = ['arma3server_x64.exe', 'OpenAL32.dll', 'steam_api.dll', 'steam_api64.dll', 'steam_appid.txt', 'steamclient.dll', 'steamclient64.dll', 'msvcr100.dll', 'tier0_s.dll', 'tier0_s64.dll', 'vstdlib_s.dll', 'vstdlib_s64.dll'];
@@ -27,6 +28,19 @@ function relink(source, target) {
   fs.symlinkSync(source, target, 'junction');
 }
 
+function refresh(source, target) {
+  if (!fs.existsSync(source)) return;
+  if (fs.existsSync(target)) {
+    const sourceSize = fs.statSync(source).size;
+    const targetSize = fs.statSync(target).size;
+    if (sourceSize === targetSize) {
+      const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+      if (hash(source) === hash(target)) return;
+    }
+  }
+  fs.copyFileSync(source, target);
+}
+
 function stage(sourceServer, perfFile, templatePbo, root) {
   const ROOT = root || fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));
   const server = FIXED_SERVER;
@@ -46,11 +60,11 @@ function stage(sourceServer, perfFile, templatePbo, root) {
   for (const name of COPY) {
     const source = path.join(sourceServer, name);
     const target = path.join(server, name);
-    if (fs.existsSync(source) && !fs.existsSync(target)) fs.copyFileSync(source, target);
+    refresh(source, target);
   }
   const settings = path.join(sourceServer, 'userconfig', 'cba_settings.sqf');
   const settingsTarget = path.join(server, 'userconfig', 'cba_settings.sqf');
-  if (fs.existsSync(settings) && !fs.existsSync(settingsTarget)) fs.copyFileSync(settings, settingsTarget);
+  refresh(settings, settingsTarget);
   const perf = path.join(ROOT, 'perf.cfg');
   if (perfFile && fs.existsSync(perfFile) && !fs.existsSync(perf)) fs.copyFileSync(perfFile, perf);
   if (!fs.existsSync(perf)) fs.writeFileSync(perf, 'MaxMsgSend=128;\n');
