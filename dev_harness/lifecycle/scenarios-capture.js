@@ -137,7 +137,7 @@ module.exports = {
       run.check('T-16 explosive placed', !!placeRow, JSON.stringify(placeRow ? placeRow.fields : rows.filter(row => row.kind === 16).map(row => row.fields)) || 'none');
       run.check('T-17 explosive defused', !!defuseRow, JSON.stringify(defuseRow && defuseRow.fields));
       const opened = rows.find(row => row.kind === 18);
-      run.check('T-18 run start', !!opened && opened.fields.length === 10 && opened.fields[0] === 'Altis' && opened.fields[1] === 'LifecycleTest' && opened.fields[2] === 'UKSF', JSON.stringify(opened && opened.fields));
+      run.check('T-18 run start', !!opened && opened.fields.length === 10 && opened.fields[0] === 'Altis' && opened.fields[1] === run.missionName.replace(/\.[^.]+\.pbo$/i, '') && opened.fields[2] === 'UKSF', JSON.stringify(opened && opened.fields));
       const weatherLog = text.match(/\[CAPTURESPEC\] weather ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+) ([^\s"]+)/);
       const weather = rows.filter(row => row.kind === 19);
       const gaps = [];

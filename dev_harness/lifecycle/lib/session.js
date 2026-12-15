@@ -48,8 +48,9 @@ class Run {
       world: scenario.world, headlessClients: scenario.headlessClients, ownerCapture: scenario.ownerCapture || false, player: scenario.player, persistenceKey: scenario.persistenceKey, objects: scenario.objects, offset: scenario.offset,
       freeze: scenario.freeze, serverFreeze: scenario.serverFreeze, legacyCopy: scenario.legacyCopy, vehicles: scenario.vehicles,
       createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze, captureHold: scenario.captureHold || 0, captureSpec: scenario.captureSpec || false,
-      sealProbe: !!scenario.sealProbe, terminalSave: !!scenario.terminalSave,
+      sealProbe: !!scenario.sealProbe, terminalSave: !!scenario.terminalSave, samplerRing: !!scenario.samplerRing,
     });
+    this.missionName = missionName;
     this.since = Date.now();
     this.logs = serverLogs({
       profilesPath: ctx.vars.SERVER_PATH_PROFILES, installPath: ctx.vars.SERVER_PATH_DEV, serverName: ctx.serverName,

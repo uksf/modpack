@@ -126,7 +126,7 @@ _victim allowDamage true;
     if (_shooter isEqualTo (_unit getVariable ["ace_medical_lastDamageSource", objNull])) then {
         _instigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
     };
-    if (!isNull _shooter && {!isNull _instigator} && {_damageType isEqualTo "B_65x39_Caseless"}) then {
+    if (!isNull _shooter && {!isNull _instigator}) then {
         diag_log format ["[CAPTURESPEC] wound %1 %2 %3 %4", netId _unit, netId _shooter, netId _instigator, _damageType];
         missionNamespace setVariable ["cap_spec_woundLogged", true];
     };
