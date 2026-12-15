@@ -8,8 +8,7 @@
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
         Samples carry the frame's UTC stamp.
-        The compare key is rebuilt only when the raw pose differs from the pose that produced it.
-        Entry: unit, serial, previous sample time, compare key, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, raw pose of the compare key.
+        Entry: unit, serial, previous sample time, compare key, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>
@@ -62,19 +61,13 @@ if (!_resting && {_now >= _identityDue}) then {
 private _changed = false;
 if (_mounted) then {
     PROFILE_START(mounted)
-    _entry set [11, []];
     _changed = [_entry, _now, _stamp] call FUNC(captureMounted);
     PROFILE_STOP(mounted)
 } else {
     private _late = parseNumber (_previous >= 0 && {_now - _previous > 1.5 * _interval});
     private _fields = [_unit, _late] call PROFILED(captureFields);
     PROFILE_START(compare)
-    private _raw = _fields select [0, (count _fields) - 1];
-    private _compare = _entry select 3;
-    if (_raw isNotEqualTo (_entry select 11)) then {
-        _compare = [_fields, _man] call FUNC(captureCompare);
-        _entry set [11, _raw];
-    };
+    private _compare = [_fields, _man] call FUNC(captureCompare);
     PROFILE_STOP(compare)
     PROFILE_START(sample)
     _changed = [_entry, _fields, _now, _stamp, _compare, 0] call PROFILED(captureSample);
