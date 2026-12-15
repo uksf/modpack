@@ -117,7 +117,7 @@ function parseArgs(argv) {
     const apiPort = opts.apiPort || 5510;
     if (apiPort === 5510 && opts.scratch) { console.error('refusing API port 5510'); process.exit(2); }
     ctx.api = new Api({ apiDir: opts.apiDir, port: apiPort, out, verifyMode: false, log, extraEnv: opts.apiEnv });
-    if (names.some(name => SCENARIOS[name].scenario.sealProbe || SCENARIOS[name].scenario.captureSpec)) {
+    if (names.some(name => SCENARIOS[name].scenario.sealProbe || SCENARIOS[name].scenario.captureSpec || SCENARIOS[name].scenario.tokenProbe)) {
       ctx.clientApiUrl = `http://127.0.0.1:${apiPort}`;
       log(`player telemetry ${ctx.clientApiUrl}`);
     }
