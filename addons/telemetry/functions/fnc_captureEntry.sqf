@@ -7,7 +7,7 @@
         Identity, seat and vehicle status are checked once a second while the entry lives.
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
-        Entry: unit, serial, previous sample time, compare key, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, previous raw pose.
+        Entry: unit, serial, previous sample time, compare key, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>
@@ -57,14 +57,11 @@ if (!_resting && {_now >= _identityDue}) then {
 };
 private _changed = false;
 if (_mounted) then {
-    _entry set [11, []];
     _changed = [_entry, _now, _stamp] call FUNC(captureMounted);
 } else {
     private _late = parseNumber (_previous >= 0 && {_now - _previous > 1.5 * _interval});
     private _fields = [_unit, _late] call FUNC(captureFields);
-    private _compare = if (_fields isEqualTo (_entry param [11, []])) then {_entry select 3} else {[_fields, _man] call FUNC(captureCompare)};
-    _entry set [11, _fields];
-    _changed = [_entry, _fields, _now, _stamp, _compare, 0] call FUNC(captureSample);
+    _changed = [_entry, _fields, _now, _stamp, [_fields, _man] call FUNC(captureCompare), 0] call FUNC(captureSample);
 };
 if (_changed) then {
     _changedAt = _now;
