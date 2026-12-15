@@ -182,7 +182,12 @@ const SCENARIOS = {
       const untracked = spawnBareServer(ctx, 'lc_orphan_untracked', ctx.api.url, ctx.gamePort + 30);
       run.extraPids.push(untracked);
       ctx.focusGuard.track(run.extraPids);
-      const untrackedIdentity = armaProcesses().find(process => process.pid === untracked);
+      let untrackedIdentity;
+      for (let attempt = 0; attempt < 20 && !untrackedIdentity; attempt++) {
+        untrackedIdentity = armaProcesses().find(process => process.pid === untracked && process.commandLine.split(/\s+/).includes(`-uksfTelemetryLaunch=${ctx.runToken}`));
+        if (!untrackedIdentity) await sleep(500);
+      }
+      if (!untrackedIdentity) throw new Error(`untracked process ${untracked} identity was not available`);
       try {
         const record = await ctx.api.server(ctx.serverName);
         const serverPid = record.processId;

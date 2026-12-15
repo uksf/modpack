@@ -32,6 +32,12 @@ function mintToken(apiDir) {
   return `${unsigned}.${crypto.createHmac('sha256', key).update(unsigned).digest('base64url')}`;
 }
 
+function processIdentity(pid) {
+  const script = `Get-CimInstance Win32_Process -Filter 'ProcessId = ${Number(pid)}' | Select-Object ProcessId,CreationDate,CommandLine | ConvertTo-Json -Compress`;
+  const output = execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
+  return output ? JSON.parse(output) : null;
+}
+
 function binDir(apiDir) {
   const debug = path.join(apiDir, 'UKSF.Api', 'bin', 'Debug');
   const found = fs.existsSync(debug) ? fs.readdirSync(debug).filter(name => fs.existsSync(path.join(debug, name, 'UKSF.Api.dll'))).sort().pop() : null;
@@ -62,6 +68,12 @@ class Api {
     if (this.verifyMode) env.UKSF_VERIFY_MODE = '1';
     const child = spawn('dotnet', [path.join(bin, 'UKSF.Api.dll')], { cwd: bin, env, stdio: ['ignore', output, output], detached: false });
     this.pid = child.pid;
+    this.identity = null;
+    for (let attempt = 0; attempt < 10 && !this.identity; attempt++) {
+      this.identity = processIdentity(this.pid);
+      if (!this.identity) await sleep(500);
+    }
+    if (!this.identity || !this.identity.CreationDate || !this.identity.CommandLine.includes(path.join(bin, 'UKSF.Api.dll'))) throw new Error(`API process ${this.pid} identity was not available`);
     const deadline = Date.now() + 180e3;
     while (Date.now() < deadline) {
       if (child.exitCode !== null) throw new Error(`API exited during startup (code ${child.exitCode}), see ${logFile}`);
@@ -76,8 +88,11 @@ class Api {
 
   stop() {
     if (!this.pid) return;
-    try { execFileSync('taskkill', ['/T', '/F', '/PID', String(this.pid)], { stdio: 'ignore' }); } catch {}
-    this.log(`API ${this.port} stopped (pid ${this.pid})`);
+    const current = processIdentity(this.pid);
+    if (current && this.identity && current.CreationDate === this.identity.CreationDate && current.CommandLine === this.identity.CommandLine) {
+      try { execFileSync('taskkill', ['/T', '/F', '/PID', String(this.pid)], { stdio: 'ignore' }); } catch (error) { this.log(`API ${this.pid} stop failed: ${error.message}`); }
+    } else if (current) this.log(`API ${this.pid} stop refused: process identity changed`);
+    this.log(`API ${this.port} stop requested (pid ${this.pid})`);
     this.pid = 0;
   }
 

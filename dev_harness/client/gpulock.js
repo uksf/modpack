@@ -11,7 +11,7 @@ const waitForRemoval = () => new Promise((resolve) => {
     const timer = setTimeout(done, 600e3); // re-check the lock's age every ten minutes
 });
 
-async function acquire(owner) {
+async function acquire(owner, { handleSignals = true } = {}) {
     if (process.env.VC_LOCK_HELD) return () => {};
     fs.mkdirSync(path.dirname(LOCK), { recursive: true });
     for (;;) {
@@ -33,7 +33,7 @@ async function acquire(owner) {
         try { if (fs.readFileSync(LOCK, 'utf8').includes(` pid ${process.pid} `)) fs.rmSync(LOCK); } catch {}
     };
     process.on('exit', release);
-    for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { release(); process.exit(130); });
+    if (handleSignals) for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { release(); process.exit(130); });
     return release;
 }
 

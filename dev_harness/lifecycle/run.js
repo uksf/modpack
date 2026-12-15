@@ -77,13 +77,30 @@ function parseArgs(argv) {
   };
   if (!fs.existsSync(path.join(ctx.uksfPath, 'addons'))) { console.error(`no @uksf build at ${ctx.uksfPath}`); process.exit(2); }
 
-  const release = await acquire('lifecycle harness');
+  const release = await acquire('lifecycle harness', { handleSignals: false });
   const dismisser = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'lib', 'dismiss-acre.ps1'),
     '-Seconds', '86400', '-Log', path.join(out, 'acre-dialogs.log')], { stdio: 'ignore', windowsHide: true });
   ctx.runToken = `lcrun-${process.pid}-${Date.now().toString(36)}`;
   ctx.focusGuard = opts.keepFocus ? startFocusGuard({ token: ctx.runToken, log: path.join(out, 'focus.log') }) : { track() {}, stop() {} };
   const results = [];
   const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));
+  let activeRun = null;
+  const interrupt = () => {
+    try {
+      ctx.api?.stop();
+      const { armaProcesses, killIdentity } = require('./lib/arma');
+      const owned = [...(activeRun?.ownProcesses() || []), ...armaProcesses().filter(process => process.commandLine.split(/\s+/).some(arg => arg === `-lcRun=${ctx.runToken}` || arg === `-uksfTelemetryLaunch=${ctx.runToken}`))];
+      for (const process of owned) if (!killIdentity(process)) log(`interrupt cleanup refused changed identity ${process.pid}`);
+      if (databaseCreated) db('drop');
+      fs.rmSync(scratchRoot, { recursive: true, force: true });
+    } catch (error) { console.error(`interrupt cleanup failed: ${error.message}`); }
+    dismisser.kill();
+    ctx.focusGuard.stop();
+    release();
+    process.exit(130);
+  };
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
   try {
     const { stage, apiEnv } = require('./lib/scratch');
     const paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'), scratchRoot);
@@ -108,6 +125,7 @@ function parseArgs(argv) {
       ctx.serverName = `LifecycleTest-${process.pid}-${Date.now().toString(36)}`;
       const key = `lc_${name.replace(/-/g, '_')}_${Date.now().toString(36)}`;
       const run = new Run(ctx, { name, persistenceKey: key, ...def.scenario });
+      activeRun = run;
       log(`=== ${name}: ${def.description}`);
       let proxy = null;
       ctx.serverRecord = null;
@@ -144,6 +162,8 @@ function parseArgs(argv) {
     }
   } finally {
     ctx.api?.stop();
+    process.removeListener('SIGINT', interrupt);
+    process.removeListener('SIGTERM', interrupt);
     try {
       if (databaseCreated) db('drop');
     } finally {

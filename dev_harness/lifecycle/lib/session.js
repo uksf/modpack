@@ -5,6 +5,11 @@ const { serverLogs, probes } = require('./logs');
 const PHASES = ['None', 'Ending', 'Saving', 'Stopping', 'Delivering'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+function matchesProfiles(process, profiles) {
+  const match = process.commandLine.match(/(?:^|\s)-profiles=(?:"([^"]+)"|(\S+))/i);
+  return process.name.toLowerCase().startsWith('arma3server') && !!match && profiles.includes(path.resolve(match[1] || match[2]).toLowerCase());
+}
+
 class Run {
   constructor(ctx, scenario) {
     this.ctx = ctx;
@@ -30,10 +35,7 @@ class Run {
   ownProcesses() {
     const profiles = [this.ctx.serverName, ...this.ctx.hcNames.map(name => `${this.ctx.serverName}${name}`)]
       .map(name => path.resolve(this.ctx.vars.SERVER_PATH_PROFILES, name).toLowerCase());
-    return armaProcesses().filter(p => {
-      const match = p.commandLine.match(/(?:^|\s)-profiles=(?:"([^"]+)"|(\S+))/i);
-      return p.name.toLowerCase().startsWith('arma3server') && match && profiles.includes(path.resolve(match[1] || match[2]).toLowerCase());
-    });
+    return armaProcesses().filter(process => matchesProfiles(process, profiles));
   }
 
   async launch() {
@@ -213,4 +215,4 @@ class Run {
   }
 }
 
-module.exports = { Run, PHASES };
+module.exports = { Run, PHASES, matchesProfiles };
