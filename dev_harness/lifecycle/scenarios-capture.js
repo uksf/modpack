@@ -170,7 +170,7 @@ module.exports = {
       const shotCount = rows.filter(row => row.kind === 1 && row.fields.length < 20).length;
       const shotsPerMin = spanMs > 0 ? shotCount / (spanMs / 60000) : 0;
       run.check('T-SIZE bytes per operation-hour', hours > 0 && bytes > 0, `bytes=${bytes} perHour=${hours ? Math.round(bytes / hours) : 0} units=${sizeLog ? sizeLog[1] : '?'} vehicles=${sizeLog ? sizeLog[2] : '?'} shotsPerMin=${shotsPerMin.toFixed(2)} minutes=${(spanMs / 60000).toFixed(1)}`);
-      fs.writeFileSync(path.join(ctx.out, 'capture-spec-rows.json'), JSON.stringify(rows.map(row => ({ t: row.t, kind: row.kind, fields: row.fields })), null, 2));
+      fs.writeFileSync(path.join(ctx.out, 'capture-spec-rows.json'), JSON.stringify(rows.map(row => ({ t: row.t, producerId: row.producerId, kind: row.kind, fields: row.fields })), null, 2));
     },
   },
 };
