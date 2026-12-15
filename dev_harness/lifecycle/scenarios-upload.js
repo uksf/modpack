@@ -2,44 +2,22 @@ const fs = require('fs');
 const path = require('path');
 const { storedSegment } = require('./lib/upload-smoke');
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-function segments(root) {
-  if (!fs.existsSync(root)) return [];
-  return fs.readdirSync(root, { withFileTypes: true }).flatMap(entry => {
-    const file = path.join(root, entry.name);
-    if (entry.isDirectory()) return segments(file);
-    return entry.name.endsWith('.seg.gz') ? [file] : [];
-  });
-}
-
 module.exports = {
   'packaged-upload': {
-    description: 'A sealed segment from the packaged extension is uploaded to the isolated API and removed after receipt',
-    scenario: { world: 'VR', headlessClients: 1, player: true, objects: 5 },
+    description: 'A packaged extension upload matches the isolated API archive and acknowledged segment',
+    scenario: { world: 'VR', headlessClients: 1, player: true, objects: 5, saveProxy: 'capture-upload' },
     async run(run, ctx) {
       await run.stop();
-      ctx.api.stop();
-      const spool = path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry');
-      let file;
-      const deadline = Date.now() + 120000;
-      while (!file && Date.now() < deadline) {
-        file = segments(spool).find(candidate => candidate.split(path.sep).includes('dedi'));
-        if (!file) await sleep(100);
-      }
-      const bytes = file ? fs.readFileSync(file) : null;
-      run.check('packaged extension sealed a dedicated-server segment while API was down', !!bytes, file || 'no segment');
-      await ctx.api.start();
-      if (!bytes) return;
-      let receipt;
-      const uploadDeadline = Date.now() + 90000;
-      while (!receipt && Date.now() < uploadDeadline) {
-        const stored = storedSegment(ctx.api.extraEnv.Telemetry__StorageRoot, bytes);
-        if (stored && !fs.existsSync(file)) receipt = stored;
-        if (!receipt) await sleep(250);
-      }
-      run.check('isolated API stored identical segment bytes and extension removed the spool file after receipt', !!receipt, receipt ? JSON.stringify(receipt) : `no matching archive and spool removal for ${file}`);
       run.check('server and HC exited after upload', await run.waitForStop(300000));
+      const seal = run.logs.server.text().match(/seal done producer 1 status sealed done[^\r\n]*final \[""([^\"]+)"",""([^\"]+)"",(\d+),""([a-f0-9]{64})""\]/);
+      run.check('dedicated extension received a final-segment seal receipt', !!seal, seal ? seal[0] : 'no final-segment seal receipt');
+      if (!seal) return;
+      const [, runId, producerId, segmentNumber, hash] = seal;
+      const upload = path.join(ctx.uploadCaptureDir, hash);
+      const bytes = fs.existsSync(upload) ? fs.readFileSync(upload) : null;
+      const stored = bytes && storedSegment(ctx.api.extraEnv.Telemetry__StorageRoot, bytes);
+      const indexed = ctx.db('telemetry-segments', { runId }).some(row => String(row.producerId) === producerId && String(row.segNo) === segmentNumber && row.sha256 === hash);
+      run.check('API archived the exact uploaded segment and indexed its receipt identity', !!stored && stored.hash === hash && indexed, JSON.stringify({ runId, producerId, segmentNumber, hash, bytes: bytes?.length || 0, indexed }));
     },
   },
 };

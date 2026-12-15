@@ -137,7 +137,8 @@ function parseArgs(argv) {
           fs.rmSync(receiptFile, { force: true });
           const requestFile = path.join(out, `${name}-request.log`);
           fs.rmSync(requestFile, { force: true });
-          proxy = await startSaveProxy({ listen: 5520, target: `http://127.0.0.1:${apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile });
+          ctx.uploadCaptureDir = path.join(scratchRoot, 'upload-capture');
+          proxy = await startSaveProxy({ listen: 5520, target: `http://127.0.0.1:${apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
           ctx.saveReceiptFile = receiptFile;
           ctx.saveRequestFile = requestFile;
           ctx.api.extraEnv.GameServers__ApiUrl = proxy.url;

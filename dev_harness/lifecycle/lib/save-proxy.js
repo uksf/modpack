@@ -1,12 +1,19 @@
 const http = require('http');
 const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 
-function startSaveProxy({ listen, target, mode, receiptFile, requestFile }) {
+function startSaveProxy({ listen, target, mode, receiptFile, requestFile, captureDir }) {
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', async () => {
       const body = Buffer.concat(chunks);
+      if (mode === 'capture-upload' && /^\/telemetry\/runs\/[^/]+\/producers\/[^/]+\/segments\/\d+$/.test(req.url)) {
+        fs.mkdirSync(captureDir, { recursive: true });
+        const hash = crypto.createHash('sha256').update(body).digest('hex');
+        fs.writeFileSync(path.join(captureDir, hash), body);
+      }
       const headers = {};
       for (const [key, value] of Object.entries(req.headers)) {
         if (key === 'host' || key === 'content-length' || key === 'transfer-encoding') continue;
