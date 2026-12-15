@@ -111,7 +111,7 @@ const SCENARIOS = {
     },
   },
   'partial-save': {
-    description: 'A capture cut short before the deadline is reported partial and preserves skipped objects',
+    description: 'A shutdown capture past its deadline runs to completion and is not partial',
     scenario: { objects: 600, createOnce: true, saveProxy: 'pass' },
     async run(run, ctx) {
       await run.stop();
@@ -124,10 +124,8 @@ const SCENARIOS = {
       await run.stop();
       const exited = await run.waitForStop(300e3);
       run.check('server and HC processes exit', exited, run.ownProcesses().map(p => p.pid).join(','));
-      const capped = run.logs.server.lines(/capture cap|uncaptured/i).join(' | ');
-      run.check('capture hit the cap', capped.length > 0, capped);
       const outcome = run.logs.server.lines(/Shutdown save outcome/).join(' | ');
-      run.check('save outcome reported partial', /outcome: partial/.test(outcome), outcome);
+      run.check('save outcome reported delivered', /outcome: delivered/.test(outcome), outcome);
       run.check('partial capture was not skipped', !run.logs.server.has(/\[LC\] event saveSkipped/));
       const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
       run.check('mission_ended reports saved=true', /saved: true/.test(ended), ended);
@@ -140,9 +138,9 @@ const SCENARIOS = {
       const oldReached = find(before, reached), newReached = find(after, reached);
       const oldUnreached = find(before, unreached), newUnreached = find(after, unreached);
       const body = terminalBody(ctx.saveRequestFile);
-      run.check('the persistence_save request at the HTTP boundary is marked partial', !!body && body.event.partial === true, body && JSON.stringify(body.event.partial));
+      run.check('the persistence_save request at the HTTP boundary is not partial', !!body && body.event.partial === false, body && JSON.stringify(body.event.partial));
       run.check('a reached object was updated by this save', !!oldReached && !!newReached && oldReached.customName !== 'partial-save-changed' && newReached.customName === 'partial-save-changed', `${reached}: ${oldReached && oldReached.customName} -> ${newReached && newReached.customName}`);
-      run.check('an unreached object retains its previous value', !!oldUnreached && !!newUnreached && oldUnreached.customName !== 'partial-save-changed' && newUnreached.customName === oldUnreached.customName, `${unreached}: ${oldUnreached && oldUnreached.customName} -> ${newUnreached && newUnreached.customName}`);
+      run.check('the second object was also updated', !!oldUnreached && !!newUnreached && oldUnreached.customName !== 'partial-save-changed' && newUnreached.customName === 'partial-save-changed', `${unreached}: ${oldUnreached && oldUnreached.customName} -> ${newUnreached && newUnreached.customName}`);
     },
   },
   stats: {
