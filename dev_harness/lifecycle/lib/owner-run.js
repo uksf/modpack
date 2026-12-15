@@ -5,6 +5,16 @@ const { readRunSegments } = require('./captured');
 const { fpsReport } = require('./player-report');
 
 const SAME_FRAME_P99_METRES = 0.5;
+const MAX_FPS_DROP = 0.1;
+
+function fpsDrop(off, on) {
+  return Number.isFinite(off) && off > 0 && Number.isFinite(on) && on > 0 ? (off - on) / off : null;
+}
+
+function fpsWithinLimit(off, on) {
+  const drop = fpsDrop(off, on);
+  return drop !== null && drop <= MAX_FPS_DROP;
+}
 
 function ownerLogs(run) {
   const logs = [run.logs.server, ...run.logs.hcs];
@@ -31,9 +41,11 @@ async function captureAfterShutdown(run, ctx, logs) {
     run.check(`${r.role} ${r.slot} wrote no samples after captureStop`, r.offRows === 0, String(r.offRows));
     const fps = fpsReport(machine.fps).pooled;
     run.check(`${r.role} ${r.slot} FPS in on and off windows`, fps.on.samples > 0 && fps.off.samples > 0, JSON.stringify(fps));
+    const drop = fpsDrop(fps.off.mean, fps.on.mean);
+    run.check(`${r.role} ${r.slot} capture-on mean FPS drop is at most 10%`, fpsWithinLimit(fps.off.mean, fps.on.mean), JSON.stringify({ off: fps.off.mean, on: fps.on.mean, drop }));
     if (machine.truth.length) run.check(`${r.role} ${r.slot} segment rows match frame truth at their stamp`, r.sameFrame.count > 0 && r.sameFrame.p99 <= SAME_FRAME_P99_METRES, JSON.stringify(r.sameFrame));
   }
   return reports;
 }
 
-module.exports = { ownerLogs, captureAfterShutdown };
+module.exports = { ownerLogs, captureAfterShutdown, fpsDrop, fpsWithinLimit };

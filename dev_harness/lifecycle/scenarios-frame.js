@@ -1,5 +1,5 @@
 const fs = require('fs'), path = require('path');
-const { ownerLogs } = require('./lib/owner-run');
+const { ownerLogs, fpsDrop, fpsWithinLimit } = require('./lib/owner-run');
 const { readMachine } = require('./lib/ownercapture');
 
 const modes = ['off', 'event', 'sampler', 'on'];
@@ -24,6 +24,8 @@ module.exports = {
       for (const machine of machines) {
         const values = summarize(machine);
         run.check(`${machine.role} ${machine.slot} four complete frame modes`, machine.complete.fps?.ended && machine.complete.fps.expected === machine.complete.fps.actual && modes.every(mode => values[mode].samples > 0) && machine.restartErrors.length === 0, JSON.stringify({ values, complete: machine.complete.fps, restartErrors: machine.restartErrors }));
+        const drop = fpsDrop(values.off.meanFps, values.on.meanFps);
+        run.check(`${machine.role} ${machine.slot} capture-on mean FPS drop is at most 10%`, fpsWithinLimit(values.off.meanFps, values.on.meanFps), JSON.stringify({ off: values.off.meanFps, on: values.on.meanFps, drop }));
       }
       await run.stop();
       const stopped = await run.waitForStop(300e3);
