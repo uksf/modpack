@@ -109,12 +109,12 @@ fn a_held_token_write_answers_pending_and_stores_after_seal() {
     let sealed = state();
     fs::write(dir.join("hold-token"), b"hold").unwrap();
     let started = Instant::now();
-    let answer = super::telemetry_token(crate::raw::Raw("\"secret-token\"".into()));
+    let answer = super::telemetry_token(crate::raw::Raw("\"secret-token\"".into()), crate::raw::Raw(String::new()));
     let took = started.elapsed();
     std::thread::sleep(Duration::from_millis(300));
     let held = token_state();
     let file_while_held = dir.join("upload.token").exists();
-    let repeated = super::telemetry_token(crate::raw::Raw("\"secret-token\"".into()));
+    let repeated = super::telemetry_token(crate::raw::Raw("\"secret-token\"".into()), crate::raw::Raw(String::new()));
     fs::remove_file(dir.join("hold-token")).unwrap();
     let started = Instant::now();
     while token_state() == "pending" && started.elapsed() < Duration::from_secs(5) {
@@ -146,7 +146,7 @@ fn a_refused_token_write_reports_failed() {
     let place_slot = identity::for_role("server").unwrap();
     let dir = identity::producer_dir(&root, &place_slot, "run-token-fail", "1");
     fs::write(dir.join("upload.token"), b"other-token").unwrap();
-    let answer = super::telemetry_token(crate::raw::Raw("secret-token".into()));
+    let answer = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw(String::new()));
     let started = Instant::now();
     while token_state() == "pending" && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(10));

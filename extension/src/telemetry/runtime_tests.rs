@@ -219,7 +219,7 @@ fn a_live_writer_keeps_its_token() {
     }
     let opened = super::open_ready("run1", "client");
     assert_eq!(opened, "ok", "{opened}");
-    let stored = super::telemetry_token(crate::raw::Raw("secret-token".into()));
+    let stored = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw(String::new()));
     assert_eq!(stored, "pending", "{stored}");
     for _ in 0..200 {
         if super::telemetry_status().ends_with(",\"stored\"]") {

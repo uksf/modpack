@@ -8,6 +8,20 @@ pub fn read(dir: &Path) -> io::Result<String> {
     Ok(token)
 }
 
+pub fn read_url(dir: &Path) -> Option<String> {
+    fs::read_to_string(dir.join("upload.url")).ok().map(|url| url.trim().trim_end_matches('/').to_string()).filter(|url| !url.is_empty())
+}
+
+pub fn write_url(dir: &Path, url: &str) -> io::Result<()> {
+    let temporary = dir.join("upload.url.tmp");
+    let mut file = File::create(&temporary)?;
+    file.write_all(url.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&temporary, dir.join("upload.url"))?;
+    super::disk::fsync_dir(dir)
+}
+
 pub fn write(dir: &Path, token: &str) -> io::Result<()> {
     if token.is_empty() { return Err(io::Error::other("empty token")); }
     let path = dir.join("upload.token");
@@ -76,6 +90,15 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(fs::metadata(dir.join("upload.token")).unwrap().permissions().mode() & 0o777, 0o600);
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn persists_the_upload_url_without_a_trailing_slash() {
+        let dir = crate::test_dir::TestDir::new("uksf-token-url-test");
+        assert_eq!(read_url(&dir), None);
+        write_url(&dir, "https://api-dev.example/").unwrap();
+        assert_eq!(read_url(&dir).as_deref(), Some("https://api-dev.example"));
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -6,7 +6,7 @@
     Description:
         Answer a client hello, sent with remoteExecCall so the sender is remoteExecutedOwner. The uid, name and role (client or hc) come from the server's user info for that owner, because a headless client has no player uid of its own. A headless client's remoteExecCall reaches the server with remoteExecutedOwner 0, so then the sender's own clientOwner is used, and only when the server's user info marks that owner headless. Hellos are ignored until server capture runs and from an owner with no user info. After seal only a connection that already holds a producer is answered, so it can still receive its upload token; no producer is allocated.
         A new connection gets the next producer id, kind 26 and, unless it is a headless client, an upload token request. A known connection keeps its producer id. A different connection on a known owner is a replacement: the old producer departs first and the replacement gets its own.
-        A hello for the owner's producer records whether its capture is open and whether its token is stored. Until the token is stored the server polls the token result, reissues a failed request, and replies with the run, the producer id and the token once issued, empty before that.
+        A hello for the owner's producer records whether its capture is open and whether its token is stored. Until the token is stored the server polls the token result, reissues a failed request, and replies with the run, the producer id, and the token and its upload URL once issued, empty before that. The upload URL is the public address of the API that issued the token, so the client uploads to that API.
 
     Parameter(s):
         0: Producer id the client holds, 0 for none <NUMBER>
@@ -40,14 +40,14 @@ if (_state isEqualTo [] && {GVAR(sealStarted)}) exitWith {};
 if (_state isEqualTo []) then {
     private _producerId = GVAR(nextProducer);
     GVAR(nextProducer) = _producerId + 1;
-    _state = [_producerId, _role, false, false, "", _join];
+    _state = [_producerId, _role, false, false, "", _join, ""];
     GVAR(admitted) set [_owner, _state];
     [26, [_producerId, _owner, _uid, _name, _role]] call FUNC(eventEmit);
     if (_role isEqualTo "client") then {
         ["telemetryIssueToken", [GVAR(runId), _producerId]] call FUNC(admitExtension);
     };
 };
-_state params ["_producerId", "_admittedRole", "_wasOpen", "", "_token"];
+_state params ["_producerId", "_admittedRole", "_wasOpen", "", "_token", "", ["_uploadUrl", ""]];
 if (_held isEqualTo _producerId) then {
     _state set [2, _wasOpen || _open];
     _state set [3, _stored];
@@ -56,13 +56,16 @@ if (_held isEqualTo _producerId && {_stored}) exitWith {};
 
 if (_admittedRole isEqualTo "client" && {_token isEqualTo ""}) then {
     private _result = ["telemetryTokenResult", [_producerId]] call FUNC(admitExtension);
-    if ((_result select [0, 6]) isEqualTo "token:") then {
-        _token = _result select [6];
+    if ((_result select [0, 1]) isEqualTo "[") then {
+        (parseSimpleArray _result) params [["_issued", "", [""]], ["_url", "", [""]]];
+        _token = _issued;
+        _uploadUrl = _url;
         _state set [4, _token];
+        _state set [6, _uploadUrl];
     } else {
         if (_result isNotEqualTo "pending") then {
             ["telemetryIssueToken", [GVAR(runId), _producerId]] call FUNC(admitExtension);
         };
     };
 };
-[QGVAR(admit), [GVAR(runId), _producerId, _token], _owner] call CBA_fnc_ownerEvent;
+[QGVAR(admit), [GVAR(runId), _producerId, _token, _uploadUrl], _owner] call CBA_fnc_ownerEvent;

@@ -5,9 +5,14 @@ use std::time::Duration;
 use super::producer_id::ProducerId;
 use crate::raw::Raw;
 
+struct Issued {
+    token: String,
+    upload_url: String,
+}
+
 enum Outcome {
     Pending,
-    Ready(Result<String, String>),
+    Ready(Result<Issued, String>),
 }
 
 struct Slot {
@@ -65,13 +70,13 @@ pub fn result(producer_id: i32) -> String {
         None => "error: unknown".to_string(),
         Some(slot) => match &slot.outcome {
             Outcome::Pending => "pending".to_string(),
-            Outcome::Ready(Ok(token)) => format!("token:{token}"),
+            Outcome::Ready(Ok(issued)) => format!(r#"["{}","{}"]"#, issued.token, issued.upload_url),
             Outcome::Ready(Err(error)) => format!("error:{error}"),
         },
     }
 }
 
-fn request_token(base: &str, run_id: &str, producer_id: i32) -> Result<String, String> {
+fn request_token(base: &str, run_id: &str, producer_id: i32) -> Result<Issued, String> {
     let url = format!("{base}/telemetry/runs/{run_id}/producers");
     let body = format!(r#"{{"producerId":{producer_id}}}"#);
     let response = ureq::post(&url)
@@ -85,13 +90,19 @@ fn request_token(base: &str, run_id: &str, producer_id: i32) -> Result<String, S
     }
 }
 
-fn token_from_body(body: &str) -> Result<String, String> {
+fn token_from_body(body: &str) -> Result<Issued, String> {
     let value: serde_json::Value = serde_json::from_str(body).map_err(|error| squash(&error.to_string()))?;
-    let token = value.get("token").and_then(|item| item.as_str()).unwrap_or("").trim().to_string();
+    let token = sqf_safe(value.get("token").and_then(|item| item.as_str()).unwrap_or(""));
     if token.is_empty() {
         return Err("missing token".to_string());
     }
-    Ok(squash(&token))
+    let upload_url = sqf_safe(value.get("uploadUrl").and_then(|item| item.as_str()).unwrap_or(""));
+    let upload_url = if upload_url.starts_with("https://") || upload_url.starts_with("http://") { upload_url } else { String::new() };
+    Ok(Issued { token, upload_url })
+}
+
+fn sqf_safe(value: &str) -> String {
+    squash(value).chars().filter(|ch| *ch != '"' && !ch.is_whitespace()).collect()
 }
 
 fn clean_id(value: &str) -> String {
@@ -166,19 +177,27 @@ mod tests {
         let (port, _hits, handle) = mock(200, r#"{"token":"later"}"#, Duration::from_millis(400));
         assert_eq!(issue(&format!("http://127.0.0.1:{port}"), "run-pending", 101), "pending");
         assert_eq!(result(101), "pending");
-        assert_eq!(wait_result(101), "token:later");
+        assert_eq!(wait_result(101), r#"["later",""]"#);
         handle.join().unwrap();
     }
 
     #[test]
     fn issue_posts_the_producer_and_returns_the_token() {
-        let (port, hits, handle) = mock(200, r#"{"token":"abc"}"#, Duration::ZERO);
+        let (port, hits, handle) = mock(200, r#"{"token":"abc","uploadUrl":"https://api-dev.example"}"#, Duration::ZERO);
         assert_eq!(issue(&format!("http://127.0.0.1:{port}"), "run-ok", 103), "pending");
         let hit = hits.recv_timeout(Duration::from_secs(3)).unwrap();
         assert_eq!(hit.url, "/telemetry/runs/run-ok/producers");
         assert_eq!(hit.body, r#"{"producerId":103}"#);
         assert!(hit.content_type.contains("application/json"), "{}", hit.content_type);
-        assert_eq!(wait_result(103), "token:abc");
+        assert_eq!(wait_result(103), r#"["abc","https://api-dev.example"]"#);
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn issue_drops_an_upload_url_that_is_not_http() {
+        let (port, _hits, handle) = mock(200, r#"{"token":"t","uploadUrl":"file:///etc"}"#, Duration::ZERO);
+        assert_eq!(issue(&format!("http://127.0.0.1:{port}"), "run-url", 105), "pending");
+        assert_eq!(wait_result(105), r#"["t",""]"#);
         handle.join().unwrap();
     }
 
@@ -201,7 +220,7 @@ mod tests {
         assert_eq!(status, "pending");
         assert!(elapsed < Duration::from_millis(250), "{elapsed:?}");
         assert_eq!(result(102), "pending");
-        assert_eq!(wait_result(102), "token:late");
+        assert_eq!(wait_result(102), r#"["late",""]"#);
         handle.join().unwrap();
     }
 }

@@ -177,15 +177,15 @@ pub fn telemetry_seal() -> String {
     }
 }
 
-pub fn telemetry_token(token: Raw) -> String {
+pub fn telemetry_token(token: Raw, upload_url: Raw) -> String {
     let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(runtime) = guard.as_ref() else { return "error: not open".to_string() };
     let state = runtime.shared.state();
     if state == "starting" || state == "error" {
         return format!("error: {state}");
     }
-    let trimmed = token.0.trim();
-    let value = trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed).replace("\"\"", "\"");
+    let value = unquote(&token.0);
+    let upload_url = Some(unquote(&upload_url.0)).filter(|url| url.starts_with("https://") || url.starts_with("http://"));
     if value.is_empty() {
         return "error: empty token".to_string();
     }
@@ -198,13 +198,21 @@ pub fn telemetry_token(token: Raw) -> String {
     }
     let (id, dir, shared) = (runtime.id, runtime.dir.clone(), Arc::clone(&runtime.shared));
     drop(guard);
-    std::thread::spawn(move || store_token(id, &dir, &value, &shared));
+    std::thread::spawn(move || store_token(id, &dir, &value, upload_url.as_deref(), &shared));
     "pending".to_string()
 }
 
-fn store_token(id: u64, dir: &std::path::Path, value: &str, shared: &Shared) {
+fn unquote(raw: &str) -> String {
+    let trimmed = raw.trim();
+    trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed).replace("\"\"", "\"")
+}
+
+fn store_token(id: u64, dir: &std::path::Path, value: &str, upload_url: Option<&str>, shared: &Shared) {
     #[cfg(test)]
     credential::hold(dir);
+    if let Some(url) = upload_url && credential::read_url(dir).as_deref() != Some(url.trim_end_matches('/')) {
+        let _ = credential::write_url(dir, url).inspect_err(|error| log::error!("telemetry upload url persistence failed for {}: {error}", dir.display()));
+    }
     let stored = credential::read(dir).ok().as_deref() == Some(value)
         || credential::write(dir, value).inspect_err(|error| log::error!("telemetry token persistence failed for {}: {error}", dir.display())).is_ok();
     if stored && RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().is_some_and(|runtime| runtime.id == id) {

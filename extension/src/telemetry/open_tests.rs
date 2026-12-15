@@ -61,7 +61,7 @@ fn probe_root() {
     let role = std::env::var("UKSF_OPEN_ROOT_ROLE").unwrap();
     let run = std::env::var("UKSF_OPEN_ROOT_RUN").unwrap();
     let opened = super::super::open_ready(&run, &role);
-    let token = crate::telemetry::telemetry_token(crate::raw::Raw("secret-token".into()));
+    let token = crate::telemetry::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw(String::new()));
     fs::write(Path::new(&probe).join("opened"), opened).unwrap();
     fs::write(Path::new(&probe).join("token"), token).unwrap();
     std::process::exit(0);

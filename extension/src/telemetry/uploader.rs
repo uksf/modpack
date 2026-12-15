@@ -143,6 +143,7 @@ impl Uploader {
             } else {
                 None
             };
+            let base = if client { super::credential::read_url(&dir) } else { None }.unwrap_or_else(|| self.config.base_url.clone());
             let Some(read) = self.phase(|| queue::read(&job)) else { break };
             let payload = match read {
                 Ok(payload) => payload,
@@ -153,7 +154,7 @@ impl Uploader {
                 }
             };
             acted = true;
-            match queue::deliver(&self.config.base_url, &job, &payload, token.as_deref()) {
+            match queue::deliver(&base, &job, &payload, token.as_deref()) {
                 Outcome::Acked { receipt } => {
                     self.holds.remove(&job.path);
                     self.rejected.remove(&dir);

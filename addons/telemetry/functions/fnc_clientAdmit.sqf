@@ -6,21 +6,22 @@
     Description:
         Handle the server's answer to a hello. Start local capture if it is not running, then store the token once one arrives.
         A machine without the extension reports it and stops its hellos, as does any refused open except busy. A pending open keeps the hellos going until the writer opens, and the next hello reports it open; an open that answers ok is reported with an immediate hello. A headless client stops its hellos once its capture has opened.
-        A player client hands the token to the extension, which persists it off the game thread. Each answer reads the token state from telemetryStatus: stored stops the hellos after one last hello, pending waits for the next answer, none or failed hands the token over again.
+        A player client hands the token and its upload URL to the extension, which persists both off the game thread and uploads to that URL. Each answer reads the token state from telemetryStatus: stored stops the hellos after one last hello, pending waits for the next answer, none or failed hands the token over again.
         After seal no capture is opened, but a player client whose capture opened still takes its token, so its sealed spool can upload. An answer for another run or producer is ignored.
 
     Parameter(s):
         0: Run id <STRING>
         1: Producer id <NUMBER>
         2: Upload token, empty until the API answers <STRING>
+        3: Upload URL of the API that issued the token, empty when it has none <STRING>
 
     Return Value:
         None
 
     Example:
-        ["run", 2, ""] call uksf_telemetry_fnc_clientAdmit
+        ["run", 2, "", ""] call uksf_telemetry_fnc_clientAdmit
 */
-params [["_runId", "", [""]], ["_producerId", 0, [0]], ["_token", "", [""]]];
+params [["_runId", "", [""]], ["_producerId", 0, [0]], ["_token", "", [""]], ["_uploadUrl", "", [""]]];
 
 if (isServer || {_runId isEqualTo ""} || {_producerId < 2} || {GVAR(admitDone)}) exitWith {};
 
@@ -52,5 +53,5 @@ if (_tokenState isEqualTo "stored") exitWith {
     call FUNC(clientHello);
 };
 if (_tokenState in ["none", "failed"]) then {
-    ["telemetryToken", [_token]] call FUNC(admitExtension);
+    ["telemetryToken", [_token, _uploadUrl]] call FUNC(admitExtension);
 };
