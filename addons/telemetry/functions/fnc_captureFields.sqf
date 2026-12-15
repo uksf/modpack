@@ -27,12 +27,26 @@ if (_man) then {
     private _stance = stance _unit;
     PROFILE_STOP(reads)
     PROFILE_START(build)
-    PROFILE_RESULT_START
-    [_id, _position select 0, _position select 1, _position select 2, _direction select 0, _direction select 1, _direction select 2, _velocity select 0, _velocity select 1, _velocity select 2, _animation, _stance, _aim select 0, _aim select 1, _aim select 2, _late] PROFILE_RESULT_END
+    #ifdef CAPTURE_PROFILE
+    private _fields =
+    #endif
+    [_id, _position select 0, _position select 1, _position select 2, _direction select 0, _direction select 1, _direction select 2, _velocity select 0, _velocity select 1, _velocity select 2, _animation, _stance, _aim select 0, _aim select 1, _aim select 2, _late]
+    #ifdef CAPTURE_PROFILE
+    ;
+    PROFILE_STOP(build)
+    _fields
+    #endif
 } else {
     private _up = vectorUp _unit;
     PROFILE_STOP(reads)
     PROFILE_START(build)
-    PROFILE_RESULT_START
-    [_id, _position select 0, _position select 1, _position select 2, _direction select 0, _direction select 1, _direction select 2, _up select 0, _up select 1, _up select 2, _velocity select 0, _velocity select 1, _velocity select 2, _late] PROFILE_RESULT_END
+    #ifdef CAPTURE_PROFILE
+    private _fields =
+    #endif
+    [_id, _position select 0, _position select 1, _position select 2, _direction select 0, _direction select 1, _direction select 2, _up select 0, _up select 1, _up select 2, _velocity select 0, _velocity select 1, _velocity select 2, _late]
+    #ifdef CAPTURE_PROFILE
+    ;
+    PROFILE_STOP(build)
+    _fields
+    #endif
 };
