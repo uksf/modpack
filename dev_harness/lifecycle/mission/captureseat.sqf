@@ -12,6 +12,6 @@ sleep 0.1;
 private _weapon = _vehicle currentWeaponTurret [0];
 _rider forceWeaponFire [_weapon, "manual"];
 sleep 0.1;
-_rider action ["MoveToCargo", _vehicle];
+_rider action ["MoveToCargo", _vehicle, 0];
 private _elapsed = diag_tickTime - _begin;
 diag_log text format ["[LCSEAT] done %1 %2 %3 %4 %5", netId _rider, netId _vehicle, _elapsed, _weapon, uksf_telemetry_runId];

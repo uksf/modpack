@@ -10,6 +10,21 @@ if (missionNamespace getVariable ["lc_terminalSave", false]) then {
     call compile preprocessFileLineNumbers "terminalsave.sqf";
 };
 
+if (missionNamespace getVariable ["lc_holdLoad", false]) then {
+    uksf_persistence_cargoPending = uksf_persistence_cargoPending + 1;
+    [] spawn {
+        private _deadline = diag_tickTime + 180;
+        waitUntil {
+            sleep 0.1;
+            (allPlayers findIf {(_x getVariable ["uksf_persistence_inPlay", false]) && {alive _x}}) >= 0 || {diag_tickTime >= _deadline}
+        };
+        private _index = allPlayers findIf {(_x getVariable ["uksf_persistence_inPlay", false]) && {alive _x}};
+        diag_log text format ["[LCLOAD] spawned %1 loaded %2", if (_index >= 0) then {getPlayerUID (allPlayers select _index)} else {"none"}, missionNamespace getVariable ["uksf_persistence_loaded", false]];
+        uksf_persistence_cargoPending = (uksf_persistence_cargoPending - 1) max 0;
+        call uksf_persistence_fnc_loadReady;
+    };
+};
+
 if (!lc_roundTrip) exitWith {};
 
 lc_customSaved = [1.5, -0.000123, 12345.678, "quote "" and, comma", true, [1, [2, [3]]], createHashMapFromArray [["k", 1], ["n", [true, "x"]]]];

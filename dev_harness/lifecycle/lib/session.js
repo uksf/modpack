@@ -48,7 +48,7 @@ class Run {
       world: scenario.world, headlessClients: scenario.headlessClients, ownerCapture: scenario.ownerCapture || false, player: scenario.player, persistenceKey: scenario.noPersistence ? '' : scenario.persistenceKey, objects: scenario.objects, offset: scenario.offset,
       freeze: scenario.freeze, serverFreeze: scenario.serverFreeze, legacyCopy: scenario.legacyCopy, vehicles: scenario.vehicles,
       createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze, captureHold: scenario.captureHold || 0, captureSpec: scenario.captureSpec || false, captureLanes: !!scenario.captureLanes, captureHandoff: !!scenario.captureHandoff, captureSeat: !!scenario.captureSeat, openStress: !!scenario.openStress,
-      sealProbe: !!scenario.sealProbe, terminalSave: !!scenario.terminalSave, samplerRing: !!scenario.samplerRing, tokenProbe: !!scenario.tokenProbe, markerProbe: !!scenario.markerProbe,
+      sealProbe: !!scenario.sealProbe, terminalSave: !!scenario.terminalSave, samplerRing: !!scenario.samplerRing, tokenProbe: !!scenario.tokenProbe, markerProbe: !!scenario.markerProbe, holdLoad: !!scenario.holdLoad, stagingProbe: !!scenario.stagingProbe, ...(scenario.respawnOnStart == null ? {} : { respawnOnStart: scenario.respawnOnStart }), ...(scenario.respawnDelay == null ? {} : { respawnDelay: scenario.respawnDelay }),
     });
     this.missionName = missionName;
     this.since = Date.now();
@@ -79,7 +79,7 @@ class Run {
     if (!ready) throw new Error('server never logged [LC] ready');
     this.note('server ready', `${ready[1]} persistent objects`);
     if (scenario.player) {
-      const client = await this.logs.server.waitFor(/\[LC\] remoteReady server \S+ client (\S+)/, 300e3, snap);
+      const client = await this.logs.server.waitFor(scenario.staging ? /\[LC\] playerConnected server \S+ (\S+)/ : /\[LC\] remoteReady server \S+ client (\S+)/, 300e3, snap);
       if (!client) throw new Error('player never reported ready');
       this.playerUid = client[1];
       this.note('player ready', this.playerUid);

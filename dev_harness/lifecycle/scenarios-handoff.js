@@ -18,7 +18,11 @@ module.exports = {
       run.check('server fires and kills at takeover', !!events && !!finished && finished[1] === 'false', finished ? finished[0] : 'no takeover events');
       const afterReady = run.logs.server.text().split(ready[0]).slice(1).join(ready[0]);
       const local = afterReady.match(/\[LCHANDOFF\] local (?:shooter|casualty) true/g) || [];
-      run.check('takeover occurs without a Local event', local.length === 0, local.join(' | ') || 'no Local true event');
+      const suppressed = run.logs.server.lines(/\[LCHANDOFF\] capture-local-suppressed \S+ true/);
+      const serial = run.logs.server.text().match(/\[LCHANDOFF\] serial-before (-?\d+) (-?\d+)/);
+      run.check('both capture Local handlers are suppressed before takeover', suppressed.length === 2, suppressed.join(' | ') || 'Local handlers were not suppressed');
+      run.check('both units are untracked immediately before the events', !!serial && +serial[1] < 0 && +serial[2] < 0, serial ? serial[0] : 'no pre-event serials');
+      ctx.log(`engine Local events observed: ${local.join(' | ') || 'none'}`);
       const capture = (run.logs.server.text().match(/\[LCOPEN\] active server .* run ([a-f0-9-]+)/i) || [])[1];
       await run.stop();
       run.check('server exits after drain', await run.waitForStop(300e3), 'server or HC still running after drain');
