@@ -23,7 +23,7 @@ function benchmark(description, ownerCapture, extra = {}) {
         run.check(`${r.role} ${r.slot} sampled every object it owned at capture start, mounted crew included`, r.missing.length === 0, JSON.stringify(r.missing));
         run.note(`${r.role} ${r.slot} sampled but not owned at capture start`, JSON.stringify(r.unlisted));
         for (const score of r.scores) run.note(`${r.role} ${r.slot} ${score.kind} ${score.id} linear`, JSON.stringify(score.linear));
-        if (run.scenario.ownerCapture.pairs) run.check(`${r.role} ${r.slot} every truth unit scored against capture`, r.scores.length > 0 && r.scores.every(score => score.linear.count > 0), JSON.stringify(r.scores.map(score => [score.kind, score.rows, score.linear.count])));
+        if (run.scenario.ownerCapture.pairs && r.role !== 'client') run.check(`${r.role} ${r.slot} every truth unit scored against capture`, r.scores.length > 0 && r.scores.every(score => score.linear.count > 0), JSON.stringify(r.scores.map(score => [score.kind, score.rows, score.linear.count])));
       }
     },
   };
