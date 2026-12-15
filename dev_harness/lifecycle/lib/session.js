@@ -61,7 +61,7 @@ class Run {
     this.note('launched', missionName);
     if (!await this.logs.server.waitFor(/Connected to Steam servers|sessionID:/, 240e3)) throw new Error('server RPT never showed a session');
     this.note('server host created');
-    if (scenario.openStress) require('./open-stress').seedOpenStress(ctx, this.serverId, 50);
+    if (scenario.openStress) require('./open-stress').seedOpenStress(ctx, this.serverId, scenario.openStressCount ?? 50);
     if (scenario.player) {
       this.player = new Player({ port: ctx.gamePort, password: this.password, mods: this.mods, log: ctx.log, runToken: ctx.runToken, focusGuard: ctx.focusGuard, apiUrl: ctx.clientApiUrl });
       await this.player.launch();

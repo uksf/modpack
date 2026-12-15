@@ -17,7 +17,7 @@ module.exports = {
         run.check(`${name} has no writer-open failure`, errors.length === 0, errors.join(' | ') || 'no writer-open failure');
         const slot = name === 'server' ? 'dedi' : name;
         const remaining = Array.from({ length: ctx.openStress.count }, (_, index) => path.join(ctx.openStress.root, slot, ctx.openStress.launch, `leftover-${index + 1}`, '1', '000001.open')).filter(file => fs.existsSync(file));
-        run.check(`${name} recovered every seeded open file`, remaining.length === 0, remaining.join(' | ') || `all ${ctx.openStress.count} recovered`);
+        if (ctx.openStress.count > 0) run.check(`${name} recovered every seeded open file`, remaining.length === 0, remaining.join(' | ') || `all ${ctx.openStress.count} recovered`);
       }
       await run.stop();
       run.check('server and HCs exit after drain', await run.waitForStop(300e3), 'server or HC still running after drain');
@@ -27,5 +27,10 @@ module.exports = {
       run.check('server producer 1 has a segment', !!server && server.segments.length > 0, server ? server.segments.join(',') : 'producer 1 missing');
       fs.writeFileSync(path.join(ctx.out, 'open-frame-observations.json'), JSON.stringify(observations.map(item => ({ name: item.name, line: item.match && item.match[0] })), null, 2));
     },
+  },
+  'open-without-leftovers': {
+    description: 'Measure startup frames without old telemetry segments',
+    scenario: { player: true, headlessClients: 2, openStress: true, openStressCount: 0 },
+    async run(run, ctx) { return module.exports['open-with-leftovers'].run(run, ctx); },
   },
 };
