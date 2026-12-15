@@ -117,7 +117,7 @@ function parseArgs(argv) {
     const apiPort = opts.apiPort || 5510;
     if (apiPort === 5510 && opts.scratch) { console.error('refusing API port 5510'); process.exit(2); }
     ctx.api = new Api({ apiDir: opts.apiDir, port: apiPort, out, verifyMode: false, log, extraEnv: opts.apiEnv });
-    if (names.some(name => SCENARIOS[name].scenario.sealProbe || SCENARIOS[name].scenario.captureSpec || SCENARIOS[name].scenario.tokenProbe || SCENARIOS[name].scenario.ownerCapture)) {
+    if (names.some(name => SCENARIOS[name].scenario.sealProbe || SCENARIOS[name].scenario.captureSpec || SCENARIOS[name].scenario.tokenProbe || SCENARIOS[name].scenario.ownerCapture || SCENARIOS[name].scenario.unreadableRun)) {
       ctx.clientApiUrl = `http://127.0.0.1:${apiPort}`;
       log(`player telemetry ${ctx.clientApiUrl}`);
     }
@@ -129,8 +129,14 @@ function parseArgs(argv) {
       activeRun = run;
       log(`=== ${name}: ${def.description}`);
       let proxy = null;
+      let unreadable = null;
       ctx.serverRecord = null;
       try {
+        if (def.scenario.unreadableRun) {
+          unreadable = require('./lib/unreadable').unreadableRun();
+          ctx.unreadableRun = unreadable.folder;
+          log(`unreadable client run ${unreadable.folder}`);
+        }
         ctx.serverRecord = db('insert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
         if (def.scenario.saveProxy) {
           const receiptFile = path.join(out, `${name}-receipt.log`);
@@ -153,7 +159,12 @@ function parseArgs(argv) {
         if (proxy) proxy.stop();
         delete ctx.api.extraEnv.GameServers__ApiUrl;
         if (!ctx.api.pid) await ctx.api.start().catch(e => log(`API restart failed: ${e.message}`));
-        await run.cleanup();
+        try {
+          await run.cleanup();
+        } finally {
+          if (unreadable) unreadable.remove();
+          delete ctx.unreadableRun;
+        }
         removeRunProfiles(ctx.vars.SERVER_PATH_PROFILES, ctx.serverName);
         if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id });
         if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` });
