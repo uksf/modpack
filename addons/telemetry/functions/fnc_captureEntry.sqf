@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Sample one sampler entry and choose its next ring. Ring 0 holds vehicles at 20 Hz, ring 1 men at 5 Hz, ring 2 entries that have not changed for five seconds at 1 Hz; the first change returns an idle entry to its own ring.
+        Sample one sampler entry and choose its next ring. Ring 0 holds vehicles at 20 Hz, ring 1 player-controlled men at 5 Hz, ring 2 entries that have not changed for five seconds at 1 Hz, and ring 3 AI men at 2.5 Hz; the first change returns an idle entry to its current active ring.
         Identity, seat and vehicle status are checked once a second while the entry lives.
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
@@ -88,4 +88,5 @@ if (_changed) then {
     _entry set [6, _now];
 };
 if (!_resting && {_now - _changedAt >= 5}) exitWith {2};
-parseNumber _man
+if (!_man) exitWith {0};
+[3, 1] select isPlayer _unit

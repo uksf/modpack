@@ -58,7 +58,7 @@ module.exports = {
       for (let i = 1; i < manRows.length; i++) {
         if (Math.hypot(num(manRows[i].fields[1]) - num(manRows[i - 1].fields[1]), num(manRows[i].fields[2]) - num(manRows[i - 1].fields[2])) > 0.5) moved++;
       }
-      run.check('T-0a moving man sampled near 5 Hz', moved >= 12, String(moved));
+      run.check('T-0a moving AI man sampled near 2.5 Hz', moved >= 6, String(moved));
       const deathT = (rows.find(row => row.kind === 4 && row.fields[0] === man) || {}).t;
       const pose = row => row.fields.slice(1, 15).join('|');
       let rewrites = 0;
