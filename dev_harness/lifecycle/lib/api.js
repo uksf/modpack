@@ -67,6 +67,7 @@ class Api {
     const logFile = path.join(this.out, `api-${this.port}-${++this.starts}.log`);
     const output = fs.openSync(logFile, 'a');
     const settings = JSON.parse(fs.readFileSync(settingsPath(this.apiDir), 'utf8'));
+    settings.appSettings = { ...settings.appSettings, apiUrl: this.url };
     const env = { ...process.env, ...settingsEnv(settings), ASPNETCORE_ENVIRONMENT: 'Development', Kestrel__Endpoints__Http__Url: this.url, ...this.extraEnv };
     if (this.verifyMode) env.UKSF_VERIFY_MODE = '1';
     const child = spawn('dotnet', [path.join(bin, 'UKSF.Api.dll')], { cwd: bin, env, stdio: ['ignore', output, output], detached: false });
