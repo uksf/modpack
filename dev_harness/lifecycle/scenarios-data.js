@@ -210,8 +210,9 @@ const SCENARIOS = {
         for (const line of events(run, name)) run.note(name, line);
       }
       run.check('laser script completed', done !== null, done);
-      const on = events(run, 'laserState').filter(l => /-on /.test(l));
-      for (const line of on) run.check(`laser provided: ${line.slice(0, 40)}`, /laserTarget=true .* provided=1 /.test(line), line);
+      const on = events(run, 'laserState').filter(line => /-on /.test(line));
+      run.check('six laser-on observations cover server, HC and player for both owners', on.length === 6, String(on.length));
+      for (const line of on) run.check(`controlled UAV laser suppressed: ${line.slice(0, 40)}`, /laserTarget=true .* provided=0 /.test(line), line);
     },
   },
 };
