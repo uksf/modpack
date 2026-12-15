@@ -46,7 +46,12 @@ if (missionNamespace getVariable [QEGVAR(lifecycle,locked), false]) exitWith {
 };
 
 if (_uid in GVAR(playDecided)) exitWith {};
-if ((missionNamespace getVariable [QEGVAR(lifecycle,phase), ""]) isNotEqualTo "") exitWith {};
+private _phase = missionNamespace getVariable [QEGVAR(lifecycle,phase), ""];
+if (_phase isNotEqualTo "") exitWith {
+    GVAR(playOwners) set [_uid, _identity];
+    GVAR(playDecided) pushBackUnique _uid;
+    diag_log text format ["[LC] play refused %1 %2 %3", _uid, _identity, _phase];
+};
 
 GVAR(playOwners) set [_uid, _identity];
 GVAR(playDecided) pushBackUnique _uid;
