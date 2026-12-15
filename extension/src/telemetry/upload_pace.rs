@@ -9,7 +9,7 @@ pub struct Pace {
     seen: u64,
     next_fallback: Instant,
     soon: Option<Instant>,
-    scanned_at: Option<Instant>,
+    retry: Option<Instant>,
     #[cfg(test)]
     scans: u64,
 }
@@ -20,7 +20,7 @@ impl Pace {
             seen: super::wake::generation(),
             next_fallback: now,
             soon: None,
-            scanned_at: None,
+            retry: None,
             #[cfg(test)]
             scans: 0,
         }
@@ -35,46 +35,46 @@ impl Pace {
         self.seen
     }
 
-    pub fn due(&self, now: Instant, retry: Option<Instant>, generation: u64) -> bool {
-        generation != self.seen || self.soon.is_some_and(|until| now >= until) || now >= self.next_fallback || self.pending_retry(retry).is_some_and(|until| now >= until)
+    pub fn due(&self, now: Instant, generation: u64) -> bool {
+        generation != self.seen || self.soon.is_some_and(|until| now >= until) || now >= self.next_fallback || self.retry.is_some_and(|until| now >= until)
     }
 
-    pub fn deadline(&self, now: Instant, retry: Option<Instant>) -> Instant {
+    pub fn deadline(&self, now: Instant) -> Instant {
         let mut at = self.next_fallback;
         if let Some(until) = self.soon {
             at = at.min(until);
         }
-        if let Some(until) = self.pending_retry(retry) {
+        if let Some(until) = self.retry {
             at = at.min(until);
         }
         at.max(now)
     }
 
-    pub fn after_scan(&mut self, now: Instant, progressed: bool, generation: u64) {
+    pub fn after_scan(&mut self, now: Instant, progressed: bool, generation: u64, waiting: Option<Instant>, deadlines: &[Instant]) {
         #[cfg(test)]
         {
             self.scans += 1;
         }
         self.seen = generation;
-        self.scanned_at = Some(now);
         self.next_fallback = now + FALLBACK;
         self.soon = if progressed { Some(now + CONTINUE) } else { None };
+        self.retry = deadlines.iter().copied().chain(waiting).filter(|until| *until > now).min();
     }
 
     pub fn missed(&mut self, now: Instant) {
         self.soon = Some(now);
     }
-
-    fn pending_retry(&self, retry: Option<Instant>) -> Option<Instant> {
-        retry.filter(|until| self.scanned_at.is_none_or(|scanned| *until > scanned))
-    }
 }
 
 pub fn service(uploader: &mut Uploader, pace: &mut Pace, now: Instant, generation: u64) -> Option<Tick> {
-    if !pace.due(now, uploader.next_retry(), generation) {
+    if !pace.due(now, generation) {
         return None;
     }
     let tick = uploader.tick(now);
-    pace.after_scan(now, matches!(tick, Tick::Progress), generation);
+    let waiting = match tick {
+        Tick::Waiting(until) => Some(until),
+        Tick::Progress | Tick::Idle => None,
+    };
+    pace.after_scan(now, matches!(tick, Tick::Progress), generation, waiting, &uploader.deadlines());
     Some(tick)
 }

@@ -182,22 +182,22 @@ fn run() {
         let generation = super::wake::generation();
         let clock_at = (burst_left > 0 && !uploader.config.base_url.is_empty()).then_some(clock_not_before);
         let Some(tick) = super::upload_pace::service(&mut uploader, &mut pace, now, generation) else {
-            park(&pace, uploader.next_retry(), clock_at);
+            park(&pace, clock_at);
             continue;
         };
         if super::wake::generation() != generation {
             pace.missed(now);
         }
         publish(&uploader);
-        if let Tick::Waiting(until) = tick {
-            park(&pace, Some(until), clock_at);
+        if let Tick::Waiting(_) = tick {
+            park(&pace, clock_at);
         }
     }
 }
 
-fn park(pace: &super::upload_pace::Pace, retry: Option<Instant>, clock_at: Option<Instant>) {
+fn park(pace: &super::upload_pace::Pace, clock_at: Option<Instant>) {
     let now = Instant::now();
-    let mut deadline = pace.deadline(now, retry);
+    let mut deadline = pace.deadline(now);
     if let Some(at) = clock_at {
         deadline = deadline.min(at);
     }
@@ -259,3 +259,7 @@ mod upload_status_tests;
 #[cfg(test)]
 #[path = "upload_wake_tests.rs"]
 mod upload_wake_tests;
+
+#[cfg(test)]
+#[path = "upload_retry_tests.rs"]
+mod upload_retry_tests;

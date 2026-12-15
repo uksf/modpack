@@ -77,8 +77,8 @@ impl Uploader {
         !self.missing.is_empty()
     }
 
-    pub fn next_retry(&self) -> Option<Instant> {
-        self.holds.values().map(|hold| hold.until).chain(self.rejected.values().copied()).min()
+    pub(super) fn deadlines(&self) -> Vec<Instant> {
+        self.holds.values().map(|hold| hold.until).chain(self.rejected.values().copied()).collect()
     }
 
     #[cfg(test)]

@@ -104,7 +104,7 @@ fn seal_wakes_the_uploader_without_waiting_for_the_fallback() {
     let mut uploader = uploader(&root, port);
     let now = Instant::now();
     let mut pace = Pace::new(now);
-    pace.after_scan(now, false, before);
+    pace.after_scan(now, false, before, None, &[]);
     let idle = upload_pace::service(&mut uploader, &mut pace, now + Duration::from_millis(50), before);
     assert!(idle.is_none(), "scanned {} before the seal wake", sealed.path.display());
     let woken = upload_pace::service(&mut uploader, &mut pace, now + Duration::from_millis(50), after);

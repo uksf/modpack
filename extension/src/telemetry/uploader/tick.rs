@@ -140,6 +140,7 @@ impl Uploader {
         self.holds.retain(|path, _| live.contains(path));
         let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(Path::to_path_buf)).collect();
         self.missing.retain(|dir| parents.contains(dir));
+        self.rejected.retain(|dir, _| parents.contains(dir));
     }
 
     fn publish_error(&mut self) {
