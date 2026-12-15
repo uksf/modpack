@@ -20,7 +20,7 @@ function benchmark(description, ownerCapture, extra = {}) {
       for (const { report: r } of reports) {
         const expected = owned(run.scenario.ownerCapture, r.role);
         run.check(`${r.role} ${r.slot} captured at least ${expected} units`, r.units >= expected, String(r.units));
-        run.note(`${r.role} ${r.slot} owned at capture start but never sampled`, JSON.stringify(r.missing));
+        run.check(`${r.role} ${r.slot} sampled every object it owned at capture start, mounted crew included`, r.missing.length === 0, JSON.stringify(r.missing));
         run.note(`${r.role} ${r.slot} sampled but not owned at capture start`, JSON.stringify(r.unlisted));
         for (const score of r.scores) run.note(`${r.role} ${r.slot} ${score.kind} ${score.id} linear`, JSON.stringify(score.linear));
         if (run.scenario.ownerCapture.pairs) run.check(`${r.role} ${r.slot} every truth unit scored against capture`, r.scores.length > 0 && r.scores.every(score => score.linear.count > 0), JSON.stringify(r.scores.map(score => [score.kind, score.rows, score.linear.count])));

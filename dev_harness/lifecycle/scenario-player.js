@@ -20,7 +20,7 @@ module.exports = {
       clearInterval(screenshot);
     }
     const reports = await captureAfterShutdown(run, ctx, logs);
-    const report = analyze(reports.map(({ machine, samples }) => ({ ...machine, rows: samples })));
+    const report = analyze(reports.map(({ machine, samples }) => ({ ...machine, rows: samples.filter(sample => sample.kind === 0) })));
     fs.writeFileSync(path.join(dir, 'player-report.json'), JSON.stringify(report, null, 2));
     run.check('complete truth and FPS logs', report.complete);
     run.check('scripted input proven before scoring', report.inputProof.pass, JSON.stringify(report.inputProof));

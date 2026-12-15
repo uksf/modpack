@@ -51,3 +51,27 @@ test('maps segment rows to capture windows and compares them with frame truth', 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('counts mounted crew recorded as kind 40 as captured units and reports owned objects never sampled', () => {
+  const { file, dir } = machineLog([
+    '[LCOWNER] CAPTURE hc Jarvis run7 2',
+    '[LCOWNER] LOCAL ["2:5","B_MRAP_01_F",false]',
+    '[LCOWNER] LOCAL ["2:6","B_Soldier_F",true]',
+    '[LCOWNER] LOCAL ["2:7","B_Soldier_F",false]',
+    `[LCOWNER] WINDOW hc Jarvis 0 10 ${stamp(1000)}`,
+    `[LCOWNER] WINDOW hc Jarvis 1 20 ${stamp(2000)}`,
+    `[LCOWNER] WINDOW hc Jarvis 2 30 ${stamp(3000)}`,
+  ]);
+  try {
+    const machine = readMachine(file);
+    const mounted = { kind: 40, id: '2:6', stamp: day + 2500, fields: ['2:6', 'driver_offroad01', 'STAND', 0] };
+    const samples = samplesFor(machine, [{ runId: 'run7', producerId: '2', rawRows: [row(2100, '2:5', 10), mounted] }]);
+    const result = report(machine, samples);
+    assert.equal(result.units, 2);
+    assert.deepEqual(result.missing, [['2:7', 'B_Soldier_F', false]]);
+    assert.deepEqual(result.rowsPerOnWindow, [2]);
+    assert.equal(result.sameFrame.count, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
