@@ -19,6 +19,11 @@ if (isNull _unit || {!(_unit isKindOf "CAManBase" || {_unit isKindOf "LandVehicl
 private _man = _unit isKindOf "CAManBase";
 if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     _unit setVariable [QGVAR(captureWatched), true];
+    GVAR(captureWatchNext) = GVAR(captureWatchNext) + 1;
+    private _watchKey = GVAR(captureWatchNext);
+    _unit setVariable [QGVAR(captureWatchKey), _watchKey];
+    GVAR(captureWatched) set [_watchKey, _unit];
+    GVAR(capturePending) set [_watchKey, _unit];
     private _handlers = [
         ["Local", _unit addEventHandler ["Local", {
             params ["_unit", "_isLocal"];
@@ -27,11 +32,15 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
             } else {
                 [13, [netId _unit]] call FUNC(eventEmit);
                 _unit setVariable [QGVAR(captureSerial), -1];
+                GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
             };
         }]],
         ["Deleted", _unit addEventHandler ["Deleted", {
             params ["_unit"];
             if (local _unit) then {[29, [netId _unit]] call FUNC(eventEmit)};
+            private _watchKey = _unit getVariable [QGVAR(captureWatchKey), -1];
+            GVAR(captureWatched) deleteAt _watchKey;
+            GVAR(capturePending) deleteAt _watchKey;
         }]],
         ["Killed", _unit addEventHandler ["Killed", {
             params ["_unit", "_killer", "_instigator"];
@@ -63,7 +72,6 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
         }]];
     };
     _unit setVariable [QGVAR(captureWatchHandlers), _handlers];
-    GVAR(captureWatched) pushBack _unit;
 };
 if (!local _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) >= 0}) exitWith {};
 if (_claim) then {[12, [netId _unit]] call FUNC(eventEmit)};
@@ -72,6 +80,7 @@ if (_man) then {[_unit] call FUNC(captureSeat)};
 if (!alive _unit) exitWith {};
 GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast), 0]) + 1;
 _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
+GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
 private _now = diag_tickTime;
 private _ring = if (!_man) then {0} else {[3, 1] select isPlayer _unit};
 ((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man];

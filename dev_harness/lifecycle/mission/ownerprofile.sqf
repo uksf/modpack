@@ -29,14 +29,17 @@ addMissionEventHandler ["EntityCreated", {
 }];
 lc_fnc_ownerProfileWatch = {
     {
-        private _unit = _x;
+        private _unit = _y;
+        if (isNull _unit) then {continue};
         private _handlers = lc_ownerProfileUnitEvents apply {
             [_x, _unit addEventHandler [_x, compile format ["if (missionNamespace getVariable ['uksf_telemetry_captureActive', false]) then {['unit %1'] call lc_fnc_ownerProfileCount}", _x]]]
         };
         lc_ownerProfileCounted pushBack [_unit, _handlers];
-    } forEach (uksf_telemetry_captureWatched select {!isNull _x});
+    } forEach uksf_telemetry_captureWatched;
     lc_ownerProfileCounts set ["watched", count uksf_telemetry_captureWatched];
-    lc_ownerProfileCounts set ["watched local", {local _x} count uksf_telemetry_captureWatched];
+    private _localCount = 0;
+    {if (local _y) then {_localCount = _localCount + 1}} forEach uksf_telemetry_captureWatched;
+    lc_ownerProfileCounts set ["watched local", _localCount];
 };
 lc_fnc_ownerProfileUnwatch = {
     {

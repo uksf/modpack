@@ -30,10 +30,12 @@ GVAR(captureEventHandlers) = [];
 {removeMissionEventHandler _x} forEach GVAR(captureWorldHandlers);
 GVAR(captureWorldHandlers) = [];
 {
-    if (!isNull _x) then {[_x] call FUNC(captureUnwatch)};
-} forEach GVAR(captureWatched);
+    private _unit = GVAR(captureWatched) getOrDefault [_x, objNull];
+    if (!isNull _unit) then {[_unit] call FUNC(captureUnwatch)};
+} forEach (keys GVAR(captureWatched));
 call FUNC(captureFlush);
 GVAR(captureActive) = false;
 GVAR(captureProjectiles) = [];
-GVAR(captureWatched) = [];
+GVAR(captureWatched) = createHashMap;
+GVAR(capturePending) = createHashMap;
 GVAR(captureRings) = [];

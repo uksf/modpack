@@ -25,6 +25,7 @@ if (isNull _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) isNotEqualTo
 if (!local _unit) exitWith {
     [13, [netId _unit]] call FUNC(eventEmit);
     _unit setVariable [QGVAR(captureSerial), -1];
+    GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
     -1
 };
 if (_restUntil < 0 && {!alive _unit}) then {
@@ -47,6 +48,7 @@ private _stamp = GVAR(captureFrameStamp);
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
     [_entry, _stamp] call FUNC(captureFinal);
     _unit setVariable [QGVAR(captureSerial), -1];
+    GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
     -1
 };
 private _man = _entry select 12;
