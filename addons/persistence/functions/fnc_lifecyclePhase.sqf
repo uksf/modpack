@@ -11,8 +11,9 @@
         world never replaces the stored save. A capture runs to completion
         however long it takes; uksf_persistence_capturing holds the capture
         phase open until it reports. Shutdown submits the staged body and
-        reports done only for a matching receipt. Any other outcome is failed
-        and the token is that outcome.
+        reports done only for a matching receipt, or unsaved when the mission
+        has no persistence key. Any other outcome is failed and the token is
+        that outcome.
 
     Parameter(s):
         0: Phase <STRING>
@@ -34,11 +35,15 @@ if (!isServer) exitWith {};
 if ("persistence" in (missionNamespace getVariable [QEGVAR(lifecycle,silent), []])) exitWith {};
 
 if (_phase isEqualTo "capture") exitWith {
-    if !(missionNamespace getVariable [QGVAR(loaded), false]) exitWith {
+    if (!GVAR(dataSaved) || {!(missionNamespace getVariable [QGVAR(loaded), false])}) exitWith {
         [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
         ["capture", "done", ""] call FUNC(lifecycleDelivered);
     };
     [_members] call FUNC(snapshotPlayers);
+    {
+        private _marker = createVehicle [QGVAR(markerAmmo), _x, [], 0, "CAN_COLLIDE"];
+        GVAR(persistenceMarkers) pushBack _marker;
+    } forEach (values GVAR(disconnectedPlayerPositions));
     GVAR(staged) = false;
     GVAR(stagedPayload) = nil;
     GVAR(stagedProfile) = nil;
@@ -53,6 +58,9 @@ if (_phase isEqualTo "capture") exitWith {
 };
 
 if (_phase isEqualTo "shutdown") exitWith {
+    if (!GVAR(dataSaved)) exitWith {
+        ["shutdown", "done", "unsaved"] call FUNC(lifecycleDelivered);
+    };
     if !(missionNamespace getVariable [QGVAR(loaded), false] && {missionNamespace getVariable [QGVAR(staged), false]}) exitWith {
         if !(missionNamespace getVariable [QEGVAR(lifecycle,saveSkipped), false]) then {
             [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
