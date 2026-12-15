@@ -109,6 +109,7 @@ lc_fnc_ownerWindow = {
     diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4 %5", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now, _stamp];
 };
 if (lc_ownerCapture param [8, false]) then {call compile preprocessFileLineNumbers "ownermodes.sqf"};
+if (lc_ownerCapture param [9, false]) then {call compile preprocessFileLineNumbers "ownerprofile.sqf"};
 lc_ownerDone = false;
 if (hasInterface && {lc_ownerCapture select 7}) then {call compile preprocessFileLineNumbers "ownerinput.sqf"};
 lc_ownerWindowStart = diag_tickTime;
@@ -142,6 +143,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     };
 }];
 waitUntil {sleep 0.1; lc_ownerDone};
+if (lc_ownerCapture param [9, false]) then {call lc_fnc_ownerProfileReport};
 private _resumed = lc_ownerCaptureArgs call uksf_telemetry_fnc_captureStart;
 diag_log text format ["[LCOWNER] RESUMED %1 %2 %3", _role, _slot, _resumed];
 diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 fps", _role, _slot, count lc_ownerFps];

@@ -31,3 +31,9 @@ module.exports = {
     },
   },
 };
+
+module.exports['frame-profile'] = {
+  ...module.exports['frame-breakdown'],
+  description: 'Measure cumulative sampler function time during alternating heavy capture modes',
+  scenario: { ...module.exports['frame-breakdown'].scenario, ownerCapture: { ...module.exports['frame-breakdown'].scenario.ownerCapture, frameProfile: true } },
+};
