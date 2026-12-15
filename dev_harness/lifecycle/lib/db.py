@@ -217,12 +217,23 @@ if __name__ == "__main__":
         if target.list_collection_names():
             raise SystemExit(f"refusing to initialise nonempty database {target.name}")
         variables = list(source.variables.find())
+        ranks = list(source.ranks.find())
+        units = list(source.units.find())
+        for unit in units:
+            unit["members"] = []
+        playable = next((unit for unit in units if unit.get("branch") == 0 and unit.get("callsign")), None)
+        if playable is None:
+            raise SystemExit("source has no playable combat unit")
+        playable["missionPatchSettings"] = {"keepWhenEmpty": True, "minSlots": 4, "fillerName": "Harness"}
         dev = source.gameServers.find_one({"name": "Dev"})
         if not dev:
             raise SystemExit("source Dev server not found")
         try:
             if variables:
                 target.variables.insert_many(variables)
+            if ranks:
+                target.ranks.insert_many(ranks)
+            target.units.insert_many(units)
             dev.update({"processId": None, "processStartedAt": None, "headlessClientProcessIds": []})
             dev["status"] = dict(dev.get("status") or {}, running=False, launching=False, stopPhase=0, players=[])
             target.gameServers.insert_one(dev)
