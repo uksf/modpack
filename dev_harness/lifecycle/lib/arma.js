@@ -63,11 +63,12 @@ function buildMission(missionsPath, scenario) {
       .replace(/respawnOnStart\s*=\s*-?\d+;/, `respawnOnStart = ${scenario.respawnOnStart ?? -1};`)
       .replace(/respawnDelay\s*=\s*\d+;/, scenario.respawnDelay == null ? '$&' : `respawnDelay = ${scenario.respawnDelay};`)
       .replace(/respawnTemplates\[\]\s*=\s*\{[^}]*\};/, scenario.respawnOnStart === 1 ? 'respawnTemplates[] = {};' : '$&') + '\r\nskipLobby = 1;\r\njoinUnassigned = 0;\r\n'
-      + 'class Extended_PreInit_EventHandlers {\r\n    class lc_harness {\r\n        serverInit = "call compile preprocessFileLineNumbers \'lcPreInit.sqf\'";\r\n    };\r\n};\r\n';
+      + 'class Extended_PreInit_EventHandlers {\r\n    class lc_harness {\r\n        serverInit = "call compile preprocessFileLineNumbers \'lcPreInit.sqf\'";\r\n    };\r\n'
+      + (scenario.openStress ? '    class lc_openprobe { init = "call compile preprocessFileLineNumbers \'openprobe.sqf\'"; };\r\n' : '') + '};\r\n';
     files.set('description.ext', Buffer.from(description, 'latin1'));
     const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
-    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerplayer.sqf', 'ownertruth.sqf', 'ownerinput.sqf', 'ownermodes.sqf', 'ownerprofile.sqf', 'capturelanes.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'capturespec_twin.sqf', 'open.sqf', 'terminalsave.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
+    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerplayer.sqf', 'ownertruth.sqf', 'ownerinput.sqf', 'ownermodes.sqf', 'ownerprofile.sqf', 'openprobe.sqf', 'capturelanes.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'capturespec_twin.sqf', 'open.sqf', 'terminalsave.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
     files.set('samplerRing.sqf', fs.readFileSync(path.join(MISSION_DIR, 'samplerRing.sqf')));
     const sampler = fs.readFileSync(path.join(__dirname, '..', '..', 'telemetry', 'sampler-ring.sqf'), 'utf8')
       .replaceAll('uksf_dev_fnc_logLine', 'lc_fnc_samplerLogLine')

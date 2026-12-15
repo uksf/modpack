@@ -47,7 +47,7 @@ class Run {
     const missionName = buildMission(ctx.vars.MISSIONS_PATH, {
       world: scenario.world, headlessClients: scenario.headlessClients, ownerCapture: scenario.ownerCapture || false, player: scenario.player, persistenceKey: scenario.noPersistence ? '' : scenario.persistenceKey, objects: scenario.objects, offset: scenario.offset,
       freeze: scenario.freeze, serverFreeze: scenario.serverFreeze, legacyCopy: scenario.legacyCopy, vehicles: scenario.vehicles,
-      createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze, captureHold: scenario.captureHold || 0, captureSpec: scenario.captureSpec || false, captureLanes: !!scenario.captureLanes,
+      createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze, captureHold: scenario.captureHold || 0, captureSpec: scenario.captureSpec || false, captureLanes: !!scenario.captureLanes, openStress: !!scenario.openStress,
       sealProbe: !!scenario.sealProbe, terminalSave: !!scenario.terminalSave, samplerRing: !!scenario.samplerRing, tokenProbe: !!scenario.tokenProbe, markerProbe: !!scenario.markerProbe,
     });
     this.missionName = missionName;
@@ -61,6 +61,7 @@ class Run {
     this.note('launched', missionName);
     if (!await this.logs.server.waitFor(/Connected to Steam servers|sessionID:/, 240e3)) throw new Error('server RPT never showed a session');
     this.note('server host created');
+    if (scenario.openStress) require('./open-stress').seedOpenStress(ctx, this.serverId, 50);
     if (scenario.player) {
       this.player = new Player({ port: ctx.gamePort, password: this.password, mods: this.mods, log: ctx.log, runToken: ctx.runToken, focusGuard: ctx.focusGuard, apiUrl: ctx.clientApiUrl });
       await this.player.launch();
