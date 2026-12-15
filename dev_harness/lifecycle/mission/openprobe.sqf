@@ -1,5 +1,8 @@
 if (hasInterface) exitWith {};
 if !(missionNamespace getVariable ["lc_openCapture", true]) then {uksf_lifecycle_runId = ""};
+lc_openHeld = isServer && {missionNamespace getVariable ["lc_openCapture", true]};
+if (lc_openHeld) then {uksf_telemetry_sealStarted = true};
+lc_openQuietFrames = 0;
 lc_openMaximumFrame = 0;
 lc_openFrames = 0;
 lc_openStarted = false;
@@ -12,6 +15,15 @@ lc_openProbe = addMissionEventHandler ["EachFrame", {
     private _state = _status param [0, "none"];
     if (_state isEqualTo "starting") then {lc_openStarted = true};
     private _active = missionNamespace getVariable ["uksf_telemetry_captureActive", false];
+    if (lc_openHeld) exitWith {
+        lc_openQuietFrames = [0, lc_openQuietFrames + 1] select (diag_deltaTime < 0.1);
+        if (lc_openQuietFrames >= 30) then {
+            lc_openHeld = false;
+            uksf_telemetry_sealStarted = false;
+            diag_log text format ["[LCOPEN] settled server frame %1 time %2", diag_frameNo, time];
+            call uksf_telemetry_fnc_admitBegin;
+        };
+    };
     if (count lc_openTrace < 30) then {
         lc_openTrace pushBack [diag_frameNo, round (diag_deltaTime * 1000), time, _state, _active];
         if (count lc_openTrace == 30) then {
