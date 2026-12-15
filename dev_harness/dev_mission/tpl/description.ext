@@ -1,0 +1,32 @@
+/*
+    Author:
+        Tim Beswick
+
+    Version:
+        1.7.0
+*/
+
+//--------------------------------------------------- CHANGE BASED ON MISSION --------------------------------------------------
+onLoadName = "UKSF: Operation";
+onLoadMission = "UKSF: Operation";
+overviewText = "UKSF: Operation";
+persistenceKey = "";
+//------------------------------------------------------------------------------------------------------------------------------
+//-------------------------------------------------------- DON'T CHANGE --------------------------------------------------------
+author = "UKSF";
+loadScreen = "uksf.paa";
+class Header {
+    gameType = "Coop";
+    minPlayers = 4;
+    maxPlayers = 58;
+};
+respawn = "BASE";
+respawnOnStart = 1;
+respawnDelay = 1;
+respawnDialog = 0;
+respawnTemplates[] = { "MenuPosition" };
+reviveMode = 0;
+disabledAI = 1;
+aiKills = 0;
+disableChannels[] = { 0,2,6 };
+cba_settings_hasSettingsFile = 1;
