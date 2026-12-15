@@ -71,11 +71,11 @@ function buildMission(missionsPath, scenario) {
     if ((scenario.world || 'VR') === 'Altis') {
       files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
     }
-    const mission = `LifecycleTest.${scenario.world || 'VR'}`;
+    const mission = `${scenario.missionName || `LifecycleTest-${crypto.randomUUID()}`}.${scenario.world || 'VR'}`;
     const target = path.join(missionsPath, `${mission}.pbo`);
     const pbo = packPbo([...files].map(([name, data]) => [name, data]));
     for (let attempt = 0; ; attempt++) {
-      try { fs.writeFileSync(target, pbo); break; } catch (error) {
+      try { fs.writeFileSync(target, pbo, { flag: 'wx' }); break; } catch (error) {
         if (error.code !== 'EBUSY' || attempt >= 30) throw error;
         execFileSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 1']);
       }
@@ -92,11 +92,18 @@ const isRunning = pid => {
 const killPid = pid => { try { execFileSync('taskkill', ['/F', '/PID', String(pid)], { stdio: 'ignore' }); } catch {} };
 
 function armaProcesses() {
-  const script = "Get-CimInstance Win32_Process -Filter \"Name like 'arma3%'\" | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress";
+  const script = "Get-CimInstance Win32_Process -Filter \"Name like 'arma3%'\" | Select-Object ProcessId,Name,CommandLine,CreationDate | ConvertTo-Json -Compress";
   const out = execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
   if (!out) return [];
   const parsed = JSON.parse(out);
-  return (Array.isArray(parsed) ? parsed : [parsed]).map(p => ({ pid: p.ProcessId, name: p.Name, commandLine: p.CommandLine || '' }));
+  return (Array.isArray(parsed) ? parsed : [parsed]).map(p => ({ pid: p.ProcessId, name: p.Name, commandLine: p.CommandLine || '', created: p.CreationDate }));
+}
+
+function killIdentity(process) {
+  const current = armaProcesses().find(item => item.pid === process.pid);
+  if (!current || !current.created || current.created !== process.created || current.commandLine !== process.commandLine) return false;
+  killPid(process.pid);
+  return true;
 }
 
 function findClientRpt(since, tag) {
@@ -155,12 +162,12 @@ class Player {
   }
 
   kill() {
-    const pids = new Set([this.pid, ...armaProcesses().filter(p => p.commandLine.includes(`-lcRun=${this.runToken}`)).map(p => p.pid)]);
-    for (const pid of pids) {
-      if (pid && isRunning(pid)) { killPid(pid); this.log(`player client killed (pid ${pid})`); }
+    const owned = armaProcesses().filter(p => p.commandLine.split(/\s+/).includes(`-lcRun=${this.runToken}`));
+    for (const process of owned) {
+      if (killIdentity(process)) this.log(`player client killed (pid ${process.pid})`);
     }
     this.pid = 0;
   }
 }
 
-module.exports = { ARMA, MISSION, buildMission, playerSpawnMission, armaProcesses, isRunning, killPid, Player };
+module.exports = { ARMA, MISSION, buildMission, playerSpawnMission, armaProcesses, isRunning, killPid, killIdentity, Player };

@@ -28,8 +28,12 @@ class Run {
   }
 
   ownProcesses() {
-    const tag = `${this.ctx.vars.SERVER_PATH_PROFILES}\\${this.ctx.serverName}`.toLowerCase();
-    return armaProcesses().filter(p => p.name.toLowerCase().startsWith('arma3server') && p.commandLine.toLowerCase().includes(tag));
+    const profiles = [this.ctx.serverName, ...this.ctx.hcNames.map(name => `${this.ctx.serverName}${name}`)]
+      .map(name => path.resolve(this.ctx.vars.SERVER_PATH_PROFILES, name).toLowerCase());
+    return armaProcesses().filter(p => {
+      const match = p.commandLine.match(/(?:^|\s)-profiles=(?:"([^"]+)"|(\S+))/i);
+      return p.name.toLowerCase().startsWith('arma3server') && match && profiles.includes(path.resolve(match[1] || match[2]).toLowerCase());
+    });
   }
 
   async launch() {
@@ -158,10 +162,9 @@ class Run {
     }
     const survivors = this.headlessClientPids();
     if (survivors.length > 0) {
-      const offered = await this.ctx.api.request('GET', '/gameservers/killall');
-      const targets = (offered.json || []).filter(target => survivors.includes(target.processId));
-      this.note('operator kills surviving HCs', JSON.stringify(targets.map(target => target.processId)));
-      await this.ctx.api.request('POST', '/gameservers/killall', targets);
+      const { offered, foreign, response } = await require('./kill-scope').killOwnTargets(this.ctx.api, survivors);
+      if (!response) throw new Error(`refusing surviving HC kill: offered ${JSON.stringify(offered)}, foreign ${JSON.stringify(foreign)}`);
+      this.note('operator kills surviving HCs', JSON.stringify(offered.map(target => target.processId)));
     }
     return this.waitForExit(Math.max(deadline - Date.now(), 60e3));
   }
@@ -191,7 +194,7 @@ class Run {
     if (this.ownProcesses().length > 0) {
       for (const p of this.ownProcesses()) {
         this.note('cleanup pid', String(p.pid));
-        require('./arma').killPid(p.pid);
+        if (!require('./arma').killIdentity(p)) this.note('cleanup refused changed identity', String(p.pid));
       }
     }
     let offline = false;

@@ -25,7 +25,12 @@ test('buildMission preserves nested template functions', () => {
     for (const [name, data] of files) headers.push(zero(name), integers(0, data.length, 0, 0, data.length));
     const body = Buffer.concat([...headers, zero(''), integers(0, 0, 0, 0, 0), ...files.map(([, data]) => data)]);
     fs.writeFileSync(path.join(directory, 'UKSFTemplate.VR.pbo'), Buffer.concat([body, Buffer.from([0]), crypto.createHash('sha1').update(body).digest()]));
+    const sentinel = path.join(directory, 'LifecycleTest.VR.pbo');
+    fs.writeFileSync(sentinel, 'existing mission');
     const output = buildMission(directory, { name: 'test', persistenceKey: 'test', world: 'VR' });
+    const other = buildMission(directory, { name: 'test', persistenceKey: 'test', world: 'VR' });
+    assert.notEqual(output, other);
+    assert.equal(fs.readFileSync(sentinel, 'utf8'), 'existing mission');
     const extracted = path.join(directory, 'extracted');
     execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(directory, output), extracted]);
     assert.equal(fs.readFileSync(path.join(extracted, 'functions', 'operation', 'fn_preInit.sqf'), 'utf8'), 'nested function content');

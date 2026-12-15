@@ -1,7 +1,6 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const { execFileSync } = require('child_process');
 
-const ROOT = path.join(os.homedir(), '.agent-scratch', 'lifecycle-open');
 const JUNCTION = ['Addons', 'AoW', 'Argo', 'Contact', 'Curator', 'Dll', 'Dta', 'Enoch', 'Expansion', 'Heli', 'Jets', 'Kart', 'Keys', 'Mark', 'Orange', 'Tacops', 'Tank', '_CommonRedist'];
 const COPY = ['arma3server_x64.exe', 'OpenAL32.dll', 'steam_api.dll', 'steam_api64.dll', 'steam_appid.txt', 'steamclient.dll', 'steamclient64.dll', 'msvcr100.dll', 'tier0_s.dll', 'tier0_s64.dll', 'vstdlib_s.dll', 'vstdlib_s64.dll'];
 
@@ -18,7 +17,8 @@ function link(source, target) {
   execFileSync('cmd', ['/c', 'mklink', '/J', target, source], { stdio: 'ignore' });
 }
 
-function stage(sourceServer, perfFile, templatePbo) {
+function stage(sourceServer, perfFile, templatePbo, root) {
+  const ROOT = root || fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));
   const server = path.join(ROOT, 'server');
   const missions = path.join(server, 'MPMissions');
   refuse(ROOT);
@@ -65,4 +65,4 @@ function apiEnv(paths) {
   };
 }
 
-module.exports = { ROOT, stage, apiEnv, refuse };
+module.exports = { stage, apiEnv, refuse };

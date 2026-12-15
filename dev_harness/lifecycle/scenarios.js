@@ -1,14 +1,15 @@
 const fs = require('fs'), path = require('path');
 const { spawn } = require('child_process');
-const { isRunning, killPid } = require('./lib/arma');
+const { isRunning, armaProcesses, killIdentity } = require('./lib/arma');
 const { dediArgs } = require('./lib/launch_args');
 const { killOwnTargets } = require('./lib/kill-scope');
 
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
 
-async function killAll(api) {
-  const targets = await api.request('GET', '/gameservers/killall');
-  return api.request('POST', '/gameservers/killall', targets.json || []);
+async function killAll(api, pids) {
+  const { response, offered, foreign } = await killOwnTargets(api, pids);
+  if (!response) throw new Error(`refusing kill all: offered ${JSON.stringify(offered)}, foreign ${JSON.stringify(foreign)}`);
+  return response;
 }
 
 function spawnBareServer(ctx, name, apiUrl, port) {
@@ -164,7 +165,7 @@ const SCENARIOS = {
       await sleep(15e3);
       const kill = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill`);
       run.check('kill without confirmation refused', kill.status === 400 && /persistence data/.test(kill.text), `${kill.status} ${kill.text.slice(0, 160)}`);
-      const refused = await killAll(ctx.api);
+      const refused = await killAll(ctx.api, run.ownProcesses().map(process => process.pid));
       run.check('kill all without confirmation refused', refused.status === 400 && /persistence data/.test(refused.text), `${refused.status} ${refused.text.slice(0, 160)}`);
       run.check('server still running after refused kills', run.ownProcesses().length > 0);
       const confirmed = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill?confirmDataLoss=true`);
@@ -181,13 +182,15 @@ const SCENARIOS = {
       const untracked = spawnBareServer(ctx, 'lc_orphan_untracked', ctx.api.url, ctx.gamePort + 30);
       run.extraPids.push(untracked);
       ctx.focusGuard.track(run.extraPids);
+      const untrackedIdentity = armaProcesses().find(process => process.pid === untracked);
       try {
         const record = await ctx.api.server(ctx.serverName);
         const serverPid = record.processId;
         const hcPids = (record.headlessClients || []).map(hc => hc.processId);
         run.note('orphan setup', `server ${serverPid}, hc ${hcPids.join(',')}, untracked ${untracked}`);
         const since = new Date().toISOString();
-        killPid(serverPid);
+        const server = run.ownProcesses().find(process => process.pid === serverPid);
+        if (!server || !killIdentity(server)) throw new Error(`refusing to kill server ${serverPid}: identity not owned or changed`);
         await sleep(330e3);
         run.check('dedicated server is gone', !isRunning(serverPid));
         run.check('orphaned HC is kept past 5 min', hcPids.length === 1 && hcPids.every(isRunning), hcPids.join(','));
@@ -205,7 +208,7 @@ const SCENARIOS = {
         run.check('kill all removes the orphaned HC', await run.waitForExit(60e3));
         run.check('kill all spares the untracked process', isRunning(untracked));
       } finally {
-        killPid(untracked);
+        if (untrackedIdentity && !killIdentity(untrackedIdentity) && isRunning(untracked)) run.note('cleanup refused changed identity', String(untracked));
       }
     },
   },

@@ -21,6 +21,11 @@ def database(settings_path):
     name = uri.rsplit("/", 1)[1].split("?", 1)[0]
     if name != "devLocal":
         raise SystemExit(f"refusing to touch database {name}: the lifecycle harness only uses devLocal")
+    target = os.environ.get("LIFECYCLE_DB_NAME")
+    if target:
+        if not target.startswith("lifecycle_") or not target.replace("_", "").isalnum():
+            raise SystemExit(f"refusing database name {target}")
+        return MongoClient(uri)[target]
     return MongoClient(uri)[name]
 
 
@@ -73,7 +78,7 @@ def insert_test_server(db, uksf_path, mod_root, port, api_port, headless_clients
         raise SystemExit(f"mod folders missing: {missing}")
     fields = {
         "name": name,
-        "profileName": "LifecycleTestServer",
+        "profileName": name,
         "hostName": "UKSF Lifecycle Test",
         "port": port,
         "apiPort": api_port,
@@ -196,4 +201,29 @@ OPERATIONS = {
 
 if __name__ == "__main__":
     settings, operation, arguments = sys.argv[1], sys.argv[2], json.loads(sys.argv[3] if len(sys.argv) > 3 else "{}")
-    print(json.dumps(OPERATIONS[operation](database(settings), arguments), default=str))
+    target = database(settings)
+    if operation == "initialise":
+        source = target.client["devLocal"]
+        if target.list_collection_names():
+            raise SystemExit(f"refusing to initialise nonempty database {target.name}")
+        variables = list(source.variables.find())
+        dev = source.gameServers.find_one({"name": "Dev"})
+        if not dev:
+            raise SystemExit("source Dev server not found")
+        try:
+            if variables:
+                target.variables.insert_many(variables)
+            dev.update({"processId": None, "processStartedAt": None, "headlessClientProcessIds": []})
+            dev["status"] = dict(dev.get("status") or {}, running=False, launching=False, stopPhase=0, players=[])
+            target.gameServers.insert_one(dev)
+        except Exception:
+            target.client.drop_database(target.name)
+            raise
+        print(json.dumps({"database": target.name}))
+    elif operation == "drop":
+        if not os.environ.get("LIFECYCLE_DB_NAME"):
+            raise SystemExit("refusing to drop shared database")
+        target.client.drop_database(target.name)
+        print(json.dumps({"database": target.name}))
+    else:
+        print(json.dumps(OPERATIONS[operation](target, arguments), default=str))

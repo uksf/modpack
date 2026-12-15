@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const fs = require('fs'), path = require('path'), os = require('os');
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { execFileSync, spawn } = require('child_process');
 const { acquire } = require('../client/gpulock');
 const { Api, build, settingsPath } = require('./lib/api');
@@ -58,16 +58,18 @@ function parseArgs(argv) {
   fs.mkdirSync(out, { recursive: true });
   const log = msg => { const line = `[${new Date().toISOString().slice(11, 19)}] ${msg}`; console.log(line); fs.appendFileSync(path.join(out, 'run.log'), line + '\n'); };
   const settings = settingsPath(opts.apiDir);
-  const db = (op, args = {}) => JSON.parse(execFileSync('python', [path.join(__dirname, 'lib', 'db.py'), settings, op, JSON.stringify(args)], { encoding: 'utf8' }));
+  const databaseName = `lifecycle_${crypto.randomUUID().replace(/-/g, '')}`;
+  let isolated = false;
+  let databaseCreated = false;
+  const db = (op, args = {}) => {
+    const env = { ...process.env };
+    if (isolated) env.LIFECYCLE_DB_NAME = databaseName;
+    else delete env.LIFECYCLE_DB_NAME;
+    return JSON.parse(execFileSync('python', [path.join(__dirname, 'lib', 'db.py'), settings, op, JSON.stringify(args)], { encoding: 'utf8', env }));
+  };
 
   const vars = db('vars', { keys: ['SERVER_PATH_PROFILES', 'SERVER_PATH_DEV', 'SERVER_PATH_CONFIGS', 'SERVER_PATH_PERF', 'MISSIONS_PATH', 'SERVER_HEADLESS_NAMES', 'SERVER_COMMAND_PASSWORD'] });
-  if (opts.scratch) {
-    if (!opts.apiPort || opts.apiPort === 5510) { console.error('--scratch needs an API port other than 5510'); process.exit(2); }
-    const { stage, apiEnv } = require('./lib/scratch');
-    const paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'));
-    Object.assign(vars, { SERVER_PATH_DEV: paths.server, SERVER_PATH_PROFILES: paths.profiles, SERVER_PATH_CONFIGS: paths.configs, SERVER_PATH_PERF: paths.perf, MISSIONS_PATH: paths.missions });
-    opts.apiEnv = apiEnv(paths);
-  }
+  if (!opts.apiPort || opts.apiPort === 5510) throw new Error('an isolated API port other than 5510 is required');
   const ctx = {
     out, log, db, vars, hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: opts.gamePort || 2412, serverApiPort: opts.serverApiPort || 7100,
     modRoot: opts.modRoot ? path.resolve(opts.modRoot) : null,
@@ -80,11 +82,20 @@ function parseArgs(argv) {
     '-Seconds', '86400', '-Log', path.join(out, 'acre-dialogs.log')], { stdio: 'ignore', windowsHide: true });
   ctx.runToken = `lcrun-${process.pid}-${Date.now().toString(36)}`;
   ctx.focusGuard = opts.keepFocus ? startFocusGuard({ token: ctx.runToken, log: path.join(out, 'focus.log') }) : { track() {}, stop() {} };
-  const originalPassword = vars.SERVER_COMMAND_PASSWORD;
   const results = [];
+  const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));
   try {
+    const { stage, apiEnv } = require('./lib/scratch');
+    const paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'), scratchRoot);
+    Object.assign(vars, { SERVER_PATH_DEV: paths.server, SERVER_PATH_PROFILES: paths.profiles, SERVER_PATH_CONFIGS: paths.configs, SERVER_PATH_PERF: paths.perf, MISSIONS_PATH: paths.missions });
+    const sourceUri = JSON.parse(fs.readFileSync(settings, 'utf8')).appSettings.connectionStrings.database;
+    const databaseUri = sourceUri.replace(/\/devLocal(?=\?|$)/, `/${databaseName}`);
+    if (databaseUri === sourceUri) throw new Error('database URI is not devLocal');
+    isolated = true;
+    db('initialise');
+    databaseCreated = true;
+    opts.apiEnv = { ...apiEnv(paths), AppSettings__ConnectionStrings__Database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: 'brexit' };
     if (opts.build) build(opts.apiDir, log);
-    db('setvar', { key: 'SERVER_COMMAND_PASSWORD', value: 'brexit' });
     const apiPort = opts.apiPort || 5510;
     if (apiPort === 5510 && opts.scratch) { console.error('refusing API port 5510'); process.exit(2); }
     ctx.api = new Api({ apiDir: opts.apiDir, port: apiPort, out, verifyMode: false, log, extraEnv: opts.apiEnv });
@@ -133,11 +144,14 @@ function parseArgs(argv) {
     }
   } finally {
     ctx.api?.stop();
-    db('setvar', { key: 'SERVER_COMMAND_PASSWORD', value: originalPassword });
-    for (const world of new Set(names.map(name => SCENARIOS[name].scenario.world || 'VR'))) fs.rmSync(path.join(vars.MISSIONS_PATH, `LifecycleTest.${world}.pbo`), { force: true });
-    dismisser.kill();
-    ctx.focusGuard.stop();
-    release();
+    try {
+      if (databaseCreated) db('drop');
+    } finally {
+      fs.rmSync(scratchRoot, { recursive: true, force: true });
+      dismisser.kill();
+      ctx.focusGuard.stop();
+      release();
+    }
   }
   log(`=== results (${out})`);
   for (const r of results) log(`  ${r.pass ? 'PASS' : 'FAIL'} ${r.name}`);
