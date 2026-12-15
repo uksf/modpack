@@ -137,3 +137,32 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
     assert!(!later.exists(), "auth deadline did not upload {}", later.display());
     assert_eq!(uploader.acknowledged(), 1, "auth deadline of {} was not a delivery", later.display());
 }
+
+#[test]
+fn a_rejection_survives_a_scan_that_misses_its_producer() {
+    let _runtime = super::super::runtime_lock();
+    let root = temp("hidden");
+    let client = identity::for_role("client").unwrap();
+    let dir = identity::producer_dir(&root, &client, "run-a", "1");
+    let segment = dir.join("000001.seg.gz");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(&segment, b"segment").unwrap();
+    fs::write(dir.join("upload.token"), b"token-a").unwrap();
+    let (port, hits) = serve_two_rejections_then_ok();
+    let mut uploader = Uploader::new(root.clone());
+    uploader.place(&root, &client);
+    uploader.configure("client", &format!("http://127.0.0.1:{port}"), "");
+    let now = Instant::now();
+    let mut pace = Pace::new(now);
+    let generation = pace.seen();
+    assert!(upload_pace::service(&mut uploader, &mut pace, now, generation).is_some(), "first scan skipped {}", segment.display());
+    assert_eq!(hits.load(Ordering::SeqCst), 1, "producer {} did not take its rejecting PUT", segment.display());
+    let hidden = dir.with_extension("hidden");
+    fs::rename(&dir, &hidden).unwrap();
+    assert!(upload_pace::service(&mut uploader, &mut pace, now + Duration::from_secs(1), generation + 1).is_some(), "wake did not scan while {} was hidden", dir.display());
+    fs::rename(&hidden, &dir).unwrap();
+    assert!(upload_pace::service(&mut uploader, &mut pace, now + Duration::from_secs(2), generation + 2).is_some(), "wake did not scan after {} returned", dir.display());
+    assert_eq!(hits.load(Ordering::SeqCst), 1, "producer {} sent a PUT before its auth deadline after a scan missed it", segment.display());
+    assert!(upload_pace::service(&mut uploader, &mut pace, now + Duration::from_secs(60), generation + 2).is_some(), "auth deadline did not scan {}", segment.display());
+    assert_eq!(hits.load(Ordering::SeqCst), 2, "auth deadline did not PUT {}", segment.display());
+}

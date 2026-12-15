@@ -32,7 +32,7 @@ impl Uploader {
             }
         };
         self.settle_cleanup();
-        self.forget_left(&jobs);
+        self.forget_left(&jobs, now);
         jobs.retain(|job| !self.cleanup.contains_key(&job.path));
         self.pending = jobs.len() as u64;
         if self.config.base_url.is_empty() {
@@ -135,12 +135,12 @@ impl Uploader {
         }
     }
 
-    fn forget_left(&mut self, jobs: &[Job]) {
+    fn forget_left(&mut self, jobs: &[Job], now: Instant) {
         let live: HashSet<_> = jobs.iter().map(|job| job.path.clone()).collect();
         self.holds.retain(|path, _| live.contains(path));
         let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(Path::to_path_buf)).collect();
         self.missing.retain(|dir| parents.contains(dir));
-        self.rejected.retain(|dir, _| parents.contains(dir));
+        self.rejected.retain(|_, until| *until > now);
     }
 
     fn publish_error(&mut self) {
