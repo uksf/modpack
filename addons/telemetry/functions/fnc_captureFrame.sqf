@@ -12,12 +12,17 @@
     Example:
         call uksf_telemetry_fnc_captureFrame
 */
+PROFILE_START(frame)
 private _now = diag_tickTime;
+PROFILE_START(adopt)
 [_now] call FUNC(captureAdopt);
+PROFILE_STOP(adopt)
 private _rings = GVAR(captureRings);
 private _deltaTime = diag_deltaTime;
 {
-    [_rings, _forEachIndex, _now, _deltaTime, FUNC(captureEntry)] call FUNC(captureRing);
+    PROFILE_START(ring)
+    [_rings, _forEachIndex, _now, _deltaTime, PROFILED(captureEntry)] call PROFILED(captureRing);
+    PROFILE_STOP(ring)
 } forEach _rings;
 GVAR(captureProjectiles) = GVAR(captureProjectiles) select {!isNull (_x select 0)};
 {
@@ -28,6 +33,9 @@ GVAR(captureProjectiles) = GVAR(captureProjectiles) select {!isNull (_x select 0
     };
 } forEach GVAR(captureProjectiles);
 if (_now - GVAR(captureLastFlush) >= 0.1) then {
+    PROFILE_START(flush)
     call FUNC(captureFlush);
+    PROFILE_STOP(flush)
     GVAR(captureLastFlush) = _now;
 };
+PROFILE_STOP(frame)

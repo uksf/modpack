@@ -31,7 +31,9 @@ while {_visits > 0 && {_entries isNotEqualTo []}} do {
     private _entry = _entries select _cursor;
     private _next = _ringIndex;
     if ((_entry select 2) < _now) then {
+        PROFILE_START(entry)
         _next = [_entry, _now, _interval] call _sample;
+        PROFILE_STOP(entry)
         _entry set [2, _now];
     };
     if (_next isEqualTo _ringIndex) then {

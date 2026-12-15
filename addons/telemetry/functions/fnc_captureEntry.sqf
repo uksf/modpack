@@ -41,7 +41,9 @@ if (_resting) then {
         _entry set [10, -1];
     };
 };
+PROFILE_START(stamp)
 private _stamp = call FUNC(captureStamp);
+PROFILE_STOP(stamp)
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
     [_entry, _stamp] call FUNC(captureFinal);
     _unit setVariable [QGVAR(captureSerial), -1];
@@ -50,18 +52,27 @@ if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince 
 private _man = _unit isKindOf "CAManBase";
 private _mounted = _man && {!isNull objectParent _unit};
 if (!_resting && {_now >= _identityDue}) then {
+    PROFILE_START(identity)
     _entry set [7, _now + 1];
     [_unit] call FUNC(captureIdentity);
     if (_mounted) then {[_unit] call FUNC(captureSeat)};
     if (!_man) then {[_unit, _now] call FUNC(captureStatus)};
+    PROFILE_STOP(identity)
 };
 private _changed = false;
 if (_mounted) then {
+    PROFILE_START(mounted)
     _changed = [_entry, _now, _stamp] call FUNC(captureMounted);
+    PROFILE_STOP(mounted)
 } else {
     private _late = parseNumber (_previous >= 0 && {_now - _previous > 1.5 * _interval});
-    private _fields = [_unit, _late] call FUNC(captureFields);
-    _changed = [_entry, _fields, _now, _stamp, [_fields, _man] call FUNC(captureCompare), 0] call FUNC(captureSample);
+    private _fields = [_unit, _late] call PROFILED(captureFields);
+    PROFILE_START(compare)
+    private _compare = [_fields, _man] call FUNC(captureCompare);
+    PROFILE_STOP(compare)
+    PROFILE_START(sample)
+    _changed = [_entry, _fields, _now, _stamp, _compare, 0] call PROFILED(captureSample);
+    PROFILE_STOP(sample)
 };
 if (_changed) then {
     _changedAt = _now;

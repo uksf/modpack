@@ -28,6 +28,20 @@ module.exports = {
       fs.writeFileSync(path.join(ctx.out, 'open-frame-observations.json'), JSON.stringify(observations.map(item => ({ name: item.name, line: item.match && item.match[0] })), null, 2));
     },
   },
+  'open-without-capture': {
+    description: 'Trace the server and HC startup frames with capture disabled',
+    scenario: { player: true, headlessClients: 2, openStress: true, openStressCount: 0, openCapture: false },
+    async run(run) {
+      for (const [name, log] of [['server', run.logs.server], ...run.logs.hcs.map((log, index) => [`hc-${index}`, log])]) {
+        const match = await log.waitFor(/\[LCOPEN\] trace (server|hc) (\[.*\])/i, 180e3);
+        const trace = match ? JSON.parse(match[2]) : [];
+        const longest = trace.reduce((best, frame) => frame[1] > best[1] ? frame : best, [0, 0]);
+        run.check(`${name} startup frame trace without capture`, trace.length > 0 && trace.every(frame => frame[4] === false), match ? `longest frame ${longest[1]} ms at frame ${longest[0]} time ${longest[2]} | ${match[2]}` : 'no frame trace');
+      }
+      await run.stop();
+      run.check('server and HCs exit', await run.waitForStop(300e3), 'server or HC still running');
+    },
+  },
   'open-without-leftovers': {
     description: 'Measure startup frames without old telemetry segments',
     scenario: { player: true, headlessClients: 2, openStress: true, openStressCount: 0 },

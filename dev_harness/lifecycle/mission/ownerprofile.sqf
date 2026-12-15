@@ -1,22 +1,26 @@
+{
+    missionNamespace setVariable [format ["uksf_telemetry_profiled_%1", _x], compile preprocessFileLineNumbers format ["profiled_%1.sqf", _x]];
+} forEach ["captureFrame", "captureRing", "captureEntry", "captureFields", "captureSample"];
+uksf_telemetry_profile = createHashMap;
+lc_fnc_ownerWindow = {
+    params ["_now"];
+    private _stamp = call uksf_telemetry_fnc_captureStamp;
+    if (lc_ownerStage >= lc_ownerStages || {lc_ownerStage mod 2 == 0}) then {
+        call uksf_telemetry_fnc_captureStop;
+    } else {
+        private _result = lc_ownerCaptureArgs call uksf_telemetry_fnc_captureStart;
+        if (_result isNotEqualTo "ok") then {diag_log text format ["[LCOWNER] RESTART %1", _result]};
+        removeMissionEventHandler ["EachFrame", uksf_telemetry_captureFrameHandler];
+        uksf_telemetry_captureFrameHandler = addMissionEventHandler ["EachFrame", {
+            call uksf_telemetry_profiled_captureFrame;
+            call uksf_telemetry_fnc_captureWorld;
+        }];
+    };
+    diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4 %5", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now, _stamp];
+};
 lc_fnc_ownerProfileReport = {
-    private _units = (missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x && {alive _x}};
-    private _men = _units select {_x isKindOf "CAManBase"};
-    private _loops = 20;
-    private _fields = [];
-    private _started = diag_tickTime;
-    for "_i" from 1 to _loops do {
-        { _fields pushBack ([_x, 0] call uksf_telemetry_fnc_captureFields) } forEach _men;
-    };
-    diag_log text format ["[LCPROFILE] %1 fields %2 %3", lc_ownerRole, count _fields, diag_tickTime - _started];
-    _started = diag_tickTime;
-    { [_x, true] call uksf_telemetry_fnc_captureCompare } forEach _fields;
-    diag_log text format ["[LCPROFILE] %1 compare %2 %3", lc_ownerRole, count _fields, diag_tickTime - _started];
-    _started = diag_tickTime;
-    for "_i" from 1 to count _fields do {call uksf_telemetry_fnc_captureStamp};
-    diag_log text format ["[LCPROFILE] %1 stamp %2 %3", lc_ownerRole, count _fields, diag_tickTime - _started];
-    _started = diag_tickTime;
-    for "_i" from 1 to _loops do {
-        { [_x] call uksf_telemetry_fnc_captureOwn } forEach _men;
-    };
-    diag_log text format ["[LCPROFILE] %1 own %2 %3", lc_ownerRole, count _fields, diag_tickTime - _started];
+    {
+        diag_log text format ["[LCPROFILE] %1 %2 %3 %4 %5", lc_ownerRole, lc_ownerSlot, _x, (_y select 0) * 1000, _y select 1];
+    } forEach uksf_telemetry_profile;
+    diag_log text format ["[LCPROFILE] %1 %2 end %3", lc_ownerRole, lc_ownerSlot, count uksf_telemetry_profile];
 };
