@@ -4,11 +4,19 @@ const path = require('path');
 const crypto = require('crypto');
 
 function startSaveProxy({ listen, target, mode, receiptFile, requestFile, captureDir }) {
+  let tokenHeld = mode === 'hold-token';
+  let heldTokenRequests = 0;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', async () => {
       const body = Buffer.concat(chunks);
+      if (tokenHeld && req.method === 'POST' && /^\/telemetry\/runs\/[^/]+\/producers$/.test(req.url)) {
+        heldTokenRequests++;
+        res.writeHead(503, { 'content-type': 'text/plain' });
+        res.end('token issuance held by lifecycle harness');
+        return;
+      }
       if (mode === 'capture-upload' && /^\/telemetry\/runs\/[^/]+\/producers\/[^/]+\/segments\/\d+$/.test(req.url)) {
         fs.mkdirSync(captureDir, { recursive: true });
         const hash = crypto.createHash('sha256').update(body).digest('hex');
@@ -43,6 +51,8 @@ function startSaveProxy({ listen, target, mode, receiptFile, requestFile, captur
     server.once('error', reject);
     server.listen(listen, '127.0.0.1', () => resolve({
       url: `http://127.0.0.1:${server.address().port}`,
+      releaseToken() { tokenHeld = false; },
+      heldTokenRequests() { return heldTokenRequests; },
       stop() { server.close(); },
     }));
   });

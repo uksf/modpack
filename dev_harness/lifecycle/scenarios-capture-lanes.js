@@ -5,7 +5,7 @@ const { readRunSegments } = require('./lib/captured');
 module.exports = {
   'capture-instant-death': {
     description: 'A newly created HC man and server vehicle die in their creation frame',
-    scenario: { headlessClients: 1, player: false, captureLanes: true },
+    scenario: { headlessClients: 1, player: true, captureLanes: true },
     async run(run, ctx) {
       const done = await run.logs.server.waitFor(/\[LCLANE\] done/, 240e3);
       run.check('instant-death setup completed', !!done, done ? done[0] : 'no completion line');

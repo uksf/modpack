@@ -146,6 +146,7 @@ function parseArgs(argv) {
           fs.rmSync(requestFile, { force: true });
           ctx.uploadCaptureDir = path.join(scratchRoot, 'upload-capture');
           proxy = await startSaveProxy({ listen: 5520, target: `http://127.0.0.1:${apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
+          ctx.saveProxy = proxy;
           ctx.saveReceiptFile = receiptFile;
           ctx.saveRequestFile = requestFile;
           ctx.api.extraEnv.GameServers__ApiUrl = proxy.url;
@@ -158,6 +159,7 @@ function parseArgs(argv) {
         run.check('scenario ran to completion', false, error.message);
       } finally {
         if (proxy) proxy.stop();
+        delete ctx.saveProxy;
         delete ctx.api.extraEnv.GameServers__ApiUrl;
         if (!ctx.api.pid) await ctx.api.start().catch(e => log(`API restart failed: ${e.message}`));
         try {
