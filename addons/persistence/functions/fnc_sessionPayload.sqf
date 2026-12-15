@@ -6,19 +6,18 @@
     Description:
         Builds one session payload from the namespace with every stored
         player record. Capture stores the result and terminal submission
-        publishes that value, not a later rebuild.
+        publishes that value, not a later rebuild. Every save is complete,
+        so partial is always false.
 
     Parameter(s):
-        0: Partial save <BOOL> (default: false)
+        None
 
     Return Value:
         persistence_save event data <HASHMAP>
 
     Example:
-        [false] call uksf_persistence_fnc_sessionPayload
+        call uksf_persistence_fnc_sessionPayload
 */
-params [["_partial", false, [false]]];
-
 
 private _fnc_copy = {
     params ["_value"];
@@ -95,5 +94,5 @@ createHashMapFromArray [
     ["key",       GVAR(key)],
     ["sessionId", EGVAR(api,sessionId)],
     ["data",      _session],
-    ["partial",   _partial]
+    ["partial",   false]
 ]

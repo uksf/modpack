@@ -26,7 +26,6 @@
             GVAR(objectLoadDone) = true;
             GVAR(loaded) = true;
             [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
-            [] call EFUNC(lifecycle,loaded);
         };
     };
 

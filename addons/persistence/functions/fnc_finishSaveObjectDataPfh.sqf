@@ -8,16 +8,15 @@
         the namespace. Publishes to the API only when asked.
 
     Parameter(s):
-        0: Partial save <BOOL> (default: false)
-        1: Publish the staged body <BOOL> (default: true)
+        0: Publish the staged body <BOOL> (default: true)
 
     Return Value:
         Delivery sequence number of the API save, or 0 when nothing was sent <NUMBER>
 
     Example:
-        [false, false] call uksf_persistence_fnc_finishSaveObjectDataPfh
+        [false] call uksf_persistence_fnc_finishSaveObjectDataPfh
 */
-params [["_partial", false, [false]], ["_publish", true, [true]]];
+params [["_publish", true, [true]]];
 
 private _objects = GVAR(dataNamespace) getVariable [QGVAR(objects), []];
 _objects = _objects select {!(isNil {_x#IDX_OBJ_ID}) && {_x#IDX_OBJ_ID != ""}};
@@ -56,4 +55,4 @@ GVAR(dataNamespace) setVariable [QGVAR(mapMarkers), GVAR(mapMarkers)];
 } forEach GVAR(serializers);
 
 if (!_publish) exitWith {0};
-[_partial] call FUNC(saveData)
+call FUNC(saveData)

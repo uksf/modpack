@@ -9,8 +9,10 @@
         the frozen members. A report only records one result per name. One
         tick per frame, after dispatch has returned, advances the phase when
         every participant has reported, or drain is settled, or the phase
-        deadline has elapsed. After the deadline only expiry decides: a late
-        report of any result is history. The server owns the phase clock.
+        deadline has elapsed. A persistence capture that is still working
+        holds the capture phase open past its deadline until it reports.
+        After expiry a late report of any result is history. The server owns
+        the phase clock.
 
     Parameter(s):
         0: Phase name, "report" or "tick" <STRING>
@@ -32,7 +34,7 @@ if (_mode isEqualTo "report") exitWith {
     _args params ["_name", "_phase", "_result", ["_token", ""]];
     if !(_name in GVAR(participants)) exitWith {};
     private _bucket = GVAR(reports) getOrDefault [_phase, createHashMap];
-    if (_phase isNotEqualTo GVAR(phase) || {diag_tickTime >= GVAR(phaseDeadlineAt)} || {_name in _bucket}) exitWith {
+    if (_phase isNotEqualTo GVAR(phase) || {_name in _bucket}) exitWith {
         diag_log text format ["[LC] report late %1 %2 %3", _name, _phase, _result];
     };
     _bucket set [_name, [_result, _token]];
@@ -49,7 +51,7 @@ if (_mode isEqualTo "tick") exitWith {
     } else {
         GVAR(participants) findIf {!(_x in _bucket)} < 0
     };
-    if (!_complete && {diag_tickTime < GVAR(phaseDeadlineAt)}) exitWith {false};
+    if (!_complete && {diag_tickTime < GVAR(phaseDeadlineAt) || {_phase isEqualTo "capture" && {missionNamespace getVariable [QEGVAR(persistence,capturing), false]}}}) exitWith {false};
     if (!_complete) then {
         if (_phase isEqualTo "drain") then {
             ["expire"] call FUNC(drain);
@@ -98,13 +100,10 @@ GVAR(phase) = _mode;
 GVAR(phaseToken) = GVAR(phaseToken) + 1;
 GVAR(phaseDeadlineAt) = diag_tickTime + _deadline;
 
-if (_mode isEqualTo "admitStop") then {
-    GVAR(admitting) = false;
-    if (GVAR(goal) isEqualTo "shutdown" && {!GVAR(endingSent)}) then {
-        ["shutdown_ending"] call EFUNC(api,sendEvent);
-        GVAR(endingSent) = true;
-        diag_log text "[LC] event shutdown_ending";
-    };
+if (_mode isEqualTo "admitStop" && {GVAR(goal) isEqualTo "shutdown"} && {!GVAR(endingSent)}) then {
+    ["shutdown_ending"] call EFUNC(api,sendEvent);
+    GVAR(endingSent) = true;
+    diag_log text "[LC] event shutdown_ending";
 };
 if (_mode isEqualTo "freeze") then {
     call FUNC(freeze);

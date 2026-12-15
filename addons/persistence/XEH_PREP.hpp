@@ -9,7 +9,6 @@ PREP(deserializeMarker);
 PREP(edenAttributeChanged);
 PREP(entityKilled);
 PREP(entityRespawned);
-PREP(gatePlay);
 PREP(finishSaveObjectDataPfh);
 PREP(lifecycleDelivered);
 PREP(lifecyclePhase);

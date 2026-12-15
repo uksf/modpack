@@ -6,7 +6,7 @@ if (isServer) then {
 } else {
     [{
         params ["", "_idPFH"];
-        if (GVAR(sealStarted) || {GVAR(admitDone)}) exitWith {
+        if (GVAR(admitDone) || {GVAR(sealStarted) && {(missionNamespace getVariable [QGVAR(producerId), 0]) isEqualTo 0}}) exitWith {
             [_idPFH] call CBA_fnc_removePerFrameHandler;
         };
         call FUNC(clientHello);

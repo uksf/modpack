@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Drop a disconnected machine and write kind 27 for its producer, so the next connection gets a new producer id.
+        Drop a disconnected machine and write kind 27 for its producer, so the next connection gets a new producer id. A departure of a connection other than the one that holds the owner's producer is ignored, so a late departure never removes a replacement's producer.
         The producer is kept in uksf_telemetry_departed and its departed result [producer, "departed", last seal] goes to the lifecycle drain. The last seal is empty: a producer that leaves has sent no seal to the server, and its leftover spool is copied after exit.
 
     Parameter(s):
@@ -13,7 +13,7 @@
         2: Player name <STRING>
         3: Join in progress <BOOL>
         4: Machine owner <NUMBER>
-        5: Steam id string <STRING>
+        5: Join id of the departing connection <STRING>
 
     Return Value:
         None
@@ -21,14 +21,13 @@
     Example:
         addMissionEventHandler ["PlayerDisconnected", {_this call uksf_telemetry_fnc_admitLeave}]
 */
-params ["", "", "", "", "_owner"];
+params ["", "", "", "", "_owner", "_join"];
 
 private _state = GVAR(admitted) getOrDefault [_owner, []];
+if (_state isEqualTo [] || {(_state select 5) isNotEqualTo _join}) exitWith {};
 GVAR(admitted) deleteAt _owner;
-if (_state isNotEqualTo []) then {
-    _state params ["_producerId"];
-    [27, [_producerId]] call FUNC(eventEmit);
-    private _departed = [_producerId, "departed", []];
-    GVAR(departed) pushBack _departed;
-    [QEGVAR(lifecycle,sealed), _departed] call CBA_fnc_localEvent;
-};
+_state params ["_producerId"];
+[27, [_producerId]] call FUNC(eventEmit);
+private _departed = [_producerId, "departed", []];
+GVAR(departed) pushBack _departed;
+[QEGVAR(lifecycle,sealed), _departed] call CBA_fnc_localEvent;

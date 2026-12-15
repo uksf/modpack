@@ -13,22 +13,21 @@
         ~500 objects + 40 players, encodeJSON took ~43s; this path takes ~20ms.
 
     Parameter(s):
-        0: Partial save <BOOL> (default: false)
+        None
 
     Return Value:
         Delivery sequence number <NUMBER>
 
     Example:
-        [false] call uksf_persistence_fnc_saveDataApi
+        call uksf_persistence_fnc_saveDataApi
 */
-params [["_partial", false, [false]]];
 
 if (!GVAR(dataSaved)) exitWith {0};
 
 private _eventData = if (missionNamespace getVariable [QGVAR(terminalSubmit), false] && {!isNil QGVAR(stagedPayload)}) then {
     GVAR(stagedPayload)
 } else {
-    [_partial] call FUNC(sessionPayload)
+    call FUNC(sessionPayload)
 };
 private _data = _eventData getOrDefault ["data", createHashMap];
 private _objectCount = count (_data getOrDefault ["objects", []]);

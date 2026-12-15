@@ -5,7 +5,8 @@
 
     Description:
         Marks the mission loaded only after object load and nested cargo
-        writes have finished, then tells lifecycle admission may open.
+        writes have finished. A shutdown save replaces the stored save only
+        once the mission is loaded.
 
     Parameter(s):
         None
@@ -21,4 +22,3 @@ if (missionNamespace getVariable [QGVAR(loaded), false]) exitWith {};
 if !(missionNamespace getVariable [QGVAR(objectLoadDone), false]) exitWith {};
 if (GVAR(cargoPending) > 0) exitWith {};
 GVAR(loaded) = true;
-[] call EFUNC(lifecycle,loaded);

@@ -6,9 +6,8 @@
     Description:
         Single PFH that processes both persistence markers and the object save queue.
         Each frame processes markers and objects until the frame budget is used.
-        Finishes when both markers and queue are empty. Before the capture
-        deadline it stages a partial save if work remains.
-        Calls the callback with [sequence, callback arguments, partial].
+        Finishes when both markers and queue are empty, however long that
+        takes. Calls the callback with [0, callback arguments].
 
     Parameter(s):
         0: Markers <ARRAY>
@@ -19,30 +18,21 @@
         None
 
     Example:
-        [_markers, {params ["_seq", "_args", "_partial"]}, []] call uksf_persistence_fnc_shutdownSavePfh
+        [_markers, {params ["_seq", "_args"]}, []] call uksf_persistence_fnc_shutdownSavePfh
 */
 #define TYPE_EXCLUDE_LIST ["UK3CB_BAF_1Rnd_60mm_Mo_Shells_spent","UK3CB_BAF_1Rnd_81mm_Mo_Shells_spent","tbd_mortars_105mm_casing_spent","Helper_Base_F"]
 #define FRAME_BUDGET 0.003
-#define STAGING_MARGIN 5
-#define FALLBACK_DEADLINE 60
 
 params ["_markers", "_callback", "_callbackArgs"];
 
 INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,count GVAR(saveObjectQueue));
 
-private _startedAt = diag_tickTime;
-private _capAt = _startedAt + FALLBACK_DEADLINE;
-if (!isNil QEGVAR(lifecycle,phaseDeadlineAt)) then {
-    _capAt = EGVAR(lifecycle,phaseDeadlineAt) - STAGING_MARGIN;
-};
-
 [{
     params ["_args", "_idPFH"];
-    _args params ["_markers", "_processed", "_startedAt", "_capAt", "_callback", "_callbackArgs"];
+    _args params ["_markers", "_processed", "_startedAt", "_callback", "_callbackArgs"];
 
     private _frameStart = diag_tickTime;
-    private _capReached = _frameStart >= _capAt;
-    while {!_capReached && {_markers isNotEqualTo [] || {GVAR(saveObjectQueue) isNotEqualTo []}} && {diag_tickTime - _frameStart < FRAME_BUDGET}} do {
+    while {(_markers isNotEqualTo [] || {GVAR(saveObjectQueue) isNotEqualTo []}) && {diag_tickTime - _frameStart < FRAME_BUDGET}} do {
         if (_markers isNotEqualTo []) then {
             private _marker = _markers deleteAt 0;
             if (!isNull _marker) then {
@@ -79,14 +69,10 @@ if (!isNil QEGVAR(lifecycle,phaseDeadlineAt)) then {
         };
     };
 
-    if (!_capReached && {_markers isNotEqualTo [] || {GVAR(saveObjectQueue) isNotEqualTo []}}) exitWith {};
+    if (_markers isNotEqualTo [] || {GVAR(saveObjectQueue) isNotEqualTo []}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
-    if (_capReached) then {
-        WARNING_2("Shutdown save capture cap reached: %1 objects and %2 markers not captured, staging partial save",count GVAR(saveObjectQueue),count _markers);
-        GVAR(saveObjectQueue) = [];
-    };
     INFO_2("Shutdown save capture finished in %1 s: %2 objects captured",diag_tickTime - _startedAt,count _processed);
-    [_capReached, false] call FUNC(finishSaveObjectDataPfh);
-    [0, _callbackArgs, _capReached] call _callback;
-}, 0, [_markers, [], _startedAt, _capAt, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;
+    [false] call FUNC(finishSaveObjectDataPfh);
+    [0, _callbackArgs] call _callback;
+}, 0, [_markers, [], diag_tickTime, _callback, _callbackArgs]] call CBA_fnc_addPerFrameHandler;
