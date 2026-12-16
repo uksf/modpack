@@ -24,9 +24,7 @@ _entry params ["_unit", "_serial", "_previous", "", "", "", "_changedAt", "_iden
 if (isNull _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) isNotEqualTo _serial}) exitWith {-1};
 private _stamp = GVAR(captureFrameStamp);
 if (!local _unit) exitWith {
-    [13, [netId _unit], _stamp] call FUNC(eventEmit);
-    _unit setVariable [QGVAR(captureSerial), -1];
-    [_unit] call FUNC(capturePend);
+    [_unit, _stamp] call FUNC(captureUntrack);
     -1
 };
 if (_restUntil < 0 && {!alive _unit}) then {

@@ -15,8 +15,9 @@
         [player] call uksf_telemetry_fnc_captureTrack
 */
 params ["_unit", ["_claim", false]];
-if (isNull _unit || {!(_unit isKindOf "CAManBase" || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"})}) exitWith {};
+if (isNull _unit) exitWith {};
 private _man = _unit isKindOf "CAManBase";
+if !(_man || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"}) exitWith {};
 if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     _unit setVariable [QGVAR(captureWatched), true];
     GVAR(captureWatchNext) = GVAR(captureWatchNext) + 1;
@@ -30,9 +31,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
             if (_isLocal) then {
                 if (alive _unit) then {[_unit] call FUNC(captureOwn)};
             } else {
-                [13, [netId _unit]] call FUNC(eventEmit);
-                _unit setVariable [QGVAR(captureSerial), -1];
-                [_unit] call FUNC(capturePend);
+                [_unit] call FUNC(captureUntrack);
             };
         }]],
         ["Deleted", _unit addEventHandler ["Deleted", {

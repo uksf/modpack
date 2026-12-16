@@ -3,6 +3,8 @@ PREP(captureLimit);
 PREP(captureStop);
 PREP(captureTrack);
 PREP(captureUnwatch);
+PREP(captureUntrack);
+PREP(captureRegisterEvents);
 PREP(captureOwn);
 PREP(captureRespawn);
 PREP(captureFrame);
