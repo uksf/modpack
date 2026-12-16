@@ -177,7 +177,7 @@ mod tests;
 
 #[cfg(test)]
 #[path = "retain_purge_tests.rs"]
-mod purge_tests;
+pub(super) mod purge_tests;
 
 #[cfg(test)]
 pub fn set_age(path: &Path, age: Duration) -> io::Result<()> {

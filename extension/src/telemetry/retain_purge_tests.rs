@@ -1,10 +1,72 @@
 use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::tests::{aged_producer, PurgePause, PAUSE_PURGE};
 use crate::raw::Raw;
 
 const WITHIN: Duration = Duration::from_secs(10);
+
+struct CreationPause {
+    path: PathBuf,
+    reached: mpsc::Sender<()>,
+    release: mpsc::Receiver<()>,
+}
+
+static CREATION: Mutex<Option<CreationPause>> = Mutex::new(None);
+
+pub(super) fn pause_creation(path: &Path) {
+    let pause = {
+        let mut slot = CREATION.lock().unwrap();
+        if slot.as_ref().is_some_and(|pause| pause.path == path) { slot.take() } else { None }
+    };
+    if let Some(pause) = pause {
+        let _ = pause.reached.send(());
+        let _ = pause.release.recv_timeout(WITHIN);
+    }
+}
+
+fn open_during_cleanup(leftover: bool) {
+    let _runtime = super::super::runtime_lock();
+    let root = crate::test_dir::TestDir::new("uksf-retain-reopen");
+    let run = root.join("same-run");
+    fs::create_dir_all(&run).unwrap();
+    let (reached_tx, reached) = mpsc::channel();
+    let (release, release_rx) = mpsc::channel();
+    let (done_tx, done) = mpsc::channel();
+    *CREATION.lock().unwrap() = Some(CreationPause { path: run.join("2"), reached: reached_tx, release: release_rx });
+    let path = root.to_path_buf();
+    let worker = std::thread::spawn(move || {
+        let slot = super::super::identity::for_role("client").unwrap();
+        let result = super::super::spool::Session::open(&path, &slot, "same-run", "2", "client", super::super::spool::Limits::for_role("client"));
+        let _ = done_tx.send(result.map(|_| ()).map_err(|error| error.to_string()));
+    });
+    let paused = reached.recv_timeout(WITHIN);
+    let retired = if leftover { run.join("1.123.removing") } else { run.join("1") };
+    fs::create_dir_all(&retired).unwrap();
+    let segment = retired.join("000001.seg.gz");
+    fs::write(&segment, b"old").unwrap();
+    super::set_age(&segment, Duration::from_secs(4 * 86400)).unwrap();
+    super::sweep(&root);
+    let _ = release.send(());
+    let result = done.recv_timeout(WITHIN);
+    if result.is_ok() { worker.join().unwrap(); }
+    *CREATION.lock().unwrap() = None;
+    assert_eq!(paused, Ok(()), "producer creation did not reach the parent boundary");
+    assert!(!retired.exists(), "retired producer was not removed: {}", retired.display());
+    assert_eq!(result, Ok(Ok(())), "same-run producer could not open after cleanup");
+}
+
+#[test]
+fn producer_open_survives_fresh_trash_cleanup() {
+    open_during_cleanup(false);
+}
+
+#[test]
+fn producer_open_survives_leftover_trash_cleanup() {
+    open_during_cleanup(true);
+}
 
 struct Placed;
 

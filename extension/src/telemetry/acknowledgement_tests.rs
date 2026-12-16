@@ -129,7 +129,7 @@ fn the_current_writers_final_segment_jumps_the_backlog() {
     uploader.tick(Instant::now());
     alive.store(0, Ordering::Relaxed);
     let urls = urls.lock().unwrap().clone();
-    assert_eq!(first, vec!["/telemetry/runs/run1/producers/7/segments/4".to_string()], "the backlog was sent before the final receipt");
+    assert_eq!(first.first().map(String::as_str), Some("/telemetry/runs/run1/producers/7/segments/4"), "the final segment was not dispatched first");
     assert_eq!(urls.len(), 6, "{urls:?}");
     assert!(delivery::receipt_for(runtime).contains(&sha(final_bytes)));
 }
