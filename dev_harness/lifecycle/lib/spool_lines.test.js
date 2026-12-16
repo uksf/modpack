@@ -7,32 +7,6 @@ const test = require('node:test');
 const zlib = require('zlib');
 const { correctTime, decodeField } = require('./spool');
 
-function stateAt(rows, id, stamp, intervalMs) {
-  let state = null;
-  for (const row of rows) {
-    if (row.kind === 0 && row.id === id && row.stamp <= stamp && (!state || row.stamp > state.stamp)) state = row;
-  }
-  return { state, gap: state === null || stamp - state.stamp > 5000 + 2 * intervalMs };
-}
-
-function maxError(spoolRows, truthRows) {
-  const truth = new Map();
-  for (const row of truthRows) {
-    const list = truth.get(row.id) || [];
-    list.push(row.pos);
-    truth.set(row.id, list);
-  }
-  let max = 0;
-  let compared = 0;
-  for (const row of spoolRows) {
-    const candidates = truth.get(row.id);
-    if (!candidates) continue;
-    let best = Infinity;
-    for (const pos of candidates) best = Math.min(best, Math.hypot(row.pos[0] - pos[0], row.pos[1] - pos[1], row.pos[2] - pos[2]));
-    if (best < Infinity) { max = Math.max(max, best); compared += 1; }
-  }
-  return { maxMetres: max, compared };
-}
 const { readCaptured, readSpool, rowsFromLines } = require('./spool_lines');
 
 const DAY = 86400000;
@@ -124,30 +98,18 @@ test('archived segment 1 is ordered before local segment 2 for legacy midnight s
   assert.equal(producers[0].rows[1].t, Date.UTC(2026, 11, 12, 0, 0, 1, 0));
 });
 
-test('the reader holds decoded samples, including anchors and keep-alives, and exposes gaps', () => {
+test('the reader holds every decoded sample, including anchors and keep-alives, in stamp order', () => {
   const root = tempDir('uksf-held-');
   const sample = (stamp, x) => `S\t${stamp}\nR\t0\tunit\t${x}\t0\t0\t0\t1\t0\t0\t0\t0\tidle\tSTAND\t\t0\n`;
   gzip(producer(root, '1'), '000001.seg.gz', 'H\trun\t1\tserver\t1\t0\t0\t0\n' + sample(1000, 0) + sample(6000, 0) + sample(6800, 0) + sample(7000, 10));
   const rows = readSpool(root)[0].rows;
-  assert.equal(stateAt(rows, 'unit', 5999, 200).state.stamp, 1000);
-  assert.equal(stateAt(rows, 'unit', 6000, 200).state.stamp, 6000);
-  assert.equal(stateAt(rows, 'unit', 6900, 200).state.pos[0], 0);
-  assert.equal(stateAt(rows, 'unit', 7000, 200).state.pos[0], 10);
-  assert.equal(stateAt(rows, 'unit', 12400, 200).gap, false);
-  assert.equal(stateAt(rows, 'unit', 12401, 200).gap, true);
-  assert.equal(stateAt(rows, 'unit', 12500, 250).gap, false);
-  assert.equal(stateAt(rows, 'unit', 12501, 250).gap, true);
-  assert.equal(stateAt(rows, 'missing', 7000, 200).gap, true);
+  assert.deepEqual(rows.map(row => [row.kind, row.id, row.stamp, row.pos]), [
+    [0, 'unit', 1000, [0, 0, 0]],
+    [0, 'unit', 6000, [0, 0, 0]],
+    [0, 'unit', 6800, [0, 0, 0]],
+    [0, 'unit', 7000, [10, 0, 0]],
+  ]);
   fs.rmSync(root, { recursive: true, force: true });
-});
-
-test('max error is the nearest truth position for each spooled id', () => {
-  const error = maxError(
-    [{ id: '2:1', pos: [10, 20, 1] }, { id: '2:1', pos: [10.004, 20, 1] }, { id: '9:9', pos: [0, 0, 0] }],
-    [{ id: '2:1', pos: [10, 20, 1] }, { id: '2:1', pos: [30, 40, 1] }],
-  );
-  assert.equal(error.compared, 2);
-  assert.ok(Math.abs(error.maxMetres - 0.004) < 1e-9);
 });
 
 test('an integer kind and variable rows keep every field and nested arrays', () => {
