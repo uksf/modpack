@@ -36,6 +36,8 @@ GVAR(captureWorldHandlers) = [];
 call FUNC(captureFlush);
 GVAR(captureActive) = false;
 GVAR(captureProjectiles) = [];
+GVAR(captureProjectilesDue) = 0;
+GVAR(captureAmmoTracked) = createHashMap;
 GVAR(captureWatched) = createHashMap;
 GVAR(capturePending) = createHashMap;
 GVAR(captureRings) = [];
