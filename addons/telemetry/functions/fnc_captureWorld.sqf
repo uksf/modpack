@@ -12,13 +12,13 @@
         call uksf_telemetry_fnc_captureWorld
 */
 private _now = diag_tickTime;
-if (hasInterface && {_now >= (missionNamespace getVariable [QGVAR(captureNextControl), 0])}) then {
+if (hasInterface && {_now >= GVAR(captureNextControl)}) then {
     GVAR(captureNextControl) = _now + 1;
     call FUNC(captureControl);
 };
-if (_now < (missionNamespace getVariable [QGVAR(captureNextWorld), 0])) exitWith {};
+if (_now < GVAR(captureNextWorld)) exitWith {};
 GVAR(captureNextWorld) = _now + 1;
-if (_now >= (missionNamespace getVariable [QGVAR(captureNextFps), 0])) then {
+if (_now >= GVAR(captureNextFps)) then {
     GVAR(captureNextFps) = _now + 10;
     [36, [diag_fps, diag_fpsMin], GVAR(captureFrameStamp)] call FUNC(eventEmit);
 };
@@ -40,8 +40,8 @@ if (_now >= GVAR(captureNextWeather)) then {
 };
 private _multiplier = timeMultiplier;
 private _day = daytime;
-private _predicted = (missionNamespace getVariable [QGVAR(timePredicted), _day]) + ((_now - (missionNamespace getVariable [QGVAR(timePredictedAt), _now])) / 3600 * (missionNamespace getVariable [QGVAR(timeMult), _multiplier]));
-if (abs (_multiplier - (missionNamespace getVariable [QGVAR(timeMult), _multiplier])) > 0.001 || {abs (_day - _predicted) > (2 / 3600)}) then {
+private _predicted = GVAR(timePredicted) + ((_now - GVAR(timePredictedAt)) / 3600 * GVAR(timeMult));
+if (abs (_multiplier - GVAR(timeMult)) > 0.001 || {abs (_day - _predicted) > (2 / 3600)}) then {
     private _date = date;
     [37, [_date select 0, _date select 1, _date select 2, _date select 3, _date select 4, _multiplier, _day], GVAR(captureFrameStamp)] call FUNC(eventEmit);
     GVAR(timePredicted) = _day;

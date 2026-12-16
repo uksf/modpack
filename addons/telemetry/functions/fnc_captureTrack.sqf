@@ -51,7 +51,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     ];
     if (_man) then {
         _handlers pushBack ["FiredMan", _unit addEventHandler ["FiredMan", {
-            if ([_this select 0] call FUNC(captureOwn)) then {_this call FUNC(eventFired)};
+            if (local (_this select 0) && {[_this select 0] call FUNC(captureOwn)}) then {_this call FUNC(eventFired)};
         }]];
         _handlers pushBack ["GetInMan", _unit addEventHandler ["GetInMan", {
             params ["_unit"];

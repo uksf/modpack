@@ -13,9 +13,7 @@
         ["B_Soldier_F", "CfgVehicles"] call uksf_telemetry_fnc_captureClass
 */
 params ["_class", ["_root", "CfgVehicles"]];
-if (_class isEqualTo "") exitWith {};
-if (isNil QGVAR(captureClasses)) then {GVAR(captureClasses) = createHashMap};
-if (_class in GVAR(captureClasses)) exitWith {};
+if (_class isEqualTo "" || {_class in GVAR(captureClasses)}) exitWith {};
 private _cfg = configFile >> _root >> _class;
 if (!isClass _cfg && {_root isEqualTo "CfgVehicles"} && {isClass (configFile >> "CfgAmmo" >> _class)}) then {
     _root = "CfgAmmo";

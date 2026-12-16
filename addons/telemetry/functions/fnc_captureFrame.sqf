@@ -21,11 +21,13 @@ PROFILE_STOP(stamp)
 private _rings = GVAR(captureRings);
 private _deltaTime = diag_deltaTime;
 {
-    PROFILE_START(ring)
-    private _sample = PROFILED(captureEntry);
-    if (_forEachIndex isEqualTo 4) then {_sample = FUNC(captureAdopt)};
-    [_rings, _forEachIndex, _now, _deltaTime, _sample] call PROFILED(captureRing);
-    PROFILE_STOP(ring)
+    if ((_x select 0) isNotEqualTo []) then {
+        PROFILE_START(ring)
+        private _sample = PROFILED(captureEntry);
+        if (_forEachIndex isEqualTo 4) then {_sample = FUNC(captureAdopt)};
+        [_rings, _forEachIndex, _now, _deltaTime, _sample] call PROFILED(captureRing);
+        PROFILE_STOP(ring)
+    };
 } forEach _rings;
 private _projectiles = GVAR(captureProjectiles);
 if (_projectiles isNotEqualTo [] && {_now >= GVAR(captureProjectilesDue)}) then {
