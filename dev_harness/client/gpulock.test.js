@@ -45,10 +45,10 @@ test('an old lock whose holder is still alive is kept', async (t) => {
   assert.equal(fs.existsSync(LOCK), false);
 });
 
-test('an old lock whose holder has exited is replaced', async () => {
+test('a fresh lock whose holder has exited is replaced', async () => {
   const holder = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
   await new Promise(resolve => holder.on('exit', resolve));
-  writeOldLock(holder.pid);
+  fs.writeFileSync(LOCK, `other run pid ${holder.pid} ${new Date().toISOString()}\n`);
   const release = await acquire('test', { handleSignals: false });
   assert.match(fs.readFileSync(LOCK, 'utf8'), new RegExp(`test pid ${process.pid} `));
   release();

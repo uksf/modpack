@@ -1,6 +1,5 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const LOCK = process.env.ARMA_GPU_LOCK || path.join(os.homedir(), '.agent-scratch', 'arma-gpu.lock');
-const STALE_MS = 2 * 3600e3;
 
 const holderAlive = () => {
     const pid = Number(fs.readFileSync(LOCK, 'utf8').match(/ pid (\d+) /)?.[1]);
@@ -11,7 +10,7 @@ const holderAlive = () => {
 const waitForRemoval = () => new Promise((resolve) => {
     const done = () => { clearTimeout(timer); watcher.close(); resolve(); };
     const watcher = fs.watch(path.dirname(LOCK), (_, f) => { if (f === path.basename(LOCK) && !fs.existsSync(LOCK)) done(); });
-    const timer = setTimeout(done, 600e3); // re-check the lock's age every ten minutes
+    const timer = setTimeout(done, 30e3);
 });
 
 async function acquire(owner, { handleSignals = true } = {}) {
@@ -19,7 +18,7 @@ async function acquire(owner, { handleSignals = true } = {}) {
     fs.mkdirSync(path.dirname(LOCK), { recursive: true });
     for (;;) {
         try {
-            if (Date.now() - fs.statSync(LOCK).mtimeMs >= STALE_MS && !holderAlive()) fs.rmSync(LOCK, { force: true });
+            if (!holderAlive()) fs.rmSync(LOCK, { force: true });
         } catch {}
         try {
             fs.writeFileSync(LOCK, `${owner} pid ${process.pid} ${new Date().toISOString()}\n`, { flag: 'wx' });
