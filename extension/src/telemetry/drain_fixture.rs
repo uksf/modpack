@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::super::format;
 use super::super::receipt_server::receipt;
-use super::super::uploader::{Tick, Uploader};
+use super::super::uploader::Uploader;
 
 pub type Reply = fn(&str, usize, &str) -> (u16, String);
 
@@ -149,37 +149,31 @@ pub struct Driver {
     barrier: mpsc::Sender<mpsc::Sender<()>>,
     gates: Vec<Arc<Gate>>,
     stop: Arc<AtomicBool>,
-    handle: Option<JoinHandle<()>>,
+    handles: Vec<JoinHandle<()>>,
 }
 
 impl Driver {
-    pub fn start(mut uploader: Uploader, apis: &[&Api]) -> Self {
+    pub fn start(uploader: Uploader, apis: &[&Api]) -> Self {
+        Self::with_clock(uploader, String::new(), apis)
+    }
+
+    pub fn with_clock(uploader: Uploader, base: String, apis: &[&Api]) -> Self {
         let (report, reports) = mpsc::channel();
         let (barrier, barriers) = mpsc::channel::<mpsc::Sender<()>>();
-        let stop = Arc::new(AtomicBool::new(false));
-        let stopping = Arc::clone(&stop);
-        let handle = std::thread::spawn(move || {
-            while !stopping.load(Ordering::Acquire) {
-                let generation = super::super::wake::generation();
-                let now = Instant::now();
-                let rest = match uploader.tick(now) {
-                    Tick::Progress => Duration::ZERO,
-                    Tick::Waiting(until) => until.saturating_duration_since(now).min(Duration::from_millis(50)),
-                    Tick::Idle => Duration::from_millis(50),
-                };
-                while let Ok(reached) = barriers.try_recv() { let _ = reached.send(()); }
-                if report.send(uploader.last_error().to_string()).is_err() {
-                    return;
-                }
-                super::super::wake::wait(generation, rest);
-            }
-        });
-        Self { reports, barrier, gates: apis.iter().map(|api| Arc::clone(&api.gate)).collect(), stop, handle: Some(handle) }
+        let stop = Arc::new(AtomicBool::new(true));
+        let config = uploader.config;
+        let handles = super::launch_workers(move || config.clone(), move || base.clone(), Arc::clone(&stop), move |uploader| {
+            while let Ok(reached) = barriers.try_recv() { let _ = reached.send(()); }
+            let _ = report.send(uploader.last_error().to_string());
+        }).unwrap();
+        Self { reports, barrier, gates: apis.iter().map(|api| Arc::clone(&api.gate)).collect(), stop, handles }
     }
 
     pub fn barrier(&self) -> bool {
         let (sent, reached) = mpsc::channel();
-        self.barrier.send(sent).is_ok() && reached.recv_timeout(Duration::from_secs(10)).is_ok()
+        if self.barrier.send(sent).is_err() { return false; }
+        super::super::wake::signal();
+        reached.recv_timeout(Duration::from_secs(10)).is_ok()
     }
 
     pub fn receipt(&self, within: Duration, runtime: u64, expected: &str) -> Result<(), String> {
@@ -205,42 +199,9 @@ impl Driver {
 
 impl Drop for Driver {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        self.gates.iter().for_each(|gate| gate.release());
-        super::super::wake::signal();
-        if let Some(handle) = self.handle.take() {
-            join_within(handle, "upload driver");
-        }
-    }
-}
-
-pub struct Threads {
-    stop: Arc<AtomicBool>,
-    gates: Vec<Arc<Gate>>,
-    handles: Vec<JoinHandle<()>>,
-}
-
-impl Threads {
-    pub fn new(apis: &[&Api]) -> Self {
-        Self { stop: Arc::new(AtomicBool::new(true)), gates: apis.iter().map(|api| Arc::clone(&api.gate)).collect(), handles: Vec::new() }
-    }
-
-    pub fn running(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.stop)
-    }
-
-    pub fn attach(&mut self, handles: Vec<JoinHandle<()>>) {
-        self.handles.extend(handles);
-    }
-}
-
-impl Drop for Threads {
-    fn drop(&mut self) {
         self.stop.store(false, Ordering::Release);
         self.gates.iter().for_each(|gate| gate.release());
         super::super::wake::signal();
-        for handle in self.handles.drain(..) {
-            join_within(handle, "telemetry");
-        }
+        for handle in self.handles.drain(..) { join_within(handle, "telemetry"); }
     }
 }

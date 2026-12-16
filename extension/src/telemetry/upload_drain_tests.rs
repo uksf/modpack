@@ -1,13 +1,12 @@
 use std::fs;
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::super::delivery::{self, SealId};
 use super::super::format;
 use super::super::identity::{self, Slot};
 use super::super::uploader::Uploader;
-use super::drain_fixture::{clock_time, committed, Api, Driver, PreparePause, Threads, PREPARE};
-use super::Config;
+use super::drain_fixture::{clock_time, committed, Api, Driver, PreparePause, PREPARE};
 
 const RUNTIME: u64 = u64::MAX - 50;
 const RECEIPT_WITHIN: Duration = Duration::from_secs(10);
@@ -29,27 +28,18 @@ fn a_clock_request_held_in_flight_leaves_the_final_segment_its_window() {
     let dir = identity::producer_dir(&root, &place, "drain-clock", "4");
     fs::create_dir_all(&dir).unwrap();
     delivery::bind_runtime(RUNTIME, "drain-clock", "4");
-    let config = Config { root: root.to_path_buf(), base_url: final_api.base.clone(), role: "server".into(), server: "srv".into(), slot: "dedi".into(), launch: "launch-a".into() };
-    let mut workers = Threads::new(&[&clock_api, &final_api]);
-    let clock_base = clock_api.base.clone();
-    let (turn_tx, turns) = mpsc::channel();
-    let handles = super::launch_workers(move || {
-        let _ = turn_tx.send(delivery::receipt_for(RUNTIME));
-        config.clone()
-    }, move || clock_base.clone(), workers.running()).unwrap();
-    workers.attach(handles);
+    let mut uploader = Uploader::new(root.to_path_buf());
+    uploader.place(&root, &place);
+    uploader.configure("server", &final_api.base);
+    let driver = Driver::with_clock(uploader, clock_api.base.clone(), &[&clock_api, &final_api]);
     assert_eq!(clock_api.reached(Duration::from_secs(5)), Ok("GET /telemetry/time".to_string()), "the clock worker sent no clock request");
     fs::write(dir.join("000001.seg.gz"), b"final").unwrap();
     let expected = expect(RUNTIME, "drain-clock", "4", b"final");
-    let deadline = Instant::now() + RECEIPT_WITHIN;
-    let mut receipt = String::new();
-    while receipt.is_empty() && let Ok(turn) = turns.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        receipt = turn;
-    }
+    let receipt = driver.receipt(RECEIPT_WITHIN, RUNTIME, &expected);
     let clock_pending = super::clock_pending(&clock_api.base);
     let clock_answered = clock_api.answered();
-    drop(workers);
-    assert_eq!(receipt, expected, "the final receipt did not arrive within {RECEIPT_WITHIN:?} while the clock request was held");
+    drop(driver);
+    assert_eq!(receipt, Ok(()), "the final receipt did not arrive while the clock request was held");
     assert!(clock_pending, "the clock client was no longer waiting when the final receipt arrived");
     assert_eq!(clock_answered, 0, "the clock request was answered before the final receipt");
     assert_eq!(final_api.hits(), vec!["PUT /telemetry/runs/drain-clock/producers/4/segments/1".to_string()]);

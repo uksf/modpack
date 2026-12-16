@@ -19,7 +19,7 @@ pub(super) fn start_thread() {
         return;
     }
     let running = Arc::new(AtomicBool::new(true));
-    if launch_workers(|| lock(&CONFIG).clone(), || lock(&CONFIG).base_url.clone(), running).is_err() {
+    if launch_workers(|| lock(&CONFIG).clone(), || lock(&CONFIG).base_url.clone(), running, |_| {}).is_err() {
         STARTED.store(false, Ordering::Release);
         log::error!("telemetry upload thread failed to start");
         return;
@@ -33,10 +33,11 @@ pub(super) fn launch_workers(
     config: impl Fn() -> Config + Send + 'static,
     base: impl Fn() -> String + Send + 'static,
     running: Arc<AtomicBool>,
+    observe: impl Fn(&Uploader) + Send + 'static,
 ) -> std::io::Result<Vec<std::thread::JoinHandle<()>>> {
     let upload_running = Arc::clone(&running);
     let upload = std::thread::Builder::new().name("uksf-telemetry-upload".to_string())
-        .spawn(move || run_with(config, || upload_running.load(Ordering::Acquire)))?;
+        .spawn(move || run_with(config, || upload_running.load(Ordering::Acquire), observe))?;
     let clock_running = Arc::clone(&running);
     match std::thread::Builder::new().name("uksf-telemetry-clock".to_string())
         .spawn(move || clock_with(base, || clock_running.load(Ordering::Acquire))) {
@@ -67,7 +68,7 @@ pub fn nudge_retention() {
     RETAIN_WAKE.notify_all();
 }
 
-pub(super) fn run_with(config: impl Fn() -> Config, running: impl Fn() -> bool) {
+fn run_with(config: impl Fn() -> Config, running: impl Fn() -> bool, observe: impl Fn(&Uploader)) {
     let mut uploader = Uploader::new(PathBuf::new()).gated();
     let mut pace = super::super::upload_pace::Pace::new(Instant::now());
     while running() {
@@ -82,6 +83,7 @@ pub(super) fn run_with(config: impl Fn() -> Config, running: impl Fn() -> bool) 
             pace.missed(now);
         }
         publish(&uploader);
+        observe(&uploader);
         if let Tick::Waiting(_) = tick {
             park(&pace);
         }
