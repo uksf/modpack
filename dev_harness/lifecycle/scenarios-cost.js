@@ -1,11 +1,7 @@
 const fs = require('fs'), path = require('path');
-const { ownerLogs } = require('./lib/owner-run');
+const { ownerLogs, ownedFixtures } = require('./lib/owner-run');
 const { summariseFile, counterErrors } = require('./lib/cost-compare');
 const { sampleLoad, waitCompared } = require('./lib/cost-wait');
-
-function owned(capture) {
-  return capture.groups * capture.infantry + capture.vehicles * 2;
-}
 
 function capture(overrides) {
   return {
@@ -30,7 +26,7 @@ async function runCost(run, ctx, timeoutMs) {
   } catch (error) {
     failed = error;
   }
-  const expected = owned(run.scenario.ownerCapture);
+  const expected = ownedFixtures(run.scenario.ownerCapture);
   const repeats = run.scenario.ownerCapture.pairs / 3;
   const results = logs.filter(log => log.file).map(log => ({ name: log.name, ...summariseFile(log.file, repeats) }));
   fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'cost-compare.json'), JSON.stringify({ expected, repeats, results, load: samples, failed: failed ? String(failed.message || failed) : null }, null, 2));
@@ -61,7 +57,7 @@ async function runCost(run, ctx, timeoutMs) {
 }
 
 const fullCapture = capture();
-if (owned(fullCapture) !== 254) throw new Error(`cost-compare owns ${owned(fullCapture)}, expected 254`);
+if (ownedFixtures(fullCapture) !== 254) throw new Error(`cost-compare owns ${ownedFixtures(fullCapture)}, expected 254`);
 
 module.exports = {
   'cost-compare-smoke': {

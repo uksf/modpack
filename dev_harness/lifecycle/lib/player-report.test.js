@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { proof, steps, phases, fpsReport, analyze } = require('./player-report');
+const { proof, steps, phases, fpsReport, analyze, unscored } = require('./player-report');
 const { playerSpawnMission } = require('./arma');
 
 const frame = (time, x, animation = 'amovpercmstpsraswrfldnon', direction = [0, 1, 0]) => ({ time, position: [x, 0, 0], velocity: [0, 0, 0], direction, animation, stage: 1, playerDistance: 80, kind: 'player', id: 'p' });
@@ -38,6 +38,16 @@ test('scores the captured player rows beside the decimated frame grid', () => {
   assert.equal(scores.find(r => r.source === 'capture' && r.method === 'linear').count, 0);
   assert.deepEqual(analyze([machine]).samplesPerWindow, [24]);
   assert.deepEqual(analyze([{ ...machine, rows: [] }]).samplesPerWindow, [0]);
+});
+
+test('names each player score row that scored no truth frame between two samples', () => {
+  const truth = Array.from({ length: 24 }, (_, i) => frame(i * 300, i * 20, i === 0 ? 'AmovPercMevaSrasWrflDf' : i === 1 ? 'AmovPknlMstp' : i === 2 ? 'AmovPpneMstp' : 'standing', i % 2 ? [0, -1, 0] : [0, 1, 0]));
+  const complete = Object.fromEntries(['truth', 'fps'].map(k => [k, { ended: true, expected: 0, actual: 0 }]));
+  const sparse = truth.filter((_, i) => i % 2 === 0);
+  const scores = analyze([{ role: 'client', truth, rows: sparse, fps: [], complete }]).scores;
+  assert.deepEqual(unscored(scores), ['grid 10 hold', 'grid 10 linear', 'grid 10 hermite', 'grid 10 extrapolate', 'grid 20 hold', 'grid 20 linear', 'grid 20 hermite', 'grid 20 extrapolate']);
+  assert.equal(scores.find(r => r.source === 'capture' && r.method === 'linear').count, 11);
+  assert.equal(scores.find(r => r.source === 'capture' && r.method === 'linear').max, 0);
 });
 
 test('separates movement phases and filters near steps by actual distance', () => {

@@ -8,6 +8,10 @@ const { assertRunning } = require('./interrupt');
 const SAME_FRAME_P99_METRES = 0.5;
 const MAX_FPS_DROP = 0.1;
 
+function ownedFixtures(capture) {
+  return capture.groups * capture.infantry + capture.vehicles * 2;
+}
+
 function fpsDrop(off, on) {
   return Number.isFinite(off) && off > 0 && Number.isFinite(on) && on > 0 ? (off - on) / off : null;
 }
@@ -65,4 +69,4 @@ async function captureAfterShutdown(run, ctx, logs) {
   return reports;
 }
 
-module.exports = { ownerLogs, captureAfterShutdown, waitOwnerEnd, fpsDrop, fpsWithinLimit };
+module.exports = { ownerLogs, captureAfterShutdown, waitOwnerEnd, ownedFixtures, fpsDrop, fpsWithinLimit };
