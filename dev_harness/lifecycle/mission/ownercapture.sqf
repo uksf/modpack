@@ -3,12 +3,6 @@ lc_ownerFps = [];
 lc_ownerTruthRows = [];
 lc_ownerFpsLast = -1;
 lc_ownerWindow = "off1";
-[] spawn {
-    while {!(missionNamespace getVariable ["lc_ownerDone", false])} do {
-        {_x allowDamage false} forEach ((allUnits + vehicles) select {local _x && {!isPlayer _x} && {isDamageAllowed _x}});
-        sleep 0.5;
-    };
-};
 private _role = if (isServer) then {"server"} else {if (hasInterface) then {"client"} else {"hc"}};
 waitUntil {sleep 1; isServer || {!isNull player}};
 private _slot = if (isServer) then {"server"} else {vehicleVarName player};
@@ -92,6 +86,7 @@ if (isServer) then {
     };
 };
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
+{_x allowDamage false} forEach ((missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x && {!isPlayer _x}});
 waitUntil {sleep 0.1; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
 lc_ownerCaptureArgs = [uksf_telemetry_runId, uksf_telemetry_producerId, uksf_telemetry_role];
 diag_log text format ["[LCOWNER] CAPTURE %1 %2 %3 %4", _role, _slot, uksf_telemetry_runId, uksf_telemetry_producerId];
