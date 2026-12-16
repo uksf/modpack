@@ -62,6 +62,9 @@ fn seal_wakes_the_uploader_without_waiting_for_the_fallback() {
     assert!(idle.is_none(), "scanned {} before the seal wake", sealed.path.display());
     let woken = upload_pace::service(&mut uploader, &mut pace, now + Duration::from_millis(50), after);
     assert!(woken.is_some(), "seal wake did not scan {}", sealed.path.display());
+    super::drain_fixture::until_settled(&mut uploader, now + Duration::from_millis(50), Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("seal wake of {} was not acknowledged", sealed.path.display()))
+    });
     assert_eq!(server.hits().iter().map(|hit| hit.url.as_str()).collect::<Vec<_>>(), ["/telemetry/runs/run1/producers/7/segments/1"]);
     assert!(!sealed.path.exists(), "seal wake did not upload {}", sealed.path.display());
     assert_eq!(uploader.acknowledged(), 1, "seal wake of {} was not a delivery", sealed.path.display());
@@ -96,6 +99,9 @@ fn a_segment_present_at_startup_is_found() {
     let mut pace = Pace::new(now);
     let generation = pace.seen();
     assert!(upload_pace::service(&mut uploader, &mut pace, now, generation).is_some(), "startup scan skipped {}", path.display());
+    super::drain_fixture::until_settled(&mut uploader, now, Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("startup segment {} was not acknowledged", path.display()))
+    });
     assert_eq!(server.count(), 1);
     assert!(!path.exists(), "startup scan did not upload {}", path.display());
     assert_eq!(uploader.acknowledged(), 1, "startup scan of {} was not a delivery", path.display());
@@ -112,6 +118,9 @@ fn a_backoff_expired_segment_is_retried() {
     let mut pace = Pace::new(now);
     let generation = pace.seen();
     assert!(upload_pace::service(&mut uploader, &mut pace, now, generation).is_some(), "first scan skipped {}", path.display());
+    super::drain_fixture::until_settled(&mut uploader, now, Duration::from_secs(10), |uploader| {
+        (uploader.last_error() != "http 500").then(|| format!("initial failure for {} did not settle: {}", path.display(), uploader.last_error()))
+    });
     assert_eq!(server.count(), 1, "first attempt did not reach {}", path.display());
     assert!(path.exists(), "failed upload deleted {}", path.display());
     let continued = now + Duration::from_millis(20);
@@ -120,6 +129,9 @@ fn a_backoff_expired_segment_is_retried() {
     let before = now + Duration::from_secs(2) - Duration::from_millis(1);
     assert!(upload_pace::service(&mut uploader, &mut pace, before, generation).is_none(), "scanned {} before backoff expired", path.display());
     assert!(upload_pace::service(&mut uploader, &mut pace, now + Duration::from_secs(2), generation).is_some(), "backoff expiry did not scan {}", path.display());
+    super::drain_fixture::until_settled(&mut uploader, now + Duration::from_secs(2), Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("backoff retry of {} was not acknowledged", path.display()))
+    });
     assert_eq!(server.count(), 2, "backoff expiry did not retry {}", path.display());
     assert!(!path.exists(), "backoff retry did not upload {}", path.display());
     assert_eq!(uploader.acknowledged(), 1, "backoff retry of {} was not a delivery", path.display());

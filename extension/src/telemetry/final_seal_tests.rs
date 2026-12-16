@@ -145,7 +145,11 @@ fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
     uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader.tick(std::time::Instant::now());
     server.join().unwrap();
-    assert_eq!(super::telemetry_flush(Raw("500".into())), format!("[\"committed\",\"{sha}\",\"run1\",\"1\",1]"));
+    let expected = format!("[\"committed\",\"{sha}\",\"run1\",\"1\",1]");
+    super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |_| {
+        (super::telemetry_flush(Raw("0".into())) != expected).then(|| format!("final receipt for {sha} was not observed"))
+    });
+    assert_eq!(super::telemetry_flush(Raw("500".into())), expected);
 }
 
 #[test]

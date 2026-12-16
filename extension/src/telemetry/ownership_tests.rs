@@ -91,9 +91,9 @@ fn later_writer(role: &str, name: &str) {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure(role, &format!("http://127.0.0.1:{port}"));
-    for _ in 0..4 {
-        uploader.tick(std::time::Instant::now());
-    }
+    super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("{role} current launch was not acknowledged"))
+    });
     let found = touched(&open, &sealed, &aged, &token);
     assert!(found.is_empty(), "{role} writer touched an earlier launch: {found:?}");
     assert_eq!(uploader.acknowledged(), 1, "{role} uploaded an earlier launch or skipped its own");
@@ -123,6 +123,8 @@ fn a_client_still_uploads_an_earlier_launch() {
     uploader.place(&root, &place);
     uploader.configure("client", &format!("http://127.0.0.1:{port}"));
     fs::write(path.parent().unwrap().join("upload.token"), b"token").unwrap();
-    uploader.tick(std::time::Instant::now());
+    super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |_| {
+        path.exists().then(|| format!("client did not upload {}", path.display()))
+    });
     assert!(!path.exists(), "client left an earlier launch unuploaded");
 }
