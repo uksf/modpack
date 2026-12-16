@@ -22,6 +22,7 @@ private _data = createHashMapFromArray [
     ["map", worldName],
     ["mission", missionName],
     ["players", ALL_PLAYERS apply {getPlayerUID _x}],
+    ["checksIdleShutdown", true],
     ["uptime", time],
     ["processId", GVAR(processId)],
     ["entityCount", count allUnits + count vehicles],
