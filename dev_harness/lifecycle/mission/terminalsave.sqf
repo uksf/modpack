@@ -1,6 +1,8 @@
+#define PREFIX lc
+#define COMPONENT save
+#include "\x\cba\addons\main\script_macros_common.hpp"
 if (!isServer) exitWith {};
 
-diag_log text "[LC-SAVE] start";
 lc_terminalValue = "before-capture";
 ["lc_terminal", {lc_terminalValue}, {}] call uksf_persistence_fnc_registerSerializer;
 
@@ -13,7 +15,6 @@ lc_fnc_saveRecord = {
     if (isNil "uksf_persistence_playerUids") then {uksf_persistence_playerUids = []};
     uksf_persistence_playerUids pushBackUnique "storeduid00000001";
     uksf_persistence_dataNamespace setVariable ["storeduid00000001", call lc_fnc_saveRecord];
-    diag_log text "[LC-SAVE] stored storeduid00000001";
 };
 
 ["uksf_lifecycle_phase", {
@@ -22,7 +23,6 @@ lc_fnc_saveRecord = {
         private _late = (createGroup west) createUnit ["B_Soldier_F", [3100, 3100, 0], [], 0, "NONE"];
         [_late, 0, "lateuid0000000001", "late"] call uksf_persistence_fnc_handleDisconnect;
         deleteVehicle _late;
-        diag_log text format ["[LC-SAVE] frozen %1 late stored=%2", uksf_lifecycle_members, "lateuid0000000001" in uksf_persistence_playerUids];
     };
     if (_phase isNotEqualTo "capture") exitWith {};
     [] spawn {
@@ -33,11 +33,11 @@ lc_fnc_saveRecord = {
         {
             uksf_persistence_dataNamespace setVariable [_x, [[1.5, 1.5, 0], [], 0, "mutated-after-capture", [], 1, [], true, [], [], [false]]];
         } forEach uksf_persistence_playerUids;
-        diag_log text "[LC-SAVE] mutated";
+        INFO("[LC-SAVE] mutated");
     };
 }] call CBA_fnc_addEventHandler;
 
 ["uksf_lifecycle_saveSubmitted", {
     private _profile = str (profileNamespace getVariable [uksf_persistence_key, ""]);
-    diag_log text format ["[LC-SAVE] profile mutated=%1 late=%2 stored=%3 bytes=%4", "mutated-after-capture" in _profile, "lateuid0000000001" in _profile, "storeduid00000001" in _profile, count _profile];
+    INFO_4("[LC-SAVE] profile mutated=%1 late=%2 stored=%3 bytes=%4","mutated-after-capture" in _profile,"lateuid0000000001" in _profile,"storeduid00000001" in _profile,count _profile);
 }] call CBA_fnc_addEventHandler;

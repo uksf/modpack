@@ -1,3 +1,6 @@
+#define PREFIX lc
+#define COMPONENT load
+#include "\x\cba\addons\main\script_macros_common.hpp"
 call compile preprocessFileLineNumbers "settings.sqf";
 
 if (missionNamespace getVariable ["lc_captureSpec", false]) then {
@@ -19,7 +22,7 @@ if (missionNamespace getVariable ["lc_holdLoad", false]) then {
             (allPlayers findIf {(_x getVariable ["uksf_persistence_inPlay", false]) && {alive _x}}) >= 0 || {diag_tickTime >= _deadline}
         };
         private _index = allPlayers findIf {(_x getVariable ["uksf_persistence_inPlay", false]) && {alive _x}};
-        diag_log text format ["[LCLOAD] spawned %1 loaded %2", if (_index >= 0) then {getPlayerUID (allPlayers select _index)} else {"none"}, missionNamespace getVariable ["uksf_persistence_loaded", false]];
+        INFO_2("[LCLOAD] spawned %1 loaded %2",if (_index >= 0) then {getPlayerUID (allPlayers select _index)} else {"none"},(missionNamespace getVariable ["uksf_persistence_loaded", false]));
         uksf_persistence_cargoPending = (uksf_persistence_cargoPending - 1) max 0;
         call uksf_persistence_fnc_loadReady;
     };

@@ -135,16 +135,6 @@ def persistence_document(db, key):
     return plain(session)
 
 
-def delete_persistence(db, prefix):
-    return {"deleted": db.persistenceSessions.delete_many({"key": {"$regex": f"^{prefix}"}}).deleted_count}
-
-
-def warnings(db, args):
-    since = datetime.fromisoformat(args["since"].replace("Z", ""))
-    found = db.logs.find({"level": "Warning", "timestamp": {"$gte": since}, "message": {"$regex": args["pattern"]}})
-    return [doc.get("message") for doc in found]
-
-
 def mission_session(db, session_id):
     return plain(db.missionSessions.find_one({"sessionId": session_id}))
 
@@ -181,11 +171,9 @@ OPERATIONS = {
     "delete-server": lambda db, args: delete_test_server(db, args["id"]),
     "persistence": lambda db, args: persistence(db, args["key"]),
     "persistence-document": lambda db, args: persistence_document(db, args["key"]),
-    "delete-persistence": lambda db, args: delete_persistence(db, args["prefix"]),
     "mission-session": lambda db, args: mission_session(db, args["sessionId"]),
     "statistics": lambda db, args: statistics(db, args["sessionId"]),
     "telemetry-segments": telemetry_segments,
-    "warnings": warnings,
 }
 
 if __name__ == "__main__":

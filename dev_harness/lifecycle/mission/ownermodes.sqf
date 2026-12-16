@@ -1,3 +1,6 @@
+#define PREFIX lc
+#define COMPONENT owner
+#include "\x\cba\addons\main\script_macros_common.hpp"
 lc_fnc_ownerWindow = {
     params ["_now"];
     private _stamp = call uksf_telemetry_fnc_captureStamp;
@@ -5,7 +8,7 @@ lc_fnc_ownerWindow = {
         call uksf_telemetry_fnc_captureStop;
     } else {
         private _result = lc_ownerCaptureArgs call uksf_telemetry_fnc_captureStart;
-        if (_result isNotEqualTo "ok") then {diag_log text format ["[LCOWNER] RESTART %1", _result]};
+        if (_result isNotEqualTo "ok") then {INFO_1("[LCOWNER] RESTART %1",_result)};
         private _mode = (floor (lc_ownerStage / 2)) mod 3;
         if (_mode == 0) then {
             removeMissionEventHandler ["EachFrame", uksf_telemetry_captureFrameHandler];
@@ -31,5 +34,5 @@ lc_fnc_ownerWindow = {
             };
         };
     };
-    diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4 %5", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now, _stamp];
+    INFO_5("[LCOWNER] WINDOW %1 %2 %3 %4 %5",lc_ownerRole,lc_ownerSlot,lc_ownerStage,_now,_stamp);
 };

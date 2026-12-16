@@ -1,6 +1,8 @@
 const targets = { infantry: [0.25, 0.75], ground: [0.5, 1.5], helicopter: [1, 3], jet: [2, 6] };
 const methods = ['hold', 'linear', 'hermite', 'extrapolate'];
 
+const percentile = (values, fraction) => values.length ? values.slice().sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * fraction) - 1)] : null;
+
 function decimate(frames, rate) {
   if (!(rate > 0) || frames.length < 2) return [];
   const kept = [];
@@ -42,11 +44,10 @@ function scoreGroups(groups, kind, rate) {
   }
   }
   return methods.map(method => {
-    const values = errors[method].sort((a, b) => a - b);
-    const percentile = p => values.length ? values[Math.ceil(values.length * p) - 1] : null;
-    const p95 = percentile(0.95), p99 = percentile(0.99), max = values.at(-1) ?? null;
+    const values = errors[method];
+    const p95 = percentile(values, 0.95), p99 = percentile(values, 0.99), max = values.length ? Math.max(...values) : null;
     return { class: kind, rate, method, count: values.length, p95, p99, max, pass: values.length ? p95 <= targets[kind][0] && p99 <= targets[kind][1] : null };
   });
 }
 
-module.exports = { targets, methods, decimate, scoreGroups };
+module.exports = { targets, methods, percentile, decimate, scoreGroups };

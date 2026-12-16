@@ -1,7 +1,6 @@
 const fs = require('fs');
-const { scoreGroups, targets } = require('./accuracy');
+const { scoreGroups, targets, percentile } = require('./accuracy');
 
-const percentile = (values, fraction) => values.length ? values.slice().sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * fraction) - 1)] : null;
 const stampMs = stamp => Date.UTC(stamp[0], stamp[1] - 1, stamp[2]) + stamp[3] * 1000 + stamp[4];
 const OFF_WINDOW_SLACK_MS = 100;
 const SAME_FRAME_MS = 50;

@@ -1,9 +1,5 @@
 const { measureCpu } = require('./lib/ownercpu');
-const { ownerLogs, captureAfterShutdown } = require('./lib/owner-run');
-
-function owned(options, role) {
-  return role === 'client' ? 1 : options.groups * options.infantry + options.vehicles * 2;
-}
+const { ownerLogs, captureAfterShutdown, ownedFixtures } = require('./lib/owner-run');
 
 function benchmark(description, ownerCapture, extra = {}) {
   return {
@@ -18,7 +14,7 @@ function benchmark(description, ownerCapture, extra = {}) {
       const reports = await captureAfterShutdown(run, ctx, logs);
       run.check('capture reports all machines', reports.length === logs.length && reports.every(r => r.machine.producerId), JSON.stringify(reports.map(r => [r.machine.role, r.machine.slot, r.machine.producerId])));
       for (const { report: r } of reports) {
-        const expected = owned(run.scenario.ownerCapture, r.role);
+        const expected = r.role === 'client' ? 1 : ownedFixtures(run.scenario.ownerCapture);
         run.check(`${r.role} ${r.slot} captured at least ${expected} units`, r.units >= expected, String(r.units));
         run.check(`${r.role} ${r.slot} sampled every object it owned at capture start, mounted crew included`, r.missing.length === 0, JSON.stringify(r.missing));
         run.note(`${r.role} ${r.slot} sampled but not owned at capture start`, JSON.stringify(r.unlisted));
