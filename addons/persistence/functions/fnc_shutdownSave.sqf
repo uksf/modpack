@@ -8,8 +8,8 @@
         marker into the saved objects, then finishes the namespace and calls
         the callback. One PFH does the work, each frame until the frame
         budget is used, however many frames that takes. Each object is
-        queued once, the queue is consumed from its end, and each saved
-        record is found through an ID index.
+        queued once, the queue is consumed in order through a read index,
+        and each saved record is found through an ID index.
 
     Parameter(s):
         0: Callback, called with no arguments once the namespace is staged <CODE>
@@ -49,10 +49,10 @@ INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,co
 
 [{
     params ["_args", "_idPFH"];
-    _args params ["_markers", "_objects", "_recordIndex", "_token", "_startedAt", "_callback", "_captured"];
+    _args params ["_markers", "_objects", "_recordIndex", "_token", "_startedAt", "_callback", "_captured", "_queueIndex"];
 
     private _frameStart = diag_tickTime;
-    while {(_markers isNotEqualTo [] || {GVAR(saveObjectQueue) isNotEqualTo []}) && {diag_tickTime - _frameStart < FRAME_BUDGET}} do {
+    while {(_markers isNotEqualTo [] || {_queueIndex < count GVAR(saveObjectQueue)}) && {diag_tickTime - _frameStart < FRAME_BUDGET}} do {
         if (_markers isNotEqualTo []) then {
             private _marker = _markers deleteAt 0;
             if (!isNull _marker) then {
@@ -71,8 +71,9 @@ INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,co
             };
         };
 
-        if (GVAR(saveObjectQueue) isNotEqualTo []) then {
-            private _object = GVAR(saveObjectQueue) deleteAt (count GVAR(saveObjectQueue) - 1);
+        if (_queueIndex < count GVAR(saveObjectQueue)) then {
+            private _object = GVAR(saveObjectQueue) select _queueIndex;
+            _queueIndex = _queueIndex + 1;
             private _id = [_object] call FUNC(persistableId);
             if (isNull (attachedTo _object) && {_id != ""}) then {
                 _captured = _captured + 1;
@@ -88,10 +89,12 @@ INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,co
     };
 
     _args set [6, _captured];
-    if (_markers isNotEqualTo [] || {GVAR(saveObjectQueue) isNotEqualTo []}) exitWith {};
+    _args set [7, _queueIndex];
+    if (_markers isNotEqualTo [] || {_queueIndex < count GVAR(saveObjectQueue)}) exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
+    GVAR(saveObjectQueue) = [];
     INFO_2("Shutdown save capture finished in %1 s: %2 objects captured",diag_tickTime - _startedAt,_captured);
     call FUNC(finishSaveObjectDataPfh);
     call _callback;
-}, 0, [_markers, _objects, _recordIndex, _token, diag_tickTime, _callback, 0]] call CBA_fnc_addPerFrameHandler;
+}, 0, [_markers, _objects, _recordIndex, _token, diag_tickTime, _callback, 0, 0]] call CBA_fnc_addPerFrameHandler;
