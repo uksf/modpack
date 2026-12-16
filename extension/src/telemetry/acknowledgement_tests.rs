@@ -58,17 +58,6 @@ fn uploader(root: &Path, port: u16) -> Uploader {
     uploader
 }
 
-fn until_tick(uploader: &mut Uploader, within: Duration, mut done: impl FnMut(&Uploader) -> Result<(), String>) {
-    let deadline = Instant::now() + within;
-    loop {
-        match done(uploader) {
-            Ok(()) => return,
-            Err(missing) if Instant::now() >= deadline => panic!("{missing}"),
-            Err(_) => { uploader.tick(Instant::now()); }
-        }
-    }
-}
-
 #[cfg(windows)]
 fn deny_delete(path: &Path) -> fs::File {
     use std::os::windows::fs::OpenOptionsExt;
@@ -107,12 +96,12 @@ fn a_matching_receipt_is_acknowledged_when_deletion_fails_and_cleanup_never_rese
         let (port, urls, alive) = serve(status);
         let mut uploader = uploader(&root, port);
         let denied = deny_delete(&path);
-        until_tick(&mut uploader, Duration::from_secs(10), |uploader| {
+        super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
             let receipt = delivery::receipt_for(runtime);
             if uploader.acknowledged() == 1 && receipt.contains(status) && uploader.pending == 0 {
-                Ok(())
+                None
             } else {
-                Err(format!("{status}: receipt missing: acknowledged={} pending={} receipt={receipt}", uploader.acknowledged(), uploader.pending))
+                Some(format!("{status}: receipt missing: acknowledged={} pending={} receipt={receipt}", uploader.acknowledged(), uploader.pending))
             }
         });
         assert!(path.exists(), "{status}: deletion was not denied");
@@ -120,8 +109,8 @@ fn a_matching_receipt_is_acknowledged_when_deletion_fails_and_cleanup_never_rese
         assert!(delivery::receipt_for(runtime).contains(status), "{status}: {}", delivery::receipt_for(runtime));
         assert_eq!(uploader.pending, 0, "{status}: the acknowledged file still counts as pending");
         allow_delete(denied);
-        until_tick(&mut uploader, Duration::from_secs(10), |_| {
-            if path.exists() { Err(format!("{status}: cleanup left {}", path.display())) } else { Ok(()) }
+        super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+            path.exists().then(|| format!("{status}: cleanup left {}", path.display()))
         });
         alive.store(0, Ordering::Relaxed);
         assert_eq!(urls.lock().unwrap().len(), 1, "{status}: cleanup sent the segment again");
@@ -143,20 +132,20 @@ fn the_current_writers_final_segment_jumps_the_backlog() {
     let (port, urls, alive) = serve("committed");
     let mut uploader = uploader(&root, port);
     let final_url = "/telemetry/runs/run1/producers/7/segments/4";
-    until_tick(&mut uploader, Duration::from_secs(10), |uploader| {
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
         let launched = uploader.launched();
         if launched.first().map(String::as_str) != Some(final_url) {
-            return Err(format!("final segment was not dispatched first: {launched:?}"));
+            return Some(format!("final segment was not dispatched first: {launched:?}"));
         }
         let receipt = delivery::receipt_for(runtime);
         if !receipt.contains(&sha(final_bytes)) {
-            return Err(format!("final receipt missing: {receipt}"));
+            return Some(format!("final receipt missing: {receipt}"));
         }
         let seen = urls.lock().unwrap().len();
         if seen < 6 {
-            return Err(format!("backlog incomplete: {seen} of 6"));
+            return Some(format!("backlog incomplete: {seen} of 6"));
         }
-        Ok(())
+        None
     });
     alive.store(0, Ordering::Relaxed);
     assert_eq!(uploader.launched().first().map(String::as_str), Some(final_url));

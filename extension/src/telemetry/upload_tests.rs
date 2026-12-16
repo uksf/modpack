@@ -133,8 +133,10 @@ fn a_conflict_or_error_keeps_the_file() {
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"conflict").unwrap();
     let (port, handle) = serve(409, "fixed-409");
-    uploader(&root, port).tick(Instant::now());
+    let mut conflict = uploader(&root, port);
+    conflict.tick(Instant::now());
     handle.join().unwrap();
+    until_settled(&mut conflict, Instant::now(), Duration::from_secs(10), |uploader| (uploader.last_error() != "http 409").then(|| format!("conflict for {} did not settle: {}", path.display(), uploader.last_error())));
     assert!(path.exists());
     assert_eq!(fs::read(&path).unwrap(), b"conflict");
 
@@ -142,8 +144,10 @@ fn a_conflict_or_error_keeps_the_file() {
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"retry-me").unwrap();
     let (port, handle) = serve(500, "fixed-500");
-    uploader(&root, port).tick(Instant::now());
+    let mut error = uploader(&root, port);
+    error.tick(Instant::now());
     handle.join().unwrap();
+    until_settled(&mut error, Instant::now(), Duration::from_secs(10), |uploader| (uploader.last_error() != "http 500").then(|| format!("error for {} did not settle: {}", path.display(), uploader.last_error())));
     assert!(path.exists());
     assert_eq!(fs::read(&path).unwrap(), b"retry-me");
 }
