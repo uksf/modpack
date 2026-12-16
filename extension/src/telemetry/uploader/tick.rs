@@ -1,12 +1,11 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::{Duration, Instant};
 
 use super::super::delivery::{self, SealId};
-use super::super::queue::{self, Job, Outcome};
+use super::super::queue::{self, Job, Outcome, Payload};
 use super::{Hold, Tick, Uploader, BACKOFF};
-
-const RETAIN_EVERY: Duration = Duration::from_secs(60);
 
 impl Uploader {
     pub fn tick(&mut self, now: Instant) -> Tick {
@@ -17,10 +16,6 @@ impl Uploader {
         }
         let slot_dir = if client { self.config.root.clone() } else { self.config.root.join(&self.config.server).join(&self.config.slot) };
         let base = if client { slot_dir.clone() } else { slot_dir.join(&self.config.launch) };
-        if client && self.retained_at.is_none_or(|at| now.saturating_duration_since(at) >= RETAIN_EVERY) {
-            self.retained_at = Some(now);
-            self.retain_client();
-        }
         let Some(listed) = self.phase(|| {
             if slot_dir.is_file() {
                 return Err(std::io::Error::other("slot path is not a directory"));
@@ -37,9 +32,11 @@ impl Uploader {
             }
         };
         self.settle_cleanup();
-        self.forget_left(&jobs, now);
+        let scanned = self.at(now);
+        self.forget_left(&jobs, scanned);
         jobs.retain(|job| !self.cleanup.contains_key(&job.path));
         self.pending = jobs.len() as u64;
+        self.eligible = jobs.iter().filter_map(|job| job.path.parent().and_then(|dir| self.held_until(&job.path, dir, scanned))).min();
         if self.config.base_url.is_empty() {
             self.last_error = "no base url".to_string();
             return Tick::Idle;
@@ -82,16 +79,17 @@ impl Uploader {
                 }
             };
             acted = true;
-            let outcome = queue::deliver(&base, &job, &payload, token.as_deref());
+            let sha = payload.sha.clone();
+            let Some(outcome) = dispatch(base, &job, payload, token, final_seal.as_ref()) else { return Tick::Progress };
             let now = self.at(now);
             match outcome {
                 Outcome::Acked { receipt } => {
                     self.holds.remove(&job.path);
                     self.rejected.remove(&dir);
-                    delivery::note(SealId { run: job.run_id.clone(), producer: job.producer_id.clone(), seg_no: job.seg_no, sha: payload.sha.clone() }, &receipt);
+                    delivery::note(SealId { run: job.run_id.clone(), producer: job.producer_id.clone(), seg_no: job.seg_no, sha: sha.clone() }, &receipt);
                     self.acknowledged += 1;
                     self.pending = self.pending.saturating_sub(1);
-                    self.cleanup.insert(job.path.clone(), payload.sha);
+                    self.cleanup.insert(job.path.clone(), sha);
                     self.settle_cleanup();
                 }
                 Outcome::Auth { status } => {
@@ -125,8 +123,10 @@ impl Uploader {
                 self.missing.remove(dir);
                 Some(credential)
             }
-            Err(_) => {
-                self.missing.insert(dir.to_path_buf());
+            Err(error) => {
+                if self.missing.insert(dir.to_path_buf()) && error.kind() != std::io::ErrorKind::NotFound {
+                    log::warn!("telemetry uploads for {} stopped: {error}", dir.display());
+                }
                 self.last_error = "missing producer token".to_string();
                 None
             }
@@ -148,7 +148,7 @@ impl Uploader {
 
     fn forget_left(&mut self, jobs: &[Job], now: Instant) {
         let live: HashSet<_> = jobs.iter().map(|job| job.path.clone()).collect();
-        self.holds.retain(|path, _| live.contains(path));
+        self.holds.retain(|path, hold| live.contains(path) || hold.until > now);
         let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(Path::to_path_buf)).collect();
         self.missing.retain(|dir| parents.contains(dir));
         self.rejected.retain(|_, until| *until > now);
@@ -177,22 +177,25 @@ impl Uploader {
         self.last_error = reason.clone();
         self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next, reason });
     }
+}
 
-    fn retain_client(&self) {
-        if self.config.root.as_os_str().is_empty() {
-            return;
-        }
-        let expired = match super::super::retain::expired(&self.config.root, SystemTime::now()) {
-            Ok(expired) => expired,
-            Err(error) => {
-                log::warn!("client spool cleanup failed: {error}");
-                return;
-            }
-        };
-        for dir in expired {
-            if self.phase(|| super::super::owner::with_active(|keep| super::super::retain::remove_unless_kept(&dir, keep))).is_none() {
-                return;
-            }
+fn dispatch(base: String, job: &Job, payload: Payload, token: Option<String>, final_seal: Option<&SealId>) -> Option<Outcome> {
+    if final_seal.is_some_and(|id| is_seal(job, id)) {
+        return Some(queue::deliver(&base, job, &payload, token.as_deref()));
+    }
+    let (sent, outcome) = std::sync::mpsc::channel();
+    let owned = job.clone();
+    std::thread::Builder::new()
+        .name("uksf-telemetry-put".to_string())
+        .spawn(move || {
+            let _ = sent.send(queue::deliver(&base, &owned, &payload, token.as_deref()));
+        })
+        .ok()?;
+    loop {
+        match outcome.recv_timeout(Duration::from_millis(20)) {
+            Ok(outcome) => return Some(outcome),
+            Err(RecvTimeoutError::Timeout) if delivery::expected().as_ref() == final_seal => {}
+            Err(_) => return None,
         }
     }
 }

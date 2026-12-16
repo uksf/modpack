@@ -31,7 +31,7 @@ pub struct Uploader {
     holds: HashMap<PathBuf, Hold>,
     missing: HashSet<PathBuf>,
     cleanup: HashMap<PathBuf, String>,
-    retained_at: Option<Instant>,
+    eligible: Option<Instant>,
     clock: Box<dyn Fn() -> Instant + Send>,
 }
 
@@ -48,7 +48,7 @@ impl Uploader {
             holds: HashMap::new(),
             missing: HashSet::new(),
             cleanup: HashMap::new(),
-            retained_at: None,
+            eligible: None,
             clock: Box::new(Instant::now),
         }
     }
@@ -97,7 +97,7 @@ impl Uploader {
     }
 
     pub(super) fn deadlines(&self) -> Vec<Instant> {
-        self.holds.values().map(|hold| hold.until).chain(self.rejected.values().copied()).collect()
+        self.eligible.into_iter().collect()
     }
 
     #[cfg(test)]

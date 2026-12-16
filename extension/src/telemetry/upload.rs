@@ -9,6 +9,7 @@ use super::uploader::{Tick, Uploader};
 
 const CLOCK_SAMPLES: u32 = 3;
 const CLOCK_EVERY: Duration = Duration::from_secs(600);
+const RETAIN_EVERY: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 pub struct Config {
@@ -91,6 +92,23 @@ fn start_thread() {
     if std::thread::Builder::new().name("uksf-telemetry-upload".to_string()).spawn(run).is_err() {
         STARTED.store(false, Ordering::Release);
         log::error!("telemetry upload thread failed to start");
+        return;
+    }
+    if std::thread::Builder::new().name("uksf-telemetry-retain".to_string()).spawn(retain_loop).is_err() {
+        log::error!("telemetry retention thread failed to start");
+    }
+    if std::thread::Builder::new().name("uksf-telemetry-clock".to_string()).spawn(clock_loop).is_err() {
+        log::error!("telemetry clock thread failed to start");
+    }
+}
+
+fn retain_loop() {
+    loop {
+        let config = lock(&CONFIG).clone();
+        if config.role == "client" && !config.root.as_os_str().is_empty() {
+            super::retain::sweep(&config.root);
+        }
+        std::thread::sleep(RETAIN_EVERY);
     }
 }
 
@@ -130,40 +148,18 @@ fn publish(uploader: &Uploader) {
 }
 
 fn run() {
+    run_with(|| lock(&CONFIG).clone(), || true);
+}
+
+fn run_with(config: impl Fn() -> Config, running: impl Fn() -> bool) {
     let mut uploader = Uploader::new(PathBuf::new()).gated();
-    let mut clock_not_before = Instant::now();
-    let mut burst_left = CLOCK_SAMPLES;
-    let mut burst_best: Option<(i64, u32)> = None;
     let mut pace = super::upload_pace::Pace::new(Instant::now());
-    loop {
-        uploader.config = lock(&CONFIG).clone();
+    while running() {
+        uploader.config = config();
         let now = Instant::now();
-        if burst_left > 0 && now >= clock_not_before && !uploader.config.base_url.is_empty() {
-            match sample_clock(&uploader.config.base_url) {
-                Ok(sample) => {
-                    burst_best = Some(clock::prefer(burst_best, sample));
-                    burst_left -= 1;
-                    if burst_left == 0 {
-                        if let Some((offset, rtt)) = burst_best {
-                            clock::store(offset, rtt);
-                        }
-                        burst_best = None;
-                        burst_left = CLOCK_SAMPLES;
-                        clock_not_before = now + CLOCK_EVERY;
-                    }
-                }
-                Err(error) => {
-                    log::warn!("telemetry clock sample failed: {error}");
-                    clock_not_before = now + Duration::from_secs(5);
-                }
-            }
-            std::thread::sleep(Duration::from_millis(20));
-            continue;
-        }
         let generation = super::wake::generation();
-        let clock_at = (burst_left > 0 && !uploader.config.base_url.is_empty()).then_some(clock_not_before);
         let Some(tick) = super::upload_pace::service(&mut uploader, &mut pace, now, generation) else {
-            park(&pace, clock_at);
+            park(&pace);
             continue;
         };
         if super::wake::generation() != generation {
@@ -171,20 +167,47 @@ fn run() {
         }
         publish(&uploader);
         if let Tick::Waiting(_) = tick {
-            park(&pace, clock_at);
+            park(&pace);
         }
     }
 }
 
-fn park(pace: &super::upload_pace::Pace, clock_at: Option<Instant>) {
-    let now = Instant::now();
-    let mut deadline = pace.deadline(now);
-    if let Some(at) = clock_at {
-        deadline = deadline.min(at);
-    }
-    let wait = deadline.saturating_duration_since(Instant::now());
+fn park(pace: &super::upload_pace::Pace) {
+    let wait = pace.deadline(Instant::now()).saturating_duration_since(Instant::now());
     if !wait.is_zero() {
         let _ = super::wake::wait(pace.seen(), wait);
+    }
+}
+
+fn clock_loop() {
+    let mut best: Option<(i64, u32)> = None;
+    let mut taken = 0;
+    loop {
+        let base = lock(&CONFIG).base_url.clone();
+        let pause = if base.is_empty() {
+            Duration::from_secs(5)
+        } else {
+            match sample_clock(&base) {
+                Ok(sample) => {
+                    best = Some(clock::prefer(best, sample));
+                    taken += 1;
+                    if taken < CLOCK_SAMPLES {
+                        Duration::from_millis(20)
+                    } else {
+                        if let Some((offset, rtt)) = best.take() {
+                            clock::store(offset, rtt);
+                        }
+                        taken = 0;
+                        CLOCK_EVERY
+                    }
+                }
+                Err(error) => {
+                    log::warn!("telemetry clock sample failed: {error}");
+                    Duration::from_secs(5)
+                }
+            }
+        };
+        std::thread::sleep(pause);
     }
 }
 
@@ -244,3 +267,11 @@ mod upload_wake_tests;
 #[cfg(test)]
 #[path = "upload_retry_tests.rs"]
 mod upload_retry_tests;
+
+#[cfg(test)]
+#[path = "upload_hold_tests.rs"]
+mod upload_hold_tests;
+
+#[cfg(test)]
+#[path = "upload_drain_tests.rs"]
+mod upload_drain_tests;

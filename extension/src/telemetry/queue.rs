@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::format;
 
+#[derive(Clone)]
 pub struct Job {
     pub path: PathBuf,
     pub run_id: String,
