@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { startSaveProxy } = require('./save-proxy');
+const { tempDir } = require('./tempdirs');
 
 function listen(handler) {
   const server = http.createServer(handler);
@@ -21,10 +22,9 @@ test('a protocol-3 persistence save is forwarded and answered with an empty 200'
       res.end('{"status":"committed","saveId":"abc","sha256":"def"}');
     });
   });
-  const receiptFile = path.join(os.tmpdir(), `save-proxy-${process.pid}.log`);
-  fs.rmSync(receiptFile, { force: true });
-  const requestFile = `${receiptFile}.request`;
-  fs.rmSync(requestFile, { force: true });
+  const dir = tempDir('save-proxy-');
+  const receiptFile = path.join(dir, 'receipt.log');
+  const requestFile = path.join(dir, 'request.log');
   const proxy = await startSaveProxy({ listen: 0, target: `http://127.0.0.1:${upstream.port}`, mode: 'stub', receiptFile, requestFile });
   const save = await fetch(`${proxy.url}/gameservers/events`, {
     method: 'POST',
@@ -39,9 +39,7 @@ test('a protocol-3 persistence save is forwarded and answered with an empty 200'
   proxy.stop();
   upstream.server.close();
   const receipt = fs.readFileSync(receiptFile, 'utf8').trim();
-  fs.rmSync(receiptFile, { force: true });
   const requests = fs.readFileSync(requestFile, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-  fs.rmSync(requestFile, { force: true });
   if (JSON.stringify(requests) !== JSON.stringify(['["persistence_save",[["key","k"]]]'])) throw new Error(JSON.stringify(requests));
   if (save.status !== 200 || await save.text() !== '') throw new Error(`stub status ${save.status}`);
   if (other.status !== 200 || await other.text() !== '{"status":"committed","saveId":"abc","sha256":"def"}') throw new Error('non-save was stubbed');

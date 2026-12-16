@@ -1,4 +1,4 @@
-param([int]$Seconds = 3600, [string]$Log)
+param([int]$Seconds = 3600, [string]$Log, [int]$ParentPid = 0)
 Add-Type @"
 using System;
 using System.Text;
@@ -52,6 +52,7 @@ public static class AcreDialogs {
 "@
 $end = (Get-Date).AddSeconds($Seconds)
 while ((Get-Date) -lt $end) {
+    if ($ParentPid -gt 0 -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
     $pids = [uint32[]]@(Get-CimInstance Win32_Process -Filter "Name LIKE 'arma3%'" | Where-Object { $_.CommandLine -match 'LifecycleTest|uksflifecycle' } | ForEach-Object { $_.ProcessId })
     $closed = [AcreDialogs]::CloseAll($pids)
     if ($closed -and $Log) { Add-Content -Path $Log -Value "$(Get-Date -Format HH:mm:ss) closed $closed" }

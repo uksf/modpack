@@ -29,8 +29,11 @@ async function startMongo() {
 
 function stopMongo(mongo) {
   if (!mongo) return;
-  execFileSync('wsl', ['-e', 'mongod', '--shutdown', '--dbpath', mongo.directory], { encoding: 'utf8', timeout: 30000 });
-  execFileSync('wsl', ['-e', 'rm', '-rf', '--', mongo.directory]);
+  try {
+    execFileSync('wsl', ['-e', 'mongod', '--shutdown', '--dbpath', mongo.directory], { encoding: 'utf8', timeout: 30000 });
+  } finally {
+    execFileSync('wsl', ['-e', 'rm', '-rf', '--', mongo.directory]);
+  }
 }
 
 module.exports = { startMongo, stopMongo };

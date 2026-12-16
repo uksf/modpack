@@ -7,8 +7,11 @@ const { Run } = require('./lib/session');
 const { SCENARIOS } = require('./scenarios');
 const { startFocusGuard } = require('../lib/focus-guard');
 const { startSaveProxy } = require('./lib/save-proxy');
+const { commandPassword, saveProxyPort } = require('./lib/harness-config');
+const { removePlayerSpools, pruneServerLogs, unlinkTelemetryJunction } = require('./lib/leftovers');
+const { FIXED_SERVER } = require('./lib/scratch');
 
-const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>] [--scratch]
+const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
 
 Runs lifecycle scenarios against an isolated local API (devLocal) that launches a fresh
 "LifecycleTest-<run>" server record, inserted for each scenario and deleted by its id. A save proxy
@@ -33,7 +36,6 @@ function parseArgs(argv) {
     else if (a === '--no-build') opts.build = false;
     else if (a === '--keep-data') opts.keepData = true;
     else if (a === '--allow-focus') opts.keepFocus = false;
-    else if (a === '--scratch') opts.scratch = true;
     else if (a === '--api-port') opts.apiPort = Number(argv[++i]);
     else if (a === '--game-port') opts.gamePort = Number(argv[++i]);
     else if (a === '--server-api-port') opts.serverApiPort = Number(argv[++i]);
@@ -71,7 +73,7 @@ function parseArgs(argv) {
     return JSON.parse(execFileSync('python', [path.join(__dirname, 'lib', 'db.py'), settings, op, JSON.stringify(args)], { encoding: 'utf8', env }));
   };
 
-  const vars = db('vars', { keys: ['SERVER_PATH_PROFILES', 'SERVER_PATH_DEV', 'SERVER_PATH_CONFIGS', 'SERVER_PATH_PERF', 'MISSIONS_PATH', 'SERVER_HEADLESS_NAMES', 'SERVER_COMMAND_PASSWORD'] });
+  const vars = db('vars', { keys: ['SERVER_PATH_PROFILES', 'SERVER_PATH_DEV', 'SERVER_PATH_CONFIGS', 'SERVER_PATH_PERF', 'MISSIONS_PATH', 'SERVER_HEADLESS_NAMES'] });
   if (!opts.apiPort || opts.apiPort === 5510) throw new Error('an isolated API port other than 5510 is required');
   const ctx = {
     out, log, db, vars, hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: opts.gamePort || 2412, serverApiPort: opts.serverApiPort || 7100,
@@ -81,8 +83,9 @@ function parseArgs(argv) {
   if (!fs.existsSync(path.join(ctx.uksfPath, 'addons'))) { console.error(`no @uksf build at ${ctx.uksfPath}`); process.exit(2); }
 
   const release = await acquire('lifecycle harness', { handleSignals: false });
+  const startedAt = Date.now();
   const dismisser = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'lib', 'dismiss-acre.ps1'),
-    '-Seconds', '86400', '-Log', path.join(out, 'acre-dialogs.log')], { stdio: 'ignore', windowsHide: true });
+    '-Seconds', '86400', '-ParentPid', String(process.pid), '-Log', path.join(out, 'acre-dialogs.log')], { stdio: 'ignore', windowsHide: true });
   ctx.runToken = `lcrun-${process.pid}-${Date.now().toString(36)}`;
   ctx.focusGuard = opts.keepFocus ? startFocusGuard({ token: ctx.runToken, log: path.join(out, 'focus.log') }) : { track() {}, stop() {} };
   const results = [];
@@ -90,20 +93,38 @@ function parseArgs(argv) {
   let activeRun = null;
   let paths = null;
   const { stage, clearMissions, apiEnv } = require('./lib/scratch');
+  const releaseRun = () => {
+    const texts = [];
+    if (activeRun?.player?.rpt && fs.existsSync(activeRun.player.rpt)) texts.push(fs.readFileSync(activeRun.player.rpt, 'latin1'));
+    if (activeRun?.logs?.server) texts.push(activeRun.logs.server.text());
+    try { ctx.unreadableHandle?.remove(); } finally {
+      try { removePlayerSpools(texts); } finally {
+        try { pruneServerLogs(FIXED_SERVER, startedAt); } finally {
+          try { unlinkTelemetryJunction(FIXED_SERVER); } finally {
+            try { require('./lib/private-mongo').stopMongo(mongo); } finally {
+              try { clearMissions(paths); } finally {
+                fs.rmSync(scratchRoot, { recursive: true, force: true });
+              }
+            }
+          }
+        }
+      }
+    }
+  };
   const interrupt = () => {
-    try {
-      ctx.api?.stop();
-      const { armaProcesses, killIdentity } = require('./lib/arma');
-      const owned = [...(activeRun?.ownProcesses() || []), ...armaProcesses().filter(process => process.commandLine.split(/\s+/).some(arg => arg === `-lcRun=${ctx.runToken}` || arg === `-uksfTelemetryLaunch=${ctx.runToken}`))];
-      for (const process of owned) if (!killIdentity(process)) log(`interrupt cleanup refused changed identity ${process.pid}`);
-      require('./lib/private-mongo').stopMongo(mongo);
-      clearMissions(paths);
-      fs.rmSync(scratchRoot, { recursive: true, force: true });
-    } catch (error) { console.error(`interrupt cleanup failed: ${error.message}`); }
-    dismisser.kill();
-    ctx.focusGuard.stop();
-    release();
-    process.exit(130);
+    try { ctx.api?.stop(); } finally {
+      try {
+        const { armaProcesses, killIdentity } = require('./lib/arma');
+        const owned = armaProcesses().filter(process => process.commandLine.split(/\s+/).some(arg => arg === `-lcRun=${ctx.runToken}` || arg === `-uksfTelemetryLaunch=${ctx.runToken}`));
+        for (const process of owned) if (!killIdentity(process, owned)) log(`interrupt cleanup refused changed identity ${process.pid}`);
+      } finally {
+        try { releaseRun(); } catch (error) { console.error(`interrupt cleanup failed: ${error.message}`); }
+        dismisser.kill();
+        ctx.focusGuard.stop();
+        release();
+        process.exit(130);
+      }
+    }
   };
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', interrupt);
@@ -114,13 +135,11 @@ function parseArgs(argv) {
     isolated = true;
     db('initialise');
     const databaseUri = mongo.uri.replace('/?', `/${databaseName}?`);
-    opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: 'brexit' };
+    opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: commandPassword };
     if (opts.build) build(opts.apiDir, log);
-    const apiPort = opts.apiPort || 5510;
-    if (apiPort === 5510 && opts.scratch) { console.error('refusing API port 5510'); process.exit(2); }
-    ctx.api = new Api({ apiDir: opts.apiDir, port: apiPort, out, verifyMode: false, log, extraEnv: opts.apiEnv });
+    ctx.api = new Api({ apiDir: opts.apiDir, port: opts.apiPort, out, log, extraEnv: opts.apiEnv });
     if (names.some(name => SCENARIOS[name].scenario.sealProbe || SCENARIOS[name].scenario.captureSpec || SCENARIOS[name].scenario.tokenProbe || SCENARIOS[name].scenario.ownerCapture || SCENARIOS[name].scenario.unreadableRun)) {
-      ctx.clientApiUrl = `http://127.0.0.1:${apiPort}`;
+      ctx.clientApiUrl = `http://127.0.0.1:${opts.apiPort}`;
       log(`player telemetry ${ctx.clientApiUrl}`);
     }
     for (const name of names) {
@@ -147,7 +166,7 @@ function parseArgs(argv) {
           const requestFile = path.join(out, `${name}-request.log`);
           fs.rmSync(requestFile, { force: true });
           ctx.uploadCaptureDir = path.join(scratchRoot, 'upload-capture');
-          proxy = await startSaveProxy({ listen: 5520, target: `http://127.0.0.1:${apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
+          proxy = await startSaveProxy({ listen: saveProxyPort, target: `http://127.0.0.1:${opts.apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
           ctx.saveProxy = proxy;
           ctx.saveReceiptFile = receiptFile;
           ctx.saveRequestFile = requestFile;
@@ -183,11 +202,7 @@ function parseArgs(argv) {
     ctx.api?.stop();
     process.removeListener('SIGINT', interrupt);
     process.removeListener('SIGTERM', interrupt);
-    try {
-      require('./lib/private-mongo').stopMongo(mongo);
-    } finally {
-      clearMissions(paths);
-      fs.rmSync(scratchRoot, { recursive: true, force: true });
+    try { releaseRun(); } finally {
       dismisser.kill();
       ctx.focusGuard.stop();
       release();

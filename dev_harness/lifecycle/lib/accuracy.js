@@ -1,5 +1,3 @@
-const fs = require('fs');
-
 const targets = { infantry: [0.25, 0.75], ground: [0.5, 1.5], helicopter: [1, 3], jet: [2, 6] };
 const methods = ['hold', 'linear', 'hermite', 'extrapolate'];
 
@@ -51,21 +49,4 @@ function scoreGroups(groups, kind, rate) {
   });
 }
 
-function score(frames, samples, kind, rate) {
-  return scoreGroups([{ frames, samples }], kind, rate);
-}
-
-function analyze(logs) {
-  return logs.flatMap(({ class: kind, truth, scheduler = [] }) => [10, 20].flatMap(rate => [
-    ...score(truth, decimate(truth, rate), kind, rate).map(row => ({ source: 'grid', ...row })),
-    ...score(truth, scheduler.filter(row => row.rate === rate), kind, rate).map(row => ({ source: 'scheduler', ...row })),
-  ]));
-}
-
-if (require.main === module) {
-  const file = process.argv[2];
-  if (!file) { console.error('usage: node accuracy.js <truth-and-scheduler.json>'); process.exit(2); }
-  console.log(JSON.stringify(analyze(JSON.parse(fs.readFileSync(file, 'utf8'))), null, 2));
-}
-
-module.exports = { targets, methods, decimate, estimate, score, scoreGroups, analyze };
+module.exports = { targets, methods, decimate, scoreGroups };

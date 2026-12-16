@@ -5,6 +5,17 @@ const { parseSqf, diff } = require('./lib/sqf');
 const { terminalBody } = require('./lib/terminal-body');
 const { SAVE_SKIPPED } = require('./lib/forbidden-lines');
 
+async function waitPlayerStats(ctx, sessionId, uid) {
+  const deadline = Date.now() + 60e3;
+  let stats = null;
+  while (Date.now() < deadline) {
+    stats = ctx.db('statistics', { sessionId });
+    if (stats && stats.players && stats.players[uid]) return stats;
+    await sleep(500);
+  }
+  return stats;
+}
+
 const PLAYER_FIELDS = { vehicle: 1, loadout: 4, earplugs: 7, attached: 8, radios: 9 };
 const WOUND_FIELDS = ['openwounds', 'bandagedwounds', 'stitchedwounds', 'bodypartdamage', 'fractures', 'tourniquets', 'bloodvolume', 'medications'];
 
@@ -66,7 +77,7 @@ const SCENARIOS = {
       run.check('captured objects before shutdown', Object.keys(before).length >= 5, Object.keys(before).length);
       run.check('captured the player at disconnect', playerBefore[run.playerUid], Object.keys(playerBefore).join(','));
 
-      await run.relaunch('phaseA');
+      await run.relaunch('reloaded');
       const after = keyed(await run.logs.server.waitForCount(/\[LC\] rtB /, Object.keys(before).length, 120e3).then(() => events(run, 'rtB')));
       for (const [id, data] of Object.entries(before)) {
         const reloaded = after[id];
@@ -121,7 +132,7 @@ const SCENARIOS = {
       const key = fullKey(run.scenario.persistenceKey, run.scenario.world);
       const before = ctx.db('persistence-document', { key });
       run.scenario.captureFreeze = 1;
-      await run.relaunch('phaseA');
+      await run.relaunch('reloaded');
       await run.stop();
       const exited = await run.waitForStop(300e3);
       run.check('server and HC processes exit', exited, run.ownProcesses().map(p => p.pid).join(','));
@@ -157,8 +168,7 @@ const SCENARIOS = {
       const o = order(run, [/\[LC\] statsDone/, /Sending mission_ended/]);
       run.check('last shots happen before mission_ended', o.ok, o.at.join(','));
       const id = sessionId(run);
-      await sleep(10e3);
-      const stats = ctx.db('statistics', { sessionId: id });
+      const stats = await waitPlayerStats(ctx, id, run.playerUid);
       run.note('statistics', JSON.stringify(stats).slice(0, 4000));
       const combat = stats.combat.types, lifecycle = stats.lifecycle.types;
       for (const type of ['shot', 'hit', 'kill', 'combatDamage']) run.check(`combat ${type} events stored`, combat[type] > 0, JSON.stringify(combat));
@@ -193,8 +203,7 @@ const SCENARIOS = {
       if (done === null) return;
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 0 });
-      await sleep(10e3);
-      const stats = ctx.db('statistics', { sessionId: sessionId(run) });
+      const stats = await waitPlayerStats(ctx, sessionId(run), run.playerUid);
       run.note('statistics', JSON.stringify(stats).slice(0, 4000));
       const player = stats.players[run.playerUid];
       run.check('player mission stats aggregated', player, Object.keys(stats.players).join(','));
@@ -218,4 +227,4 @@ const SCENARIOS = {
   },
 };
 
-module.exports = { SCENARIOS };
+module.exports = SCENARIOS;

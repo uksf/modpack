@@ -1,6 +1,7 @@
 const path = require('path');
 const { readCaptured } = require('./spool_lines');
 const { binDir } = require('./api');
+const { ARMA } = require('./arma');
 
 function readRunSegments(run, ctx, runId) {
   const text = run.logs.server.text();
@@ -8,7 +9,7 @@ function readRunSegments(run, ctx, runId) {
   const roots = [
     path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry'),
     exe ? path.join(path.dirname(exe), 'uksf_telemetry') : '',
-    path.join(process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3', 'uksf_telemetry'),
+    path.join(ARMA, 'uksf_telemetry'),
     process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry') : '',
   ];
   const store = ctx.api ? ctx.api.extraEnv.Telemetry__StorageRoot || path.join(binDir(ctx.api.apiDir), 'telemetry') : '';

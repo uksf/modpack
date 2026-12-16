@@ -64,40 +64,4 @@ function applyHandoffs(producers) {
   return producers;
 }
 
-function stateAt(rows, id, stamp, intervalMs) {
-  if (!Number.isFinite(intervalMs) || intervalMs <= 0) throw new RangeError('intervalMs must be positive');
-  let state = null;
-  for (const row of rows) {
-    if (row.kind === 0 && row.id === id && row.stamp <= stamp && (!state || row.stamp > state.stamp)) state = row;
-  }
-  return { state, gap: state === null || stamp - state.stamp > 5000 + 2 * intervalMs };
-}
-
-function maxError(spoolRows, truthRows) {
-  const truth = new Map();
-  for (const row of truthRows) {
-    const list = truth.get(row.id) || [];
-    list.push(row.pos);
-    truth.set(row.id, list);
-  }
-  let max = 0;
-  let compared = 0;
-  for (const row of spoolRows) {
-    const candidates = truth.get(row.id);
-    if (!candidates) continue;
-    let best = Infinity;
-    for (const pos of candidates) {
-      const dx = row.pos[0] - pos[0];
-      const dy = row.pos[1] - pos[1];
-      const dz = row.pos[2] - pos[2];
-      best = Math.min(best, Math.hypot(dx, dy, dz));
-    }
-    if (best < Infinity) {
-      max = Math.max(max, best);
-      compared += 1;
-    }
-  }
-  return { maxMetres: max, compared };
-}
-
-module.exports = { stateAt, maxError, correctTime, stampValue, decodeField, applyHandoffs };
+module.exports = { correctTime, stampValue, decodeField, applyHandoffs };

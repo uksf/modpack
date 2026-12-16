@@ -191,7 +191,7 @@ private _hc = objNull;
 if (isNull _hc) then {
     diag_log "[CAPTURESPEC] kick none";
 } else {
-    private _kicked = "brexit" serverCommand (format ["#kick %1", owner _hc]);
+    private _kicked = (missionNamespace getVariable ["lc_commandPassword", ""]) serverCommand (format ["#kick %1", owner _hc]);
     diag_log format ["[CAPTURESPEC] kick %1 %2 %3", owner _hc, _kicked, name _hc];
     private _goneDeadline = diag_tickTime + 8;
     waitUntil {sleep 0.5; !(_hc in allPlayers) || {diag_tickTime > _goneDeadline}};

@@ -1,6 +1,6 @@
 const fs = require('fs'), path = require('path');
 const { analyze } = require('./lib/player-report');
-const { ownerLogs, captureAfterShutdown } = require('./lib/owner-run');
+const { ownerLogs, captureAfterShutdown, waitOwnerEnd } = require('./lib/owner-run');
 
 module.exports = {
   description: 'Scripted player movement on the player machine and near/far owner-local frame truth compared with the captured segments',
@@ -13,9 +13,7 @@ module.exports = {
     let shot = 0;
     const screenshot = setInterval(() => { shot++; run.player.screenshot(path.join(dir, `moving-${shot}.jpg`)); }, 60000);
     try {
-      for (const log of logs) {
-        if (!await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ truth/, 900e3)) throw new Error(`${log.name} did not finish capture`);
-      }
+      await waitOwnerEnd(logs, 900e3);
     } finally {
       clearInterval(screenshot);
     }

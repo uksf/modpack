@@ -1,6 +1,5 @@
 const fs = require('fs'), path = require('path');
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const { sleep } = require('./sleep');
 
 function newestFile(dir, pattern, since) {
   if (!fs.existsSync(dir)) return null;
@@ -14,11 +13,34 @@ class Log {
     this.name = name;
     this.locate = locate;
     this.file = null;
+    this.offset = 0;
+    this.cached = '';
   }
 
   text() {
-    if (!this.file) this.file = this.locate();
-    return this.file && fs.existsSync(this.file) ? fs.readFileSync(this.file, 'latin1') : '';
+    const file = this.locate();
+    if (file !== this.file) {
+      this.file = file;
+      this.offset = 0;
+      this.cached = '';
+    }
+    if (!this.file || !fs.existsSync(this.file)) return this.cached;
+    const size = fs.statSync(this.file).size;
+    if (size < this.offset) {
+      this.offset = 0;
+      this.cached = '';
+    }
+    if (size === this.offset) return this.cached;
+    const fd = fs.openSync(this.file, 'r');
+    try {
+      const buf = Buffer.alloc(size - this.offset);
+      fs.readSync(fd, buf, 0, buf.length, this.offset);
+      this.offset = size;
+      this.cached += buf.toString('latin1');
+    } finally {
+      fs.closeSync(fd);
+    }
+    return this.cached;
   }
 
   lines(pattern) {

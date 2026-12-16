@@ -4,7 +4,7 @@ const { execFileSync } = require('child_process');
 const { randomUUID } = require('crypto');
 
 function unreadableRun() {
-  const folder = path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry', `lanecheck-${randomUUID()}`);
+  const folder = path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry', `unread-${randomUUID()}`);
   const account = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`;
   fs.mkdirSync(folder, { recursive: true });
   try {

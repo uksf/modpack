@@ -7,12 +7,6 @@ const { killOwnTargets } = require('./lib/kill-scope');
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 
-async function killAll(api, pids) {
-  const { response, offered, foreign } = await killOwnTargets(api, pids);
-  if (!response) throw new Error(`refusing kill all: offered ${JSON.stringify(offered)}, foreign ${JSON.stringify(foreign)}`);
-  return response;
-}
-
 function spawnBareServer(ctx, name, apiUrl, port) {
   const profiles = path.join(ctx.out, name);
   fs.mkdirSync(profiles, { recursive: true });
@@ -49,7 +43,7 @@ const SCENARIOS = {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 20 });
       const client = run.player && run.player.rpt && fs.existsSync(run.player.rpt) ? fs.readFileSync(run.player.rpt, 'latin1') : '';
-      run.check('player froze for 15 s during shutdown', /\[LC\] freezeStart client \S+ 15/.test(client) && /\[LC\] freezeEnd client /.test(client));
+      run.check('player froze for 15 s during shutdown', /\[LC\] freezeStart client \S+ 15/.test(client) && /\[LC\] freezeEnd client /.test(client), client.match(/\[LC\] freeze\S+ client [^\n]*/g)?.join(' | ') || 'no freeze lines');
     },
   },
   'api-outage-recover': {
@@ -89,7 +83,7 @@ const SCENARIOS = {
     async run(run, ctx) {
       await run.command('endMission');
       const mp = await run.logs.server.waitFor(/\[LC\] MPEnded server /, 200e3);
-      run.check('mission ended', mp);
+      run.check('mission ended', mp, mp ? mp[0] : 'no MPEnded line');
       const o = order(run, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded server /]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
@@ -98,7 +92,7 @@ const SCENARIOS = {
   },
   restart: {
     description: '#restart: save before restart, the restarted mission reloads it, a later stop stores both sets',
-    scenario: { objects: 25, legacyCopy: 1 },
+    scenario: { objects: 25, savedHelipad: 1 },
     async run(run, ctx) {
       await run.command('restart');
       run.check('mission ended for restart', await run.logs.server.waitFor(/\[LC\] MPEnded server /, 200e3));
@@ -117,7 +111,7 @@ const SCENARIOS = {
       const o = order(run, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded server /]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
       if (!await run.logs.server.waitForCount(/\[LC\] remoteReady server \S+ client/, 2, 300e3)) {
-        run.check('player rejoins after restart', false);
+        run.check('player rejoins after restart', false, 'no second remoteReady');
         return;
       }
       await run.stop();
@@ -138,7 +132,7 @@ const SCENARIOS = {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 40 });
       run.check('the upgrade is not a second capture', run.logs.server.lines(/Shutdown save capture started/).length === 1, run.logs.server.lines(/Shutdown save capture started/).join(' | '));
-      run.check('the mission is not restarted', run.logs.server.lines(/\[LC\] loaded server /).length === 1 && !run.logs.server.has(RESTART_COMMAND));
+      run.check('the mission is not restarted', run.logs.server.lines(/\[LC\] loaded server /).length === 1 && !run.logs.server.has(RESTART_COMMAND), run.logs.server.lines(/\[LC\] loaded server /).concat(run.logs.server.lines(RESTART_COMMAND)).join(' | '));
       run.check('one shutdown save runs', run.logs.server.lines(/Shutdown save outcome/).length === 1, run.logs.server.lines(/Shutdown save outcome/).join(' | '));
       run.check('one #shutdown after the save outcome', run.logs.server.lines(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): command #shutdown/).length === 1 && order(run, [/Shutdown save outcome/, /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): command #shutdown/]).ok);
     },
@@ -164,10 +158,14 @@ const SCENARIOS = {
     scenario: { objects: 10, serverFreeze: 90 },
     async run(run, ctx) {
       await run.stop();
-      await sleep(15e3);
+      const ending = Date.now() + 60e3;
+      while (Date.now() < ending && !run.phasesSeen().includes('Ending')) await sleep(200);
+      run.check('watcher saw Ending before the kill guards', run.phasesSeen().includes('Ending'), run.phasesSeen().join(' > ') || 'no phase');
       const kill = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill`);
       run.check('kill without confirmation refused', kill.status === 400 && /persistence data/.test(kill.text), `${kill.status} ${kill.text.slice(0, 160)}`);
-      const refused = await killAll(ctx.api, run.ownProcesses().map(process => process.pid));
+      const refusedAll = await killOwnTargets(ctx.api, run.ownProcesses().map(process => process.pid));
+      if (!refusedAll.response) throw new Error(`refusing kill all: offered ${JSON.stringify(refusedAll.offered)}, foreign ${JSON.stringify(refusedAll.foreign)}`);
+      const refused = refusedAll.response;
       run.check('kill all without confirmation refused', refused.status === 400 && /persistence data/.test(refused.text), `${refused.status} ${refused.text.slice(0, 160)}`);
       run.check('server still running after refused kills', run.ownProcesses().length > 0);
       const confirmed = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill?confirmDataLoss=true`);
@@ -181,7 +179,10 @@ const SCENARIOS = {
     description: 'Nothing is killed automatically: an HC that outlives its crashed server stays tracked with a warning past 5 min, an untracked Arma process is left alone, and kill all with the exact identities removes the HC only',
     scenario: { player: false, headlessClients: 1, waitForMission: false },
     async run(run, ctx) {
-      const untracked = spawnBareServer(ctx, 'lc_orphan_untracked', ctx.api.url, ctx.gamePort + 30);
+      let untracked = 0;
+      try {
+      const spawned = spawnBareServer(ctx, 'lc_orphan_untracked', ctx.api.url, ctx.gamePort + 30);
+      untracked = spawned;
       run.extraPids.push(untracked);
       ctx.focusGuard.track(run.extraPids);
       let untrackedIdentity;
@@ -190,7 +191,6 @@ const SCENARIOS = {
         if (!untrackedIdentity) await sleep(500);
       }
       if (!untrackedIdentity) throw new Error(`untracked process ${untracked} identity was not available`);
-      try {
         const record = await ctx.api.server(ctx.serverName);
         const serverPid = record.processId;
         const hcPids = (record.headlessClients || []).map(hc => hc.processId);
@@ -215,12 +215,34 @@ const SCENARIOS = {
         run.check('kill all removes the orphaned HC', await run.waitForExit(60e3));
         run.check('kill all spares the untracked process', isRunning(untracked));
       } finally {
-        if (untrackedIdentity && !killIdentity(untrackedIdentity) && isRunning(untracked)) run.note('cleanup refused changed identity', String(untracked));
+        const listed = armaProcesses().filter(process => process.commandLine.split(/\s+/).includes(`-uksfTelemetryLaunch=${ctx.runToken}`) && process.commandLine.includes('lc_orphan_untracked'));
+        for (const process of listed) {
+          if (!killIdentity(process, listed) && isRunning(process.pid)) run.note('cleanup refused changed identity', String(process.pid));
+        }
+        if (untracked && isRunning(untracked) && !listed.length) run.note('cleanup missed untracked server', String(untracked));
       }
     },
   },
 };
 
-Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS, require('./scenarios-owner'), require('./scenarios-capture'), require('./scenarios-open').SCENARIOS, require('./scenarios-terminal').SCENARIOS, require('./scenarios-upload'), require('./scenarios-sampler'), require('./scenarios-token'), require('./scenarios-unconfigured'), require('./scenarios-frame'), require('./scenarios-unreadable'), require('./scenarios-capture-lanes'), require('./scenarios-late-token'), require('./scenarios-open-stress'), require('./scenarios-handoff'), require('./scenarios-seat'), require('./scenarios-load'), require('./scenarios-staging'), require('./scenarios-rejoin'));
+Object.assign(SCENARIOS, require('./scenarios-data'));
+Object.assign(SCENARIOS, require('./scenarios-owner'));
+Object.assign(SCENARIOS, require('./scenarios-capture'));
+Object.assign(SCENARIOS, require('./scenarios-open'));
+Object.assign(SCENARIOS, require('./scenarios-terminal'));
+Object.assign(SCENARIOS, require('./scenarios-upload'));
+Object.assign(SCENARIOS, require('./scenarios-sampler'));
+Object.assign(SCENARIOS, require('./scenarios-token'));
+Object.assign(SCENARIOS, require('./scenarios-unconfigured'));
+Object.assign(SCENARIOS, require('./scenarios-frame'));
+Object.assign(SCENARIOS, require('./scenarios-unreadable'));
+Object.assign(SCENARIOS, require('./scenarios-capture-lanes'));
+Object.assign(SCENARIOS, require('./scenarios-late-token'));
+Object.assign(SCENARIOS, require('./scenarios-open-stress'));
+Object.assign(SCENARIOS, require('./scenarios-handoff'));
+Object.assign(SCENARIOS, require('./scenarios-seat'));
+Object.assign(SCENARIOS, require('./scenarios-load'));
+Object.assign(SCENARIOS, require('./scenarios-staging'));
+Object.assign(SCENARIOS, require('./scenarios-rejoin'));
 
 module.exports = { SCENARIOS, fullKey };

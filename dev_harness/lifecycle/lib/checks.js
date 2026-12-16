@@ -1,7 +1,7 @@
 const fs = require('fs'), path = require('path');
 const { probes } = require('./logs');
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const { sleep } = require('./sleep');
 const fullKey = (key, world = 'VR') => `uksf_persistence_key_${world}_${key}`;
 
 function apiLogText(ctx) {
@@ -49,4 +49,4 @@ async function afterShutdown(run, ctx, { boxes, saved = true, player = true }) {
   return doc;
 }
 
-module.exports = { sleep, fullKey, apiLogText, order, afterShutdown, shutdownFrameWindow, checkShutdownFrames };
+module.exports = { sleep, fullKey, order, afterShutdown, shutdownFrameWindow, checkShutdownFrames };

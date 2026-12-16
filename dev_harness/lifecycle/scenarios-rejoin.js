@@ -8,7 +8,7 @@ module.exports = {
     description: 'The same player reconnects after a crash and receives a new producer',
     scenario: { player: true, headlessClients: 1, tokenProbe: true },
     async run(run, ctx) {
-      const client = new Log('client', () => run.player.rpt);
+      const client = run.logs.client;
       const first = await client.waitFor(/\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 90e3);
       run.check('original producer stores its token', !!first, first ? first[0] : 'original token not stored');
       await run.player.relaunch();

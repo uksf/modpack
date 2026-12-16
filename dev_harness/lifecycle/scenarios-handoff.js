@@ -23,10 +23,9 @@ module.exports = {
       run.check('both capture Local handlers are suppressed before takeover', suppressed.length === 2, suppressed.join(' | ') || 'Local handlers were not suppressed');
       run.check('both units are untracked immediately before the events', !!serial && +serial[1] < 0 && +serial[2] < 0, serial ? serial[0] : 'no pre-event serials');
       ctx.log(`engine Local events observed: ${local.join(' | ') || 'none'}`);
-      const capture = (run.logs.server.text().match(/\[LCOPEN\] active server .* run ([a-f0-9-]+)/i) || [])[1];
       await run.stop();
       run.check('server exits after drain', await run.waitForStop(300e3), 'server or HC still running after drain');
-      const runId = capture || (run.logs.server.text().match(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): phase drain ([a-f0-9-]+)/i) || [])[1];
+      const runId = (run.logs.server.text().match(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): phase drain ([a-f0-9-]+)/i) || [])[1];
       const producers = runId ? readRunSegments(run, ctx, runId) : [];
       const server = producers.find(producer => producer.producerId === '1');
       const rows = server ? server.rawRows : [];

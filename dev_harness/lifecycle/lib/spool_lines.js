@@ -8,9 +8,6 @@ function dirs(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => path.join(dir, entry.name));
 }
 
-function stampFrom(parts) {
-  return spool.stampValue(parts);
-}
 
 function rowFrom(line, stamp, openedMs, clockOffsetMs) {
   const raw = line.split('\t');
@@ -55,7 +52,7 @@ function rowsFromLines(plain, bytes) {
       openedMs = Number(parts[5]) || 0;
       clockOffsetMs = Number(parts[6]) || 0;
     } else if (line.startsWith('S\t')) {
-      stamp = stampFrom(line.split('\t').slice(1));
+      stamp = spool.stampValue(line.split('\t').slice(1));
     } else if (line.startsWith('R\t')) {
       rows.push(rowFrom(line, stamp, openedMs, clockOffsetMs));
     }
@@ -144,7 +141,6 @@ function producersFromSegments(segments) {
       producerId: segment.producerId,
       parsed: [],
       bytes: 0,
-      manifest: null,
     };
     if (producer.parsed.some(item => item.name === segment.name)) continue;
     producer.parsed.push(segment);
@@ -161,7 +157,6 @@ function producersFromSegments(segments) {
       rawRows: rows,
       bytes: producer.bytes,
       segments: ordered.map(segment => segment.name),
-      manifest: null,
     };
   });
   return spool.applyHandoffs(producers);
@@ -187,4 +182,4 @@ function readSpool(root) {
   return producersFromSegments(segmentsIn(root));
 }
 
-module.exports = { readSpool, producerDirs, rowsFromGzip, rowsFromLines, readCaptured, archiveSegments };
+module.exports = { readSpool, rowsFromLines, readCaptured };

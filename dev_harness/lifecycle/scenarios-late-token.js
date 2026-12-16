@@ -1,6 +1,5 @@
 const fs = require('fs');
 const path = require('path');
-const { Log } = require('./lib/logs');
 const { readRunSegments } = require('./lib/captured');
 
 module.exports = {
@@ -8,7 +7,7 @@ module.exports = {
     description: 'A producer admitted before drain receives its delayed upload token during drain',
     scenario: { player: true, headlessClients: 0, tokenProbe: true, saveProxy: 'hold-token' },
     async run(run, ctx) {
-      const client = new Log('client', () => run.player.rpt);
+      const client = run.logs.client;
       const held = ctx.saveProxy.heldTokenRequests();
       run.check('token issuance was held before drain', held > 0 && !client.has(/\[LCTOKEN\] stored/), `${held} refused requests; stored before drain=${client.has(/\[LCTOKEN\] stored/)}`);
       await run.stop();

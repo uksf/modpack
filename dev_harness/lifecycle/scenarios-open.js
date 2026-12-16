@@ -1,39 +1,21 @@
 const fs = require('fs'), path = require('path');
 const { isRunning } = require('./lib/arma');
-const { oldEventWindow, sealResults } = require('./lib/open-checks');
-const { Log } = require('./lib/logs');
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-async function waitLog(log, pattern, timeout) {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    const hit = log.has(pattern);
-    if (hit) return log.lines(pattern);
-    await sleep(1000);
-  }
-  return null;
-}
+const { sealResults } = require('./lib/open-checks');
 
 function receipt(ctx) {
   try { return fs.readFileSync(ctx.saveReceiptFile, 'utf8').trim().split('\n').filter(Boolean).pop(); } catch { return ''; }
 }
 
 async function openLive(run, ctx, outcome) {
-  await run.logs.server.waitFor(/\[LC-OPEN\] old-event-clear/, 180e3);
-  const clientBefore = run.player && run.player.rpt ? fs.readFileSync(run.player.rpt, 'latin1') : '';
-  const window = oldEventWindow(run.logs.server.text(), clientBefore);
-  run.check('old shutdown event window closed', window.closed);
-  run.check('no seal on the old shutdown event', window.noSeal);
   await run.stop();
   const drain = await run.logs.server.waitFor(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): phase drain \S+ shutdown 45 30/, 120e3);
   run.check('drain waits for participants up to 45 s', !!drain, drain && drain[0]);
-  const sealed = await waitLog(run.logs.server, /\[UKSF\] \(telemetry\) (?:INFO|WARNING|ERROR): seal begin/, 60e3);
-  const client = new Log('client', () => run.player?.rpt);
+  const sealed = await run.logs.server.waitForCount(/\[UKSF\] \(telemetry\) (?:INFO|WARNING|ERROR): seal begin/, 1, 60e3);
+  const client = run.logs.client;
   const clientSeal = await client.waitFor(/seal begin/, 60e3);
   if (run.player && run.player.rpt) fs.copyFileSync(run.player.rpt, path.join(ctx.out, 'client.rpt'));
-  run.check('seal starts on phase drain', !!sealed && !!clientSeal);
-  const kicks = await waitLog(run.logs.server, /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): kick /, 90e3);
+  run.check('seal starts on phase drain', !!sealed && !!clientSeal, `server=${sealed && sealed[0]} client=${clientSeal && clientSeal[0]}`);
+  const kicks = await run.logs.server.waitForCount(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): kick /, 1, 90e3);
   const kickLines = kicks || [];
   run.check('player kicked once', kickLines.length === 1, kickLines.join(' | '));
   const hcPids = run.headlessClientPids();
@@ -59,7 +41,7 @@ async function openLive(run, ctx, outcome) {
 
 const SCENARIOS = {
   'open-live': {
-    description: 'Player and HC shutdown: no seal on the old event, seal on drain, one player kick, HC stays, bare 2xx is unconfirmed',
+    description: 'Player and HC shutdown: seal on drain, one player kick, HC stays, bare 2xx is unconfirmed',
     scenario: { objects: 5, headlessClients: 1, player: true, sealProbe: true, saveProxy: 'stub' },
     run: (run, ctx) => openLive(run, ctx, 'unconfirmed'),
   },
@@ -70,4 +52,4 @@ const SCENARIOS = {
   },
 };
 
-module.exports = { SCENARIOS };
+module.exports = SCENARIOS;

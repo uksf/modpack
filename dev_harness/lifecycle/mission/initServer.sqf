@@ -1,7 +1,4 @@
 call compile preprocessFileLineNumbers "settings.sqf";
-if (missionNamespace getVariable ["lc_sealProbe", false]) then {
-    call compile preprocessFileLineNumbers "open.sqf";
-};
 lc_fnc_roundTrip = compile preprocessFileLineNumbers "roundtrip.sqf";
 lc_fnc_statsServer = compile preprocessFileLineNumbers "stats.sqf";
 
@@ -29,7 +26,7 @@ lc_fnc_createObjects = {
     };
     private _helipads = nearestObjects [[3004, 2995, 0], ["Land_HelipadEmpty_F"], 2];
     ["helipads", count _helipads] call lc_fnc_log;
-    if (lc_legacyCopy > 0 && {_loaded < lc_objects}) then {
+    if (lc_savedHelipad > 0 && {_loaded < lc_objects}) then {
         [_helipads#0] call uksf_persistence_fnc_markObjectAsPersistent;
     };
     private _savedMarkers = (uksf_persistence_dataNamespace getVariable ["uksf_persistence_mapMarkers", []]) select {_x param [9, ""] == "LC Marker"};

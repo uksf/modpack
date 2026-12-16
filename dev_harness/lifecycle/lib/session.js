@@ -1,9 +1,9 @@
 const fs = require('fs'), path = require('path');
 const { buildMission, armaProcesses, Player } = require('./arma');
-const { serverLogs, probes } = require('./logs');
+const { serverLogs, Log } = require('./logs');
+const { sleep } = require('./sleep');
 
 const PHASES = ['None', 'Ending', 'Saving', 'Stopping', 'Delivering'];
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function matchesProfiles(process, profiles) {
   const match = process.commandLine.match(/(?:^|\s)-profiles=(?:"([^"]+)"|(\S+))/i);
@@ -14,7 +14,7 @@ class Run {
   constructor(ctx, scenario) {
     this.ctx = ctx;
     this.extraPids = [];
-    this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, legacyCopy: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, world: "VR", ...scenario };
+    this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, savedHelipad: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, world: "VR", ...scenario };
     if (!Number.isInteger(this.scenario.headlessClients) || this.scenario.headlessClients < 0 || this.scenario.headlessClients > 3) throw new Error('headlessClients must be an integer from 0 to 3');
     if (!['VR', 'Altis'].includes(this.scenario.world)) throw new Error('world must be VR or Altis');
     if (ctx.hcNames.length < this.scenario.headlessClients) throw new Error(`SERVER_HEADLESS_NAMES needs ${this.scenario.headlessClients} names, found ${ctx.hcNames.length}`);
@@ -44,18 +44,14 @@ class Run {
     this.serverId = record.id;
     this.password = record.password;
     this.mods = record.mods;
-    const missionName = buildMission(ctx.vars.MISSIONS_PATH, {
-      world: scenario.world, headlessClients: scenario.headlessClients, ownerCapture: scenario.ownerCapture || false, player: scenario.player, persistenceKey: scenario.noPersistence ? '' : scenario.persistenceKey, objects: scenario.objects, offset: scenario.offset,
-      freeze: scenario.freeze, serverFreeze: scenario.serverFreeze, legacyCopy: scenario.legacyCopy, vehicles: scenario.vehicles,
-      createOnce: scenario.createOnce, roundTrip: scenario.roundTrip, stats: scenario.stats, uavStats: scenario.uavStats, uavLaser: scenario.uavLaser, captureFreeze: scenario.captureFreeze, captureHold: scenario.captureHold || 0, captureSpec: scenario.captureSpec || false, captureLanes: !!scenario.captureLanes, captureHandoff: !!scenario.captureHandoff, captureSeat: !!scenario.captureSeat, openStress: !!scenario.openStress, openCapture: scenario.openCapture !== false,
-      sealProbe: !!scenario.sealProbe, terminalSave: !!scenario.terminalSave, samplerRing: !!scenario.samplerRing, tokenProbe: !!scenario.tokenProbe, markerProbe: !!scenario.markerProbe, holdLoad: !!scenario.holdLoad, stagingProbe: !!scenario.stagingProbe, ...(scenario.respawnOnStart == null ? {} : { respawnOnStart: scenario.respawnOnStart }), ...(scenario.respawnDelay == null ? {} : { respawnDelay: scenario.respawnDelay }),
-    });
+    const missionName = buildMission(ctx.vars.MISSIONS_PATH, { ...scenario, persistenceKey: scenario.noPersistence ? '' : scenario.persistenceKey });
     this.missionName = missionName;
     this.since = Date.now();
     this.logs = serverLogs({
       profilesPath: ctx.vars.SERVER_PATH_PROFILES, installPath: ctx.vars.SERVER_PATH_DEV, serverName: ctx.serverName,
       hcNames: ctx.hcNames.slice(0, scenario.headlessClients), apiPort: ctx.serverApiPort, since: this.since,
     });
+    this.logs.client = new Log('client', () => this.player?.rpt);
     const res = await ctx.api.request('POST', `/gameservers/${this.serverId}/launch`, { missionName });
     if (res.status !== 200) throw new Error(`launch returned ${res.status}: ${res.text.slice(0, 400)}`);
     this.note('launched', missionName);
@@ -183,15 +179,6 @@ class Run {
     return false;
   }
 
-  frames(fromTick) {
-    return probes(this.logs.server).filter(p => p.event === 'frame' && p.tick >= fromTick).map(p => +p.data.split(' ')[1]);
-  }
-
-  tickOf(pattern) {
-    const hit = probes(this.logs.server).find(p => pattern.test(`${p.event} ${p.data}`));
-    return hit ? hit.tick : null;
-  }
-
   async cleanup() {
     clearInterval(this.watcher);
     if (this.player) this.player.kill();
@@ -217,4 +204,4 @@ class Run {
   }
 }
 
-module.exports = { Run, PHASES, matchesProfiles };
+module.exports = { Run, matchesProfiles };

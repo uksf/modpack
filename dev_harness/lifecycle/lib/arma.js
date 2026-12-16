@@ -1,22 +1,18 @@
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { execFileSync, spawn } = require('child_process');
+const { packPbo } = require('./pack-pbo');
+const { commandPassword } = require('./harness-config');
 
 const ARMA = process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3';
 const TEMPLATE = 'UKSFTemplate.VR.pbo';
-const MISSION = 'LifecycleTest.VR';
 const PLAYER_PROFILE = 'uksflifecycle';
 const CLIENT_RPTS = path.join(process.env.LOCALAPPDATA, 'Arma 3');
 const MISSION_DIR = path.join(__dirname, '..', 'mission');
+let templateRoot = null;
+let processCache = { at: 0, list: [] };
 
-function packPbo(files) {
-  const z = s => Buffer.from(s + '\0', 'latin1');
-  const u32 = (...v) => { const x = Buffer.alloc(4 * v.length); v.forEach((n, i) => x.writeUInt32LE(n >>> 0, i * 4)); return x; };
-  const head = [z(''), u32(0x56657273, 0, 0, 0, 0), z('')];
-  const now = Math.floor(Date.now() / 1000);
-  for (const [name, data] of files) head.push(z(name), u32(0, data.length, 0, now, data.length));
-  head.push(z(''), u32(0, 0, 0, 0, 0));
-  const body = Buffer.concat([...head, ...files.map(f => f[1])]);
-  return Buffer.concat([body, Buffer.from([0]), crypto.createHash('sha1').update(body).digest()]);
+function pause(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 function sqfValue(value) {
@@ -36,11 +32,18 @@ function playerSpawnMission(sqm) {
   return sqm;
 }
 
-function buildMission(missionsPath, scenario) {
-  const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-mission-'));
-  try {
+function templateFiles(missionsPath) {
+  if (!templateRoot) {
+    const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-mission-'));
     execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
-    const root = path.join(unpacked, 'm');
+    templateRoot = path.join(unpacked, 'm');
+    process.on('exit', () => fs.rmSync(unpacked, { recursive: true, force: true }));
+  }
+  return templateRoot;
+}
+
+function buildMission(missionsPath, scenario) {
+  const root = templateFiles(missionsPath);
     const files = new Map();
     function readFiles(directory, prefix = '') {
       for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -66,10 +69,12 @@ function buildMission(missionsPath, scenario) {
       + 'class Extended_PreInit_EventHandlers {\r\n    class lc_harness {\r\n        serverInit = "call compile preprocessFileLineNumbers \'lcPreInit.sqf\'";\r\n    };\r\n'
       + (scenario.openStress ? '    class lc_openprobe { init = "call compile preprocessFileLineNumbers \'openprobe.sqf\'"; };\r\n' : '') + '};\r\n';
     files.set('description.ext', Buffer.from(description, 'latin1'));
-    const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
+    const settings = Object.entries({ ...scenario, commandPassword }).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
-    for (const file of ['init.sqf', 'initServer.sqf', 'mission.sqm', 'lcPreInit.sqf', 'roundtrip.sqf', 'stats.sqf', 'uavstats.sqf', 'uavlaser.sqf', 'ownercapture.sqf', 'ownerplayer.sqf', 'ownertruth.sqf', 'ownerinput.sqf', 'ownermodes.sqf', 'ownerprofile.sqf', 'profiled_captureFrame.sqf', 'profiled_captureRing.sqf', 'profiled_captureEntry.sqf', 'profiled_captureFields.sqf', 'profiled_captureSample.sqf', 'openprobe.sqf', 'capturelanes.sqf', 'capturehandoff.sqf', 'captureseat.sqf', 'staging.sqf', 'capturespec.sqf', 'capturespec_uav.sqf', 'capturespec_boom.sqf', 'capturespec_twin.sqf', 'open.sqf', 'terminalsave.sqf']) files.set(file, fs.readFileSync(path.join(MISSION_DIR, file)));
-    files.set('samplerRing.sqf', fs.readFileSync(path.join(MISSION_DIR, 'samplerRing.sqf')));
+    for (const name of fs.readdirSync(MISSION_DIR)) {
+      const file = path.join(MISSION_DIR, name);
+      if (fs.statSync(file).isFile()) files.set(name, fs.readFileSync(file));
+    }
     const sampler = fs.readFileSync(path.join(__dirname, '..', '..', 'telemetry', 'sampler-ring.sqf'), 'utf8')
       .replaceAll('uksf_dev_fnc_logLine', 'lc_fnc_samplerLogLine')
       .replaceAll('uksf_dev_fnc_postResult', 'lc_fnc_samplerPostResult');
@@ -83,13 +88,10 @@ function buildMission(missionsPath, scenario) {
     for (let attempt = 0; ; attempt++) {
       try { fs.writeFileSync(target, pbo, { flag: 'wx' }); break; } catch (error) {
         if (error.code !== 'EBUSY' || attempt >= 30) throw error;
-        execFileSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 1']);
+        pause(200);
       }
     }
-    return `${mission}.pbo`;
-  } finally {
-    fs.rmSync(unpacked, { recursive: true, force: true });
-  }
+  return `${mission}.pbo`;
 }
 
 const isRunning = pid => {
@@ -98,17 +100,19 @@ const isRunning = pid => {
 const killPid = pid => { try { execFileSync('taskkill', ['/F', '/PID', String(pid)], { stdio: 'ignore' }); } catch {} };
 
 function armaProcesses() {
+  if (Date.now() - processCache.at < 50) return processCache.list;
   const script = "Get-CimInstance Win32_Process -Filter \"Name like 'arma3%'\" | Select-Object ProcessId,Name,CommandLine,CreationDate | ConvertTo-Json -Compress";
   const out = execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
-  if (!out) return [];
-  const parsed = JSON.parse(out);
-  return (Array.isArray(parsed) ? parsed : [parsed]).map(p => ({ pid: p.ProcessId, name: p.Name, commandLine: p.CommandLine || '', created: p.CreationDate }));
+  const parsed = out ? JSON.parse(out) : [];
+  processCache = { at: Date.now(), list: (Array.isArray(parsed) ? parsed : [parsed]).map(p => ({ pid: p.ProcessId, name: p.Name, commandLine: p.CommandLine || '', created: p.CreationDate })) };
+  return processCache.list;
 }
 
-function killIdentity(process) {
-  const current = armaProcesses().find(item => item.pid === process.pid);
+function killIdentity(process, listed = armaProcesses()) {
+  const current = listed.find(item => item.pid === process.pid);
   if (!current || !current.created || current.created !== process.created || current.commandLine !== process.commandLine) return false;
   killPid(process.pid);
+  processCache.at = 0;
   return true;
 }
 
@@ -151,12 +155,19 @@ class Player {
   alive() { return this.pid && isRunning(this.pid); }
 
   async relaunch() {
+    const previous = this.pid;
     this.kill();
+    const gone = Date.now() + 30e3;
+    while (previous && isRunning(previous) && Date.now() < gone) await new Promise(r => setTimeout(r, 200));
     for (let attempt = 1; attempt <= 3; attempt++) {
-      await new Promise(r => setTimeout(r, 10e3));
       await this.launch();
-      await new Promise(r => setTimeout(r, 30e3));
-      if (this.alive()) return;
+      const connected = Date.now() + 90e3;
+      let ready = false;
+      while (Date.now() < connected && this.alive()) {
+        if (this.rpt && fs.existsSync(this.rpt) && /Connected to Steam servers|sessionID:/.test(fs.readFileSync(this.rpt, 'latin1'))) { ready = true; break; }
+        await new Promise(r => setTimeout(r, 500));
+      }
+      if (ready) return;
       this.log(`player client exited during startup (attempt ${attempt})`);
     }
     throw new Error('player client exited during startup three times');
@@ -170,10 +181,10 @@ class Player {
   kill() {
     const owned = armaProcesses().filter(p => p.commandLine.split(/\s+/).includes(`-lcRun=${this.runToken}`));
     for (const process of owned) {
-      if (killIdentity(process)) this.log(`player client killed (pid ${process.pid})`);
+      if (killIdentity(process, owned)) this.log(`player client killed (pid ${process.pid})`);
     }
     this.pid = 0;
   }
 }
 
-module.exports = { ARMA, MISSION, buildMission, playerSpawnMission, armaProcesses, isRunning, killPid, killIdentity, Player };
+module.exports = { ARMA, buildMission, playerSpawnMission, armaProcesses, isRunning, killIdentity, Player };

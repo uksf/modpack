@@ -7,7 +7,7 @@ const CLAIM = {
   role: 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role',
 };
 const ROLES = ['MEMBER', 'CONFIRMED', 'ADMIN', 'SUPERADMIN', 'COMMAND', 'NCO', 'SERVERS'];
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const { sleep } = require('./sleep');
 const b64 = value => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
 
 function settingsPath(apiDir) {
@@ -54,8 +54,8 @@ function build(apiDir, log) {
 }
 
 class Api {
-  constructor({ apiDir, port, out, verifyMode, log, extraEnv }) {
-    Object.assign(this, { apiDir, port, out, verifyMode, log, extraEnv: extraEnv || {} });
+  constructor({ apiDir, port, out, log, extraEnv }) {
+    Object.assign(this, { apiDir, port, out, log, extraEnv: extraEnv || {} });
     this.url = `http://127.0.0.1:${port}`;
     this.token = mintToken(apiDir);
     this.pid = 0;
@@ -69,7 +69,6 @@ class Api {
     const settings = JSON.parse(fs.readFileSync(settingsPath(this.apiDir), 'utf8'));
     settings.appSettings = { ...settings.appSettings, apiUrl: this.url };
     const env = { ...process.env, ...settingsEnv(settings), ASPNETCORE_ENVIRONMENT: 'Development', Kestrel__Endpoints__Http__Url: this.url, ...this.extraEnv };
-    if (this.verifyMode) env.UKSF_VERIFY_MODE = '1';
     const child = spawn('dotnet', [path.join(bin, 'UKSF.Api.dll')], { cwd: bin, env, stdio: ['ignore', output, output], detached: false });
     this.pid = child.pid;
     this.identity = null;

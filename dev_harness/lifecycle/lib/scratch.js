@@ -100,4 +100,4 @@ function apiEnv(paths) {
   };
 }
 
-module.exports = { stage, clearMissions, apiEnv, refuse };
+module.exports = { stage, clearMissions, apiEnv, refuse, FIXED_SERVER };

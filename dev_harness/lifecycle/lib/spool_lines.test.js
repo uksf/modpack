@@ -5,7 +5,34 @@ const os = require('os');
 const path = require('path');
 const test = require('node:test');
 const zlib = require('zlib');
-const { correctTime, decodeField, maxError, stateAt } = require('./spool');
+const { correctTime, decodeField } = require('./spool');
+
+function stateAt(rows, id, stamp, intervalMs) {
+  let state = null;
+  for (const row of rows) {
+    if (row.kind === 0 && row.id === id && row.stamp <= stamp && (!state || row.stamp > state.stamp)) state = row;
+  }
+  return { state, gap: state === null || stamp - state.stamp > 5000 + 2 * intervalMs };
+}
+
+function maxError(spoolRows, truthRows) {
+  const truth = new Map();
+  for (const row of truthRows) {
+    const list = truth.get(row.id) || [];
+    list.push(row.pos);
+    truth.set(row.id, list);
+  }
+  let max = 0;
+  let compared = 0;
+  for (const row of spoolRows) {
+    const candidates = truth.get(row.id);
+    if (!candidates) continue;
+    let best = Infinity;
+    for (const pos of candidates) best = Math.min(best, Math.hypot(row.pos[0] - pos[0], row.pos[1] - pos[1], row.pos[2] - pos[2]));
+    if (best < Infinity) { max = Math.max(max, best); compared += 1; }
+  }
+  return { maxMetres: max, compared };
+}
 const { readCaptured, readSpool, rowsFromLines } = require('./spool_lines');
 
 const DAY = 86400000;

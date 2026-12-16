@@ -9,4 +9,4 @@ async function killOwnTargets(api, launchedPids) {
   return { offered, foreign, response: await api.request('POST', '/gameservers/killall', offered) };
 }
 
-module.exports = { foreignTargets, killOwnTargets };
+module.exports = { killOwnTargets };

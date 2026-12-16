@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const { readRunSegments } = require('./lib/captured');
-const { sleep } = require('./lib/checks');
 
 module.exports = {
   'capture-rapid-seat': {
@@ -12,7 +11,8 @@ module.exports = {
       run.check('seat round trip completes within one second', !!done && +done[3] < 1, done ? done[0] : 'no seat round trip');
       const swap = await run.logs.server.waitFor(/\[LCSEAT\] swap (\S+) (\S+) (\d+) (\d+) (true|false)/, 120e3);
       run.check('occupants on different owners complete the swap', !!swap && swap[3] !== swap[4] && swap[5] === 'true', swap ? swap[0] : 'no cross-owner swap');
-      await sleep(2500);
+      const queued = await run.logs.server.waitFor(/\[LCSEAT\] queued/, 30e3);
+      run.check('seat rows are queued before stop', !!queued, queued ? queued[0] : 'no queued line');
       await run.stop();
       run.check('server and HC exit after drain', await run.waitForStop(300e3), 'server or HC still running after drain');
       const producers = done ? readRunSegments(run, ctx, done[5]) : [];

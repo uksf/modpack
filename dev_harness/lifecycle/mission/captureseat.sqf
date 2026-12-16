@@ -43,3 +43,4 @@ _deadline = diag_tickTime + 15;
 waitUntil {sleep 0.1; gunner _vehicle isEqualTo lc_seatPartner || {diag_tickTime >= _deadline}};
 sleep 2;
 diag_log text format ["[LCSEAT] swap %1 %2 %3 %4 %5", netId _rider, netId lc_seatPartner, owner _rider, owner lc_seatPartner, gunner _vehicle isEqualTo lc_seatPartner];
+diag_log text "[LCSEAT] queued";

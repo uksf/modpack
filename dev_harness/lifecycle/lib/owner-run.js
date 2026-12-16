@@ -1,5 +1,4 @@
 const fs = require('fs'), path = require('path');
-const { Log } = require('./logs');
 const { readMachine, samplesFor, report } = require('./ownercapture');
 const { readRunSegments } = require('./captured');
 const { fpsReport } = require('./player-report');
@@ -18,12 +17,16 @@ function fpsWithinLimit(off, on) {
 
 function ownerLogs(run) {
   const logs = [run.logs.server, ...run.logs.hcs];
-  if (run.scenario.player) logs.push(new Log('client', () => run.player.rpt));
+  if (run.scenario.player) logs.push(run.logs.client);
   return logs;
 }
 
+async function waitOwnerEnd(logs, timeoutMs) {
+  for (const log of logs) if (!await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ truth/, timeoutMs)) throw new Error(`${log.name} did not finish the capture windows`);
+}
+
 async function captureAfterShutdown(run, ctx, logs) {
-  for (const log of logs) if (!await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ truth/, 1500e3)) throw new Error(`${log.name} did not finish the capture windows`);
+  await waitOwnerEnd(logs, 1500e3);
   const files = logs.map(log => log.file);
   await run.stop();
   run.check('processes exited after the shutdown drain', await run.waitForStop(300e3));
@@ -48,4 +51,4 @@ async function captureAfterShutdown(run, ctx, logs) {
   return reports;
 }
 
-module.exports = { ownerLogs, captureAfterShutdown, fpsDrop, fpsWithinLimit };
+module.exports = { ownerLogs, captureAfterShutdown, waitOwnerEnd, fpsDrop, fpsWithinLimit };

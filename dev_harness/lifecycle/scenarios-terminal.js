@@ -2,7 +2,7 @@ const fs = require('fs'), path = require('path');
 const { afterShutdown } = require('./lib/checks');
 const { terminalBody, terminalShape } = require('./lib/terminal-body');
 
-const MAIN_SHAPE = path.join(__dirname, 'fixtures', 'terminal-shape-main.json');
+const STORED_SHAPE = path.join(__dirname, 'fixtures', 'terminal-shape.json');
 
 function lastIndex(text, pattern) {
   let at = -1;
@@ -13,14 +13,14 @@ function lastIndex(text, pattern) {
 function common(run, ctx, body) {
   const shape = body && terminalShape(body);
   fs.writeFileSync(path.join(ctx.out, `${run.scenario.name}-shape.json`), JSON.stringify(shape, null, 2));
-  const main = fs.existsSync(MAIN_SHAPE) ? JSON.parse(fs.readFileSync(MAIN_SHAPE, 'utf8')) : null;
-  const sameAsMain = !!main && !!shape && ['session', 'data', 'object', 'player'].every(part => shape[part] === null || JSON.stringify(main[part]) === JSON.stringify(shape[part]));
-  run.check('terminal body session, object, player and data fields match main', sameAsMain, JSON.stringify(shape));
+  const stored = fs.existsSync(STORED_SHAPE) ? JSON.parse(fs.readFileSync(STORED_SHAPE, 'utf8')) : null;
+  const sameShape = !!stored && !!shape && ['session', 'data', 'object', 'player'].every(part => shape[part] === null || JSON.stringify(stored[part]) === JSON.stringify(shape[part]));
+  run.check('terminal body session, object, player and data fields match the stored shape', sameShape, JSON.stringify(shape));
   run.check('terminal serializer field is the value captured before the mutation', !!body && body.data.lc_terminal === 'before-capture', body && JSON.stringify(body.data.lc_terminal));
   run.check('terminal body carries no post-capture mutation', !!body && !body.raw.includes('mutated-after-capture') && body.data.objects.length >= run.scenario.objects, body && `${body.data.objects.length} objects`);
   run.check('terminal body leaves out the late joiner', !!body && !('lateuid0000000001' in body.data.players), body && Object.keys(body.data.players).join(','));
-  const stored = body && body.data.players.storeduid00000001;
-  run.check('terminal body keeps the stored record of a player who was not frozen, unchanged', !!stored && stored.position[0] === 3000.5, stored && JSON.stringify(stored.position));
+  const playerRecord = body && body.data.players.storeduid00000001;
+  run.check('terminal body keeps the stored record of a player who was not frozen, unchanged', !!playerRecord && playerRecord.position[0] === 3000.5, playerRecord && JSON.stringify(playerRecord.position));
   const text = run.logs.server.text();
   run.check('mutation lands after capture and before submission', text.includes('[LC-SAVE] mutated') && text.indexOf('[LC-SAVE] mutated') < lastIndex(text, /API persistence save: /));
   const profile = run.logs.server.lines(/\[LC-SAVE\] profile /).pop() || '';
@@ -29,7 +29,7 @@ function common(run, ctx, body) {
 
 const SCENARIOS = {
   'terminal-save': {
-    description: 'Terminal save at the HTTP boundary: frozen player survives disconnect, late joiner absent, post-capture mutation ignored, shape matches main',
+    description: 'Terminal save at the HTTP boundary: frozen player survives disconnect, late joiner absent, post-capture mutation ignored, shape matches the stored fixture',
     scenario: { objects: 5, headlessClients: 1, player: true, saveProxy: 'pass', terminalSave: true },
     async run(run, ctx) {
       await run.stop();
@@ -43,4 +43,4 @@ const SCENARIOS = {
   },
 };
 
-module.exports = { SCENARIOS };
+module.exports = SCENARIOS;

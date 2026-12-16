@@ -1,5 +1,5 @@
 const fs = require('fs'), path = require('path');
-const { ownerLogs, fpsDrop, fpsWithinLimit } = require('./lib/owner-run');
+const { ownerLogs, fpsDrop, fpsWithinLimit, waitOwnerEnd } = require('./lib/owner-run');
 const { readMachine } = require('./lib/ownercapture');
 
 const modes = ['off', 'event', 'sampler', 'on'];
@@ -17,7 +17,7 @@ module.exports = {
     scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: { seconds: 30, infantry: 10, groups: 25, vehicles: 2, settle: 30, frameModes: true } },
     async run(run, ctx) {
       const logs = ownerLogs(run);
-      for (const log of logs) if (!await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ truth/, 1500e3)) throw new Error(`${log.name} did not finish the frame breakdown`);
+      await waitOwnerEnd(logs, 1500e3);
       const machines = logs.map(log => readMachine(log.file));
       const results = machines.map(machine => ({ role: machine.role, slot: machine.slot, modes: summarize(machine) }));
       fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'frame-breakdown.json'), JSON.stringify(results, null, 2));

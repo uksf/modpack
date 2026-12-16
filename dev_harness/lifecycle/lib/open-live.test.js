@@ -1,10 +1,10 @@
-const { tempDir } = require('./lib/tempdirs');
+const { tempDir } = require('./tempdirs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { SCENARIOS } = require('./scenarios-open');
+const SCENARIOS = require('../scenarios-open');
 
 test('open-live waits for the client seal after the server begins sealing', async () => {
   const out = tempDir('uksf-open-live-');
@@ -12,15 +12,16 @@ test('open-live waits for the client seal after the server begins sealing', asyn
   fs.writeFileSync(rpt, 'client connected\n');
   const checks = [];
   const server = {
-    text: () => '[LC-OPEN] old-event-clear\n[UKSF] (telemetry) INFO: seal begin\n',
+    text: () => '[UKSF] (telemetry) INFO: seal begin\n',
     has: () => true,
     lines: () => ['[UKSF] (telemetry) INFO: seal begin'],
     waitFor: async () => ['match', 'unconfirmed'],
+    waitForCount: async () => ['[UKSF] (telemetry) INFO: seal begin'],
   };
   const run = {
     player: { rpt },
     scenario: { headlessClients: 1 },
-    logs: { server },
+    logs: { server, client: { waitFor: async () => ['[UKSF] (telemetry) INFO: seal begin'], lines: () => ['seal done producer 1 status sealed done'] } },
     stop: async () => {},
     check: (name, pass) => checks.push({ name, pass }),
     headlessClientPids: () => [],

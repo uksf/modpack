@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const { ARMA } = require('./lib/arma');
-const { Log } = require('./lib/logs');
 const { readRunSegments } = require('./lib/captured');
 
 module.exports = {
@@ -9,7 +8,7 @@ module.exports = {
     description: 'An unreadable client spool run is skipped once while capture opens and seals',
     scenario: { player: true, headlessClients: 0, tokenProbe: true, unreadableRun: true },
     async run(run, ctx) {
-      const client = new Log('client', () => run.player.rpt);
+      const client = run.logs.client;
       const stored = await client.waitFor(/\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 180e3);
       run.check('client capture opens with a stored token', !!stored, stored ? stored[0] : 'no stored token or open capture');
       await run.stop();

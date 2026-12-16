@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { storedSegment } = require('./lib/upload-smoke');
+const { storedSegment } = require('./lib/stored-segment');
 
 module.exports = {
   'packaged-upload': {

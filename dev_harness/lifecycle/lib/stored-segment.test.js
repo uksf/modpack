@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { storedSegment } = require('./upload-smoke');
+const { storedSegment } = require('./stored-segment');
 
-test('the upload smoke requires matching bytes at the content-addressed archive path', () => {
-  const archive = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-smoke-test-'));
+test('a stored segment requires matching bytes at the content-addressed archive path', () => {
+  const archive = fs.mkdtempSync(path.join(os.tmpdir(), 'stored-segment-test-'));
   const bytes = Buffer.from('abc');
   const hash = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
   try {

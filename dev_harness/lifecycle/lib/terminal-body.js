@@ -32,4 +32,4 @@ function terminalShape(body) {
   };
 }
 
-module.exports = { readBody, terminalBody, terminalShape };
+module.exports = { terminalBody, terminalShape };
