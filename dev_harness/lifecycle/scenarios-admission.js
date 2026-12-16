@@ -108,6 +108,9 @@ module.exports = {
     description: 'An idle shutdown is refused while a player is connected; a plain shutdown still stops the server',
     scenario: { player: true, headlessClients: 1 },
     async run(run, ctx) {
+      const response = await fetch(`http://127.0.0.1:${ctx.serverApiPort}/server`, { signal: AbortSignal.timeout(5000) });
+      const status = await response.text();
+      run.check('GET /server advertises the idle check', response.ok && status.includes('["checksIdleShutdown",true]'), `HTTP ${response.status}, idle check ${status.includes('["checksIdleShutdown",true]')}`);
       run.check('idle shutdown command accepted', await command(run, ctx, ['shutdown', 'idle']) === 200);
       const refused = await run.logs.server.waitFor(line('shutdown idle refused (\\d+)'), 60e3);
       run.check('idle shutdown is refused for the one player', !!refused && refused[1] === '1', refused ? refused[0] : 'no idle refusal');
