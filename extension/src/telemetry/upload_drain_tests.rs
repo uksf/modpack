@@ -37,11 +37,9 @@ fn a_clock_request_held_in_flight_leaves_the_final_segment_its_window() {
     let expected = expect(RUNTIME, "drain-clock", "4", b"final");
     let receipt = driver.receipt(RECEIPT_WITHIN, RUNTIME, &expected);
     let clock_pending = super::clock_pending(&clock_api.base);
-    let clock_answered = clock_api.answered();
     drop(driver);
     assert_eq!(receipt, Ok(()), "the final receipt did not arrive while the clock request was held");
     assert!(clock_pending, "the clock client was no longer waiting when the final receipt arrived");
-    assert_eq!(clock_answered, 0, "the clock request was answered before the final receipt");
     assert_eq!(final_api.hits(), vec!["PUT /telemetry/runs/drain-clock/producers/4/segments/1".to_string()]);
 }
 

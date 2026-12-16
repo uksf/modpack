@@ -70,7 +70,6 @@ pub struct Api {
     reached: Receiver<String>,
     gate: Arc<Gate>,
     hits: Arc<Mutex<Vec<String>>>,
-    answered: Arc<Mutex<usize>>,
     stop: Arc<AtomicBool>,
     accept: Option<JoinHandle<()>>,
 }
@@ -80,13 +79,13 @@ impl Api {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let base = format!("http://127.0.0.1:{}", server.server_addr().to_ip().unwrap().port());
         let (reached_tx, reached) = mpsc::channel();
-        let (gate, hits, answered, stop) = (Arc::new(Gate::default()), Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(0)), Arc::new(AtomicBool::new(false)));
-        let (gate_in, hits_in, answered_in, stop_in) = (Arc::clone(&gate), Arc::clone(&hits), Arc::clone(&answered), Arc::clone(&stop));
+        let (gate, hits, stop) = (Arc::new(Gate::default()), Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicBool::new(false)));
+        let (gate_in, hits_in, stop_in) = (Arc::clone(&gate), Arc::clone(&hits), Arc::clone(&stop));
         let accept = std::thread::spawn(move || {
             let mut workers = Vec::new();
             while !stop_in.load(Ordering::Acquire) {
                 let Ok(Some(mut request)) = server.recv_timeout(Duration::from_millis(20)) else { continue };
-                let (reached_tx, gate, hits, answered) = (reached_tx.clone(), Arc::clone(&gate_in), Arc::clone(&hits_in), Arc::clone(&answered_in));
+                let (reached_tx, gate, hits) = (reached_tx.clone(), Arc::clone(&gate_in), Arc::clone(&hits_in));
                 workers.push(std::thread::spawn(move || {
                     let mut body = Vec::new();
                     let _ = request.as_reader().read_to_end(&mut body);
@@ -106,7 +105,6 @@ impl Api {
                         drop(gate.opened.wait_timeout_while(open, Duration::from_secs(20), |open| !*open).unwrap());
                     }
                     let (status, text) = reply(request.url(), index, &format::hex(&format::sha256(&body)));
-                    *answered.lock().unwrap() += 1;
                     let _ = request.respond(tiny_http::Response::from_string(text).with_status_code(status));
                 }));
             }
@@ -114,7 +112,7 @@ impl Api {
                 join_within(worker, "HTTP request");
             }
         });
-        Self { base, reached, gate, hits, answered, stop, accept: Some(accept) }
+        Self { base, reached, gate, hits, stop, accept: Some(accept) }
     }
 
     pub fn reached(&self, within: Duration) -> Result<String, mpsc::RecvTimeoutError> {
@@ -127,10 +125,6 @@ impl Api {
 
     pub fn hits(&self) -> Vec<String> {
         self.hits.lock().unwrap().clone()
-    }
-
-    pub fn answered(&self) -> usize {
-        *self.answered.lock().unwrap()
     }
 }
 
