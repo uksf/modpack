@@ -162,11 +162,15 @@ function summariseWindows(windows, repeats) {
   return summary;
 }
 
-function counterErrors(windows) {
+function counterErrors(windows, fixtures = 0) {
   const errors = [];
   for (const window of windows) {
     if (window.mode === 'off' || window.role === 'client') continue;
     const label = `${window.role} ${window.slot} ${window.name} ${window.mode}`;
+    if (fixtures > 0) {
+      if (window.readsCalls === 0) errors.push(`${label} reads calls 0 with ${fixtures} local fixtures`);
+      if (window.buildCalls === 0) errors.push(`${label} build calls 0 with ${fixtures} local fixtures`);
+    }
     if (window.rows === 0) errors.push(`${label} rows empty`);
     if (window.mode === 'skip') {
       if (window.extension === 0) errors.push(`${label} extension bypass empty`);
@@ -201,8 +205,12 @@ function counterErrors(windows) {
   return errors;
 }
 
+function localFixtures(text) {
+  return [...text.matchAll(/\[LCOWNER\] LOCAL \["([^"]+)"/g)].map(match => match[1]);
+}
+
 function workloadErrors(text, windows = parseCost(text)) {
-  const expected = [...text.matchAll(/\[LCOWNER\] LOCAL \["([^"]+)"/g)].map(match => match[1]);
+  const expected = localFixtures(text);
   const errors = [];
   for (const window of windows) {
     if (window.mode === 'off' || window.role === 'client') continue;
@@ -223,6 +231,7 @@ function summariseFile(file, repeats) {
   const text = fs.readFileSync(file, 'latin1');
   const summary = summariseWindows(parseCost(text), repeats);
   summary.workloadErrors = workloadErrors(text, summary.windows);
+  summary.fixtures = localFixtures(text).length;
   summary.restartErrors = [...text.matchAll(/\[LCOWNER\] RESTART [^\r\n]+/g)].map(match => match[0]);
   summary.file = file;
   return summary;

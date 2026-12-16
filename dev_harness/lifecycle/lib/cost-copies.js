@@ -14,10 +14,9 @@ const FIELD_LINES = [
   ['private _stance = stance _unit;', 'private _stance = "STAND"; ["stance"] call lc_fnc_costBypass;'],
   ['private _up = vectorUp _unit;', 'private _up = [0, 0, 1]; ["up"] call lc_fnc_costBypass;'],
 ];
-const ENTRY_LOCAL = `if (!local _unit) exitWith {
-    [_unit, _stamp] call FUNC(captureUntrack);
-    -1
-};`;
+const VISIT = '    lc_costVisited set [netId _unit, true];';
+const MOUNTED_DONE = '    _changed = [_entry, _now, _stamp] call FUNC(captureMounted);\n    PROFILE_STOP(mounted)';
+const POSE_DONE = '    _changed = [_entry, _fields, _now, _stamp, _compare, 0] call PROFILED(captureSample);\n    PROFILE_STOP(sample)';
 
 const FLUSH_BLOCK = [
   '        private _reply = "uksf" callExtension ["telemetry", [(_x select 0) select [1, 5], _x]];',
@@ -71,7 +70,8 @@ function profiledFrame(source = readSource('fnc_captureFrame.sqf')) {
 }
 
 function visitEntry(source = readSource('fnc_captureEntry.sqf')) {
-  return `#define CAPTURE_PROFILE\n${replaceOnce(absolutise(source), ENTRY_LOCAL, `${ENTRY_LOCAL}\nlc_costVisited set [netId _unit, true];`, 'locality exit')}`;
+  const mounted = replaceOnce(absolutise(source), MOUNTED_DONE, `${MOUNTED_DONE}\n${VISIT}`, 'mounted sample');
+  return `#define CAPTURE_PROFILE\n${replaceOnce(mounted, POSE_DONE, `${POSE_DONE}\n${VISIT}`, 'pose sample')}`;
 }
 
 function costCopies() {

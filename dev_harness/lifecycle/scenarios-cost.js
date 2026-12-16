@@ -48,7 +48,7 @@ async function runCost(run, ctx, timeoutMs) {
     }
     run.check(`${label} normal bypass stayed at zero`, result.modes.normal.fieldsBypass.every(count => count === 0) && result.modes.normal.extensionBypass.every(count => count === 0), JSON.stringify({ fields: result.modes.normal.fieldsBypass, extension: result.modes.normal.extensionBypass }));
     run.check(`${label} constant pose bypass ran`, result.modes.constant.fieldsBypass.every(count => count > 0) && result.modes.constant.extensionBypass.every(count => count === 0), JSON.stringify(result.modes.constant.fieldsBypass));
-    const counters = counterErrors(result.windows);
+    const counters = counterErrors(result.windows, result.fixtures);
     run.check(`${label} counters named the work`, counters.length === 0, counters.join('; ') || 'rows, calls, and bypass counts were non-empty');
     run.check(`${label} periodic extension bypass ran and formatted bytes`, result.modes.skip.extensionBypass.every(count => count > 0) && result.modes.skip.bytes.every(count => count > 0) && result.modes.skip.fieldsBypass.every(count => count === 0) && result.modes.skip.calls.every(count => count === 0) && result.modes.skip.drain.every(count => Number.isInteger(count) && count >= 0), JSON.stringify({ extension: result.modes.skip.extensionBypass, bytes: result.modes.skip.bytes, calls: result.modes.skip.calls, drain: result.modes.skip.drain }));
     for (const confound of result.confounds) run.note(`${label} confound`, confound);
