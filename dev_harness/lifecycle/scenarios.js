@@ -221,6 +221,6 @@ const SCENARIOS = {
   },
 };
 
-Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS, require('./scenarios-owner'), require('./scenarios-capture'), require('./scenarios-open').SCENARIOS, require('./scenarios-terminal').SCENARIOS, require('./scenarios-upload'), require('./scenarios-sampler'), require('./scenarios-token'), require('./scenarios-unconfigured'), require('./scenarios-frame'), require('./scenarios-unreadable'), require('./scenarios-capture-lanes'), require('./scenarios-late-token'), require('./scenarios-open-stress'), require('./scenarios-handoff'), require('./scenarios-seat'), require('./scenarios-load'), require('./scenarios-staging'), require('./scenarios-rejoin'));
+Object.assign(SCENARIOS, require('./scenarios-data').SCENARIOS, require('./scenarios-owner'), require('./scenarios-capture'), require('./scenarios-open').SCENARIOS, require('./scenarios-terminal').SCENARIOS, require('./scenarios-upload'), require('./scenarios-sampler'), require('./scenarios-token'), require('./scenarios-unconfigured'), require('./scenarios-frame'), require('./scenarios-unreadable'), require('./scenarios-capture-lanes'), require('./scenarios-late-token'), require('./scenarios-open-stress'), require('./scenarios-handoff'), require('./scenarios-seat'), require('./scenarios-settle'), require('./scenarios-load'), require('./scenarios-staging'), require('./scenarios-rejoin'));
 
 module.exports = { SCENARIOS, fullKey };
