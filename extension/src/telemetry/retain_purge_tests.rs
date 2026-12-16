@@ -62,7 +62,7 @@ fn a_seal_is_receipted_while_the_retention_thread_deletes_a_folder() {
     assert_eq!(receipt, format!("[\"committed\",\"{sha}\",\"purge-live\",\"1\",1]"), "the seal and its receipt waited for the retention delete");
     assert_eq!(finished, Ok(()), "the retention delete never finished");
     assert!(!aged.exists(), "the expired folder was kept");
-    assert!(!root.join("purge-old").exists(), "the expired folder's trash or run folder was kept");
+    assert!(root.join("purge-old").is_dir(), "the live run parent was removed during trash deletion");
 }
 
 #[test]
@@ -75,4 +75,5 @@ fn a_leftover_trash_folder_is_deleted_by_the_next_sweep_and_never_uploaded() {
     assert!(super::super::layout::producers(&root).unwrap().is_empty(), "discovery picked up a trash folder");
     super::sweep(&root);
     assert!(!trash.exists(), "the leftover trash folder was kept");
+    assert!(root.join("run").is_dir(), "the live run parent was removed during leftover cleanup");
 }
