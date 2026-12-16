@@ -2,6 +2,9 @@ call compile preprocessFileLineNumbers "settings.sqf";
 if (missionNamespace getVariable ["lc_sealProbe", false]) then {
     call compile preprocessFileLineNumbers "open.sqf";
 };
+if (missionNamespace getVariable ["lc_loadCancel", false]) then {
+    call compile preprocessFileLineNumbers "loadcancel.sqf";
+};
 lc_fnc_roundTrip = compile preprocessFileLineNumbers "roundtrip.sqf";
 lc_fnc_statsServer = compile preprocessFileLineNumbers "stats.sqf";
 

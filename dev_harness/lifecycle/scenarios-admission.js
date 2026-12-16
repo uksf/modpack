@@ -1,0 +1,105 @@
+const { Log } = require('./lib/logs');
+const { readRunSegments } = require('./lib/captured');
+const { afterShutdown, fullKey, order } = require('./lib/checks');
+
+const LIFECYCLE = '\\[UKSF\\] \\((?:lifecycle|api|persistence|telemetry)\\) (?:INFO|WARNING|ERROR): ';
+const line = text => new RegExp(LIFECYCLE + text);
+
+async function command(run, ctx, body) {
+  const res = await fetch(`http://127.0.0.1:${ctx.serverApiPort}/command`, { method: 'POST', body: JSON.stringify(body) });
+  run.note('command sent', `${JSON.stringify(body)} ${res.status}`);
+  return res.status;
+}
+
+function savedDocument(run, ctx) {
+  return ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
+}
+
+module.exports = {
+  'join-after-stop': {
+    description: 'A player connecting after shutdown starts is refused play and gets no telemetry producer',
+    scenario: { player: true, headlessClients: 1, captureHold: 55, tokenProbe: true },
+    async run(run, ctx) {
+      const first = await new Log('client', () => run.player.rpt).waitFor(/\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 90e3);
+      run.check('first connection stores its producer token', !!first, first ? first[0] : 'first token not stored');
+      const connections = run.logs.server.lines(/\[LC\] playerConnected server /).length;
+      run.player.kill();
+      await run.logs.server.waitFor(/\[LC\] playerDisconnected server /, 60e3);
+      await run.player.launch();
+      const reconnected = await run.logs.server.waitForCount(/\[LC\] playerConnected server /, connections + 1, 180e3);
+      run.check('player connects again before stop', !!reconnected, 'no second connection');
+      await run.stop();
+      const refused = await run.logs.server.waitFor(line(`play refused ${run.playerUid} `), 120e3);
+      run.check('the late connection is refused play', !!refused, 'no play refusal');
+      run.check('server and HC exit after drain', await run.waitForStop(300e3), 'server or HC still running after drain');
+      const sealBegin = /\[UKSF\] \(telemetry\) (?:INFO|WARNING|ERROR): seal begin/;
+      const window = order(run, [line(`play refused ${run.playerUid} `), sealBegin]);
+      run.check('the late connection was in the mission before seal', window.ok, window.at.join(','));
+      const late = new Log('late-client', () => run.player.rpt).lines(/\[LCTOKEN\] stored /);
+      run.check('the late connection never stores a producer token', late.length === 0, late.join(' | '));
+      const producers = first ? readRunSegments(run, ctx, first[1]) : [];
+      const joins = producers.flatMap(producer => producer.rawRows.filter(row => row.kind === 26 && row.fields[2] === run.playerUid));
+      run.check('only the first connection has a join row', !!first && joins.length === 1 && joins[0].fields[0] === first[2], JSON.stringify(joins.map(row => row.fields)));
+      const sealLate = run.logs.server.lines(line('seal late '));
+      run.check('no late seal', sealLate.length === 0, sealLate.join(' | '));
+    },
+  },
+  'stop-before-spawn': {
+    description: 'A stop during the respawn countdown leaves the stored player record unchanged; a spawned player is saved',
+    scenario: { player: true, headlessClients: 1, stagingProbe: true, respawnOnStart: 1, respawnDelay: 1 },
+    async run(run, ctx) {
+      const spawned = await run.logs.server.waitFor(/\[LCSTAGE\] spawned (\S+)/, 180e3);
+      run.check('first connection spawns', !!spawned && spawned[1] === run.playerUid, spawned ? spawned[0] : 'first player did not spawn');
+      await run.stop();
+      const before = await afterShutdown(run, ctx, { boxes: 0 });
+      const saved = before && before.players && before.players[run.playerUid];
+      run.check('the spawned player is saved', !!saved && Array.isArray(saved.position), JSON.stringify(saved));
+      run.scenario.staging = true;
+      run.scenario.respawnDelay = 180;
+      await run.relaunch('spawned');
+      const admitted = await run.logs.server.waitFor(line(`play admitted ${run.playerUid} `), 90e3);
+      run.check('stored player is admitted again', !!admitted, admitted ? admitted[0] : 'no second admission');
+      await run.stop();
+      const after = await afterShutdown(run, ctx, { boxes: 0 });
+      run.check('the player never spawned before the stop', !run.logs.server.has(/\[LCSTAGE\] spawned /), run.logs.server.lines(/\[LCSTAGE\] /).join(' | '));
+      const restored = after && after.players && after.players[run.playerUid];
+      run.check('stored player record is unchanged after a stop during the countdown', !!saved && JSON.stringify(saved) === JSON.stringify(restored), `before ${JSON.stringify(saved)} after ${JSON.stringify(restored)}`);
+    },
+  },
+  'stop-during-load': {
+    description: 'A completed load saves; a stop with cargo work still queued leaves the world unloaded and the earlier save intact',
+    scenario: { objects: 5, createOnce: true, player: true, headlessClients: 0 },
+    async run(run, ctx) {
+      await run.stop();
+      await afterShutdown(run, ctx, { boxes: 5 });
+      await run.relaunch('seeded');
+      await run.stop();
+      const control = await afterShutdown(run, ctx, { boxes: 5 });
+      run.check('a completed load is saved again', !!control && control.typeCounts.Box_NATO_Ammo_F === 5, JSON.stringify(control && control.typeCounts));
+      run.scenario.loadCancel = true;
+      run.scenario.waitForMission = false;
+      await run.relaunch('control');
+      const cancel = await run.logs.server.waitFor(/\[LCLOAD\] cancel box (\S+) pending (\d+) loaded (\S+)/, 300e3);
+      run.check('the stop arrives with cargo work queued', !!cancel && cancel[1] === 'Box_NATO_Ammo_F' && +cancel[2] > 0 && cancel[3] === 'false', cancel ? cancel[0] : 'no cancel probe');
+      run.check('server exits', await run.waitForStop(300e3), 'server still running');
+      run.check('the cancelled load is never marked loaded', run.logs.server.has(line('event saveSkipped')) && !run.logs.server.has(/Shutdown save outcome/), run.logs.server.lines(line('(?:event saveSkipped|report persistence shutdown )')).join(' | '));
+      const stopping = run.logs.server.lines(line('event shutdown_stopping '));
+      run.check('shutdown reports the save as not sent', stopping.length === 1 && !/delivered/.test(stopping[0]), stopping.join(' | '));
+      const after = savedDocument(run, ctx);
+      run.check('the earlier save is unchanged', !!control && !!after && after.savedAt === control.savedAt && JSON.stringify(after.typeCounts) === JSON.stringify(control.typeCounts), `before ${control && control.savedAt} after ${after && after.savedAt}`);
+    },
+  },
+  'idle-shutdown': {
+    description: 'An idle shutdown is refused while a player is connected; a plain shutdown still stops the server',
+    scenario: { player: true, headlessClients: 1 },
+    async run(run, ctx) {
+      run.check('idle shutdown command accepted', await command(run, ctx, ['shutdown', 'idle']) === 200);
+      const refused = await run.logs.server.waitFor(line('shutdown idle refused (\\d+)'), 60e3);
+      run.check('idle shutdown is refused for the one player', !!refused && refused[1] === '1', refused ? refused[0] : 'no idle refusal');
+      run.check('idle shutdown requests nothing', !run.logs.server.has(line('request shutdown ')), run.logs.server.lines(line('request ')).join(' | '));
+      run.check('plain shutdown command accepted', await command(run, ctx, ['shutdown']) === 200);
+      await afterShutdown(run, ctx, { boxes: 0 });
+      run.check('plain shutdown requests shutdown once', run.logs.server.lines(line('request shutdown ')).length === 1, run.logs.server.lines(line('request ')).join(' | '));
+    },
+  },
+};
