@@ -110,12 +110,17 @@ lc_fnc_ownerWindow = {
 };
 if (lc_ownerCapture param [8, false]) then {call compile preprocessFileLineNumbers "ownermodes.sqf"};
 if (lc_ownerCapture param [9, false]) then {call compile preprocessFileLineNumbers "ownerprofile.sqf"};
+if (lc_ownerCapture param [10, false]) then {call compile preprocessFileLineNumbers "costcompare.sqf"};
 lc_ownerDone = false;
 if (hasInterface && {lc_ownerCapture select 7}) then {call compile preprocessFileLineNumbers "ownerinput.sqf"};
 lc_ownerWindowStart = diag_tickTime;
 isNil {[lc_ownerWindowStart] call lc_fnc_ownerWindow};
 lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     private _now = diag_tickTime;
+    if (!isNil "lc_costFrames") then {
+        lc_costFrameMs = lc_costFrameMs + (diag_deltaTime * 1000);
+        lc_costFrameN = lc_costFrameN + 1;
+    };
     if (_now - lc_ownerWindowStart >= lc_ownerDuration) then {
         lc_ownerStage = lc_ownerStage + 1;
         lc_ownerWindowStart = _now;
@@ -137,7 +142,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         _x params ["_kind", "_unit"];
         lc_ownerTruthRows pushBack [_stamp, _kind, netId _unit, (getPosASL _unit) apply {_x toFixed 4}, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage, if (lc_ownerCapture select 7) then {_unit distance2D (missionNamespace getVariable ["lc_ownerPlayer", _unit])} else {-1}];
     } forEach lc_ownerTruthLocal;
-    if (lc_ownerPairs > 0 || {lc_ownerCapture param [8, false]} || {_now - lc_ownerFpsLast >= 1}) then {
+    if ((lc_ownerPairs > 0 && {isNil "lc_costFrames"}) || {lc_ownerCapture param [8, false]} || {_now - lc_ownerFpsLast >= 1}) then {
         lc_ownerFpsLast = _now;
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo, diag_deltaTime * 1000];
     };
