@@ -193,6 +193,7 @@ impl Driver {
     pub fn until(&self, within: Duration, mut done: impl FnMut(&str) -> bool) -> bool {
         let deadline = Instant::now() + within;
         loop {
+            if Instant::now() >= deadline { return false; }
             match self.reports.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(error) if done(&error) => return true,
                 Ok(_) => {}
