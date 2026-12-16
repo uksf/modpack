@@ -30,9 +30,32 @@ pub fn expired(root: &Path, now: SystemTime) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-pub fn remove_unless_kept(dir: &Path, keep: Option<&Path>) {
-    if !keep.is_some_and(|path| same_dir(path, dir)) {
-        remove_logged(dir);
+pub fn sweep(root: &Path) {
+    let expired = match expired(root, SystemTime::now()) {
+        Ok(expired) => expired,
+        Err(error) => {
+            log::warn!("client spool cleanup failed: {error}");
+            return;
+        }
+    };
+    #[cfg(test)]
+    tests::selected(root);
+    for dir in expired {
+        if super::owner::upload_phase(|| super::owner::with_active(|keep| remove_if_still_expired(&dir, keep))).is_none() {
+            return;
+        }
+    }
+}
+
+fn remove_if_still_expired(dir: &Path, keep: Option<&Path>) {
+    if keep.is_some_and(|path| same_dir(path, dir)) {
+        return;
+    }
+    match is_expired(dir, SystemTime::now()) {
+        Ok(true) => remove_logged(dir),
+        Ok(false) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => log::warn!("client spool cleanup failed for {}: {error}", dir.display()),
     }
 }
 

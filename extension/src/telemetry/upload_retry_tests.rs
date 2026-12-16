@@ -79,6 +79,7 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
     fs::write(&later, b"later").unwrap();
     fs::write(later.parent().unwrap().join("upload.token"), b"token-b").unwrap();
     let removed_at = now + Duration::from_secs(60);
+    super::super::retain::sweep(&root);
     assert!(upload_pace::service(&mut uploader, &mut pace, removed_at, generation).is_some(), "retention scan skipped {}", aged.display());
     assert!(!aged.exists(), "retention left rejected producer {}", aged.display());
     assert_eq!(server.count(), 2, "later producer {} did not take its rejecting PUT", later.display());

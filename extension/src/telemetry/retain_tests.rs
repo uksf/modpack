@@ -16,9 +16,7 @@ pub(super) fn delete_during_scan(path: &std::path::Path) {
     });
 }
 
-type WalkPause = (std::path::PathBuf, std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>);
-
-static PAUSE_WALK: std::sync::Mutex<Option<WalkPause>> = std::sync::Mutex::new(None);
+static PAUSE_WALK: std::sync::Mutex<Option<Pause>> = std::sync::Mutex::new(None);
 
 pub(super) fn walking(dir: &std::path::Path) {
     let mut pause = PAUSE_WALK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -30,11 +28,18 @@ pub(super) fn walking(dir: &std::path::Path) {
     }
 }
 
-fn client_uploader(root: &std::path::Path) -> super::super::uploader::Uploader {
-    let mut uploader = super::super::uploader::Uploader::new(root.to_path_buf()).gated();
-    uploader.place(root, &super::super::identity::for_role("client").unwrap());
-    uploader.configure("client", "http://127.0.0.1:9");
-    uploader
+type Pause = (std::path::PathBuf, std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>);
+
+static PAUSE_SELECTED: std::sync::Mutex<Option<Pause>> = std::sync::Mutex::new(None);
+
+pub(super) fn selected(root: &std::path::Path) {
+    let mut pause = PAUSE_SELECTED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if pause.as_ref().is_some_and(|(target, _, _)| target == root) {
+        let (_, reached, release) = pause.take().unwrap();
+        drop(pause);
+        reached.send(()).unwrap();
+        release.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
 }
 
 fn aged_producer(root: &std::path::Path, run: &str) -> std::path::PathBuf {
@@ -45,19 +50,31 @@ fn aged_producer(root: &std::path::Path, run: &str) -> std::path::PathBuf {
     dir
 }
 
+fn paused_sweep(slot: &'static std::sync::Mutex<Option<Pause>>, target: &std::path::Path, root: &std::path::Path) -> (std::thread::JoinHandle<()>, std::sync::mpsc::Sender<()>) {
+    let (reached_tx, reached) = std::sync::mpsc::channel();
+    let (release, release_rx) = std::sync::mpsc::channel();
+    *slot.lock().unwrap() = Some((target.to_path_buf(), reached_tx, release_rx));
+    let swept = root.to_path_buf();
+    let sweep = std::thread::spawn(move || super::sweep(&swept));
+    reached.recv_timeout(Duration::from_secs(5)).expect("the sweep never paused");
+    (sweep, release)
+}
+
 #[test]
-fn a_wake_within_a_minute_of_the_last_sweep_leaves_expired_folders() {
+fn data_published_after_selection_survives_the_sweep() {
     let _runtime = super::super::runtime_lock();
-    let root = crate::test_dir::TestDir::new("uksf-retain-cadence");
-    let mut uploader = client_uploader(&root);
-    let start = std::time::Instant::now();
-    uploader.tick(start);
-    let expired = aged_producer(&root, "old");
-    uploader.tick(start + Duration::from_secs(59));
-    let after_early_wake = expired.exists();
-    uploader.tick(start + Duration::from_secs(60));
-    assert!(after_early_wake, "a wake 59 s after the last sweep removed an expired folder");
-    assert!(!expired.exists(), "the sweep a minute later left the expired folder");
+    let root = crate::test_dir::TestDir::new("uksf-retain-selected");
+    let (sealed, credentialed, unchanged) = (aged_producer(&root, "sealed"), aged_producer(&root, "credentialed"), aged_producer(&root, "unchanged"));
+    let (sweep, release) = paused_sweep(&PAUSE_SELECTED, &root, &root);
+    let writer = super::super::owner::Active::hold(&sealed);
+    super::super::owner::publication(|| fs::write(sealed.join("000002.seg.gz"), b"fresh segment")).unwrap();
+    drop(writer);
+    super::super::credential::publish(&credentialed, "http://127.0.0.1:1", "late").unwrap();
+    release.send(()).unwrap();
+    sweep.join().unwrap();
+    assert_eq!(fs::read(sealed.join("000002.seg.gz")).ok().as_deref(), Some(b"fresh segment".as_slice()), "a segment published after selection was removed");
+    assert_eq!(fs::read(credentialed.join("old.seg.gz")).ok().as_deref(), Some(b"old".as_slice()), "a folder credentialed after selection was removed");
+    assert!(!unchanged.exists(), "the unchanged expired folder was kept");
 }
 
 #[test]
@@ -66,20 +83,42 @@ fn a_seal_publishes_while_a_sweep_is_walking() {
     let root = crate::test_dir::TestDir::new("uksf-retain-walk");
     let walked = root.join("live").join("1");
     fs::create_dir_all(&walked).unwrap();
-    let (reached_tx, reached) = std::sync::mpsc::channel();
-    let (release, release_rx) = std::sync::mpsc::channel();
-    *PAUSE_WALK.lock().unwrap() = Some((walked, reached_tx, release_rx));
-    let mut uploader = client_uploader(&root);
-    let sweep = std::thread::spawn(move || {
-        uploader.tick(std::time::Instant::now());
-    });
-    reached.recv_timeout(Duration::from_secs(5)).expect("the sweep never reached the paused folder");
+    let (sweep, release) = paused_sweep(&PAUSE_WALK, &walked, &root);
     let (published_tx, published) = std::sync::mpsc::channel();
     std::thread::spawn(move || super::super::owner::publication(|| published_tx.send("published").unwrap()));
     let outcome = published.recv_timeout(Duration::from_secs(2));
     release.send(()).unwrap();
     sweep.join().unwrap();
     assert_eq!(outcome, Ok("published"), "publication waited for the retention walk");
+}
+
+#[test]
+fn an_upload_is_receipted_while_a_sweep_is_walking() {
+    let _runtime = super::super::runtime_lock();
+    let root = crate::test_dir::TestDir::new("uksf-retain-upload");
+    let walked = root.join("walked").join("1");
+    fs::create_dir_all(&walked).unwrap();
+    let dir = super::super::identity::producer_dir(&root, &super::super::identity::for_role("client").unwrap(), "live", "1");
+    fs::create_dir_all(&dir).unwrap();
+    let server = super::super::receipt_server::ReceiptServer::committed();
+    fs::write(dir.join("upload.credential"), format!("{}\nsecret", server.base())).unwrap();
+    let (sweep, release) = paused_sweep(&PAUSE_WALK, &walked, &root);
+    fs::write(dir.join("000001.seg.gz"), b"sealed while walking").unwrap();
+    let mut uploader = super::super::uploader::Uploader::new(root.to_path_buf()).gated();
+    uploader.place(&root, &super::super::identity::for_role("client").unwrap());
+    uploader.configure("client", "http://127.0.0.1:9");
+    let (receipted_tx, receipted) = std::sync::mpsc::channel();
+    let ticking = std::thread::spawn(move || {
+        uploader.tick(std::time::Instant::now());
+        let _ = receipted_tx.send(uploader.acknowledged());
+    });
+    let outcome = receipted.recv_timeout(Duration::from_secs(5));
+    release.send(()).unwrap();
+    sweep.join().unwrap();
+    ticking.join().unwrap();
+    assert_eq!(outcome, Ok(1), "the upload waited for the retention walk");
+    let hits = server.hits();
+    assert_eq!((hits.len(), hits[0].body.as_slice()), (1, b"sealed while walking".as_slice()));
 }
 
 fn open_client(root: &std::path::Path) {
