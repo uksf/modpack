@@ -1,6 +1,6 @@
 const fs = require('fs');
 
-const LINE = /\[LCCOST\] (\S+) (\S+) (\S+) (\S+) (\d+) handler ([-+eE\d.]+) (\d+) world ([-+eE\d.]+) (\d+) reads ([-+eE\d.]+) (\d+) build ([-+eE\d.]+) (\d+) flush ([-+eE\d.]+) (\d+) whole ([-+eE\d.]+) (\d+) rows (\d+) fields (\d+) extension (\d+) bytes (\d+) watched (-?\d+)/g;
+const LINE = /\[LCCOST\] (\S+) (\S+) (\S+) (\S+) (\d+) handler ([-+eE\d.]+) (\d+) world ([-+eE\d.]+) (\d+) reads ([-+eE\d.]+) (\d+) build ([-+eE\d.]+) (\d+) flush ([-+eE\d.]+) (\d+) whole ([-+eE\d.]+) (\d+) rows (\d+) fields (\d+) extension (\d+) bytes (\d+) calls (\d+) watched (-?\d+)/g;
 
 function median(values) {
   if (!values.length) return null;
@@ -21,7 +21,7 @@ function perFrame(total, calls) {
 function parseCost(text) {
   const windows = [];
   for (const match of text.matchAll(LINE)) {
-    const [, role, slot, name, mode, stage, handlerMs, handlerCalls, worldMs, worldCalls, readsMs, readsCalls, buildMs, buildCalls, flushMs, flushCalls, wholeMs, wholeN, rows, fields, extension, bytes, watched] = match;
+    const [, role, slot, name, mode, stage, handlerMs, handlerCalls, worldMs, worldCalls, readsMs, readsCalls, buildMs, buildCalls, flushMs, flushCalls, wholeMs, wholeN, rows, fields, extension, bytes, calls, watched] = match;
     windows.push({
       role, slot, name, mode, stage: +stage,
       handlerMs: +handlerMs, handlerCalls: +handlerCalls,
@@ -30,7 +30,7 @@ function parseCost(text) {
       buildMs: +buildMs, buildCalls: +buildCalls,
       flushMs: +flushMs, flushCalls: +flushCalls,
       wholeMs: +wholeMs, wholeN: +wholeN,
-      rows: +rows, fields: +fields, extension: +extension, bytes: +bytes, watched: +watched,
+      rows: +rows, fields: +fields, extension: +extension, bytes: +bytes, calls: +calls, watched: +watched,
     });
   }
   return windows;
@@ -72,6 +72,7 @@ function summariseWindows(windows) {
       fieldsBypass: rows.map(window => window.fields),
       extensionBypass: rows.map(window => window.extension),
       bytes: rows.map(window => window.bytes),
+      calls: rows.map(window => window.calls),
       watched: rows.map(window => window.watched),
       unmatched: rows.filter(window => !window.matchedOff).map(window => window.name),
     };
@@ -94,4 +95,24 @@ function summariseFile(file) {
   return summary;
 }
 
-module.exports = { parseCost, summariseWindows, summariseFile, median };
+function counterErrors(windows) {
+  const errors = [];
+  for (const window of windows) {
+    if (window.mode === 'off' || window.role === 'client') continue;
+    const label = `${window.role} ${window.slot} ${window.name} ${window.mode}`;
+    if (window.rows === 0) errors.push(`${label} rows empty`);
+    if (window.mode === 'skip') {
+      if (window.extension === 0) errors.push(`${label} extension bypass empty`);
+      if (window.bytes === 0) errors.push(`${label} formatted bytes empty`);
+      if (window.calls !== 0) errors.push(`${label} extension calls ${window.calls} during bypass`);
+    } else {
+      if (window.calls === 0) errors.push(`${label} extension calls empty`);
+      if (window.extension !== 0) errors.push(`${label} extension bypass ${window.extension} while calling`);
+    }
+    if (window.mode === 'constant' && window.fields === 0) errors.push(`${label} fields bypass empty`);
+    if (window.mode !== 'constant' && window.fields !== 0) errors.push(`${label} fields bypass ${window.fields}`);
+  }
+  return errors;
+}
+
+module.exports = { parseCost, summariseWindows, summariseFile, counterErrors, median };

@@ -1,6 +1,40 @@
+const fs = require('fs');
+const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { constantFields, skipFlush } = require('./cost-copies');
+const { constantFields, skipFlush, costCopies } = require('./cost-copies');
+
+function routesToMissionFlush(text) {
+  return text.includes('call lc_fnc_costFlush;') && !text.includes('call FUNC(captureFlush);') && !text.includes('uksf_telemetry_fnc_captureFlush');
+}
+
+test('flush route checker accepts a mission call and rejects the production call', () => {
+  assert.equal(routesToMissionFlush('    call lc_fnc_costFlush;\n'), true);
+  assert.equal(routesToMissionFlush('    call FUNC(captureFlush);\n'), false);
+  assert.equal(routesToMissionFlush('    call uksf_telemetry_fnc_captureFlush;\n'), false);
+});
+
+test('generated profiled caller routes flush to the mission function', () => {
+  const caller = costCopies()['profiled_captureFrameCost.sqf'] || '';
+  assert.equal(routesToMissionFlush(caller), true, caller ? 'profiled caller still calls the production flush' : 'profiled caller missing; frame still includes the production flush');
+  const cost = fs.readFileSync(path.join(__dirname, '../mission/costcompare.sqf'), 'utf8');
+  const owner = fs.readFileSync(path.join(__dirname, '../mission/ownerprofile.sqf'), 'utf8');
+  assert.match(cost, /uksf_telemetry_profiled_captureFrame = compile preprocessFileLineNumbers "profiled_captureFrameCost\.sqf"/, 'cost path does not install the generated caller');
+  assert.match(cost, /GVAR\(captureChunks\) \+ \[GVAR\(captureChunk\)\]/, 'mission flush does not count captureChunks plus captureChunk');
+  assert.match(cost, /\(_x select 0\) isNotEqualTo "#"/, 'mission flush does not exclude stamp rows');
+  assert.equal(cost.includes('captureFrames'), false, 'mission flush still reads obsolete captureFrames');
+  assert.equal(owner.includes('uksf_telemetry_fnc_captureFlush ='), false, 'ownerprofile still replaces the production flush');
+  assert.equal(owner.includes('captureFrames'), false, 'ownerprofile still reads obsolete captureFrames');
+});
+
+test('normal flush copy counts the extension call and skip copy does not call it', () => {
+  const copies = costCopies();
+  const normal = copies['profiled_captureFlushCall.sqf'] || '';
+  const skip = copies['profiled_captureFlushSkip.sqf'];
+  assert.equal(skip.includes('callExtension'), false);
+  assert.equal(normal.includes('"uksf" callExtension ["telemetry"'), true, 'normal flush copy does not call the telemetry batch extension');
+  assert.equal(normal.includes('["calls"] call lc_fnc_costBypass'), true, 'normal flush copy does not count the extension call');
+});
 
 const LIVE_POSE = ['getPosASL ', 'vectorDir ', 'velocity _unit', 'currentWeapon ', 'weaponDirection ', 'animationState ', 'stance _unit', 'vectorUp '];
 
