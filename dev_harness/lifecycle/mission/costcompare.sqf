@@ -105,7 +105,6 @@ lc_fnc_costLog = {
     };
     private _visitedIds = keys lc_costVisited;
     _visitedIds sort true;
-    private _visited = if (_visitedIds isEqualTo []) then {"-"} else {_visitedIds joinString ","};
     private _line = format [
         "[LCCOST] %1 %2 %3 %4 %5 handler %6 world %7 reads %8 build %9 flush %10 whole %11 %12 rows %13 fields %14 extension %15 bytes %16 calls %17 watched %18 drain %19 position %20 direction %21 velocity %22 weapon %23 aim %24 animation %25 stance %26 up %27 visited %28",
         lc_ownerRole,
@@ -135,9 +134,13 @@ lc_fnc_costLog = {
         (_now get "animation") - (_then get "animation"),
         (_now get "stance") - (_then get "stance"),
         (_now get "up") - (_then get "up"),
-        _visited
+        count _visitedIds
     ];
     INFO(_line);
+    for "_start" from 0 to (count _visitedIds - 1) step 50 do {
+        private _visitLine = format ["[LCCOSTVISIT] %1 %2 %3 %4 %5", lc_ownerRole, lc_ownerSlot, _then get "window", _then get "stage", (_visitedIds select [_start, 50]) joinString ","];
+        INFO(_visitLine);
+    };
 };
 
 lc_ownerCostWindow = lc_fnc_ownerWindow;

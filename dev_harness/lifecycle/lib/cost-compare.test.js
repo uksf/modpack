@@ -117,8 +117,12 @@ test('missing flush timing is not measured work', () => {
   assert.ok(errors.some(error => error.includes('flush')), errors.join('; ') || 'flush 0 0 accepted');
 });
 
+function visitIds(visited) {
+  return visited === '-' ? [] : visited.split(',');
+}
+
 function costLine({ name, mode, stage, calls = 0, extension = 0, bytes = 0, fields = 0, rows = 10, drain = 0, position = 0, direction = 0, velocity = 0, weapon = 0, aim = 0, animation = 0, stance = 0, up = 0, visited = '-', watched = 1, handlerCalls = 10, flushCalls = 4, readsCalls = 1, buildCalls = 1 }) {
-  return `[LCCOST] server server ${name} ${mode} ${stage} handler 20 ${handlerCalls} world 0.1 1 reads 0.2 ${readsCalls} build 0.3 ${buildCalls} flush 0.4 ${flushCalls} whole 220 10 rows ${rows} fields ${fields} extension ${extension} bytes ${bytes} calls ${calls} watched ${watched} drain ${drain} position ${position} direction ${direction} velocity ${velocity} weapon ${weapon} aim ${aim} animation ${animation} stance ${stance} up ${up} visited ${visited}`;
+  return `[LCCOST] server server ${name} ${mode} ${stage} handler 20 ${handlerCalls} world 0.1 1 reads 0.2 ${readsCalls} build 0.3 ${buildCalls} flush 0.4 ${flushCalls} whole 220 10 rows ${rows} fields ${fields} extension ${extension} bytes ${bytes} calls ${calls} watched ${watched} drain ${drain} position ${position} direction ${direction} velocity ${velocity} weapon ${weapon} aim ${aim} animation ${animation} stance ${stance} up ${up} visited ${visitIds(visited).length}${visitIds(visited).length ? `\n[LCCOSTVISIT] server server ${name} ${stage} ${visited}` : ''}`;
 }
 
 test('partial constant-field bypass is not a full pose bypass', () => {

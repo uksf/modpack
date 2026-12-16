@@ -1,6 +1,7 @@
 const fs = require('fs');
 
-const LINE = /\[LCCOST\] (\S+) (\S+) (\S+) (\S+) (\d+) handler ([-+eE\d.]+) (\d+) world ([-+eE\d.]+) (\d+) reads ([-+eE\d.]+) (\d+) build ([-+eE\d.]+) (\d+) flush ([-+eE\d.]+) (\d+) whole ([-+eE\d.]+) (\d+) rows (\d+) fields (\d+) extension (\d+) bytes (\d+) calls (\d+) watched (-?\d+)(?: drain (\d+) position (\d+) direction (\d+) velocity (\d+) weapon (\d+) aim (\d+) animation (\d+) stance (\d+) up (\d+) visited (\S+))?/g;
+const LINE = /\[LCCOST\] (\S+) (\S+) (\S+) (\S+) (\d+) handler ([-+eE\d.]+) (\d+) world ([-+eE\d.]+) (\d+) reads ([-+eE\d.]+) (\d+) build ([-+eE\d.]+) (\d+) flush ([-+eE\d.]+) (\d+) whole ([-+eE\d.]+) (\d+) rows (\d+) fields (\d+) extension (\d+) bytes (\d+) calls (\d+) watched (-?\d+)(?: drain (\d+) position (\d+) direction (\d+) velocity (\d+) weapon (\d+) aim (\d+) animation (\d+) stance (\d+) up (\d+) visited (\d+))?/g;
+const VISIT_LINE = /\[LCCOSTVISIT\] (\S+) (\S+) (\S+) (\d+) (\S+)/g;
 const MODES = ['normal', 'constant', 'skip'];
 const PARTS = ['position', 'direction', 'velocity', 'weapon', 'aim', 'animation', 'stance', 'up'];
 
@@ -40,8 +41,14 @@ function parseCost(text) {
       drain: count(drain),
       position: count(position), direction: count(direction), velocity: count(velocity), weapon: count(weapon),
       aim: count(aim), animation: count(animation), stance: count(stance), up: count(up),
-      visited: visited === undefined ? null : (visited === '-' ? [] : visited.split(',')),
+      visitedCount: count(visited),
+      visited: visited === undefined ? null : [],
     });
+  }
+  const byKey = new Map(windows.map(window => [`${window.role} ${window.slot} ${window.name} ${window.stage}`, window]));
+  for (const [, role, slot, name, stage, ids] of text.matchAll(VISIT_LINE)) {
+    const window = byKey.get(`${role} ${slot} ${name} ${+stage}`);
+    if (window && window.visited) window.visited.push(...ids.split(','));
   }
   return windows;
 }
@@ -217,6 +224,7 @@ function workloadErrors(text, windows = parseCost(text)) {
     const label = `${window.role} ${window.slot} ${window.name} ${window.mode}`;
     const visited = window.visited || [];
     if (window.visited == null) errors.push(`${label} visits not recorded`);
+    else if (window.visited.length !== window.visitedCount) errors.push(`${label} visit list has ${window.visited.length} of ${window.visitedCount} ids`);
     for (const id of expected) {
       if (!visited.includes(id)) errors.push(`${label} fixture ${id} unsampled`);
     }
