@@ -27,7 +27,6 @@ GVAR(persistenceMarkersPFHID) = -1;
 GVAR(persistenceMarkerPositions) = [];
 GVAR(disconnectedPositionsPFHID) = -1;
 GVAR(disconnectedPositionData) = [];
-GVAR(saveProgressPFHID) = -1;
 GVAR(selectedRespawn) = "";
 
 ["ace_throwableThrown", {

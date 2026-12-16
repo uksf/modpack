@@ -37,7 +37,7 @@ if ("persistence" in (missionNamespace getVariable [QEGVAR(lifecycle,silent), []
 if (_phase isEqualTo "capture") exitWith {
     if (!GVAR(dataSaved) || {!(missionNamespace getVariable [QGVAR(loaded), false])}) exitWith {
         [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
-        ["capture", "done", ""] call FUNC(lifecycleDelivered);
+        [QEGVAR(lifecycle,report), ["persistence", "capture", "done", ""]] call CBA_fnc_serverEvent;
     };
     [_members] call FUNC(snapshotPlayers);
     {
@@ -52,23 +52,23 @@ if (_phase isEqualTo "capture") exitWith {
         GVAR(stagedPayload) = call FUNC(sessionPayload);
         GVAR(stagedProfile) = +([GVAR(dataNamespace)] call CBA_fnc_serializeNamespace);
         GVAR(staged) = true;
-        ["capture", "done", ""] call FUNC(lifecycleDelivered);
+        [QEGVAR(lifecycle,report), ["persistence", "capture", "done", ""]] call CBA_fnc_serverEvent;
         GVAR(capturing) = false;
-    }, []] call FUNC(shutdownSave);
+    }] call FUNC(shutdownSave);
 };
 
 if (_phase isEqualTo "shutdown") exitWith {
     if (!GVAR(dataSaved)) exitWith {
-        ["shutdown", "done", "unsaved"] call FUNC(lifecycleDelivered);
+        [QEGVAR(lifecycle,report), ["persistence", "shutdown", "done", "unsaved"]] call CBA_fnc_serverEvent;
     };
     if !(missionNamespace getVariable [QGVAR(loaded), false]) exitWith {
-        ["shutdown", "done", "unsaved"] call FUNC(lifecycleDelivered);
+        [QEGVAR(lifecycle,report), ["persistence", "shutdown", "done", "unsaved"]] call CBA_fnc_serverEvent;
     };
     if !(missionNamespace getVariable [QGVAR(staged), false]) exitWith {
         if !(missionNamespace getVariable [QEGVAR(lifecycle,saveSkipped), false]) then {
             [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
         };
-        ["shutdown", "failed", "unsent"] call FUNC(lifecycleDelivered);
+        [QEGVAR(lifecycle,report), ["persistence", "shutdown", "failed", "unsent"]] call CBA_fnc_serverEvent;
     };
     GVAR(terminalSubmit) = true;
     private _seq = call FUNC(saveData);
@@ -81,12 +81,12 @@ if (_phase isEqualTo "shutdown") exitWith {
         GVAR(missionSaved) = _outcome isEqualTo "delivered";
         if (GVAR(missionSaved)) then {
             INFO_1("Shutdown save outcome: %1",_outcome);
-            ["shutdown", "done", "delivered"] call FUNC(lifecycleDelivered);
+            [QEGVAR(lifecycle,report), ["persistence", "shutdown", "done", "delivered"]] call CBA_fnc_serverEvent;
         } else {
             ERROR_1("Shutdown save outcome: %1",_outcome);
-            ["shutdown", "failed", _outcome] call FUNC(lifecycleDelivered);
+            [QEGVAR(lifecycle,report), ["persistence", "shutdown", "failed", _outcome]] call CBA_fnc_serverEvent;
         };
     }, [], EGVAR(lifecycle,phaseDeadlineAt)] call EFUNC(api,whenSent);
 };
 
-[_phase, "done", ""] call FUNC(lifecycleDelivered);
+[QEGVAR(lifecycle,report), ["persistence", _phase, "done", ""]] call CBA_fnc_serverEvent;

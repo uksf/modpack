@@ -5,18 +5,17 @@
 
     Description:
         Finishes object saving and collects remaining persistence data into
-        the namespace. Publishes to the API only when asked.
+        the namespace.
 
     Parameter(s):
-        0: Publish the staged body <BOOL> (default: true)
+        None
 
     Return Value:
-        Delivery sequence number of the API save, or 0 when nothing was sent <NUMBER>
+        None
 
     Example:
-        [false] call uksf_persistence_fnc_finishSaveObjectDataPfh
+        call uksf_persistence_fnc_finishSaveObjectDataPfh
 */
-params [["_publish", true, [true]]];
 
 private _objects = GVAR(dataNamespace) getVariable [QGVAR(objects), []];
 _objects = _objects select {!(isNil {_x#IDX_OBJ_ID}) && {_x#IDX_OBJ_ID != ""}};
@@ -53,6 +52,3 @@ GVAR(dataNamespace) setVariable [QGVAR(mapMarkers), GVAR(mapMarkers)];
     GVAR(dataNamespace) setVariable [_id, _data];
     INFO_2("Serializer %1 took %2 ms",_id,round ((diag_tickTime - _serializerStart) * 1000));
 } forEach GVAR(serializers);
-
-if (!_publish) exitWith {0};
-call FUNC(saveData)
