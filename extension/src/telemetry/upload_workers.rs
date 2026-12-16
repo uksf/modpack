@@ -126,8 +126,9 @@ pub(super) fn clock_with(base: impl Fn() -> String, running: impl Fn() -> bool) 
             }
         };
         let deadline = Instant::now() + pause;
-        while running() && Instant::now() < deadline {
+        while Instant::now() < deadline {
             let generation = super::super::wake::generation();
+            if !running() { break; }
             let _ = super::super::wake::wait(generation, deadline.saturating_duration_since(Instant::now()));
         }
     }
