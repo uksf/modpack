@@ -19,6 +19,6 @@
 */
 params [["_owner", -1, [0]]];
 
-private _index = allUsers findIf {((getUserInfo _x) param [1, -1]) isEqualTo _owner};
-if (_index < 0) exitWith {[]};
-[_owner, allUsers select _index]
+private _connection = GVAR(connections) getOrDefault [_owner, []];
+if (_connection isEqualTo []) exitWith {[]};
+[_owner, _connection select 0]

@@ -8,9 +8,9 @@ const { SCENARIOS } = require('./scenarios');
 const { startFocusGuard } = require('../lib/focus-guard');
 const { startSaveProxy } = require('./lib/save-proxy');
 
-const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus]
+const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>] [--scratch]
 
-Runs lifecycle scenarios against a local API (port 5510, devLocal) that launches a fresh
+Runs lifecycle scenarios against an isolated local API (devLocal) that launches a fresh
 "LifecycleTest-<run>" server record, inserted for each scenario and deleted by its id. A save proxy
 scenario passes the proxy address to the API as GameServers__ApiUrl, the URL it gives launched servers. Needs non-elevated Steam for the player client. Harness Arma windows are pushed back when they take
 focus unless --allow-focus is given.`;

@@ -29,6 +29,10 @@ module.exports = {
       await run.stop();
       const exited = await run.waitForStop(300e3);
       const text = run.logs.server.text();
+      const activeWatch = text.match(/\[CAPTURESPEC\] watch active (true|false) pending (true|false)/);
+      run.check('sampled man is watched but not pending', !!activeWatch && activeWatch[1] === 'true' && activeWatch[2] === 'false', activeWatch ? activeWatch[0] : 'active watch state missing');
+      const deletedWatch = text.match(/\[CAPTURESPEC\] watch deleted (true|false) pending (true|false)/);
+      run.check('deleted man leaves both watch tables', !!deletedWatch && deletedWatch[1] === 'true' && deletedWatch[2] === 'true', deletedWatch ? deletedWatch[0] : 'deleted watch state missing');
       const seals = sealResults(text);
       const outcomes = Object.values(seals).map(results => results.join());
       run.check('every producer has one drain result: the kicked HC departed, the rest done, and the processes exited', exited && outcomes.length === 2 + run.scenario.headlessClients && outcomes.filter(outcome => outcome === 'departed').length === run.scenario.headlessClients && outcomes.filter(outcome => outcome === 'done').length === 2, JSON.stringify(seals));

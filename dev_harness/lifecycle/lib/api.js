@@ -40,9 +40,12 @@ function processIdentity(pid) {
 
 function binDir(apiDir) {
   const debug = path.join(apiDir, 'UKSF.Api', 'bin', 'Debug');
-  const found = fs.existsSync(debug) ? fs.readdirSync(debug).filter(name => fs.existsSync(path.join(debug, name, 'UKSF.Api.dll'))).sort().pop() : null;
-  if (!found) throw new Error(`no UKSF.Api.dll under ${debug}`);
-  return path.join(debug, found);
+  const project = path.join(apiDir, 'UKSF.Api', 'UKSF.Api.csproj');
+  const framework = fs.readFileSync(project, 'utf8').match(/<TargetFramework>\s*([^<]+?)\s*<\/TargetFramework>/)?.[1];
+  if (!framework) throw new Error(`no TargetFramework in ${project}`);
+  const bin = path.join(debug, framework);
+  if (!fs.existsSync(path.join(bin, 'UKSF.Api.dll'))) throw new Error(`no UKSF.Api.dll for ${framework} under ${debug}`);
+  return bin;
 }
 
 function build(apiDir, log) {
@@ -64,6 +67,7 @@ class Api {
     const logFile = path.join(this.out, `api-${this.port}-${++this.starts}.log`);
     const output = fs.openSync(logFile, 'a');
     const settings = JSON.parse(fs.readFileSync(settingsPath(this.apiDir), 'utf8'));
+    settings.appSettings = { ...settings.appSettings, apiUrl: this.url };
     const env = { ...process.env, ...settingsEnv(settings), ASPNETCORE_ENVIRONMENT: 'Development', Kestrel__Endpoints__Http__Url: this.url, ...this.extraEnv };
     if (this.verifyMode) env.UKSF_VERIFY_MODE = '1';
     const child = spawn('dotnet', [path.join(bin, 'UKSF.Api.dll')], { cwd: bin, env, stdio: ['ignore', output, output], detached: false });

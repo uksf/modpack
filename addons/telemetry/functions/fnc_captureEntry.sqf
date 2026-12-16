@@ -9,7 +9,7 @@
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
         Samples carry the frame's UTC stamp.
         A pose that moved at least 0.35 mm since the previous visit differs in its four-decimal compare key, so it is written without building the key; the written fields stand in for the key until a later visit needs it.
-        Entry: unit, serial, previous sample time, compare key or written fields, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, previous visit position.
+        Entry: unit, serial, previous sample time, compare key or written fields, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, previous visit position, man flag.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>
@@ -25,6 +25,7 @@ if (isNull _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) isNotEqualTo
 if (!local _unit) exitWith {
     [13, [netId _unit]] call FUNC(eventEmit);
     _unit setVariable [QGVAR(captureSerial), -1];
+    GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
     -1
 };
 if (_restUntil < 0 && {!alive _unit}) then {
@@ -47,9 +48,10 @@ private _stamp = GVAR(captureFrameStamp);
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
     [_entry, _stamp] call FUNC(captureFinal);
     _unit setVariable [QGVAR(captureSerial), -1];
+    GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
     -1
 };
-private _man = _unit isKindOf "CAManBase";
+private _man = _entry select 12;
 private _mounted = _man && {!isNull objectParent _unit};
 if (!_resting && {_now >= _identityDue}) then {
     PROFILE_START(identity)

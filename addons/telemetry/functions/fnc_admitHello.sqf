@@ -25,9 +25,14 @@ params [["_held", 0, [0]], ["_open", false, [false]], ["_stored", false, [false]
 if (!isServer || {!GVAR(captureActive) && {!GVAR(sealStarted)}}) exitWith {};
 private _owner = [remoteExecutedOwner, _senderOwner] select (remoteExecutedOwner isEqualTo 0);
 if (_owner < 3) exitWith {};
-private _user = allUsers findIf {((getUserInfo _x) param [1, -1]) isEqualTo _owner};
-if (_user < 0) exitWith {};
-(getUserInfo (allUsers select _user)) params [["_join", ""], "", ["_uid", ""], "", ["_name", ""], "", "", ["_headless", false]];
+private _connection = EGVAR(lifecycle,connections) getOrDefault [_owner, []];
+if (_connection isEqualTo []) exitWith {};
+_connection params ["_connectionJoin", "_info"];
+if (_info isEqualTo []) then {
+    _info = getUserInfo _connectionJoin;
+    _connection set [1, _info];
+};
+_info params [["_join", ""], "", ["_uid", ""], "", ["_name", ""], "", "", ["_headless", false]];
 if (_uid isEqualTo "" || {remoteExecutedOwner isEqualTo 0 && {!_headless}}) exitWith {};
 private _role = ["client", "hc"] select _headless;
 

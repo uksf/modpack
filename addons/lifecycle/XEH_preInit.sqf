@@ -24,10 +24,24 @@ GVAR(endingSent) = false;
 GVAR(ended) = false;
 
 if (isServer) then {
+    GVAR(connections) = createHashMap;
+    {
+        private _info = getUserInfo _x;
+        private _owner = _info param [1, -1];
+        if (_owner >= 0) then {GVAR(connections) set [_owner, [_x, _info]]};
+    } forEach allUsers;
+    addMissionEventHandler ["PlayerConnected", {
+        params ["", "", "", "", "_owner", "_join"];
+        GVAR(connections) set [_owner, [_join, getUserInfo _join]];
+    }];
     [QGVAR(report), {["report", _this] call FUNC(phase)}] call CBA_fnc_addEventHandler;
     [QGVAR(sealed), {["result", _this] call FUNC(drain)}] call CBA_fnc_addEventHandler;
     addMissionEventHandler ["PlayerDisconnected", {
         params ["", "", "", "", "_owner", "_join"];
+        private _connection = GVAR(connections) getOrDefault [_owner, []];
+        if (_connection isNotEqualTo [] && {(_connection select 0) isEqualTo _join}) then {
+            GVAR(connections) deleteAt _owner;
+        };
         ["gone", [[_owner, _join]]] call FUNC(drain);
     }];
     [QGVAR(saveSubmitted), {

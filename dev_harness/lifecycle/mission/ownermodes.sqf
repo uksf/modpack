@@ -21,7 +21,7 @@ lc_fnc_ownerWindow = {
             {removeMissionEventHandler _x} forEach uksf_telemetry_captureWorldHandlers;
             uksf_telemetry_captureWorldHandlers = [];
             {
-                private _unit = _x;
+                private _unit = _y;
                 {_unit removeEventHandler _x} forEach (_unit getVariable ["uksf_telemetry_captureWatchHandlers", []]);
                 _unit setVariable ["uksf_telemetry_captureWatchHandlers", []];
             } forEach uksf_telemetry_captureWatched;
