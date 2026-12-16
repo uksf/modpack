@@ -1,0 +1,80 @@
+#define PREFIX lccosts
+#define COMPONENT capture
+#include "\x\cba\addons\main\script_macros_common.hpp"
+waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
+if (hasInterface) exitWith {
+    lcCostIds = [];
+    ["uksf_telemetry_costReport", {
+        params ["_id", "", "_frames", "_values"];
+        if (_frames > 0 && {count _values == 11}) then {lcCostIds pushBackUnique _id};
+    }] call CBA_fnc_addEventHandler;
+    private _report = {
+        params ["_phase", "_data"];
+        [_phase, _data] remoteExecCall ["lcCosts_fnc_result", 2];
+    };
+    waitUntil {sleep 0.2; (missionNamespace getVariable ["lcCostPhase", ""]) isEqualTo "denied"};
+    [] remoteExecCall ["uksf_telemetry_fnc_requestCosts", 2];
+    ["markers", false] remoteExecCall ["uksf_telemetry_fnc_setArea", 2];
+    sleep 8;
+    ["denied", +lcCostIds] call _report;
+    waitUntil {sleep 0.2; (missionNamespace getVariable ["lcCostPhase", ""]) isEqualTo "curator"};
+    lcCostIds = [];
+    [] remoteExecCall ["uksf_telemetry_fnc_requestCosts", 2];
+    sleep 8;
+    ["requested", +lcCostIds] call _report;
+    ["markers", false] remoteExecCall ["uksf_telemetry_fnc_setArea", 2];
+    sleep 3;
+    openCuratorInterface;
+    private _limit = diag_tickTime + 30;
+    waitUntil {sleep 0.2; !isNull findDisplay 312 || {diag_tickTime > _limit}};
+    if (isNull findDisplay 312) exitWith {["panel", "no curator display"] call _report};
+    private _before = allDisplays;
+    call uksf_telemetry_fnc_showCosts;
+    private _panel = (allDisplays - _before) param [0, displayNull];
+    if (isNull _panel) exitWith {["panel", "no cost display"] call _report};
+    sleep 14;
+    private _controls = allControls _panel;
+    private _picker = _controls select 3;
+    private _names = [];
+    for "_i" from 0 to (lbSize _picker - 1) do {_names pushBack (_picker lbText _i)};
+    private _texts = [ctrlText (_controls select 4), ctrlText (_controls select 6), ctrlText (_controls select 7), ctrlText (_controls select 9)];
+    ["panel", [_names, _texts]] call _report;
+    ctrlActivate (_controls select 7);
+    sleep 2;
+    ["toggled", ctrlText (_controls select 7)] call _report;
+    _panel closeDisplay 1;
+    sleep 4;
+    lcCostIds = [];
+    sleep 12;
+    ["closed", [isNull _panel, +lcCostIds]] call _report;
+};
+if (!isServer) exitWith {};
+private _limit = diag_tickTime + 180;
+waitUntil {sleep 0.25; count (call uksf_telemetry_fnc_captureMembers) == 3 || {diag_tickTime > _limit}};
+private _ids = (call uksf_telemetry_fnc_captureMembers) apply {_x#1};
+if (count _ids != 3) exitWith {INFO_1("fail producers %1",_ids)};
+private _player = (allPlayers - entities "HeadlessClient_F") param [0, objNull];
+{unassignCurator _x} forEach (allCurators select {getAssignedCuratorUnit _x isEqualTo _player});
+lcCostResults = createHashMap;
+lcCosts_fnc_result = {
+    params ["_phase", "_data"];
+    private _markersOff = "markers" in uksf_telemetry_disabledAreas;
+    INFO_3("result %1 %2 markersOff %3",_phase,_data,_markersOff);
+    lcCostResults set [_phase, [_data, _markersOff]];
+};
+publicVariable "lcCosts_fnc_result";
+sleep 1;
+lcCostPhase = "denied";
+publicVariable "lcCostPhase";
+_limit = diag_tickTime + 60;
+waitUntil {sleep 0.25; "denied" in lcCostResults || {diag_tickTime > _limit}};
+private _curator = (createGroup sideLogic) createUnit ["ModuleCurator_F", [0, 0, 0], [], 0, "NONE"];
+_player assignCurator _curator;
+_limit = diag_tickTime + 30;
+waitUntil {sleep 0.25; getAssignedCuratorUnit _curator isEqualTo _player || {diag_tickTime > _limit}};
+INFO_1("curator assigned %1",getAssignedCuratorUnit _curator isEqualTo _player);
+lcCostPhase = "curator";
+publicVariable "lcCostPhase";
+_limit = diag_tickTime + 150;
+waitUntil {sleep 0.25; "closed" in lcCostResults || {"panel" in lcCostResults && {(lcCostResults get "panel") select 0 isEqualType ""}} || {diag_tickTime > _limit}};
+INFO_2("done %1 %2",uksf_telemetry_runId,_ids);
