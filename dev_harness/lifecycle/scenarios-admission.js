@@ -87,6 +87,9 @@ module.exports = {
         const drained = await run.logs.server.waitFor(/\[LCLOAD\] drained (\S+) pending (\d+) loaded (\S+)/, 60e3);
         run.check(`${label}: cancelled work drains without marking loaded before freeze releases`, !!drained && drained[1] === String(nested) && drained[2] === '0' && drained[3] === 'false', drained ? drained[0] : 'no drained probe');
         run.check(`${label}: server exits`, await run.waitForStop(300e3), 'server still running');
+        const offline = await run.waitForRecordOffline(90e3);
+        run.check(`${label}: API record returns to offline`, offline, run.phasesSeen().join(' > '));
+        if (!offline) throw new Error(`${label}: API record did not return to offline`);
         const stopping = run.logs.server.lines(line('event shutdown_stopping '));
         run.check(`${label}: shutdown reports unsaved`, stopping.length === 1 && /event shutdown_stopping unsaved$/.test(stopping[0]), stopping.join(' | ') || 'no shutdown stopping event');
         const submitted = run.logs.server.lines(line('event shutdown_(?:saving|delivering)'));
