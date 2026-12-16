@@ -62,4 +62,4 @@ private _quietUntil = diag_tickTime + 5;
 waitUntil {sleep 0.1; isNull _projectile || {diag_tickTime >= _quietUntil}};
 if (isNull _projectile) exitWith {[format ["projectile %1 disappeared during the quiet interval", _seq]] call _fail};
 [8, ["lcSettleQuiet", _seq]] call uksf_telemetry_fnc_eventEmit;
-INFO_3("done %1 %2 %3",_producer,_seq,_projectile distance _rest);
+INFO_3("done %1 %2 %3",_producer,_seq,(getPosASL _projectile) vectorDistance _rest);
