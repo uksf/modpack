@@ -55,7 +55,25 @@ pub fn resume_uploads() {
     *lock(&UPLOADS_STOPPED) = false;
 }
 
+#[cfg(test)]
+static PUBLICATION_WAIT: Mutex<Option<(String, std::sync::mpsc::Sender<()>)>> = Mutex::new(None);
+
+#[cfg(test)]
+pub fn report_publication_wait(thread: &str, reached: std::sync::mpsc::Sender<()>) {
+    *lock(&PUBLICATION_WAIT) = Some((thread.to_string(), reached));
+}
+
+#[cfg(test)]
+fn reached_publication() {
+    let mut waiting = lock(&PUBLICATION_WAIT);
+    if waiting.as_ref().is_some_and(|(thread, _)| std::thread::current().name() == Some(thread.as_str())) {
+        let _ = waiting.take().map(|(_, reached)| reached.send(()));
+    }
+}
+
 pub fn publication<T>(action: impl FnOnce() -> T) -> T {
+    #[cfg(test)]
+    reached_publication();
     let _boundary = lock(&UPLOADS_STOPPED);
     action()
 }

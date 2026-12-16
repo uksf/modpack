@@ -5,8 +5,10 @@
 
     Description:
         Marks the mission loaded only after object load and nested cargo
-        writes have finished. A shutdown save replaces the stored save only
-        once the mission is loaded.
+        writes have finished. A cargo write cancelled by a terminal request
+        never calls this, so a cancelled load is never marked loaded. A
+        shutdown save replaces the stored save only once the mission is
+        loaded.
 
     Parameter(s):
         None

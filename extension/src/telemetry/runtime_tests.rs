@@ -7,6 +7,7 @@ use super::identity::{self, Slot};
 use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 use super::uploader::Uploader;
+use super::runtime_test::settle;
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-runtime-{name}"))
@@ -26,19 +27,6 @@ fn rows(id: &str) -> String {
 
 fn open(root: &Path, launch: &str) -> Session {
     Session::open(root, &slot(launch), "run1", "1", "server", limits()).unwrap()
-}
-
-fn settle() {
-    if super::telemetry_status().contains("open") {
-        let _ = super::telemetry_seal();
-    }
-    for _ in 0..80 {
-        let status = super::telemetry_status();
-        if status.contains("sealed") || status.contains("error") || status.contains("idle") {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
 }
 
 #[test]
@@ -135,8 +123,10 @@ fn a_later_success_keeps_the_conflict_reason() {
     });
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot("launch-a"));
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
-    uploader.tick(Instant::now());
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("later segment in {} was not acknowledged", dir.display()))
+    });
     handle.join().unwrap();
     assert!(uploader.last_error().contains("409"), "conflict reason cleared: {}", uploader.last_error());
 }
@@ -159,12 +149,12 @@ fn a_new_run_is_busy_until_the_previous_writer_finishes() {
     let mut status = String::new();
     for _ in 0..80 {
         status = super::telemetry_status();
-        if status.contains("sealed") || status.contains("error") {
+        if matches!(super::runtime_test::field(&status, 0).as_str(), "sealed" | "error") {
             break;
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(status.contains("sealed"), "{status}");
+    assert_eq!(super::runtime_test::field(&status, 0), "sealed", "{status}");
 }
 
 #[test]
@@ -219,7 +209,7 @@ fn a_live_writer_keeps_its_token() {
     }
     let opened = super::open_ready("run1", "client");
     assert_eq!(opened, "ok", "{opened}");
-    let stored = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw(String::new()));
+    let stored = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw("https://api.example".into()));
     assert_eq!(stored, "pending", "{stored}");
     for _ in 0..200 {
         if super::telemetry_status().ends_with(",\"stored\"]") {
@@ -228,7 +218,7 @@ fn a_live_writer_keeps_its_token() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let place = Slot { server: "srv".into(), slot: "client".into(), launch: "launch-a".into() };
-    let token = identity::producer_dir(&root, &place, "run1", "1").join("upload.token");
+    let token = identity::producer_dir(&root, &place, "run1", "1").join("upload.credential");
     assert!(token.exists(), "token was not written");
     super::owner::with_active(|keep| super::retain::remove_expired(&root, keep, std::time::SystemTime::now())).unwrap();
     assert!(token.exists(), "live writer token was retired");

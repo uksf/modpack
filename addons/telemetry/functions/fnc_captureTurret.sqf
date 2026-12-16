@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Sample the armed turret a mounted man occupies as kind 41, from the gunBeg and gunEnd memory points. Aim changes of one degree are written, and a keep-alive every five seconds.
+        Sample the armed turret a mounted man occupies as kind 41, from the gunBeg and gunEnd memory points, resolved every sample so a traverse is seen; their configured names are cached per vehicle, path and weapon. Aim changes of one degree are written, and a keep-alive every five seconds.
         The turret entry lives in the man's sampler entry.
     Parameter(s):
         0: Sampler entry of the man <ARRAY>
@@ -21,18 +21,25 @@ private _path = _vehicle unitTurret _unit;
 if (_path isEqualTo [] || {_path isEqualTo [-1]}) exitWith {false};
 private _weapon = _vehicle currentWeaponTurret _path;
 if (_weapon isEqualTo "") exitWith {false};
-private _config = [_vehicle, _path] call CBA_fnc_getTurret;
-private _begin = _vehicle selectionPosition getText (_config >> "gunBeg");
-private _end = _vehicle selectionPosition getText (_config >> "gunEnd");
+private _turretEntry = _entry select 8;
+if (_turretEntry isEqualTo []) then {
+    _turretEntry = [objNull, 0, -1, "", -1, [], objNull, [], "", "", ""];
+    _entry set [8, _turretEntry];
+};
+if !((_turretEntry select 6) isEqualTo _vehicle && {(_turretEntry select 7) isEqualTo _path} && {(_turretEntry select 8) isEqualTo _weapon}) then {
+    private _config = [_vehicle, _path] call CBA_fnc_getTurret;
+    _turretEntry set [6, _vehicle];
+    _turretEntry set [7, +_path];
+    _turretEntry set [8, _weapon];
+    _turretEntry set [9, getText (_config >> "gunBeg")];
+    _turretEntry set [10, getText (_config >> "gunEnd")];
+};
+private _begin = _vehicle selectionPosition (_turretEntry select 9);
+private _end = _vehicle selectionPosition (_turretEntry select 10);
 private _aim = [0, 0, 0];
 if (_begin isNotEqualTo _end) then {
     _aim = (_vehicle modelToWorldWorld _end) vectorFromTo (_vehicle modelToWorldWorld _begin);
 };
-private _turretEntry = _entry select 8;
-if (_turretEntry isEqualTo []) then {
-    _turretEntry = [objNull, 0, -1, "", -1, []];
-    _entry set [8, _turretEntry];
-};
 private _fields = [netId _vehicle, _path, netId _unit, _weapon, _aim select 0, _aim select 1, _aim select 2];
-private _compare = str [netId _vehicle, _path, netId _unit, _weapon, [_aim] call FUNC(aimKey)];
+private _compare = [netId _vehicle, _path, netId _unit, _weapon, [_aim] call FUNC(aimKey)];
 [_turretEntry, _fields, _now, _stamp, _compare, 41] call FUNC(captureSample)

@@ -39,22 +39,37 @@ fn ensure_worker_started() {
                         .send_string(&body);
                 }
                 Message::Finish { run_id, payload } => {
-                    let result_url = format!("{}/dev-run/internal/{}/result", config::api_base_url(), run_id);
-                    let _ = ureq::post(&result_url)
-                        .timeout(Duration::from_secs(30))
-                        .set("Content-Type", "text/plain")
-                        .send_string(&payload);
-                    let finish_url = format!("{}/dev-run/internal/{}/finish", config::api_base_url(), run_id);
-                    let _ = ureq::post(&finish_url)
-                        .timeout(Duration::from_secs(5))
-                        .set("Content-Type", "application/json")
-                        .send_string("{}");
+                    deliver(config::api_base_url(), &run_id, &payload);
                     log::info!("dev_run: finish posted, exiting process");
                     std::process::exit(0);
                 }
             }
         }
     });
+}
+
+fn deliver(base: &str, run_id: &str, payload: &str) {
+    let result_url = format!("{base}/dev-run/internal/{run_id}/result");
+    let delivered = ureq::post(&result_url)
+        .timeout(Duration::from_secs(30))
+        .set("Content-Type", "text/plain")
+        .send_string(payload);
+    let finish_body = match delivered {
+        Ok(_) => "{}".to_string(),
+        Err(error) => {
+            let reason = format!("result delivery failed: {error}");
+            log::error!("dev_run: {reason}");
+            serde_json::json!({ "status": "failed", "reason": reason }).to_string()
+        }
+    };
+    let finish_url = format!("{base}/dev-run/internal/{run_id}/finish");
+    if let Err(error) = ureq::post(&finish_url)
+        .timeout(Duration::from_secs(5))
+        .set("Content-Type", "application/json")
+        .send_string(&finish_body)
+    {
+        log::error!("dev_run: finish for {run_id} failed: {error}");
+    }
 }
 
 pub fn open(run_id: String) -> String {
@@ -133,6 +148,43 @@ mod tests {
         assert_eq!(open("R1".into()), "ok");
         assert_eq!(chunk("R1".into(), "hello".into()), "ok");
         assert_eq!(chunk("R2".into(), "x".into()), "error: runId mismatch");
+    }
+
+    fn listen(result_status: u16) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let base = format!("http://127.0.0.1:{}", server.server_addr().to_ip().unwrap().port());
+        let handle = thread::spawn(move || {
+            let mut seen = Vec::new();
+            for status in [result_status, 204] {
+                let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().expect("the extension sent no request");
+                let mut body = String::new();
+                request.as_reader().read_to_string(&mut body).unwrap();
+                seen.push((request.url().to_string(), body));
+                request.respond(tiny_http::Response::empty(status)).unwrap();
+            }
+            seen
+        });
+        (base, handle)
+    }
+
+    #[test]
+    fn finish_follows_a_delivered_result() {
+        let (base, server) = listen(204);
+        deliver(&base, "R9", "payload");
+        let seen = server.join().unwrap();
+        assert_eq!(seen, [("/dev-run/internal/R9/result".to_string(), "payload".to_string()), ("/dev-run/internal/R9/finish".to_string(), "{}".to_string())]);
+    }
+
+    #[test]
+    fn finish_reports_a_failed_result_delivery() {
+        let (base, server) = listen(500);
+        deliver(&base, "R8", "payload");
+        let seen = server.join().unwrap();
+        assert_eq!(seen[0], ("/dev-run/internal/R8/result".to_string(), "payload".to_string()));
+        assert_eq!(seen[1].0, "/dev-run/internal/R8/finish");
+        let finish: serde_json::Value = serde_json::from_str(&seen[1].1).unwrap();
+        assert_eq!(finish["status"], "failed");
+        assert!(finish["reason"].as_str().unwrap().contains("status code 500"), "{finish}");
     }
 
     #[test]

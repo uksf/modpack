@@ -96,8 +96,7 @@ fn token_from_body(body: &str) -> Result<Issued, String> {
     if token.is_empty() {
         return Err("missing token".to_string());
     }
-    let upload_url = sqf_safe(value.get("uploadUrl").and_then(|item| item.as_str()).unwrap_or(""));
-    let upload_url = if upload_url.starts_with("https://") || upload_url.starts_with("http://") { upload_url } else { String::new() };
+    let upload_url = value.get("uploadUrl").and_then(|item| item.as_str()).and_then(super::credential::issuer).ok_or_else(|| "invalid upload url".to_string())?;
     Ok(Issued { token, upload_url })
 }
 
@@ -174,10 +173,10 @@ mod tests {
 
     #[test]
     fn result_is_pending_until_the_api_answers() {
-        let (port, _hits, handle) = mock(200, r#"{"token":"later"}"#, Duration::from_millis(400));
+        let (port, _hits, handle) = mock(200, r#"{"token":"later","uploadUrl":"https://api.example"}"#, Duration::from_millis(400));
         assert_eq!(issue(&format!("http://127.0.0.1:{port}"), "run-pending", 101), "pending");
         assert_eq!(result(101), "pending");
-        assert_eq!(wait_result(101), r#"["later",""]"#);
+        assert_eq!(wait_result(101), r#"["later","https://api.example"]"#);
         handle.join().unwrap();
     }
 
@@ -194,11 +193,22 @@ mod tests {
     }
 
     #[test]
-    fn issue_drops_an_upload_url_that_is_not_http() {
-        let (port, _hits, handle) = mock(200, r#"{"token":"t","uploadUrl":"file:///etc"}"#, Duration::ZERO);
-        assert_eq!(issue(&format!("http://127.0.0.1:{port}"), "run-url", 105), "pending");
-        assert_eq!(wait_result(105), r#"["t",""]"#);
-        handle.join().unwrap();
+    fn issue_refuses_a_missing_or_invalid_upload_url() {
+        let bodies = [
+            r#"{"token":"t"}"#,
+            r#"{"token":"t","uploadUrl":"file:///etc"}"#,
+            r#"{"token":"t","uploadUrl":"http://"}"#,
+            r#"{"token":"t","uploadUrl":"http://api.example:99999"}"#,
+            r#"{"token":"t","uploadUrl":"https://api.example/?run=1"}"#,
+            r#"{"token":"t","uploadUrl":"https://api.example/#top"}"#,
+        ];
+        for (index, body) in bodies.into_iter().enumerate() {
+            let producer = 110 + index as i32;
+            let (port, _hits, handle) = mock(200, body, Duration::ZERO);
+            assert_eq!(issue(&format!("http://127.0.0.1:{port}"), "run-url", producer), "pending");
+            assert_eq!(wait_result(producer), "error:invalid upload url", "{body}");
+            handle.join().unwrap();
+        }
     }
 
     #[test]
@@ -213,14 +223,14 @@ mod tests {
 
     #[test]
     fn issue_does_not_block_on_the_api() {
-        let (port, _hits, handle) = mock(200, r#"{"token":"late"}"#, Duration::from_millis(800));
+        let (port, _hits, handle) = mock(200, r#"{"token":"late","uploadUrl":"https://api.example"}"#, Duration::from_millis(800));
         let started = Instant::now();
         let status = issue(&format!("http://127.0.0.1:{port}"), "run-block", 102);
         let elapsed = started.elapsed();
         assert_eq!(status, "pending");
         assert!(elapsed < Duration::from_millis(250), "{elapsed:?}");
         assert_eq!(result(102), "pending");
-        assert_eq!(wait_result(102), r#"["late",""]"#);
+        assert_eq!(wait_result(102), r#"["late","https://api.example"]"#);
         handle.join().unwrap();
     }
 }

@@ -24,6 +24,6 @@ if (_force) exitWith {
     [40, _fields, _stamp] call FUNC(eventEmit);
     false
 };
-private _changed = [_entry, _fields, _now, _stamp, str _fields, 40] call FUNC(captureSample);
+private _changed = [_entry, _fields, _now, _stamp, _fields, 40] call FUNC(captureSample);
 private _aimed = [_entry, _vehicle, _now, _stamp] call FUNC(captureTurret);
 _changed || _aimed

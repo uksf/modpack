@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::upload::Config;
 
+mod flight;
 mod tick;
 
 const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
@@ -31,6 +32,16 @@ pub struct Uploader {
     holds: HashMap<PathBuf, Hold>,
     missing: HashSet<PathBuf>,
     cleanup: HashMap<PathBuf, String>,
+    eligible: Option<Instant>,
+    clock: Box<dyn Fn() -> Instant + Send>,
+    flight: Option<flight::Flight>,
+    final_flight: Option<flight::Flight>,
+    #[cfg(test)]
+    scan_started: Instant,
+    #[cfg(test)]
+    scan_paths: Vec<PathBuf>,
+    #[cfg(test)]
+    launched: Vec<String>,
 }
 
 impl Uploader {
@@ -46,6 +57,16 @@ impl Uploader {
             holds: HashMap::new(),
             missing: HashSet::new(),
             cleanup: HashMap::new(),
+            eligible: None,
+            clock: Box::new(Instant::now),
+            flight: None,
+            final_flight: None,
+            #[cfg(test)]
+            scan_started: Instant::now(),
+            #[cfg(test)]
+            scan_paths: Vec::new(),
+            #[cfg(test)]
+            launched: Vec::new(),
         }
     }
 
@@ -55,10 +76,25 @@ impl Uploader {
     }
 
     #[cfg(test)]
-    pub fn configure(&mut self, role: &str, base_url: &str, token: &str) {
+    pub fn with_clock(mut self, clock: impl Fn() -> Instant + Send + 'static) -> Self {
+        self.clock = Box::new(clock);
+        self
+    }
+
+    #[cfg(test)]
+    pub fn on_scan_clock(self) -> Self {
+        let created = Instant::now();
+        self.with_clock(move || created)
+    }
+
+    fn at(&self, scan: Instant) -> Instant {
+        (self.clock)().max(scan)
+    }
+
+    #[cfg(test)]
+    pub fn configure(&mut self, role: &str, base_url: &str) {
         self.config.role = role.to_string();
         self.config.base_url = base_url.trim_end_matches('/').to_string();
-        self.config.token = token.trim().to_string();
     }
 
     #[cfg(test)]
@@ -78,12 +114,32 @@ impl Uploader {
     }
 
     pub(super) fn deadlines(&self) -> Vec<Instant> {
-        self.holds.values().map(|hold| hold.until).chain(self.rejected.values().copied()).collect()
+        self.eligible.into_iter().collect()
+    }
+
+    #[cfg(test)]
+    pub fn rejection_deadline(&self, dir: &std::path::Path) -> Option<Instant> {
+        self.rejected.get(dir).copied()
     }
 
     #[cfg(test)]
     pub fn acknowledged(&self) -> u64 {
         self.acknowledged
+    }
+
+    #[cfg(test)]
+    pub fn launched(&self) -> &[String] {
+        &self.launched
+    }
+
+    #[cfg(test)]
+    pub fn scan_started(&self) -> Instant {
+        self.scan_started
+    }
+
+    #[cfg(test)]
+    pub fn scan_paths(&self) -> &[PathBuf] {
+        &self.scan_paths
     }
 
     fn phase<T>(&self, action: impl FnOnce() -> T) -> Option<T> {

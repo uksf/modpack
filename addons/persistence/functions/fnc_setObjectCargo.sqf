@@ -31,7 +31,6 @@ GVAR(cargoPending) = GVAR(cargoPending) + 1;
     params ["_object", "_inventory", "_generation"];
     if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {
         GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;
-        call FUNC(loadReady);
     };
     params ["_object", "_inventory"];
     if (count _inventory < 4) exitWith {

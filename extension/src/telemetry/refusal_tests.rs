@@ -1,11 +1,12 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::identity::{self, Slot};
 use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 use super::disk;
+use super::runtime_test::{field, place};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-refusal-{name}"))
@@ -13,15 +14,6 @@ fn temp(name: &str) -> crate::test_dir::TestDir {
 
 fn slot(name: &str) -> Slot {
     Slot { server: "srv".into(), slot: name.into(), launch: "launch-a".into() }
-}
-
-fn place(root: &Path, name: &str) {
-    unsafe {
-        std::env::set_var("UKSF_TELEMETRY_DIR", root);
-        std::env::set_var("UKSF_TELEMETRY_SERVER", "srv");
-        std::env::set_var("UKSF_TELEMETRY_SLOT", name);
-        std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
-    }
 }
 
 fn limits() -> Limits {
@@ -71,10 +63,6 @@ fn allow_new_files(dir: &Path) {
     let _ = fs::remove_file(dir.join(".probe"));
 }
 
-fn field(status: &str, index: usize) -> String {
-    status.trim_start_matches('[').trim_end_matches(']').split(',').nth(index).unwrap_or("").trim_matches('"').to_string()
-}
-
 fn open(root: &Path, name: &str) -> Session {
     Session::open(root, &slot(name), "run1", "1", "server", limits()).unwrap()
 }
@@ -87,11 +75,9 @@ fn a_segment_open_failure_counts_accepted_rows_and_stops() {
     let opened = super::open_ready("run-refusal", "server");
     assert_eq!(opened, "ok", "{opened}");
     let dir = identity::producer_dir(&root, &slot("hc-51"), "run-refusal", "1");
-    if !block_new_files(&dir) {
-        allow_new_files(&dir);
-        return;
-    }
+    let blocked = block_new_files(&dir);
     let _restore = Restore(&dir);
+    assert!(blocked, "the ACL fault did not deny new files in {}", dir.display());
     assert_eq!(super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("one"))), "0");
     assert_eq!(super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("two"))), "0");
     assert_eq!(super::telemetry_seal(), "ok");

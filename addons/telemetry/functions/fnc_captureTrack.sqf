@@ -9,30 +9,30 @@
     Parameter(s):
         0: Entity <OBJECT>
         1: Claim the entity <BOOL> (Optional, default false)
+        2: UTC stamp for the claim, identity and seat rows, empty for a fresh stamp <ARRAY> (Optional, default [])
     Return Value:
         None
     Example:
         [player] call uksf_telemetry_fnc_captureTrack
 */
-params ["_unit", ["_claim", false]];
-if (isNull _unit || {!(_unit isKindOf "CAManBase" || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"})}) exitWith {};
+params ["_unit", ["_claim", false], ["_stamp", []]];
+if (isNull _unit) exitWith {};
 private _man = _unit isKindOf "CAManBase";
+if !(_man || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"}) exitWith {};
 if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     _unit setVariable [QGVAR(captureWatched), true];
     GVAR(captureWatchNext) = GVAR(captureWatchNext) + 1;
     private _watchKey = GVAR(captureWatchNext);
     _unit setVariable [QGVAR(captureWatchKey), _watchKey];
     GVAR(captureWatched) set [_watchKey, _unit];
-    GVAR(capturePending) set [_watchKey, _unit];
+    [_unit] call FUNC(capturePend);
     private _handlers = [
         ["Local", _unit addEventHandler ["Local", {
             params ["_unit", "_isLocal"];
             if (_isLocal) then {
                 if (alive _unit) then {[_unit] call FUNC(captureOwn)};
             } else {
-                [13, [netId _unit]] call FUNC(eventEmit);
-                _unit setVariable [QGVAR(captureSerial), -1];
-                GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
+                [_unit] call FUNC(captureUntrack);
             };
         }]],
         ["Deleted", _unit addEventHandler ["Deleted", {
@@ -51,7 +51,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     ];
     if (_man) then {
         _handlers pushBack ["FiredMan", _unit addEventHandler ["FiredMan", {
-            if ([_this select 0] call FUNC(captureOwn)) then {_this call FUNC(eventFired)};
+            if (local (_this select 0) && {[_this select 0] call FUNC(captureOwn)}) then {_this call FUNC(eventFired)};
         }]];
         _handlers pushBack ["GetInMan", _unit addEventHandler ["GetInMan", {
             params ["_unit"];
@@ -74,13 +74,13 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     _unit setVariable [QGVAR(captureWatchHandlers), _handlers];
 };
 if (!local _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) >= 0}) exitWith {};
-if (_claim) then {[12, [netId _unit]] call FUNC(eventEmit)};
-[_unit] call FUNC(captureIdentity);
-if (_man) then {[_unit] call FUNC(captureSeat)};
+if (_claim) then {[12, [netId _unit], _stamp] call FUNC(eventEmit)};
+[_unit, _man, _stamp] call FUNC(captureIdentity);
+if (_man) then {[_unit, _stamp] call FUNC(captureSeat)};
 if (!alive _unit) exitWith {};
 GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast), 0]) + 1;
 _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
 GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
 private _now = diag_tickTime;
 private _ring = if (!_man) then {0} else {[3, 1] select isPlayer _unit};
-((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man];
+((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man, netId _unit];

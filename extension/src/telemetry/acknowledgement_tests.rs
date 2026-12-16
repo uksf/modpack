@@ -54,7 +54,7 @@ fn serve(status: &'static str) -> (u16, Arc<Mutex<Vec<String>>>, Arc<AtomicUsize
 fn uploader(root: &Path, port: u16) -> Uploader {
     let mut uploader = Uploader::new(root.to_path_buf());
     uploader.place(root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader
 }
 
@@ -96,16 +96,23 @@ fn a_matching_receipt_is_acknowledged_when_deletion_fails_and_cleanup_never_rese
         let (port, urls, alive) = serve(status);
         let mut uploader = uploader(&root, port);
         let denied = deny_delete(&path);
-        uploader.tick(Instant::now());
-        let receipt = delivery::receipt_for(runtime);
+        super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+            let receipt = delivery::receipt_for(runtime);
+            if uploader.acknowledged() == 1 && receipt.contains(status) && uploader.pending == 0 {
+                None
+            } else {
+                Some(format!("{status}: receipt missing: acknowledged={} pending={} receipt={receipt}", uploader.acknowledged(), uploader.pending))
+            }
+        });
         assert!(path.exists(), "{status}: deletion was not denied");
-        allow_delete(denied);
         assert_eq!(uploader.acknowledged(), 1, "{status}: a failed unlink hid the receipt");
-        assert!(receipt.contains(status), "{status}: {receipt}");
+        assert!(delivery::receipt_for(runtime).contains(status), "{status}: {}", delivery::receipt_for(runtime));
         assert_eq!(uploader.pending, 0, "{status}: the acknowledged file still counts as pending");
-        uploader.tick(Instant::now());
+        allow_delete(denied);
+        super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+            path.exists().then(|| format!("{status}: cleanup left {}", path.display()))
+        });
         alive.store(0, Ordering::Relaxed);
-        assert!(!path.exists(), "{status}: cleanup did not retry");
         assert_eq!(urls.lock().unwrap().len(), 1, "{status}: cleanup sent the segment again");
     }
 }
@@ -123,10 +130,25 @@ fn the_current_writers_final_segment_jumps_the_backlog() {
     delivery::bind_runtime(runtime, "run1", "7");
     delivery::expect(runtime, SealId { run: "run1".into(), producer: "7".into(), seg_no: 4, sha: sha(final_bytes) });
     let (port, urls, alive) = serve("committed");
-    uploader(&root, port).tick(Instant::now());
+    let mut uploader = uploader(&root, port);
+    let final_url = "/telemetry/runs/run1/producers/7/segments/4";
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        let launched = uploader.launched();
+        if launched.first().map(String::as_str) != Some(final_url) {
+            return Some(format!("final segment was not dispatched first: {launched:?}"));
+        }
+        let receipt = delivery::receipt_for(runtime);
+        if !receipt.contains(&sha(final_bytes)) {
+            return Some(format!("final receipt missing: {receipt}"));
+        }
+        let seen = urls.lock().unwrap().len();
+        if seen < 6 {
+            return Some(format!("backlog incomplete: {seen} of 6"));
+        }
+        None
+    });
     alive.store(0, Ordering::Relaxed);
-    let urls = urls.lock().unwrap().clone();
-    assert_eq!(urls.first().map(String::as_str), Some("/telemetry/runs/run1/producers/7/segments/4"), "{urls:?}");
-    assert_eq!(urls.len(), 6);
+    assert_eq!(uploader.launched().first().map(String::as_str), Some(final_url));
+    assert_eq!(uploader.launched().len(), 6, "{:?}", uploader.launched());
     assert!(delivery::receipt_for(runtime).contains(&sha(final_bytes)));
 }

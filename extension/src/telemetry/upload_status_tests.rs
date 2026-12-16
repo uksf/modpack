@@ -1,52 +1,10 @@
 use std::fs;
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::super::identity::Slot;
+use super::super::receipt_server::ReceiptServer;
 use super::super::uploader::Uploader;
-
-fn field(status: &str, index: usize) -> String {
-    status.trim_start_matches('[').trim_end_matches(']').split(',').nth(index).unwrap_or("").trim_matches('"').to_string()
-}
-
-struct Reply(Arc<Mutex<Vec<String>>>);
-
-impl Drop for Reply {
-    fn drop(&mut self) {
-        let _ = self.0.lock().map(|mut lines| lines.clear());
-    }
-}
-
-fn serve(status: u16, body: &'static [u8]) -> (String, Reply) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let record = Arc::clone(&seen);
-    std::thread::spawn(move || {
-        let (mut socket, _) = listener.accept().unwrap();
-        socket.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let mut request = Vec::new();
-        let mut buf = [0; 1024];
-        while let Ok(n) = socket.read(&mut buf) {
-            if n == 0 {
-                break;
-            }
-            request.extend_from_slice(&buf[..n]);
-            if request.windows(4).any(|window| window == b"\r\n\r\n") {
-                break;
-            }
-        }
-        let text = String::from_utf8_lossy(&request);
-        if let Some(path) = text.split_whitespace().nth(1) {
-            record.lock().unwrap().push(path.to_string());
-        }
-        let _ = socket.write_all(format!("HTTP/1.1 {status} no\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
-        let _ = socket.write_all(body);
-    });
-    (format!("http://127.0.0.1:{port}"), Reply(seen))
-}
+use super::super::runtime_test::field;
 
 fn client_slot(launch: &str) -> Slot {
     Slot { server: "srv".into(), slot: "client".into(), launch: launch.into() }
@@ -64,18 +22,20 @@ fn missing_token_survives_another_upload_error() {
     fs::write(missing.join("000001.seg.gz"), b"segment").unwrap();
     fs::write(posted.join("000001.seg.gz"), b"segment").unwrap();
     fs::write(posted.join("upload.token"), "disk-token").unwrap();
-    let (base, _reply) = serve(409, b"no");
+    let server = ReceiptServer::start(|_, _| (409, "no".to_string()));
+    let base = server.base();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
-    uploader.configure("client", &base, "memory-token");
-    uploader.tick(std::time::Instant::now());
+    uploader.configure("client", &base);
+    super::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |uploader| {
+        (!uploader.last_error().contains("409")).then(|| format!("conflict for {} did not settle: {}", posted.display(), uploader.last_error()))
+    });
     assert!(uploader.last_error().contains("409"), "{}", uploader.last_error());
     assert!(!missing.join("upload.token").exists(), "missing producer gained a token");
 
     {
         let mut published = super::lock(&super::PUBLISHED);
         published.role = "client".into();
-        published.token_present = true;
     }
     super::publish(&uploader);
     let status = super::format_status(&super::Writer::idle(), "");
@@ -98,8 +58,8 @@ fn status_returns_while_the_spool_boundary_is_held() {
     held_rx.recv().unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || tx.send(super::super::telemetry_status()).unwrap());
-    let status = rx.recv_timeout(Duration::from_secs(2));
+    let status = rx.recv_timeout(Duration::from_secs(2)).map(|status| field(&status, 0));
     release_tx.send(()).unwrap();
     holder.join().unwrap();
-    assert!(status.is_ok(), "status waited for the spool boundary");
+    assert!(matches!(status.as_deref(), Ok("idle" | "sealed")), "status waited for the spool boundary or lost its state: {status:?}");
 }

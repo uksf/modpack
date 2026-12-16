@@ -5,6 +5,7 @@
     Description:
         Sample due owner-local entities and tracked projectile paths, and flush buffered rows every tenth of a second.
         Each ring visits its due share of entries through captureRing. Samples taken this frame share one UTC stamp.
+        Tracked projectiles share one due time. A path row is written only when the position differs from the last written position.
     Parameter(s):
         None
     Return Value:
@@ -14,32 +15,38 @@
 */
 PROFILE_START(frame)
 private _now = diag_tickTime;
-PROFILE_START(adopt)
-[_now] call FUNC(captureAdopt);
-PROFILE_STOP(adopt)
 PROFILE_START(stamp)
 GVAR(captureFrameStamp) = call FUNC(captureStamp);
 PROFILE_STOP(stamp)
 private _rings = GVAR(captureRings);
 private _deltaTime = diag_deltaTime;
 {
-    PROFILE_START(ring)
-    [_rings, _forEachIndex, _now, _deltaTime, PROFILED(captureEntry)] call PROFILED(captureRing);
-    PROFILE_STOP(ring)
+    if ((_x select 0) isNotEqualTo []) then {
+        PROFILE_START(ring)
+        private _sample = PROFILED(captureEntry);
+        if (_forEachIndex isEqualTo 4) then {_sample = FUNC(captureAdopt)};
+        [_rings, _forEachIndex, _now, _deltaTime, _sample] call PROFILED(captureRing);
+        PROFILE_STOP(ring)
+    };
 } forEach _rings;
 private _projectiles = GVAR(captureProjectiles);
-private _index = 0;
-while {_index < count _projectiles} do {
-    private _entry = _projectiles select _index;
-    _entry params ["_projectile", "_seq", "_next"];
-    if (isNull _projectile) then {
-        _projectiles deleteAt _index;
-    } else {
-        if (_now >= _next) then {
-            [32, [_seq] + (getPosASL _projectile)] call FUNC(eventEmit);
-            _entry set [2, _now + 0.1];
+if (_projectiles isNotEqualTo [] && {_now >= GVAR(captureProjectilesDue)}) then {
+    GVAR(captureProjectilesDue) = _now + 0.1;
+    private _stamp = GVAR(captureFrameStamp);
+    private _index = 0;
+    while {_index < count _projectiles} do {
+        private _entry = _projectiles select _index;
+        _entry params ["_projectile", "_seq", "_last"];
+        if (isNull _projectile) then {
+            _projectiles deleteAt _index;
+        } else {
+            private _position = getPosASL _projectile;
+            if (_last isEqualTo [] || {_position isNotEqualTo _last}) then {
+                [32, [_seq] + _position, _stamp] call FUNC(eventEmit);
+                _entry set [2, _position];
+            };
+            _index = _index + 1;
         };
-        _index = _index + 1;
     };
 };
 if (_now - GVAR(captureLastFlush) >= 0.1) then {

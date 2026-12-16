@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Tag a projectile with its shot sequence and attach the hit handlers. A submunition gets the same sequence and handlers, so cluster, airburst and penetrator hits stay attributed. Only projectiles that are not bullets or pellets get a sampled path.
+        Tag a projectile with its shot sequence and attach the hit handlers. A submunition gets the same sequence and handlers, so cluster, airburst and penetrator hits stay attributed. Only projectiles that are not bullets or pellets get a sampled path, and that decision is cached per ammo class. The path entry stores the last written position so a settled chemlight, smoke shell or mine is not written again.
     Parameter(s):
         0: Projectile <OBJECT>
         1: Shot sequence <NUMBER>
@@ -32,6 +32,12 @@ _projectile addEventHandler ["SubmunitionCreated", {
     params ["_projectile", "_submunition"];
     [_submunition, _projectile getVariable [QGVAR(shotSeq), 0], typeOf _submunition] call FUNC(eventProjectile);
 }];
-private _simulation = getText (configFile >> "CfgAmmo" >> _ammo >> "simulation");
-if (_simulation in ["", "shotBullet", "shotSpread"]) exitWith {};
-GVAR(captureProjectiles) pushBack [_projectile, _seq, diag_tickTime];
+private _tracked = GVAR(captureAmmoTracked) getOrDefault [_ammo, -1];
+if (_tracked < 0) then {
+    private _simulation = getText (configFile >> "CfgAmmo" >> _ammo >> "simulation");
+    _tracked = parseNumber !(_simulation in ["", "shotBullet", "shotSpread"]);
+    GVAR(captureAmmoTracked) set [_ammo, _tracked];
+};
+if (_tracked isEqualTo 0) exitWith {};
+if (GVAR(captureProjectiles) isEqualTo []) then {GVAR(captureProjectilesDue) = 0};
+GVAR(captureProjectiles) pushBack [_projectile, _seq, []];

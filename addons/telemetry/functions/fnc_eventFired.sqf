@@ -12,7 +12,6 @@
         _this call uksf_telemetry_fnc_eventFired
 */
 params ["_unit", "_weapon", "_muzzle", "_mode", "_ammo", "_magazine", "_projectile"];
-if (isNil QGVAR(shotSeq)) then {GVAR(shotSeq) = 0};
 GVAR(shotSeq) = GVAR(shotSeq) + 1;
 private _seq = GVAR(shotSeq);
 private _origin = if (isNull _projectile) then {getPosASL _unit} else {getPosASL _projectile};
@@ -27,8 +26,8 @@ if (unitIsUAV _vehicle) then {
     if (!isNull _who) then {_controller = netId _who};
 };
 [1, [netId _unit, _seq, _weapon, _muzzleOut, _mode, _magazine, _ammo, _origin select 0, _origin select 1, _origin select 2, _velocity select 0, _velocity select 1, _velocity select 2, _controller]] call FUNC(eventEmit);
-[_weapon, "CfgWeapons"] call FUNC(captureClass);
-[_magazine, "CfgMagazines"] call FUNC(captureClass);
-[_ammo, "CfgAmmo"] call FUNC(captureClass);
+if !(_weapon in GVAR(captureClasses)) then {[_weapon, "CfgWeapons"] call FUNC(captureClass)};
+if !(_magazine in GVAR(captureClasses)) then {[_magazine, "CfgMagazines"] call FUNC(captureClass)};
+if !(_ammo in GVAR(captureClasses)) then {[_ammo, "CfgAmmo"] call FUNC(captureClass)};
 if (isNull _projectile) exitWith {};
 [_projectile, _seq, _ammo] call FUNC(eventProjectile);

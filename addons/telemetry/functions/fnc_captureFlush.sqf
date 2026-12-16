@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Hand buffered telemetry rows to the extension, one call per 50 rows. Each chunk carries a "#" stamp row before the rows of each stamp. A rise in the extension's cumulative dropped count triggers the segment-limit check.
+        Hand buffered telemetry chunks to the extension, one call per chunk. Each chunk already carries a "#" stamp row. A rise in the extension's cumulative dropped count triggers the segment-limit check.
     Parameter(s):
         None
     Return Value:
@@ -11,32 +11,15 @@
     Example:
         call uksf_telemetry_fnc_captureFlush
 */
-private _frames = GVAR(captureFrames);
-if (_frames isEqualTo []) exitWith {};
-GVAR(captureFrames) = [];
-private _chunks = [];
-private _chunk = [];
-private _rows = 0;
-{
-    _x params ["_stamp", "_frameRows"];
-    private _marker = ["#"] + _stamp;
-    if (_rows >= 50) then {
-        _chunks pushBack _chunk;
-        _chunk = [];
-        _rows = 0;
-    };
-    _chunk pushBack _marker;
-    {
-        if (_rows >= 50) then {
-            _chunks pushBack _chunk;
-            _chunk = [_marker];
-            _rows = 0;
-        };
-        _chunk pushBack _x;
-        _rows = _rows + 1;
-    } forEach _frameRows;
-} forEach _frames;
-_chunks pushBack _chunk;
+private _chunks = GVAR(captureChunks);
+private _current = GVAR(captureChunk);
+if (_current isNotEqualTo []) then {_chunks pushBack _current};
+GVAR(captureChunks) = [];
+GVAR(captureChunk) = [];
+GVAR(captureChunkRows) = 0;
+GVAR(captureChunkStamp) = [];
+GVAR(captureChunkBytes) = 0;
+if (_chunks isEqualTo []) exitWith {};
 isNil {
     toFixed 4;
     {

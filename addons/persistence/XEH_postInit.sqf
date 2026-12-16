@@ -3,10 +3,8 @@
 [{
     if (isServer) then {
         if (GVAR(dataSaved)) then {
-            // Load objects immediately — don't block on API comparison
             call FUNC(loadServerData);
 
-            // Run API comparison asynchronously against the snapshot
             [{
                 GVAR(apiLoadComplete)
             }, {

@@ -247,8 +247,10 @@ Object.assign(SCENARIOS, require('./scenarios-late-token'));
 Object.assign(SCENARIOS, require('./scenarios-open-stress'));
 Object.assign(SCENARIOS, require('./scenarios-handoff'));
 Object.assign(SCENARIOS, require('./scenarios-seat'));
+Object.assign(SCENARIOS, require('./scenarios-settle'));
 Object.assign(SCENARIOS, require('./scenarios-load'));
 Object.assign(SCENARIOS, require('./scenarios-staging'));
 Object.assign(SCENARIOS, require('./scenarios-rejoin'));
+Object.assign(SCENARIOS, require('./scenarios-admission'));
 
 module.exports = { SCENARIOS, fullKey };

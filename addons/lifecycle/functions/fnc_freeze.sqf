@@ -6,7 +6,8 @@
     Description:
         Freezes the members and producers once. A member is an admitted player
         whose admitted connection is still the current connection of its
-        owner. Producers come from the telemetry capture membership.
+        owner. Producers come from the telemetry capture membership. The
+        drain indexes both from here.
 
     Parameter(s):
         None
@@ -28,4 +29,5 @@ GVAR(members) = [];
     };
 } forEach _admitted;
 GVAR(producers) = call EFUNC(telemetry,captureMembers);
+["freeze"] call FUNC(drain);
 INFO_2("freeze members %1 producers %2",GVAR(members),GVAR(producers));

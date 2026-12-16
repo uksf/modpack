@@ -1,31 +1,13 @@
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::delivery::{self, SealId};
 use super::identity::Slot;
 use crate::raw::Raw;
+use super::runtime_test::{clear_place, place_launch};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-final-{name}"))
-}
-
-fn place(root: &Path) {
-    unsafe {
-        std::env::set_var("UKSF_TELEMETRY_DIR", root);
-        std::env::set_var("UKSF_TELEMETRY_SERVER", "srv");
-        std::env::set_var("UKSF_TELEMETRY_SLOT", "hc-5");
-        std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-final");
-    }
-}
-
-fn clear_place() {
-    unsafe {
-        std::env::remove_var("UKSF_TELEMETRY_DIR");
-        std::env::remove_var("UKSF_TELEMETRY_SERVER");
-        std::env::remove_var("UKSF_TELEMETRY_SLOT");
-        std::env::remove_var("UKSF_TELEMETRY_LAUNCH");
-    }
 }
 
 fn slot() -> Slot {
@@ -79,7 +61,7 @@ fn assert_only_exact_receipt_settles(status: &str, count: u64, seg_no: u32) {
 fn a_resumed_writer_reports_its_own_final_segment() {
     let _runtime = super::runtime_lock();
     let root = temp("resume");
-    place(&root);
+    place_launch(&root, "hc-5", "launch-final");
     capture_one_segment("first");
     let status = capture_one_segment("second");
     clear_place();
@@ -95,7 +77,7 @@ fn an_allocation_gap_before_the_first_seal_keeps_the_real_number() {
     let slot_dir = super::identity::slot_dir(&root, &slot());
     fs::create_dir_all(&slot_dir).unwrap();
     fs::write(slot_dir.join("wire.hwm"), "run1\t1\t4\n").unwrap();
-    place(&root);
+    place_launch(&root, "hc-5", "launch-final");
     let status = capture_one_segment("after-gap");
     clear_place();
     assert_eq!(segments(&status), 1, "{status}");
@@ -147,7 +129,7 @@ fn committed_once() -> (u16, std::thread::JoinHandle<()>) {
 fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
     let _runtime = super::runtime_lock();
     let root = temp("shape");
-    place(&root);
+    place_launch(&root, "hc-5", "launch-final");
     let status = capture_one_segment("shape");
     clear_place();
     let sha = sha(&status);
@@ -160,10 +142,14 @@ fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
     let (port, server) = committed_once();
     let mut uploader = super::uploader::Uploader::new(root.clone());
     uploader.place(&root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader.tick(std::time::Instant::now());
     server.join().unwrap();
-    assert_eq!(super::telemetry_flush(Raw("500".into())), format!("[\"committed\",\"{sha}\",\"run1\",\"1\",1]"));
+    let expected = format!("[\"committed\",\"{sha}\",\"run1\",\"1\",1]");
+    super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |_| {
+        (super::telemetry_flush(Raw("0".into())) != expected).then(|| format!("final receipt for {sha} was not observed"))
+    });
+    assert_eq!(super::telemetry_flush(Raw("500".into())), expected);
 }
 
 #[test]

@@ -8,8 +8,8 @@
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
         Samples carry the frame's UTC stamp.
-        A pose that moved at least 0.35 mm since the previous visit differs in its four-decimal compare key, so it is written without building the key; the written fields stand in for the key until a later visit needs it.
-        Entry: unit, serial, previous sample time, compare key or written fields, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, previous visit position, man flag.
+        A pose is unchanged when position, direction and velocity each stay within 0.0001 of the last written fields, animation and stance match, and aim stays within one degree. Last written fields of another shape, such as a mounted pose, count as a change. The compare value is the last written fields when unchanged, otherwise the new fields.
+        Entry: unit, serial, previous sample time, last written fields, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, unused, man flag, net id.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>
@@ -22,10 +22,9 @@
 params ["_entry", "_now", "_interval"];
 _entry params ["_unit", "_serial", "_previous", "", "", "", "_changedAt", "_identityDue", "", "_restUntil", "_stillSince"];
 if (isNull _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) isNotEqualTo _serial}) exitWith {-1};
+private _stamp = GVAR(captureFrameStamp);
 if (!local _unit) exitWith {
-    [13, [netId _unit]] call FUNC(eventEmit);
-    _unit setVariable [QGVAR(captureSerial), -1];
-    GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
+    [_unit, _stamp] call FUNC(captureUntrack);
     -1
 };
 if (_restUntil < 0 && {!alive _unit}) then {
@@ -44,11 +43,11 @@ if (_resting) then {
         _entry set [10, -1];
     };
 };
-private _stamp = GVAR(captureFrameStamp);
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
     [_entry, _stamp] call FUNC(captureFinal);
     _unit setVariable [QGVAR(captureSerial), -1];
-    GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
+    GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
+    _unit setVariable [QGVAR(capturePendingQueued), false];
     -1
 };
 private _man = _entry select 12;
@@ -56,30 +55,43 @@ private _mounted = _man && {!isNull objectParent _unit};
 if (!_resting && {_now >= _identityDue}) then {
     PROFILE_START(identity)
     _entry set [7, _now + 1];
-    [_unit] call FUNC(captureIdentity);
-    if (_mounted) then {[_unit] call FUNC(captureSeat)};
-    if (!_man) then {[_unit, _now] call FUNC(captureStatus)};
+    [_unit, _man, _stamp] call FUNC(captureIdentity);
+    if (_mounted) then {[_unit, _stamp] call FUNC(captureSeat)};
+    if (!_man) then {[_unit, _now, _stamp] call FUNC(captureStatus)};
     PROFILE_STOP(identity)
 };
 private _changed = false;
 if (_mounted) then {
     PROFILE_START(mounted)
-    _entry set [11, []];
     _changed = [_entry, _now, _stamp] call FUNC(captureMounted);
     PROFILE_STOP(mounted)
 } else {
     private _late = parseNumber (_previous >= 0 && {_now - _previous > 1.5 * _interval});
-    private _fields = [_unit, _late, _man] call PROFILED(captureFields);
+    private _fields = [_unit, _late, _man, _entry select 13] call PROFILED(captureFields);
     PROFILE_START(compare)
-    private _position = _fields select [1, 3];
-    private _last = _entry select 11;
-    private _compare = _fields;
-    if (_last isEqualTo [] || {(_position vectorDistance _last) < 0.00035}) then {
-        private _written = _entry select 3;
-        if (_written isEqualType []) then {_entry set [3, [_written, _man] call FUNC(captureCompare)]};
-        _compare = [_fields, _man] call FUNC(captureCompare);
+    private _written = _entry select 3;
+    private _poseChanged = _written isEqualType "" || {!(_written isEqualTypeArray _fields)};
+    if (!_poseChanged) then {
+        _poseChanged = ((_fields select [1, 3]) vectorDistance (_written select [1, 3])) >= 0.0001 || {((_fields select [4, 3]) vectorDistance (_written select [4, 3])) >= 0.0001};
+        if (!_poseChanged && {_man}) then {
+            _poseChanged = ((_fields select [7, 3]) vectorDistance (_written select [7, 3])) >= 0.0001 || {(_fields select 10) isNotEqualTo (_written select 10)} || {(_fields select 11) isNotEqualTo (_written select 11)};
+            if (!_poseChanged) then {
+                private _aim = _fields select [12, 3];
+                private _lastAim = _written select [12, 3];
+                private _aimMag = vectorMagnitude _aim;
+                private _lastMag = vectorMagnitude _lastAim;
+                if (_aimMag < 0.001 || {_lastMag < 0.001}) then {
+                    _poseChanged = abs (_aimMag - _lastMag) >= 0.001;
+                } else {
+                    _poseChanged = (_aim vectorDotProduct _lastAim) / (_aimMag * _lastMag) < 0.99985;
+                };
+            };
+        };
+        if (!_poseChanged && {!_man}) then {
+            _poseChanged = ((_fields select [7, 3]) vectorDistance (_written select [7, 3])) >= 0.0001 || {((_fields select [10, 3]) vectorDistance (_written select [10, 3])) >= 0.0001};
+        };
     };
-    _entry set [11, _position];
+    private _compare = if (_poseChanged) then {_fields} else {_written};
     PROFILE_STOP(compare)
     PROFILE_START(sample)
     _changed = [_entry, _fields, _now, _stamp, _compare, 0] call PROFILED(captureSample);

@@ -47,3 +47,33 @@ test('a failed template unpack removes its temporary folder', () => {
   execFileSync(process.execPath, ['-e', script, path.join(__dirname, 'arma.js'), path.join(temp, 'no-missions')], { env: { ...process.env, TEMP: temp, TMP: temp } });
   assert.deepEqual(fs.readdirSync(temp), []);
 });
+
+test('buildMission packs every mission script that the mission compiles', () => {
+  const directory = tempDir('mission-scripts-');
+  try {
+    const files = [['description.ext', Buffer.from('persistenceKey = "old";\nonLoadName = "old";\nminPlayers = 1;\nrespawnOnStart = 0;')]];
+    const zero = value => Buffer.from(value + '\0', 'latin1');
+    const integers = (...values) => {
+      const buffer = Buffer.alloc(values.length * 4);
+      values.forEach((value, index) => buffer.writeUInt32LE(value, index * 4));
+      return buffer;
+    };
+    const headers = [zero(''), integers(0x56657273, 0, 0, 0, 0), zero('')];
+    for (const [name, data] of files) headers.push(zero(name), integers(0, data.length, 0, 0, data.length));
+    const body = Buffer.concat([...headers, zero(''), integers(0, 0, 0, 0, 0), ...files.map(([, data]) => data)]);
+    fs.writeFileSync(path.join(directory, 'UKSFTemplate.VR.pbo'), Buffer.concat([body, Buffer.from([0]), crypto.createHash('sha1').update(body).digest()]));
+    const output = buildMission(directory, { name: 'test', persistenceKey: 'test', world: 'VR' });
+    const extracted = path.join(directory, 'extracted');
+    execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(directory, output), extracted]);
+    const missionDir = path.join(__dirname, '..', 'mission');
+    const compiled = new Set();
+    for (const name of fs.readdirSync(missionDir).filter(name => name.endsWith('.sqf'))) {
+      for (const match of fs.readFileSync(path.join(missionDir, name), 'utf8').matchAll(/preprocessFileLineNumbers "([^"]+)"/g)) compiled.add(match[1]);
+    }
+    assert.ok(compiled.has('capturesettle.sqf'));
+    const missing = [...compiled].filter(name => !fs.existsSync(path.join(extracted, name)));
+    assert.deepEqual(missing, []);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

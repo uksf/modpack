@@ -23,4 +23,5 @@ if ((GVAR(captureWatched) getOrDefault [_watchKey, objNull]) isEqualTo _unit) th
 } forEach (_unit getVariable [QGVAR(captureWatchHandlers), []]);
 _unit setVariable [QGVAR(captureWatchHandlers), []];
 _unit setVariable [QGVAR(captureWatched), false];
+_unit setVariable [QGVAR(capturePendingQueued), false];
 _unit setVariable [QGVAR(captureSerial), -1];
