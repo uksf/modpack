@@ -113,3 +113,42 @@ test('entry copy counts a completed unchanged pose sample', () => {
 test('entry copy counts a completed unchanged mounted sample', () => {
   assert.deepEqual(entryPath(true).afterSample.split('\n').slice(0, 2).map(text => text.trim()), ['PROFILE_STOP(mounted)', VISIT]);
 });
+
+function fieldPaths(text) {
+  const man = text.indexOf('if (_man) then {');
+  const vehicle = text.indexOf('} else {', man);
+  return { man: text.slice(0, vehicle), vehicle: text.slice(0, man) + text.slice(vehicle) };
+}
+
+function bookkeeping(text) {
+  return (text.match(/\["\w+"\] call lc_fnc_costBypass;/g) || []).length;
+}
+
+function withoutReads(text) {
+  const reads = ['getPosASL _unit', 'vectorDir _unit', 'velocity _unit', 'currentWeapon _unit', '_unit weaponDirection _weapon', 'animationState _unit', 'stance _unit', 'vectorUp _unit'];
+  const constants = ['[0, 0, 0]', '[0, 1, 0]', '""', '[0, 0, 1]', '"amovpercmstpsraswrfldnon"', '"STAND"'];
+  let out = text.replace(/\["live(\w)(\w*)"\]/g, (_all, first, rest) => `["${first.toLowerCase()}${rest}"]`);
+  for (const value of [...reads, ...constants]) out = out.replaceAll(value, 'READ');
+  return out;
+}
+
+test('every active mode pays the same read-site bookkeeping on man and vehicle paths', () => {
+  const copies = costCopies();
+  const live = copies['profiled_captureFieldsLive.sqf'] || '';
+  const constant = copies['profiled_captureFieldsConstant.sqf'];
+  assert.ok(live, 'live fields copy missing');
+  assert.deepEqual([bookkeeping(fieldPaths(live).man), bookkeeping(fieldPaths(live).vehicle)], [8, 5]);
+  assert.deepEqual([bookkeeping(fieldPaths(constant).man), bookkeeping(fieldPaths(constant).vehicle)], [8, 5]);
+  assert.equal(live.includes('["fields"]') || live.includes('["position"]'), false, 'live copy counts under the constant bypass keys');
+  const cost = fs.readFileSync(path.join(__dirname, '../mission/costcompare.sqf'), 'utf8');
+  assert.match(cost, /lc_costFieldsNormal = compile preprocessFileLineNumbers "profiled_captureFieldsLive\.sqf";/, 'normal and skip modes do not use the live bookkeeping copy');
+});
+
+test('only the constant copy removes the live pose read expressions', () => {
+  const copies = costCopies();
+  const live = copies['profiled_captureFieldsLive.sqf'] || '';
+  const constant = copies['profiled_captureFieldsConstant.sqf'];
+  assert.deepEqual(LIVE_POSE.filter(token => !live.includes(token)), []);
+  assert.deepEqual(LIVE_POSE.filter(token => constant.includes(token)), []);
+  assert.equal(withoutReads(live), withoutReads(constant));
+});
