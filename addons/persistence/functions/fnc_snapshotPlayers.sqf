@@ -5,9 +5,10 @@
 
     Description:
         Samples the frozen members. A member is sampled only from the unit of
-        its own connection while that connection is still current; a player
-        who is not a member, or a replacement connection for a member's UID,
-        is not written.
+        its own connection while that connection is still current and only
+        once that unit has entered play, the rule the disconnect path uses; a
+        player who is not a member, a member still on the respawn screen, or a
+        replacement connection for a member's UID, is not written.
 
     Parameter(s):
         0: Frozen members [[uid, owner, join id], ...] <ARRAY>
@@ -24,7 +25,7 @@ private _startedAt = diag_tickTime;
 private _count = 0;
 {
     _x params ["_uid", "_owner", "_join"];
-    private _index = allPlayers findIf {owner _x isEqualTo _owner && {getPlayerUID _x isEqualTo _uid}};
+    private _index = allPlayers findIf {owner _x isEqualTo _owner && {getPlayerUID _x isEqualTo _uid} && {_x getVariable [QGVAR(inPlay), false]}};
     if (_index >= 0 && {([_owner] call EFUNC(lifecycle,connection)) isEqualTo [_owner, _join]}) then {
         [allPlayers select _index, _uid] call FUNC(storePlayerData);
         _count = _count + 1;

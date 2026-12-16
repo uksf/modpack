@@ -66,7 +66,6 @@ addMissionEventHandler ["BuildingChanged", {
         params ["_generation", "_args"];
         if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {
             GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;
-            call FUNC(loadReady);
         };
         _args call FUNC(setObjectCargo);
         GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;
