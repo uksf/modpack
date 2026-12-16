@@ -80,6 +80,8 @@ impl Uploader {
                     continue;
                 }
             };
+            #[cfg(test)]
+            super::super::upload::drain_fixture::prepared(&job.path);
             let final_job = delivery::outstanding().is_some_and(|id| is_seal(&job, &id));
             if if final_job { self.final_flight.is_some() } else { self.flight.is_some() } {
                 continue;

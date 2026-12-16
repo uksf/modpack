@@ -12,7 +12,7 @@ mod workers;
 #[cfg(test)]
 pub use workers::nudge_retention;
 #[cfg(test)]
-use workers::{clock_with, run_with};
+use workers::{clock_pending, launch_workers};
 
 #[derive(Clone)]
 pub struct Config {
@@ -184,4 +184,4 @@ mod upload_drain_backlog_tests;
 
 #[cfg(test)]
 #[path = "drain_fixture.rs"]
-mod drain_fixture;
+pub(super) mod drain_fixture;

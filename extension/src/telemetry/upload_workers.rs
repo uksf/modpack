@@ -1,6 +1,6 @@
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
-use std::sync::{Condvar, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use super::super::clock;
@@ -18,7 +18,8 @@ pub(super) fn start_thread() {
     if STARTED.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
         return;
     }
-    if std::thread::Builder::new().name("uksf-telemetry-upload".to_string()).spawn(run).is_err() {
+    let running = Arc::new(AtomicBool::new(true));
+    if launch_workers(|| lock(&CONFIG).clone(), || lock(&CONFIG).base_url.clone(), running).is_err() {
         STARTED.store(false, Ordering::Release);
         log::error!("telemetry upload thread failed to start");
         return;
@@ -26,8 +27,25 @@ pub(super) fn start_thread() {
     if std::thread::Builder::new().name("uksf-telemetry-retain".to_string()).spawn(retain_loop).is_err() {
         log::error!("telemetry retention thread failed to start");
     }
-    if std::thread::Builder::new().name("uksf-telemetry-clock".to_string()).spawn(clock_loop).is_err() {
-        log::error!("telemetry clock thread failed to start");
+}
+
+pub(super) fn launch_workers(
+    config: impl Fn() -> Config + Send + 'static,
+    base: impl Fn() -> String + Send + 'static,
+    running: Arc<AtomicBool>,
+) -> std::io::Result<Vec<std::thread::JoinHandle<()>>> {
+    let upload_running = Arc::clone(&running);
+    let upload = std::thread::Builder::new().name("uksf-telemetry-upload".to_string())
+        .spawn(move || run_with(config, || upload_running.load(Ordering::Acquire)))?;
+    let clock_running = Arc::clone(&running);
+    match std::thread::Builder::new().name("uksf-telemetry-clock".to_string())
+        .spawn(move || clock_with(base, || clock_running.load(Ordering::Acquire))) {
+        Ok(clock) => Ok(vec![upload, clock]),
+        Err(error) => {
+            running.store(false, Ordering::Release);
+            super::super::wake::signal();
+            Err(error)
+        }
     }
 }
 
@@ -47,10 +65,6 @@ fn retain_loop() {
 pub fn nudge_retention() {
     *lock(&RETAIN_TURN) += 1;
     RETAIN_WAKE.notify_all();
-}
-
-fn run() {
-    run_with(|| lock(&CONFIG).clone(), || true);
 }
 
 pub(super) fn run_with(config: impl Fn() -> Config, running: impl Fn() -> bool) {
@@ -81,10 +95,6 @@ fn park(pace: &super::super::upload_pace::Pace) {
     }
 }
 
-fn clock_loop() {
-    clock_with(|| lock(&CONFIG).base_url.clone(), || true);
-}
-
 pub(super) fn clock_with(base: impl Fn() -> String, running: impl Fn() -> bool) {
     let mut best: Option<(i64, u32)> = None;
     let mut taken = 0;
@@ -113,11 +123,38 @@ pub(super) fn clock_with(base: impl Fn() -> String, running: impl Fn() -> bool) 
                 }
             }
         };
-        std::thread::sleep(pause);
+        let deadline = Instant::now() + pause;
+        while running() && Instant::now() < deadline {
+            let generation = super::super::wake::generation();
+            let _ = super::super::wake::wait(generation, deadline.saturating_duration_since(Instant::now()));
+        }
     }
 }
 
+#[cfg(test)]
+static CLOCK_REQUESTS: std::sync::LazyLock<Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
+
+#[cfg(test)]
+struct ClockRequest(String);
+
+#[cfg(test)]
+impl Drop for ClockRequest {
+    fn drop(&mut self) {
+        lock(&CLOCK_REQUESTS).remove(&self.0);
+    }
+}
+
+#[cfg(test)]
+pub(super) fn clock_pending(base: &str) -> bool {
+    lock(&CLOCK_REQUESTS).contains(base)
+}
+
 fn sample_clock(base: &str) -> Result<(i64, u32), String> {
+    #[cfg(test)]
+    let _request = {
+        lock(&CLOCK_REQUESTS).insert(base.to_string());
+        ClockRequest(base.to_string())
+    };
     let before = clock::utc_now_ms();
     let url = format!("{}/telemetry/time", base.trim_end_matches('/'));
     let response = ureq::get(&url).timeout(Duration::from_secs(5)).call().map_err(|error| error.to_string())?;
