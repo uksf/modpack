@@ -31,4 +31,4 @@ private _state = [_mode, _target];
 private _previous = GVAR(controlState);
 if (_state isEqualTo _previous) exitWith {};
 GVAR(controlState) = _state;
-[28, [netId player, [_target, _previous select 1] select (_mode isEqualTo 0), _mode]] call FUNC(eventEmit);
+[28, [netId player, [_target, _previous select 1] select (_mode isEqualTo 0), _mode], GVAR(captureFrameStamp)] call FUNC(eventEmit);

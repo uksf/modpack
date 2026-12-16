@@ -22,8 +22,9 @@
 params ["_entry", "_now", "_interval"];
 _entry params ["_unit", "_serial", "_previous", "", "", "", "_changedAt", "_identityDue", "", "_restUntil", "_stillSince"];
 if (isNull _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) isNotEqualTo _serial}) exitWith {-1};
+private _stamp = GVAR(captureFrameStamp);
 if (!local _unit) exitWith {
-    [13, [netId _unit]] call FUNC(eventEmit);
+    [13, [netId _unit], _stamp] call FUNC(eventEmit);
     _unit setVariable [QGVAR(captureSerial), -1];
     GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
     -1
@@ -44,7 +45,6 @@ if (_resting) then {
         _entry set [10, -1];
     };
 };
-private _stamp = GVAR(captureFrameStamp);
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
     [_entry, _stamp] call FUNC(captureFinal);
     _unit setVariable [QGVAR(captureSerial), -1];
@@ -56,9 +56,9 @@ private _mounted = _man && {!isNull objectParent _unit};
 if (!_resting && {_now >= _identityDue}) then {
     PROFILE_START(identity)
     _entry set [7, _now + 1];
-    [_unit] call FUNC(captureIdentity);
-    if (_mounted) then {[_unit] call FUNC(captureSeat)};
-    if (!_man) then {[_unit, _now] call FUNC(captureStatus)};
+    [_unit, _man, _stamp] call FUNC(captureIdentity);
+    if (_mounted) then {[_unit, _stamp] call FUNC(captureSeat)};
+    if (!_man) then {[_unit, _now, _stamp] call FUNC(captureStatus)};
     PROFILE_STOP(identity)
 };
 private _changed = false;

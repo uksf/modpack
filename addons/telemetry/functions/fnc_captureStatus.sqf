@@ -7,13 +7,13 @@
     Parameter(s):
         0: Vehicle <OBJECT>
         1: Time <NUMBER>
+        2: UTC stamp <ARRAY> (Optional)
     Return Value:
         None
     Example:
         [_vehicle, diag_tickTime] call uksf_telemetry_fnc_captureStatus
 */
-params ["_unit", "_now"];
-if (_unit isKindOf "CAManBase") exitWith {};
+params ["_unit", "_now", ["_stamp", []]];
 if (_now < (_unit getVariable [QGVAR(statusDue), 0])) exitWith {};
 _unit setVariable [QGVAR(statusDue), _now + 10];
 private _fuel = fuel _unit;
@@ -26,4 +26,4 @@ if (!_changed) then {
 };
 if (!_changed) exitWith {};
 _unit setVariable [QGVAR(status), [_fuel, _engine, _damage]];
-[33, [netId _unit, _fuel, _engine, _damage]] call FUNC(eventEmit);
+[33, [netId _unit, _fuel, _engine, _damage], _stamp] call FUNC(eventEmit);
