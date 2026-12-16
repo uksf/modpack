@@ -6,7 +6,7 @@ const arma = require('./arma');
 const childProcess = require('node:child_process');
 const { interrupt, runInterruptible } = require('./interrupt');
 
- test('interrupt unwinds the orphan scenario before shared cleanup', async () => {
+test('interrupt unwinds the orphan scenario before shared cleanup', async () => {
   const bare = { pid: 88, created: 'created', commandLine: '-uksfTelemetryLaunch=token lc_orphan_untracked' };
   const server = { pid: 99, created: 'created', commandLine: 'server' };
   let running = [bare, server];

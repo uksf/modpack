@@ -23,11 +23,19 @@ test('interrupt during identity lookup stops and awaits the spawned API child', 
     spawnApi: () => { child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: 'pipe' }); return child; },
     identityLookup: (pid, signal) => new Promise((resolve, reject) => { entered(); signal.addEventListener('abort', () => reject(signal.reason), { once: true }); }),
   });
-  const start = runInterruptible(() => api.start());
-  await lookupStarted;
-  interrupt();
-  await assert.rejects(start, /run interrupted/);
-  await api.stop();
-  assert.ok(child.exitCode !== null || child.signalCode !== null);
-  assert.equal(api.pid, 0);
+  try {
+    const start = runInterruptible(() => api.start());
+    await lookupStarted;
+    interrupt();
+    await assert.rejects(start, /run interrupted/);
+    await api.stop();
+    assert.ok(child.exitCode !== null || child.signalCode !== null);
+    assert.equal(api.pid, 0);
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill();
+      await exited;
+    }
+  }
 });
