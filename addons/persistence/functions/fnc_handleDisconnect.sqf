@@ -11,7 +11,7 @@
         does not respawn on start every admitted unit is in play. A player
         whose UID was never admitted, such as a connection refused after a
         terminal request, stores nothing. After capture closes nothing is
-        stored.
+        stored. A disconnect that stores logs its UID.
 
     Parameter(s):
         0: Unit <OBJECT>
@@ -37,4 +37,5 @@ if (_unit isKindOf "HeadlessClient_F") exitWith {};
 
 if (_uid in GVAR(admittedUids) && {[_unit] call FUNC(inPlay)} && {!(missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false])}) then {
     [_unit, _uid] call FUNC(storePlayerData);
+    INFO_1("disconnect stored %1",_uid);
 };

@@ -1,6 +1,7 @@
 const { Log } = require('./lib/logs');
 const { readRunSegments } = require('./lib/captured');
 const { afterShutdown, fullKey, order } = require('./lib/checks');
+const { refusedDisconnectStore } = require('./lib/disconnect-store');
 
 const LIFECYCLE = '\\[UKSF\\] \\((?:lifecycle|api|persistence|telemetry)\\) (?:INFO|WARNING|ERROR): ';
 const line = text => new RegExp(LIFECYCLE + text);
@@ -53,7 +54,9 @@ module.exports = {
       const drainAt = finalText.search(line('phase drain '));
       run.check('the refused connection is removed before drain', refusedAt >= 0 && leftAt > refusedAt && drainAt > leftAt, `refused ${refusedAt}, left ${leftAt}, drain ${drainAt}`);
       const disconnects = run.logs.server.lines(new RegExp(`\\[LCSTAGE\\] disconnect ${run.playerUid} `));
-      run.check('the admitted connection stores on disconnect and the refused one does not', disconnects.length === 2 && / admitted true$/.test(disconnects[0]) && / admitted false$/.test(disconnects[1]), disconnects.join(' | '));
+      run.check('the refused connection was never admitted', disconnects.length === 2 && / admitted true$/.test(disconnects[0]) && / admitted false$/.test(disconnects[1]), disconnects.join(' | '));
+      const store = refusedDisconnectStore(finalText, run.playerUid);
+      run.check('the admitted connection stores on disconnect and the refused one does not', store.ok, store.detail);
     },
   },
   'stop-before-spawn': {
