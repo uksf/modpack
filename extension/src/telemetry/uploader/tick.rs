@@ -9,6 +9,7 @@ use super::{Hold, Tick, Uploader, BACKOFF};
 
 impl Uploader {
     pub fn tick(&mut self, now: Instant) -> Tick {
+        self.land(now);
         let client = self.config.role == "client";
         if !client && (self.config.slot.is_empty() || self.config.launch.is_empty()) {
             self.pending = 0;
@@ -41,19 +42,17 @@ impl Uploader {
             self.last_error = "no base url".to_string();
             return Tick::Idle;
         }
-        self.land(now);
-        let final_seal = delivery::outstanding();
-        if let Some(id) = &final_seal {
-            jobs.retain(|job| is_seal(job, id));
-        }
-        if let Some(flight) = &self.flight {
-            jobs.retain(|job| !flight.carries(&job.path));
+        jobs.retain(|job| !self.flight.as_ref().is_some_and(|flight| flight.carries(&job.path))
+            && !self.final_flight.as_ref().is_some_and(|flight| flight.carries(&job.path)));
+        if let Some(id) = delivery::outstanding() {
+            jobs.sort_by_key(|job| !is_seal(job, &id));
         }
         let mut acted = false;
         let mut waiting: Option<Instant> = None;
         for job in jobs {
-            if delivery::outstanding() != final_seal {
-                return Tick::Progress;
+            let final_job = delivery::outstanding().is_some_and(|id| is_seal(&job, &id));
+            if if final_job { self.final_flight.is_some() } else { self.flight.is_some() } {
+                continue;
             }
             let Some(dir) = job.path.parent().map(Path::to_path_buf) else { continue };
             if let Some(until) = self.held_until(&job.path, &dir, self.at(now)) {
@@ -81,20 +80,25 @@ impl Uploader {
                     continue;
                 }
             };
+            let final_job = delivery::outstanding().is_some_and(|id| is_seal(&job, &id));
+            if if final_job { self.final_flight.is_some() } else { self.flight.is_some() } {
+                continue;
+            }
             acted = true;
             match flight::launch(base, &job, payload, token) {
-                Ok(launched) => self.flight = Some(launched),
+                Ok(launched) => {
+                    if final_job { self.final_flight = Some(launched) } else { self.flight = Some(launched) }
+                },
                 Err(error) => {
                     self.arm_file(&job.path, self.at(now), &format!("upload thread failed: {error}"));
                     continue;
                 }
             }
-            self.land(now);
-            if self.flight.is_some() {
-                return Tick::Progress;
-            }
         }
         self.publish_error();
+        if self.flight.is_some() || self.final_flight.is_some() {
+            return Tick::Progress;
+        }
         if acted {
             Tick::Progress
         } else if let Some(until) = waiting {

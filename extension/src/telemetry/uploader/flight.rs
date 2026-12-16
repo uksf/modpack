@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use super::super::delivery::{self, SealId};
@@ -33,21 +33,19 @@ pub(super) fn is_seal(job: &Job, id: &SealId) -> bool {
 
 impl Uploader {
     pub(super) fn land(&mut self, now: Instant) {
-        let Some(flight) = self.flight.take() else { return };
-        loop {
-            match flight.outcome.recv_timeout(Duration::from_millis(20)) {
+        for final_slot in [false, true] {
+            let slot = if final_slot { &mut self.final_flight } else { &mut self.flight };
+            let Some(flight) = slot.take() else { continue };
+            match flight.outcome.try_recv() {
                 Ok(outcome) => {
                     let at = self.at(now);
                     self.settle(&flight.job, flight.sha, outcome, at);
-                    return;
                 }
-                Err(RecvTimeoutError::Disconnected) => return,
-                Err(RecvTimeoutError::Timeout) => {
-                    if delivery::outstanding().is_some_and(|id| !is_seal(&flight.job, &id)) {
-                        self.flight = Some(flight);
-                        return;
-                    }
+                Err(TryRecvError::Empty) => {
+                    let slot = if final_slot { &mut self.final_flight } else { &mut self.flight };
+                    *slot = Some(flight);
                 }
+                Err(TryRecvError::Disconnected) => self.arm_file(&flight.job.path, self.at(now), "upload thread disconnected"),
             }
         }
     }

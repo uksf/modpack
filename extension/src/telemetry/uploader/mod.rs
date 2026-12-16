@@ -35,6 +35,7 @@ pub struct Uploader {
     eligible: Option<Instant>,
     clock: Box<dyn Fn() -> Instant + Send>,
     flight: Option<flight::Flight>,
+    final_flight: Option<flight::Flight>,
 }
 
 impl Uploader {
@@ -53,6 +54,7 @@ impl Uploader {
             eligible: None,
             clock: Box::new(Instant::now),
             flight: None,
+            final_flight: None,
         }
     }
 

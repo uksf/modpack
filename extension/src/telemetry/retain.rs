@@ -120,15 +120,7 @@ fn is_expired(dir: &Path, now: SystemTime) -> io::Result<bool> {
 
 fn remove(dir: &Path) -> io::Result<()> {
     super::disk::usage_changed(dir);
-    fs::remove_dir_all(dir)?;
-    if let Some(run) = dir.parent() {
-        match fs::remove_dir(run) {
-            Ok(()) => {},
-            Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty || error.kind() == io::ErrorKind::NotFound => {},
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(())
+    fs::remove_dir_all(dir)
 }
 
 pub fn retire_released(base: &Path, keep: &Path) {
