@@ -100,10 +100,9 @@ fn the_slot_lock_is_held_after_seal() {
 }
 
 #[test]
-fn a_losing_open_does_not_quarantine_the_slot() {
+fn a_contending_open_answers_busy_and_leaves_the_spool_unchanged() {
     if let Ok(dir) = std::env::var("UKSF_LOSING_RETAIN") {
         let result = super::open_ready("run1", "server");
-        std::thread::sleep(Duration::from_secs(20));
         let _ = fs::write(Path::new(&dir).join("result"), &result);
         std::process::exit(0);
     }
@@ -122,7 +121,7 @@ fn a_losing_open_does_not_quarantine_the_slot() {
         std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
     }
     let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .arg("a_losing_open_does_not_quarantine_the_slot")
+        .arg("a_contending_open_answers_busy_and_leaves_the_spool_unchanged")
         .env("UKSF_LOSING_RETAIN", &probe)
         .env("UKSF_TELEMETRY_DIR", &root)
         .env("UKSF_TELEMETRY_SERVER", "srv")
@@ -131,8 +130,8 @@ fn a_losing_open_does_not_quarantine_the_slot() {
         .output()
         .unwrap();
     let body = fs::read_to_string(probe.join("result")).unwrap_or_default();
-    assert!(body.starts_with("error:"), "loser opened the slot: {body:?} status {:?} stderr {}", output.status.code(), String::from_utf8_lossy(&output.stderr));
-    assert!(aged.exists(), "losing process quarantined {}", aged.display());
+    assert_eq!(body, "error: busy", "contending open status {:?} stderr {}", output.status.code(), String::from_utf8_lossy(&output.stderr));
+    assert_eq!(fs::read(&aged).unwrap(), b"old-segment", "the contending open changed {}", aged.display());
     drop(held);
     clear_place();
 }

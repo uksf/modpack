@@ -175,38 +175,6 @@ fn discovery_walks_runs_and_producers_under_the_client_root() {
 }
 
 #[test]
-fn a_conflict_does_not_block_the_next_file() {
-    let root = temp("two");
-    let dir = producer(&root);
-    let first = dir.join("000001.seg.gz");
-    let second = dir.join("000002.seg.gz");
-    fs::write(&first, b"conflict").unwrap();
-    fs::write(&second, b"later").unwrap();
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    let handle = std::thread::spawn(move || {
-        let mut urls = Vec::new();
-        for _ in 0..2 {
-            let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
-            let url = request.url().to_string();
-            let status = if url.ends_with("/1") { 409 } else { 200 };
-            let body = if status == 409 { r#"{"error":"different hash"}"#.to_string() } else { receipt(&url, header(&request, "X-Uksf-Sha256").unwrap_or(""), "committed") };
-            let _ = request.as_reader().read_to_end(&mut Vec::new());
-            request.respond(tiny_http::Response::from_string(body).with_status_code(status)).unwrap();
-            urls.push(url);
-        }
-        urls
-    });
-    let mut uploader = uploader(&root, port);
-    uploader.tick(Instant::now());
-    let urls = handle.join().unwrap();
-    assert!(urls.iter().any(|url| url.ends_with("/1")));
-    assert!(urls.iter().any(|url| url.ends_with("/2")));
-    assert!(first.exists());
-    assert!(!second.exists());
-}
-
-#[test]
 fn flush_is_the_current_seal_or_nothing() {
     let _runtime = super::super::runtime_lock();
     let delivery = super::super::delivery::SealId { run: "run1".into(), producer: "7".into(), seg_no: 3, sha: format::hex(&format::sha256(b"final-bytes")) };

@@ -3,35 +3,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::identity::{self, Slot};
+use super::runtime_test::{clear_place, place, token_state};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-admission-{name}"))
 }
 
-fn place(root: &Path, slot: &str) {
-    unsafe {
-        std::env::set_var("UKSF_TELEMETRY_DIR", root);
-        std::env::set_var("UKSF_TELEMETRY_SERVER", "srv");
-        std::env::set_var("UKSF_TELEMETRY_SLOT", slot);
-        std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
-    }
-}
-
-fn clear_place() {
-    unsafe {
-        std::env::remove_var("UKSF_TELEMETRY_DIR");
-        std::env::remove_var("UKSF_TELEMETRY_SERVER");
-        std::env::remove_var("UKSF_TELEMETRY_SLOT");
-        std::env::remove_var("UKSF_TELEMETRY_LAUNCH");
-    }
-}
-
 fn state() -> String {
     super::telemetry_status().trim_start_matches("[\"").split('"').next().unwrap_or("").to_string()
-}
-
-fn token_state() -> String {
-    super::telemetry_status().trim_end_matches(']').rsplit(',').next().unwrap_or("").trim_matches('"').to_string()
 }
 
 fn open(run: &str, role: &str) -> (String, Duration) {

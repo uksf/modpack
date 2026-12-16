@@ -6,6 +6,7 @@ use super::identity;
 use super::receipt_server::ReceiptServer;
 use super::uploader::Uploader;
 use crate::raw::Raw;
+use super::runtime_test::token_state;
 
 struct Admitted {
     root: crate::test_dir::TestDir,
@@ -33,10 +34,6 @@ fn open_client(name: &str) -> (Admitted, ResidentUploadsStopped) {
     assert_eq!(super::open_ready(name, "client"), "ok");
     let dir = identity::producer_dir(&root, &identity::for_role("client").unwrap(), name, "1");
     (Admitted { root, dir }, stopped)
-}
-
-fn token_state() -> String {
-    super::telemetry_status().trim_end_matches(']').rsplit(',').next().unwrap_or("").trim_matches('"').to_string()
 }
 
 fn admit(token: &str, url: &str) -> (String, String) {

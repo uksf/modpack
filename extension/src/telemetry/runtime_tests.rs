@@ -7,6 +7,7 @@ use super::identity::{self, Slot};
 use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 use super::uploader::Uploader;
+use super::runtime_test::settle;
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-runtime-{name}"))
@@ -26,19 +27,6 @@ fn rows(id: &str) -> String {
 
 fn open(root: &Path, launch: &str) -> Session {
     Session::open(root, &slot(launch), "run1", "1", "server", limits()).unwrap()
-}
-
-fn settle() {
-    if super::telemetry_status().contains("open") {
-        let _ = super::telemetry_seal();
-    }
-    for _ in 0..80 {
-        let status = super::telemetry_status();
-        if status.contains("sealed") || status.contains("error") || status.contains("idle") {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
 }
 
 #[test]

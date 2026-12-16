@@ -1,11 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use super::super::identity::Slot;
 use super::super::upload_pace::{self, Pace};
+use super::super::receipt_server::{receipt, ReceiptServer};
 use super::super::uploader::Uploader;
 use super::super::wake;
 
@@ -30,50 +29,8 @@ fn uploader(root: &Path, port: u16) -> Uploader {
     uploader
 }
 
-fn header<'a>(request: &'a tiny_http::Request, name: &'static str) -> Option<&'a str> {
-    request.headers().iter().find(|item| item.field.equiv(name)).map(|item| item.value.as_str())
-}
-
-fn receipt(url: &str, sha: &str) -> String {
-    let parts: Vec<&str> = url.split('/').filter(|part| !part.is_empty()).collect();
-    format!(
-        r#"{{"status":"committed","sha256":"{sha}","run":"{}","producer":{},"segNo":{}}}"#,
-        parts.get(2).copied().unwrap_or(""),
-        parts.get(4).copied().unwrap_or("0"),
-        parts.get(6).copied().unwrap_or("0")
-    )
-}
-
-fn serve_ok() -> (u16, std::thread::JoinHandle<()>) {
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    let handle = std::thread::spawn(move || {
-        let Ok(Some(mut request)) = server.recv_timeout(Duration::from_secs(5)) else { return };
-        let url = request.url().to_string();
-        let sha = header(&request, "X-Uksf-Sha256").unwrap_or("").to_string();
-        let _ = request.as_reader().read_to_end(&mut Vec::new());
-        let _ = request.respond(tiny_http::Response::from_string(receipt(&url, &sha)).with_status_code(200));
-    });
-    (port, handle)
-}
-
-fn serve_fail_then_ok() -> (u16, Arc<AtomicUsize>) {
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    let hits = Arc::new(AtomicUsize::new(0));
-    let count = Arc::clone(&hits);
-    std::thread::spawn(move || {
-        for _ in 0..2 {
-            let Ok(Some(mut request)) = server.recv_timeout(Duration::from_secs(5)) else { break };
-            let attempt = count.fetch_add(1, Ordering::SeqCst) + 1;
-            let url = request.url().to_string();
-            let sha = header(&request, "X-Uksf-Sha256").unwrap_or("").to_string();
-            let _ = request.as_reader().read_to_end(&mut Vec::new());
-            let (status, body) = if attempt == 1 { (500, String::new()) } else { (200, receipt(&url, &sha)) };
-            let _ = request.respond(tiny_http::Response::from_string(body).with_status_code(status));
-        }
-    });
-    (port, hits)
+fn failing_once() -> ReceiptServer {
+    ReceiptServer::start(|index, hit| if index == 0 { (500, String::new()) } else { (200, receipt(&hit.url, &hit.sha)) })
 }
 
 #[test]
@@ -83,16 +40,12 @@ fn seal_wakes_the_uploader_without_waiting_for_the_fallback() {
     let open_path = dir.join("000001.open");
     fs::write(&open_path, b"H\trun1\t7\tserver\t1\t1\t0\t0\nR\t0\trow\n").unwrap();
     let seen = wake::generation();
-    let (ready_tx, ready_rx) = mpsc::channel();
     let waiter = std::thread::spawn(move || {
-        let _ = ready_tx.send(());
         let started = Instant::now();
         let woke = wake::wait(seen, Duration::from_secs(1));
         (woke, started.elapsed())
     });
-    ready_rx.recv_timeout(Duration::from_secs(1)).expect("uploader wait did not start");
-    std::thread::sleep(Duration::from_millis(30));
-    let before = wake::generation();
+    let before = seen;
     let sealed = super::super::disk::seal_open(&open_path, &super::super::segno::Numbering::beside(&open_path)).expect("seal of 000001.open failed");
     let after = wake::generation();
     let (woke, elapsed) = waiter.join().expect("uploader wait thread failed");
@@ -100,8 +53,8 @@ fn seal_wakes_the_uploader_without_waiting_for_the_fallback() {
     assert!(woke, "seal of {} did not wake the uploader within 1s; fallback is 5s", sealed.path.display());
     assert!(elapsed < Duration::from_secs(1), "seal of {} waited {elapsed:?}; fallback is 5s", sealed.path.display());
 
-    let (port, handle) = serve_ok();
-    let mut uploader = uploader(&root, port);
+    let server = ReceiptServer::committed();
+    let mut uploader = uploader(&root, server.port);
     let now = Instant::now();
     let mut pace = Pace::new(now);
     pace.after_scan(now, false, before, None, &[]);
@@ -109,7 +62,7 @@ fn seal_wakes_the_uploader_without_waiting_for_the_fallback() {
     assert!(idle.is_none(), "scanned {} before the seal wake", sealed.path.display());
     let woken = upload_pace::service(&mut uploader, &mut pace, now + Duration::from_millis(50), after);
     assert!(woken.is_some(), "seal wake did not scan {}", sealed.path.display());
-    handle.join().expect("upload server failed");
+    assert_eq!(server.hits().iter().map(|hit| hit.url.as_str()).collect::<Vec<_>>(), ["/telemetry/runs/run1/producers/7/segments/1"]);
     assert!(!sealed.path.exists(), "seal wake did not upload {}", sealed.path.display());
     assert_eq!(uploader.acknowledged(), 1, "seal wake of {} was not a delivery", sealed.path.display());
 }
@@ -137,13 +90,13 @@ fn a_segment_present_at_startup_is_found() {
     let root = temp("startup");
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"already-there").unwrap();
-    let (port, handle) = serve_ok();
-    let mut uploader = uploader(&root, port);
+    let server = ReceiptServer::committed();
+    let mut uploader = uploader(&root, server.port);
     let now = Instant::now();
     let mut pace = Pace::new(now);
     let generation = pace.seen();
     assert!(upload_pace::service(&mut uploader, &mut pace, now, generation).is_some(), "startup scan skipped {}", path.display());
-    handle.join().expect("upload server failed");
+    assert_eq!(server.count(), 1);
     assert!(!path.exists(), "startup scan did not upload {}", path.display());
     assert_eq!(uploader.acknowledged(), 1, "startup scan of {} was not a delivery", path.display());
 }
@@ -153,21 +106,21 @@ fn a_backoff_expired_segment_is_retried() {
     let root = temp("backoff");
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"retry-me").unwrap();
-    let (port, hits) = serve_fail_then_ok();
-    let mut uploader = uploader(&root, port);
+    let server = failing_once();
+    let mut uploader = uploader(&root, server.port);
     let now = Instant::now();
     let mut pace = Pace::new(now);
     let generation = pace.seen();
     assert!(upload_pace::service(&mut uploader, &mut pace, now, generation).is_some(), "first scan skipped {}", path.display());
-    assert_eq!(hits.load(Ordering::SeqCst), 1, "first attempt did not reach {}", path.display());
+    assert_eq!(server.count(), 1, "first attempt did not reach {}", path.display());
     assert!(path.exists(), "failed upload deleted {}", path.display());
     let continued = now + Duration::from_millis(20);
     assert!(upload_pace::service(&mut uploader, &mut pace, continued, generation).is_some(), "progress continuation skipped {}", path.display());
-    assert_eq!(hits.load(Ordering::SeqCst), 1, "retried {} before the 2s backoff", path.display());
+    assert_eq!(server.count(), 1, "retried {} before the 2s backoff", path.display());
     let before = now + Duration::from_secs(2) - Duration::from_millis(1);
     assert!(upload_pace::service(&mut uploader, &mut pace, before, generation).is_none(), "scanned {} before backoff expired", path.display());
     assert!(upload_pace::service(&mut uploader, &mut pace, now + Duration::from_secs(2), generation).is_some(), "backoff expiry did not scan {}", path.display());
-    assert_eq!(hits.load(Ordering::SeqCst), 2, "backoff expiry did not retry {}", path.display());
+    assert_eq!(server.count(), 2, "backoff expiry did not retry {}", path.display());
     assert!(!path.exists(), "backoff retry did not upload {}", path.display());
     assert_eq!(uploader.acknowledged(), 1, "backoff retry of {} was not a delivery", path.display());
 }

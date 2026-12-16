@@ -7,6 +7,7 @@ use super::identity::{self, Slot};
 use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 use super::uploader::Uploader;
+use super::runtime_test::{clear_place, field, place, settle};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-limit-{name}"))
@@ -22,41 +23,6 @@ fn limits() -> Limits {
 
 fn rows(id: &str) -> String {
     format!(r#"[[0,"{id}",15360.123,15860.5,1.25,0.1,0.2,0.3,4.5,0,0,"amov","STAND","",1]]"#)
-}
-
-fn settle() {
-    for _ in 0..160 {
-        let status = super::telemetry_status();
-        if status.contains("sealed") || status.contains("error") || status.contains("idle") {
-            return;
-        }
-        if status.contains("open") {
-            let _ = super::telemetry_seal();
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-}
-
-fn place(root: &Path, name: &str) {
-    unsafe {
-        std::env::set_var("UKSF_TELEMETRY_DIR", root);
-        std::env::set_var("UKSF_TELEMETRY_SERVER", "srv");
-        std::env::set_var("UKSF_TELEMETRY_SLOT", name);
-        std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
-    }
-}
-
-fn clear_place() {
-    unsafe {
-        std::env::remove_var("UKSF_TELEMETRY_DIR");
-        std::env::remove_var("UKSF_TELEMETRY_SERVER");
-        std::env::remove_var("UKSF_TELEMETRY_SLOT");
-        std::env::remove_var("UKSF_TELEMETRY_LAUNCH");
-    }
-}
-
-fn field(status: &str, index: usize) -> String {
-    status.trim_start_matches('[').trim_end_matches(']').split(',').nth(index).unwrap_or("").trim_matches('"').to_string()
 }
 
 #[test]

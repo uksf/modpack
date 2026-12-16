@@ -128,24 +128,15 @@ fn a_size_walk_of_a_file_is_an_inventory_error() {
 #[test]
 fn a_removed_file_during_a_size_walk_counts_as_removed() {
     let dir = temp("walk");
-    for index in 0..300 {
-        fs::write(dir.join(format!("f{index:04}")), vec![1_u8; 64]).unwrap();
-    }
-    let walking = dir.clone();
-    let handle = std::thread::spawn(move || {
-        let mut results = Vec::new();
-        for _ in 0..30 {
-            results.push(disk::tree_bytes(&walking));
-        }
-        results
-    });
-    for index in 0..300 {
-        let _ = fs::write(dir.join(format!("f{index:04}")), b"");
-        let _ = fs::remove_file(dir.join(format!("f{index:04}")));
-    }
-    for result in handle.join().unwrap() {
-        assert!(result.is_ok(), "{result:?}");
-    }
+    let nested = dir.join("run1").join("7");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(dir.join("kept-top"), vec![1_u8; 64]).unwrap();
+    fs::write(nested.join("kept-nested"), vec![1_u8; 32]).unwrap();
+    let removed = nested.join("removed");
+    fs::write(&removed, vec![1_u8; 100]).unwrap();
+    super::layout::faults::vanish_file_on_listing_its_folder(&removed);
+    assert_eq!(disk::tree_bytes(&dir).unwrap(), 96);
+    assert!(!removed.exists(), "the walk never listed {}", nested.display());
 }
 
 #[test]

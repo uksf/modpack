@@ -8,6 +8,7 @@ use super::identity::{self, Slot};
 use super::owner;
 use super::queue;
 use super::segno::Numbering;
+use super::receipt_server::{receipt, ReceiptServer};
 use super::uploader::Uploader;
 
 const FIRST: &[u8] = b"H\trun1\t7\tserver\t2\t10\t0\t0\nR\t0\tfirst\n";
@@ -44,29 +45,17 @@ fn recover(root: &Path) {
     disk::seal_leftovers(&identity::producer_dir(root, &slot(), "run1", "7"), &numbering(root)).unwrap();
 }
 
-fn receipt(url: &str, sha: &str) -> String {
-    let parts: Vec<&str> = url.split('/').filter(|part| !part.is_empty()).collect();
-    format!(r#"{{"status":"committed","sha256":"{sha}","run":"{}","producer":{},"segNo":{}}}"#, parts[2], parts[4], parts[6])
-}
-
-fn serve_once(during: impl FnOnce() + Send + 'static) -> (u16, std::thread::JoinHandle<usize>) {
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    let handle = std::thread::spawn(move || {
-        let mut request = server.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
-        let _ = request.as_reader().read_to_end(&mut Vec::new());
-        let sha = request.headers().iter().find(|item| item.field.equiv("X-Uksf-Sha256")).map(|item| item.value.as_str().to_string()).unwrap();
-        let body = receipt(request.url(), &sha);
-        during();
-        request.respond(tiny_http::Response::from_string(body)).unwrap();
-        let mut more = 0;
-        while let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(300)) {
-            more += 1;
-            let _ = request.respond(tiny_http::Response::from_string("").with_status_code(500));
+fn serve_once(during: impl FnOnce() + Send + 'static) -> ReceiptServer {
+    let mut during = Some(during);
+    ReceiptServer::start(move |index, hit| {
+        if index > 0 {
+            return (500, String::new());
         }
-        more
-    });
-    (port, handle)
+        if let Some(action) = during.take() {
+            action();
+        }
+        (200, receipt(&hit.url, &hit.sha))
+    })
 }
 
 fn uploader(root: &Path, port: u16) -> Uploader {
@@ -110,17 +99,17 @@ fn an_upload_paused_across_a_recovery_collision_deletes_only_its_own_bytes() {
     let root = temp("paused");
     let (path, bytes) = published(&root);
     let collide = root.clone();
-    let (port, handle) = serve_once(move || {
+    let server = serve_once(move || {
         owner::stop_uploads();
         fs::write(identity::producer_dir(&collide, &slot(), "run1", "7").join("000002.open"), OTHER).unwrap();
         recover(&collide);
     });
-    let mut uploader = uploader(&root, port);
+    let mut uploader = uploader(&root, server.port);
     uploader.tick(Instant::now());
     assert_eq!(fs::read(&path).unwrap(), bytes, "the upload deleted while recovery owned the slot");
     owner::resume_uploads();
     uploader.tick(Instant::now());
-    let retried = handle.join().unwrap();
+    let retried = server.count() - 1;
     assert!(!path.exists(), "the acknowledged bytes were not cleaned up");
     assert!(path.with_file_name("000003.seg.gz").exists(), "the colliding source was lost");
     assert_eq!(uploader.acknowledged(), 1);
@@ -132,12 +121,12 @@ fn an_upload_keeps_a_file_whose_bytes_changed_after_it_was_read() {
     let root = temp("changed");
     let (path, _) = published(&root);
     let swap = path.clone();
-    let (port, handle) = serve_once(move || fs::write(&swap, b"replacement").unwrap());
+    let server = serve_once(move || fs::write(&swap, b"replacement").unwrap());
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
+    uploader.configure("server", &server.base());
     uploader.tick(Instant::now());
-    handle.join().unwrap();
+    assert_eq!(server.count(), 1);
     assert_eq!(fs::read(&path).unwrap(), b"replacement");
 }
 
@@ -158,9 +147,14 @@ fn a_live_seal_names_the_segment_only_after_the_barrier() {
         })
     });
     held_rx.recv().unwrap();
+    let (reached_tx, reached) = mpsc::channel();
+    owner::report_publication_wait("barrier-sealer", reached_tx);
     let sealing_root = root.clone();
-    let sealing = std::thread::spawn(move || disk::seal_open(&identity::producer_dir(&sealing_root, &slot(), "run1", "7").join("000002.open"), &numbering(&sealing_root)).map(|sealed| sealed.path));
-    std::thread::sleep(Duration::from_millis(200));
+    let sealing = std::thread::Builder::new()
+        .name("barrier-sealer".to_string())
+        .spawn(move || disk::seal_open(&identity::producer_dir(&sealing_root, &slot(), "run1", "7").join("000002.open"), &numbering(&sealing_root)).map(|sealed| sealed.path))
+        .unwrap();
+    reached.recv_timeout(Duration::from_secs(5)).expect("the sealer never reached the publication barrier");
     assert!(eligible(&root).is_empty(), "the final name appeared before the barrier");
     assert!(open.exists());
     release_tx.send(()).unwrap();

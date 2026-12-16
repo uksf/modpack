@@ -73,8 +73,12 @@ fn flush_of(root: &Path, place: &Slot, role: &str, base: &str, run: &str, produc
     uploader.place(root, place);
     uploader.configure(role, base);
     uploader.tick(Instant::now());
-    let receipt = super::delivery::receipt_for(runtime);
-    (receipt.clone(), receipt)
+    let delivery = super::delivery::receipt_for(runtime);
+    let (tx, _writer) = crossbeam_channel::bounded(1);
+    super::runtime_test::install(runtime, "sealed", tx);
+    let flushed = super::telemetry_flush(crate::raw::Raw("5000".into()));
+    super::runtime_test::uninstall();
+    (delivery, flushed)
 }
 
 fn header(request: &tiny_http::Request, name: &'static str) -> Option<String> {
@@ -161,11 +165,9 @@ fn success(api: &Api, role: &str, slot_name: &str, run: &str, base: &str, status
 }
 
 #[test]
+#[ignore = "needs the receipt test API: set UKSF_RECEIPT_API_HOST_DLL and run with --ignored"]
 fn native_flush_uses_the_test_api_receipt() {
-    let Some(host_dll) = std::env::var_os("UKSF_RECEIPT_API_HOST_DLL").filter(|path| !path.is_empty()) else {
-        eprintln!("SKIP native_flush_uses_the_test_api_receipt: UKSF_RECEIPT_API_HOST_DLL is not set");
-        return;
-    };
+    let host_dll = std::env::var_os("UKSF_RECEIPT_API_HOST_DLL").filter(|path| !path.is_empty()).expect("UKSF_RECEIPT_API_HOST_DLL names the receipt test API host DLL");
     let api = start_api(&host_dll);
     let mode = Arc::new(Mutex::new(String::new()));
     let (port, stop) = proxy(&api.url, Arc::clone(&mode));

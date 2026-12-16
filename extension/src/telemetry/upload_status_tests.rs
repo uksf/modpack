@@ -4,10 +4,7 @@ use std::time::Duration;
 use super::super::identity::Slot;
 use super::super::receipt_server::ReceiptServer;
 use super::super::uploader::Uploader;
-
-fn field(status: &str, index: usize) -> String {
-    status.trim_start_matches('[').trim_end_matches(']').split(',').nth(index).unwrap_or("").trim_matches('"').to_string()
-}
+use super::super::runtime_test::field;
 
 fn client_slot(launch: &str) -> Slot {
     Slot { server: "srv".into(), slot: "client".into(), launch: launch.into() }

@@ -1,4 +1,5 @@
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use super::{telemetry_open, telemetry_seal, telemetry_status};
 
@@ -30,7 +31,7 @@ pub(crate) fn runtime_lock() -> RuntimeGuard {
     guard
 }
 
-fn settle() {
+pub(crate) fn settle() {
     for _ in 0..160 {
         let status = telemetry_status();
         if status.contains("sealed") || status.contains("error") || status.contains("idle") {
@@ -48,4 +49,44 @@ impl Drop for RuntimeGuard {
         let _held = &self.0;
         settle();
     }
+}
+
+pub(crate) fn place(root: &Path, slot: &str) {
+    place_launch(root, slot, "launch-a");
+}
+
+pub(crate) fn place_launch(root: &Path, slot: &str, launch: &str) {
+    unsafe {
+        std::env::set_var("UKSF_TELEMETRY_DIR", root);
+        std::env::set_var("UKSF_TELEMETRY_SERVER", "srv");
+        std::env::set_var("UKSF_TELEMETRY_SLOT", slot);
+        std::env::set_var("UKSF_TELEMETRY_LAUNCH", launch);
+    }
+}
+
+pub(crate) fn clear_place() {
+    unsafe {
+        std::env::remove_var("UKSF_TELEMETRY_DIR");
+        std::env::remove_var("UKSF_TELEMETRY_SERVER");
+        std::env::remove_var("UKSF_TELEMETRY_SLOT");
+        std::env::remove_var("UKSF_TELEMETRY_LAUNCH");
+    }
+}
+
+pub(crate) fn field(status: &str, index: usize) -> String {
+    status.trim_start_matches('[').trim_end_matches(']').split(',').nth(index).unwrap_or("").trim_matches('"').to_string()
+}
+
+pub(crate) fn token_state() -> String {
+    telemetry_status().trim_end_matches(']').rsplit(',').next().unwrap_or("").trim_matches('"').to_string()
+}
+
+pub(crate) fn install(id: u64, state: &str, tx: crossbeam_channel::Sender<super::Msg>) {
+    let shared = Arc::new(super::Shared::new());
+    shared.set_state(state);
+    *super::RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(super::Runtime { id, tx, shared, dir: PathBuf::new() });
+}
+
+pub(crate) fn uninstall() {
+    *super::RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
 }
