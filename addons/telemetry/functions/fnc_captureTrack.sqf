@@ -23,7 +23,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     private _watchKey = GVAR(captureWatchNext);
     _unit setVariable [QGVAR(captureWatchKey), _watchKey];
     GVAR(captureWatched) set [_watchKey, _unit];
-    GVAR(capturePending) set [_watchKey, _unit];
+    [_unit] call FUNC(capturePend);
     private _handlers = [
         ["Local", _unit addEventHandler ["Local", {
             params ["_unit", "_isLocal"];
@@ -32,7 +32,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
             } else {
                 [13, [netId _unit]] call FUNC(eventEmit);
                 _unit setVariable [QGVAR(captureSerial), -1];
-                GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
+                [_unit] call FUNC(capturePend);
             };
         }]],
         ["Deleted", _unit addEventHandler ["Deleted", {

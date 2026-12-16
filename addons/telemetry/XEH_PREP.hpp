@@ -10,6 +10,7 @@ PREP(captureRing);
 PREP(captureEntry);
 PREP(captureStamp);
 PREP(captureAdopt);
+PREP(capturePend);
 PREP(captureSample);
 PREP(captureFlush);
 PREP(eventEmit);

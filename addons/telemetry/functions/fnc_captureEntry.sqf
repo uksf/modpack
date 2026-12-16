@@ -26,7 +26,7 @@ private _stamp = GVAR(captureFrameStamp);
 if (!local _unit) exitWith {
     [13, [netId _unit], _stamp] call FUNC(eventEmit);
     _unit setVariable [QGVAR(captureSerial), -1];
-    GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
+    [_unit] call FUNC(capturePend);
     -1
 };
 if (_restUntil < 0 && {!alive _unit}) then {
@@ -48,7 +48,8 @@ if (_resting) then {
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
     [_entry, _stamp] call FUNC(captureFinal);
     _unit setVariable [QGVAR(captureSerial), -1];
-    GVAR(capturePending) set [_unit getVariable [QGVAR(captureWatchKey), -1], _unit];
+    GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
+    _unit setVariable [QGVAR(capturePendingQueued), false];
     -1
 };
 private _man = _entry select 12;

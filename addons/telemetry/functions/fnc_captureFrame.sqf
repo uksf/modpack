@@ -15,9 +15,6 @@
 */
 PROFILE_START(frame)
 private _now = diag_tickTime;
-PROFILE_START(adopt)
-[_now] call FUNC(captureAdopt);
-PROFILE_STOP(adopt)
 PROFILE_START(stamp)
 GVAR(captureFrameStamp) = call FUNC(captureStamp);
 PROFILE_STOP(stamp)
@@ -25,7 +22,9 @@ private _rings = GVAR(captureRings);
 private _deltaTime = diag_deltaTime;
 {
     PROFILE_START(ring)
-    [_rings, _forEachIndex, _now, _deltaTime, PROFILED(captureEntry)] call PROFILED(captureRing);
+    private _sample = PROFILED(captureEntry);
+    if (_forEachIndex isEqualTo 4) then {_sample = FUNC(captureAdopt)};
+    [_rings, _forEachIndex, _now, _deltaTime, _sample] call PROFILED(captureRing);
     PROFILE_STOP(ring)
 } forEach _rings;
 private _projectiles = GVAR(captureProjectiles);
