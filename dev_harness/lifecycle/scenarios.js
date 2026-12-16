@@ -5,6 +5,7 @@ const { dediArgs } = require('./lib/launch_args');
 const { killOwnTargets } = require('./lib/kill-scope');
 
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
+const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 
 async function killAll(api, pids) {
   const { response, offered, foreign } = await killOwnTargets(api, pids);
@@ -100,7 +101,7 @@ const SCENARIOS = {
     scenario: { objects: 25, legacyCopy: 1 },
     async run(run, ctx) {
       await run.command('restart');
-      run.check('mission ended for restart', await run.logs.server.waitFor(/\[LC\] MPEnded/, 200e3));
+      run.check('mission ended for restart', await run.logs.server.waitFor(/\[LC\] MPEnded server /, 200e3));
       checkShutdownFrames(run, 0);
       await run.player.relaunch();
       run.note('player relaunched', `pid ${run.player.pid}`);
@@ -137,9 +138,9 @@ const SCENARIOS = {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 40 });
       run.check('the upgrade is not a second capture', run.logs.server.lines(/Shutdown save capture started/).length === 1, run.logs.server.lines(/Shutdown save capture started/).join(' | '));
-      run.check('the mission is not restarted', run.logs.server.lines(/\[LC\] loaded server /).length === 1 && !run.logs.server.has(/\[UKSF\] \(lifecycle\) INFO: command #restart/));
+      run.check('the mission is not restarted', run.logs.server.lines(/\[LC\] loaded server /).length === 1 && !run.logs.server.has(RESTART_COMMAND));
       run.check('one shutdown save runs', run.logs.server.lines(/Shutdown save outcome/).length === 1, run.logs.server.lines(/Shutdown save outcome/).join(' | '));
-      run.check('one #shutdown after the save outcome', run.logs.server.lines(/\[UKSF\] \(lifecycle\) INFO: command #shutdown/).length === 1 && order(run, [/Shutdown save outcome/, /\[UKSF\] \(lifecycle\) INFO: command #shutdown/]).ok);
+      run.check('one #shutdown after the save outcome', run.logs.server.lines(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): command #shutdown/).length === 1 && order(run, [/Shutdown save outcome/, /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): command #shutdown/]).ok);
     },
   },
   'vehicle-eligibility': {

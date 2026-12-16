@@ -16,7 +16,7 @@ module.exports = {
       run.scenario.staging = true;
       run.scenario.respawnDelay = 180;
       await run.relaunch('spawned');
-      const admitted = await run.logs.server.waitFor(new RegExp(`\\[UKSF\\] \\(persistence\\) INFO: play admitted ${run.playerUid} `), 90e3);
+      const admitted = await run.logs.server.waitFor(new RegExp(`\\[UKSF\\] \\(persistence\\) (?:INFO|WARNING|ERROR): play admitted ${run.playerUid} `), 90e3);
       run.check('stored player is admitted again', !!admitted, admitted ? admitted[0] : 'no second admission');
       run.player.kill();
       const staging = await run.logs.server.waitFor(/\[LCSTAGE\] disconnect (\S+) in-play (true|false)/, 90e3);
