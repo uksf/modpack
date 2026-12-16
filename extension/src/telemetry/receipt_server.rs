@@ -42,6 +42,10 @@ impl ReceiptServer {
         let handle = std::thread::spawn(move || {
             while !stopping.load(Ordering::Acquire) {
                 let Ok(Some(mut request)) = server.recv_timeout(Duration::from_millis(20)) else { continue };
+                if !request.url().starts_with("/telemetry/") {
+                    let _ = request.respond(tiny_http::Response::empty(404));
+                    continue;
+                }
                 let mut body = Vec::new();
                 let _ = request.as_reader().read_to_end(&mut body);
                 let hit = Hit { url: request.url().to_string(), auth: header(&request, "Authorization"), sha: header(&request, "X-Uksf-Sha256"), body };

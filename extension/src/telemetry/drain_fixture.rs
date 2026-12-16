@@ -61,6 +61,10 @@ impl Api {
                     let mut body = Vec::new();
                     let _ = request.as_reader().read_to_end(&mut body);
                     let line = format!("{} {}", request.method(), request.url());
+                    if !request.url().starts_with("/telemetry/") {
+                        let _ = request.respond(tiny_http::Response::empty(404));
+                        return;
+                    }
                     let index = {
                         let mut seen = hits.lock().unwrap();
                         seen.push(line.clone());
