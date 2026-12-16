@@ -29,12 +29,12 @@ async function sampleLoad(stop, samples) {
   }
 }
 
-async function waitCompared(logs, timeoutMs, sample, now = Date.now) {
+async function waitCompared(logs, timeoutMs, sample, now = Date.now, wait = sleep) {
   const stop = { done: false };
   const sampling = sample(stop);
   let failed = null;
   try {
-    await waitOwnerEnd(logs, timeoutMs, now);
+    await waitOwnerEnd(logs, timeoutMs, now, wait);
   } catch (error) {
     failed = error;
   } finally {

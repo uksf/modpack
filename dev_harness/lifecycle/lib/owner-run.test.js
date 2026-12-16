@@ -2,68 +2,47 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fpsDrop, fpsWithinLimit, waitOwnerEnd } = require('./owner-run');
 
-function allowanceLog(name, consume, clock) {
-  return {
-    name,
-    async waitFor(_pattern, timeoutMs) {
-      const used = Math.min(consume, timeoutMs);
-      clock.t += used;
-      return used >= consume ? [name] : null;
-    },
-  };
-}
-
 function readyLog(name, at, clock) {
-  return {
-    name,
-    async waitFor(_pattern, timeoutMs) {
-      const wait = Math.max(0, at - clock.t);
-      if (wait > timeoutMs) {
-        clock.t += timeoutMs;
-        return null;
-      }
-      clock.t += wait;
-      return [name];
-    },
-  };
+  return { name, has: () => clock.t >= at };
 }
 
-function missingLog(name, clock) {
-  return {
-    name,
-    async waitFor(_pattern, timeoutMs) {
-      clock.t += timeoutMs;
-      return null;
-    },
-  };
+function missingLog(name) {
+  return { name, has: () => false };
 }
 
-test('smoke logs that finish inside a private allowance miss the shared deadline', async () => {
+function fakeClock() {
   const clock = { t: 0 };
-  const logs = [allowanceLog('server', 40, clock), allowanceLog('hc-Jarvis', 40, clock), allowanceLog('client', 40, clock)];
-  await assert.rejects(waitOwnerEnd(logs, 50, () => clock.t), /hc-Jarvis did not finish the capture windows/);
-  assert.ok(clock.t <= 50, `smoke wait consumed ${clock.t}`);
+  clock.now = () => clock.t;
+  clock.pause = async ms => { clock.t += ms; };
+  return clock;
+}
+
+test('smoke logs that finish after the shared deadline are all named', async () => {
+  const clock = fakeClock();
+  const logs = [readyLog('server', 40, clock), readyLog('hc-Jarvis', 60, clock), readyLog('client', 60, clock)];
+  await assert.rejects(waitOwnerEnd(logs, 50, clock.now, clock.pause), /^Error: hc-Jarvis, client did not finish the capture windows$/);
+  assert.equal(clock.t, 50);
 });
 
-test('full logs that finish inside a private allowance miss the shared deadline', async () => {
-  const clock = { t: 0 };
-  const logs = [allowanceLog('server', 40, clock), allowanceLog('hc-Jarvis', 40, clock), allowanceLog('hc-Ultron', 40, clock), allowanceLog('client', 40, clock)];
-  await assert.rejects(waitOwnerEnd(logs, 50, () => clock.t), /hc-Jarvis did not finish the capture windows/);
-  assert.ok(clock.t <= 50, `full wait consumed ${clock.t}`);
+test('full logs that finish after the shared deadline are all named', async () => {
+  const clock = fakeClock();
+  const logs = [readyLog('server', 40, clock), readyLog('hc-Jarvis', 60, clock), readyLog('hc-Ultron', 60, clock), readyLog('client', 60, clock)];
+  await assert.rejects(waitOwnerEnd(logs, 50, clock.now, clock.pause), /^Error: hc-Jarvis, hc-Ultron, client did not finish the capture windows$/);
+  assert.equal(clock.t, 50);
 });
 
 test('smoke missing last log exits on one deadline and names that log', async () => {
-  const clock = { t: 0 };
-  const logs = [readyLog('server', 20, clock), readyLog('hc-Jarvis', 40, clock), missingLog('client', clock)];
-  await assert.rejects(waitOwnerEnd(logs, 80, () => clock.t), /client did not finish the capture windows/);
-  assert.ok(clock.t <= 80, `smoke cleanup consumed ${clock.t}`);
+  const clock = fakeClock();
+  const logs = [readyLog('server', 20, clock), readyLog('hc-Jarvis', 40, clock), missingLog('client')];
+  await assert.rejects(waitOwnerEnd(logs, 80, clock.now, clock.pause), /^Error: client did not finish the capture windows$/);
+  assert.equal(clock.t, 80);
 });
 
 test('full missing last log exits on one deadline and names that log', async () => {
-  const clock = { t: 0 };
-  const logs = [readyLog('server', 10, clock), readyLog('hc-Jarvis', 20, clock), readyLog('hc-Ultron', 30, clock), missingLog('client', clock)];
-  await assert.rejects(waitOwnerEnd(logs, 80, () => clock.t), /client did not finish the capture windows/);
-  assert.ok(clock.t <= 80, `full cleanup consumed ${clock.t}`);
+  const clock = fakeClock();
+  const logs = [readyLog('server', 10, clock), readyLog('hc-Jarvis', 20, clock), readyLog('hc-Ultron', 30, clock), missingLog('client')];
+  await assert.rejects(waitOwnerEnd(logs, 80, clock.now, clock.pause), /^Error: client did not finish the capture windows$/);
+  assert.equal(clock.t, 80);
 });
 
 test('capture FPS limit accepts at most ten percent and rejects missing measurements', () => {
