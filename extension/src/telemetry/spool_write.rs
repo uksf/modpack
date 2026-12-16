@@ -43,7 +43,7 @@ pub(super) fn write_body(file: &mut std::fs::File, body: &[u8], fault: Fault) ->
     }
 }
 
-pub(super) fn keep_complete_prefix(file: &mut std::fs::File, boundary: u64, buf: &mut Vec<u8>, pending: &mut u64, rows: &mut u64, segment_rows: &mut u64) {
+pub(super) fn keep_complete_prefix(file: &mut std::fs::File, boundary: u64, buf: &mut Vec<u8>, pending: &mut u64, rows: &mut u64) {
     let end = file.stream_position().unwrap_or(boundary);
     let wrote = usize::try_from(end.saturating_sub(boundary)).unwrap_or(0);
     if wrote == 0 {
@@ -67,7 +67,6 @@ pub(super) fn keep_complete_prefix(file: &mut std::fs::File, boundary: u64, buf:
     let kept_rows = buf[..keep].split(|byte| *byte == b'\n').filter(|line| line.first() == Some(&b'R')).count() as u64;
     let kept_rows = kept_rows.min(*pending);
     *rows += kept_rows;
-    *segment_rows += kept_rows;
     *pending -= kept_rows;
     let stamp = buf[..keep].split_inclusive(|byte| *byte == b'\n').rev().find(|line| line.first() == Some(&b'S')).map(<[u8]>::to_vec);
     buf.drain(..keep);

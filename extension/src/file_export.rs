@@ -123,7 +123,6 @@ mod tests {
 
     #[test]
     fn write_without_open_errors() {
-        // Ensure no writer is open from a prior test
         let _ = close();
         assert_eq!(write("hello".to_string()), "error: not open");
     }

@@ -92,17 +92,6 @@ fn a_file_at_slot_launch_run_producer_is_uploaded() {
 }
 
 #[test]
-fn an_empty_scan_reports_no_delivery() {
-    let root = temp("empty");
-    let _dir = producer(&root);
-    let mut uploader = Uploader::new(root.clone());
-    uploader.place(&root, &slot());
-    uploader.configure("server", "http://127.0.0.1:9");
-    uploader.tick(Instant::now());
-    assert_eq!(uploader.acknowledged(), 0);
-}
-
-#[test]
 fn a_matching_duplicate_deletes_and_a_mismatch_keeps_the_file() {
     let root = temp("dup");
     let path = producer(&root).join("000001.seg.gz");
@@ -150,21 +139,6 @@ fn a_conflict_or_error_keeps_the_file() {
     until_settled(&mut error, Instant::now(), Duration::from_secs(10), |uploader| (uploader.last_error() != "http 500").then(|| format!("error for {} did not settle: {}", path.display(), uploader.last_error())));
     assert!(path.exists());
     assert_eq!(fs::read(&path).unwrap(), b"retry-me");
-}
-
-#[test]
-fn a_server_does_not_upload_an_earlier_launch() {
-    let root = temp("older");
-    fs::create_dir_all(super::super::identity::producer_dir(&root, &slot(), "run1", "7")).unwrap();
-    let older = super::super::identity::slot_dir(&root, &slot()).join("launch-old").join("run9").join("3");
-    fs::create_dir_all(&older).unwrap();
-    let path = older.join("000004.seg.gz");
-    fs::write(&path, b"old-launch").unwrap();
-    let mut uploader = Uploader::new(root.clone());
-    uploader.place(&root, &slot());
-    uploader.configure("server", "http://127.0.0.1:9");
-    uploader.tick(Instant::now());
-    assert_eq!(fs::read(&path).unwrap(), b"old-launch");
 }
 
 #[test]

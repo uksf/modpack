@@ -31,7 +31,6 @@ pub struct Session {
     pub(in crate::telemetry::spool) last_sync: Instant,
     pub(in crate::telemetry::spool) buf: Vec<u8>,
     pub(in crate::telemetry::spool) pending_rows: u64,
-    pub(in crate::telemetry::spool) segment_rows: u64,
     pub(in crate::telemetry::spool) rows: u64,
     pub(in crate::telemetry::spool) bytes: u64,
     pub(in crate::telemetry::spool) segments: u64,
@@ -85,7 +84,6 @@ impl Session {
             last_sync: now,
             buf: Vec::new(),
             pending_rows: 0,
-            segment_rows: 0,
             rows: 0,
             bytes: 0,
             segments: 0,
@@ -131,7 +129,7 @@ impl Session {
             None => disk::usage_current(&self.cap_dir, 0).unwrap_or_else(|generation| generation),
         };
         let used = if self.role == "client" {
-            super::layout::producers(&self.cap_dir).map_err(disk::as_inventory)?.iter().fold(0_u64, |total, dir| total.saturating_add(disk::tree_bytes(dir).inspect_err(|error| super::layout::skipped(dir, error)).unwrap_or(0)))
+            super::layout::producers(&self.cap_dir).map_err(|error| disk::as_inventory(&self.cap_dir, error))?.iter().fold(0_u64, |total, dir| total.saturating_add(disk::tree_bytes(dir).inspect_err(|error| super::layout::skipped(dir, error)).unwrap_or(0)))
         } else {
             disk::tree_bytes(&self.cap_dir)?
         };
