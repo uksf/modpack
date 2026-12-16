@@ -41,8 +41,6 @@ if (hasInterface) then {
             };
             _mode > 0 || {diag_tickTime > _until}
         };
-        private _connected = getConnectedUAV player;
-        diag_log format ["[CAPTURESPEC] uavLink %1 %2 crew=%3 connected=%4 terminal=%5 sideUav=%6 sidePlayer=%7", _linked, _mode, count crew _uav, !isNull _connected, assignedItems player find "B_UavTerminal", side _uav, side player];
         ["cap_spec_control", [netId player, netId _uav, _mode]] call CBA_fnc_serverEvent;
         sleep 3;
         player action ["BackFromUAV", _uav];
@@ -50,8 +48,7 @@ if (hasInterface) then {
         player connectTerminalToUAV objNull;
         sleep 3;
         call uksf_telemetry_fnc_captureStop;
-        private _seal = "uksf" callExtension ["telemetrySeal", []];
+        "uksf" callExtension ["telemetrySeal", []];
         ["cap_spec_control", [netId player, netId _uav, "sealed"]] call CBA_fnc_serverEvent;
-        diag_log format ["[CAPTURESPEC] client seal %1", _seal];
     };
 };

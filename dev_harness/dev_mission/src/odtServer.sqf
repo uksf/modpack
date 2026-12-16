@@ -1,6 +1,9 @@
+#define PREFIX odt
+#define COMPONENT server
+#include "\x\cba\addons\main\script_macros_common.hpp"
 odt_fnc_log = {
     params ["_event", ["_data", ""]];
-    diag_log text format ["[ODT] %1 %2 %3", _event, diag_tickTime toFixed 3, _data];
+    INFO_3("[ODT] %1 %2 %3",_event,diag_tickTime toFixed 3,_data);
 };
 
 odt_fnc_hcOwner = {

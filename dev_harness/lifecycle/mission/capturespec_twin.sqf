@@ -1,3 +1,6 @@
+#define PREFIX capturespec
+#define COMPONENT spec
+#include "\x\cba\addons\main\script_macros_common.hpp"
 /*
     Author: UKSF
 
@@ -60,11 +63,9 @@ waitUntil {
     };
     diag_tickTime - _stableSince >= 2 || {diag_tickTime >= _deadline}
 };
-diag_log format ["[CAPTURESPEC] twinStable %1", diag_tickTime - _stableSince >= 2];
+INFO_1("[CAPTURESPEC] twinStable %1",diag_tickTime - _stableSince >= 2);
 if (count _logged == 2) then {
-    diag_log format ["[CAPTURESPEC] twin %1 %2 %3 %4 %5 %6 %7 %8 %9", netId _vehicle, _logged select 0 select 0, _logged select 0 select 2 select 0, _logged select 0 select 2 select 1, _logged select 0 select 2 select 2, _logged select 1 select 0, _logged select 1 select 2 select 0, _logged select 1 select 2 select 1, _logged select 1 select 2 select 2];
-    diag_log format ["[CAPTURESPEC] twinCrew %1", fullCrew [_vehicle, "", false] apply {[ _x select 1, _x select 3, _vehicle currentWeaponTurret (_x select 3) ]}];
-    diag_log format ["[CAPTURESPEC] twinWeapon %1 %2", _logged select 0 select 1, _logged select 1 select 1];
+    INFO_5("[CAPTURESPEC] twin %1 %2 %3 %4 %5",netId _vehicle,_logged select 0 select 0,(_logged select 0 select 2) joinString " ",_logged select 1 select 0,(_logged select 1 select 2) joinString " ");
 };
 deleteVehicle _leftUnit;
 deleteVehicle _rightUnit;

@@ -1,3 +1,6 @@
+#define PREFIX capturespec
+#define COMPONENT spec
+#include "\x\cba\addons\main\script_macros_common.hpp"
 params ["_group", "_vehicle"];
 private _east = createGroup east;
 _east setVariable ["acex_headless_blacklist", true, true];
@@ -10,7 +13,6 @@ _target disableAI "AUTOTARGET";
 _target setUnitPos "UP";
 _target allowDamage true;
 missionNamespace setVariable ["cap_spec_boomTarget", _target];
-diag_log format ["[CAPTURESPEC] boomTarget %1 wall=%2", netId _target, typeOf _wall];
 private _arm = {
     params ["_unit"];
     _unit addEventHandler ["FiredMan", {
@@ -18,7 +20,6 @@ private _arm = {
         if (isNull _projectile) exitWith {};
         private _simulation = getText (configFile >> "CfgAmmo" >> _ammo >> "simulation");
         if (_simulation in ["shotBullet", "shotSpread", ""]) exitWith {};
-        diag_log format ["[CAPTURESPEC] proj ammo=%1 sim=%2", _ammo, _simulation];
         private _mark = missionNamespace getVariable ["cap_spec_boomTarget", objNull];
         if (!isNull _mark) then {
             private _aim = (getPosASL _mark) vectorAdd [0, 0, 1.2];
@@ -36,11 +37,7 @@ private _arm = {
             };
             private _targetId = if (isNull _hitEntity) then {"none"} else {netId _hitEntity};
             private _count = if (_hitSelections isEqualType []) then {count _hitSelections} else {-1};
-            diag_log format ["[CAPTURESPEC] boom seq=%1 target=%2 x=%3 y=%4 z=%5 nsel=%6", _proj getVariable ["uksf_telemetry_shotSeq", 0], _targetId, _pos select 0, _pos select 1, _pos select 2, _count];
-        }];
-        _projectile addEventHandler ["Explode", {
-            params ["_proj", "_pos"];
-            diag_log format ["[CAPTURESPEC] explode seq=%1 x=%2 y=%3 z=%4", _proj getVariable ["uksf_telemetry_shotSeq", 0], _pos select 0, _pos select 1, _pos select 2];
+            INFO_6("[CAPTURESPEC] boom seq=%1 target=%2 x=%3 y=%4 z=%5 nsel=%6",(_proj getVariable ["uksf_telemetry_shotSeq", 0]),_targetId,_pos select 0,_pos select 1,_pos select 2,_count);
         }];
         [_projectile] spawn {
             params ["_projectile"];
@@ -65,7 +62,7 @@ private _arm = {
                 isNull _projectile || {diag_tickTime > _end}
             };
             missionNamespace setVariable ["cap_spec_impactLogged", true];
-            diag_log format ["[CAPTURESPEC] impact seq=%1 x=%2 y=%3 z=%4", _seq, _last select 0, _last select 1, _last select 2];
+            INFO_4("[CAPTURESPEC] impact seq=%1 x=%2 y=%3 z=%4",_seq,_last select 0,_last select 1,_last select 2);
         };
     }];
 };
@@ -91,7 +88,6 @@ private _loaded = [];
             _shooter selectWeapon _muzzle;
             sleep 0.15;
             private _ammo = _shooter ammo _muzzle;
-            diag_log format ["[CAPTURESPEC] load %1 %2 ammo=%3 current=%4", _weapon, _magazine, _ammo, currentWeapon _shooter];
             if (_ammo > 0) then {_loaded = [_muzzle, _mode]};
         };
     };
@@ -101,7 +97,6 @@ if (_loaded isEqualTo []) then {
     if (_secondary != "") then {
         _shooter selectWeapon _secondary;
         sleep 0.2;
-        diag_log format ["[CAPTURESPEC] load existing %1 ammo=%2", _secondary, _shooter ammo _secondary];
         if (_shooter ammo _secondary > 0) then {_loaded = [_secondary, "Single"]};
     };
 };
@@ -124,7 +119,6 @@ if (_loaded isNotEqualTo []) then {
         if ((_x select 0) isEqualTo _gunner && {(_x select 3) isNotEqualTo []}) then {_path = _x select 3};
     } forEach fullCrew [_vehicle, "", false];
     private _state = weaponState [_vehicle, _path];
-    diag_log format ["[CAPTURESPEC] gmg seated=%1 state=%2", assignedVehicleRole _gunner, _state];
     if ((_state param [4, 0]) > 0) then {
         _gunner forceWeaponFire [_state select 1, _state select 2];
         sleep 0.3;
@@ -135,4 +129,4 @@ if (_loaded isNotEqualTo []) then {
 };
 private _impactDeadline = diag_tickTime + 12;
 waitUntil {sleep 0.2; missionNamespace getVariable ["cap_spec_impactLogged", false] || {diag_tickTime > _impactDeadline}};
-if !(missionNamespace getVariable ["cap_spec_impactLogged", false]) then {diag_log "[CAPTURESPEC] impact none"};
+if !(missionNamespace getVariable ["cap_spec_impactLogged", false]) then {INFO("[CAPTURESPEC] impact none")};

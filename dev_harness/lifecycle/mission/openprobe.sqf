@@ -1,3 +1,6 @@
+#define PREFIX lc
+#define COMPONENT open
+#include "\x\cba\addons\main\script_macros_common.hpp"
 if (hasInterface) exitWith {};
 if !(missionNamespace getVariable ["lc_openCapture", true]) then {uksf_lifecycle_runId = ""};
 lc_openHeld = isServer && {missionNamespace getVariable ["lc_openCapture", true]};
@@ -20,14 +23,13 @@ lc_openProbe = addMissionEventHandler ["EachFrame", {
         if (lc_openQuietFrames >= 30) then {
             lc_openHeld = false;
             uksf_telemetry_sealStarted = false;
-            diag_log text format ["[LCOPEN] settled server frame %1 time %2", diag_frameNo, time];
             call uksf_telemetry_fnc_admitBegin;
         };
     };
     if (count lc_openTrace < 30) then {
         lc_openTrace pushBack [diag_frameNo, round (diag_deltaTime * 1000), time, _state, _active];
         if (count lc_openTrace == 30) then {
-            diag_log text format ["[LCOPEN] trace %1 %2", if (isServer) then {"server"} else {"hc"}, str lc_openTrace];
+            INFO_2("[LCOPEN] trace %1 %2",if (isServer) then {"server"} else {"hc"},str lc_openTrace);
         };
     };
     if (!lc_openReported) then {
@@ -36,7 +38,7 @@ lc_openProbe = addMissionEventHandler ["EachFrame", {
             lc_openFrames = lc_openFrames + 1;
         };
         if (lc_openFinished) then {
-            diag_log text format ["[LCOPEN] active %1 max-frame-ms %2 frames %3 run %4 producer %5", if (isServer) then {"server"} else {"hc"}, lc_openMaximumFrame, lc_openFrames, uksf_telemetry_runId, uksf_telemetry_producerId];
+            INFO_5("[LCOPEN] active %1 max-frame-ms %2 frames %3 run %4 producer %5",if (isServer) then {"server"} else {"hc"},lc_openMaximumFrame,lc_openFrames,uksf_telemetry_runId,uksf_telemetry_producerId);
             lc_openReported = true;
         };
         if (_active) then {lc_openFinished = true};
