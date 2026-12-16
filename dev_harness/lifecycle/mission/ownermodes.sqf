@@ -15,7 +15,6 @@ lc_fnc_ownerWindow = {
             uksf_telemetry_captureFrameHandler = addMissionEventHandler ["EachFrame", {call uksf_telemetry_fnc_captureFrame}];
             removeMissionEventHandler ["EntityCreated", uksf_telemetry_captureCreatedHandler];
             removeMissionEventHandler ["EntityRespawned", uksf_telemetry_captureRespawnedHandler];
-            removeMissionEventHandler ["Ended", uksf_telemetry_captureEndedHandler];
             {_x call CBA_fnc_removeEventHandler} forEach uksf_telemetry_captureEventHandlers;
             uksf_telemetry_captureEventHandlers = [];
             {removeMissionEventHandler _x} forEach uksf_telemetry_captureWorldHandlers;

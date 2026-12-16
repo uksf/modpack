@@ -5,7 +5,7 @@
     Description:
         Sample due owner-local entities and tracked projectile paths, and flush buffered rows every tenth of a second.
         Each ring visits its due share of entries through captureRing. Samples taken this frame share one UTC stamp.
-        Tracked projectiles share one due time. A path row is written only when the position, at the four decimals the flush writes, differs from the last written position.
+        Tracked projectiles share one due time. An expired projectile is replaced by the last entry, so a cohort of expired entries does not shift the array. A path row is written only when the position, at the four decimals the flush writes, differs from the last written position.
     Parameter(s):
         None
     Return Value:
@@ -38,7 +38,8 @@ if (_projectiles isNotEqualTo [] && {_now >= GVAR(captureProjectilesDue)}) then 
         private _entry = _projectiles select _index;
         _entry params ["_projectile", "_seq", "_last"];
         if (isNull _projectile) then {
-            _projectiles deleteAt _index;
+            private _lastEntry = _projectiles deleteAt ((count _projectiles) - 1);
+            if (_index < count _projectiles) then {_projectiles set [_index, _lastEntry]};
         } else {
             private _position = getPosASL _projectile;
             private _written = _position apply {_x toFixed 4};
