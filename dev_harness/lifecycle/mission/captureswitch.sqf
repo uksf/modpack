@@ -20,7 +20,15 @@ private _sample = {
     private _end = diag_tickTime + 8;
     waitUntil {sleep 0.2; diag_tickTime >= _end};
 };
+lcCostReports = [];
+private _handler = ["uksf_telemetry_costReport", {
+    params ["_id", "_role", "_frames", "_values"];
+    if (_frames > 0 && {count _values == 11} && {_values select 0 > 0}) then {lcCostReports pushBackUnique _id};
+}] call CBA_fnc_addEventHandler;
+[clientOwner] remoteExecCall ["uksf_telemetry_fnc_measureCosts", 0];
 ["before"] call _sample;
+["uksf_telemetry_costReport", _handler] call CBA_fnc_removeEventHandler;
+if ((_ids - lcCostReports) isNotEqualTo []) exitWith {INFO_1("fail cost reports %1",lcCostReports)};
 private _denied = ["positions", "identity", "shots", "hits", "deaths"] findIf {[_x, false] call _switch};
 if (_denied >= 0) exitWith {INFO_1("fail core accepted %1",_denied)};
 ["markers", false] call _switch;

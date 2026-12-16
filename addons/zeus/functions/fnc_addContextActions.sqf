@@ -52,6 +52,10 @@ _action = [QGVAR(tools), "Tools", "", {}, {true}, [], {
 
 _action = [QGVAR(debug), "Debug", "\a3\ui_f_curator\data\logos\arma3_curator_eye_64_ca.paa", {}, {true}, [], {
     private _actions = [];
+    if (missionNamespace getVariable [QEGVAR(telemetry,captureActive), false]) then {
+        private _capture = [QGVAR(captureCosts), "Telemetry capture", "", {call EFUNC(telemetry,showCosts)}, {true}] call zen_context_menu_fnc_createAction;
+        _actions pushBack [_capture, [], 110];
+    };
 
     // Toggleable providers — those with a menuName
     private _toggleableKeys = (keys GVAR(debugProviders)) select {

@@ -108,7 +108,9 @@ GVAR(captureEndedHandler) = addMissionEventHandler ["Ended", {
     };
 }];
 GVAR(captureFrameHandler) = addMissionEventHandler ["EachFrame", {
+    COST_START
     call FUNC(captureFrame);
     call FUNC(captureWorld);
+    COST_END("frame")
 }];
 "ok"
