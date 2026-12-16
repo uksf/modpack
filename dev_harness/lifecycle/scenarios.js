@@ -248,6 +248,7 @@ Object.assign(SCENARIOS, require('./scenarios-late-token'));
 Object.assign(SCENARIOS, require('./scenarios-open-stress'));
 Object.assign(SCENARIOS, require('./scenarios-handoff'));
 Object.assign(SCENARIOS, require('./scenarios-seat'));
+Object.assign(SCENARIOS, require('./scenarios-return'));
 Object.assign(SCENARIOS, require('./scenarios-settle'));
 Object.assign(SCENARIOS, require('./scenarios-load'));
 Object.assign(SCENARIOS, require('./scenarios-staging'));

@@ -5,6 +5,7 @@
     Description:
         Watch an entity on every machine and enrol it in the local sampler while it is local.
         Shot, death and seat handlers are attached when the entity is first watched and check locality when they fire, so an owner that gains the entity without a Local event still records its first shot, death or seat change.
+        A remote entity waits on the adoption ring; a local one is enrolled at once.
         Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there.
     Parameter(s):
         0: Entity <OBJECT>
@@ -25,7 +26,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     private _watchKey = GVAR(captureWatchNext);
     _unit setVariable [QGVAR(captureWatchKey), _watchKey];
     GVAR(captureWatched) set [_watchKey, _unit];
-    [_unit] call FUNC(capturePend);
+    if (!local _unit) then {[_unit] call FUNC(capturePend)};
     private _handlers = [
         ["Local", _unit addEventHandler ["Local", {
             params ["_unit", "_isLocal"];
@@ -51,7 +52,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     ];
     if (_man) then {
         _handlers pushBack ["FiredMan", _unit addEventHandler ["FiredMan", {
-            if (local (_this select 0) && {[_this select 0] call FUNC(captureOwn)}) then {_this call FUNC(eventFired)};
+            if ([_this select 0] call FUNC(captureOwn)) then {_this call FUNC(eventFired)};
         }]];
         _handlers pushBack ["GetInMan", _unit addEventHandler ["GetInMan", {
             params ["_unit"];
