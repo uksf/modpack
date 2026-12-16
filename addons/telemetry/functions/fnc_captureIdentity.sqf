@@ -31,4 +31,4 @@ _unit setVariable [QGVAR(identityRaw), _raw];
 private _tuple = [typeOf _unit, str side _unit, _groupId, _name, _uid, _role, parseNumber (captive _unit)];
 _unit setVariable [QGVAR(identity), _tuple];
 [14, [netId _unit] + _tuple, _stamp] call FUNC(eventEmit);
-[typeOf _unit, "CfgVehicles"] call FUNC(captureClass);
+[typeOf _unit, "CfgVehicles", _stamp] call FUNC(captureClass);
