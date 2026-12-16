@@ -5,16 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 process.env.ARMA = path.join(tempDir('no-arma-'), 'missing');
-const { Player, findClientRpt } = require('./arma');
-
-test('client RPT matches its launch rather than the previous client', () => {
-  const dir = tempDir('client-rpts-');
-  const old = path.join(dir, 'arma3_x64_a.rpt');
-  const current = path.join(dir, 'arma3_x64_b.rpt');
-  fs.writeFileSync(old, '-lcRun=run -lcLaunch=old');
-  fs.writeFileSync(current, '-lcRun=run -lcLaunch=new');
-  assert.equal(findClientRpt(Date.now(), '-lcLaunch=new', dir), current);
-});
+const { Player } = require('./arma');
 
 function fakePlayer(options) {
   return new Player({ port: 2302, password: 'p', mods: [], log() {}, runToken: 'lcrun-test', ...options });

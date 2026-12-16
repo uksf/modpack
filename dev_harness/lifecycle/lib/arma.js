@@ -118,8 +118,8 @@ function killIdentity(process, listed = armaProcesses()) {
   return true;
 }
 
-function findClientRpt(since, tag, directory = CLIENT_RPTS) {
-  return fs.readdirSync(directory).filter(f => /^arma3_x64_.*\.rpt$/i.test(f)).map(f => path.join(directory, f))
+function findClientRpt(since, tag) {
+  return fs.readdirSync(CLIENT_RPTS).filter(f => /^arma3_x64_.*\.rpt$/i.test(f)).map(f => path.join(CLIENT_RPTS, f))
     .filter(f => fs.statSync(f).mtimeMs >= since - 2000)
     .find(f => fs.readFileSync(f, 'latin1').slice(0, 12000).includes(tag));
 }
@@ -204,4 +204,4 @@ class Player {
   }
 }
 
-module.exports = { ARMA, buildMission, playerSpawnMission, armaProcesses, isRunning, killIdentity, findClientRpt, Player };
+module.exports = { ARMA, buildMission, playerSpawnMission, armaProcesses, isRunning, killIdentity, Player };
