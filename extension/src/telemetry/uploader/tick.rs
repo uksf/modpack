@@ -10,6 +10,9 @@ use super::{Hold, Tick, Uploader, BACKOFF};
 impl Uploader {
     pub fn tick(&mut self, now: Instant) -> Tick {
         self.land(now);
+        if self.flight.is_some() && (self.final_flight.is_some() || delivery::outstanding().is_none()) {
+            return Tick::Idle;
+        }
         let client = self.config.role == "client";
         if !client && (self.config.slot.is_empty() || self.config.launch.is_empty()) {
             self.pending = 0;
@@ -52,9 +55,12 @@ impl Uploader {
         }
         jobs.retain(|job| !self.flight.as_ref().is_some_and(|flight| flight.carries(&job.path))
             && !self.final_flight.as_ref().is_some_and(|flight| flight.carries(&job.path)));
-        if let Some(id) = &ordered {
-            jobs.sort_by_key(|job| !is_seal(job, id));
-        }
+        let cursor = self.cursor.as_ref();
+        jobs.sort_by_key(|job| {
+            let seal = ordered.as_ref().is_some_and(|id| is_seal(job, id));
+            let visited = cursor.as_ref().is_some_and(|(modified, path)| (job.modified, job.path.as_path()) <= (*modified, path.as_path()));
+            (!seal, visited)
+        });
         let mut acted = false;
         let mut waiting: Option<Instant> = None;
         for job in jobs {
@@ -107,7 +113,12 @@ impl Uploader {
                 Ok(launched) => {
                     #[cfg(test)]
                     self.launched.push(format!("/telemetry/runs/{}/producers/{}/segments/{}", job.run_id, job.producer_id, job.seg_no));
-                    if final_job { self.final_flight = Some(launched) } else { self.flight = Some(launched) }
+                    if final_job {
+                        self.final_flight = Some(launched);
+                    } else {
+                        self.cursor = Some((job.modified, job.path.clone()));
+                        self.flight = Some(launched);
+                    }
                 },
                 Err(error) => {
                     self.arm_file(&job.path, self.at(now), &format!("upload thread failed: {error}"));
@@ -117,9 +128,6 @@ impl Uploader {
             self.land(now);
         }
         self.publish_error();
-        if self.flight.is_some() || self.final_flight.is_some() {
-            return Tick::Progress;
-        }
         if acted {
             Tick::Progress
         } else if let Some(until) = waiting {

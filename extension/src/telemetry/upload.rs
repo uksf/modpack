@@ -187,5 +187,9 @@ mod upload_drain_tests;
 mod upload_drain_backlog_tests;
 
 #[cfg(test)]
+#[path = "upload_flight_tests.rs"]
+mod upload_flight_tests;
+
+#[cfg(test)]
 #[path = "drain_fixture.rs"]
 pub(super) mod drain_fixture;
