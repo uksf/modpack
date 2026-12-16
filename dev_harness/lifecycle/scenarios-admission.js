@@ -26,6 +26,8 @@ module.exports = {
       run.player.kill();
       await run.logs.server.waitFor(/\[LC\] playerDisconnected server /, 60e3);
       await run.player.launch();
+      const joining = await new Log('late-client', () => run.player.rpt).waitFor(/sessionID/, 180e3);
+      run.check('the relaunched client starts joining the server', !!joining, 'no sessionID in the relaunched client log');
       await run.stop();
       const reconnected = await run.logs.server.waitForCount(/\[LC\] playerConnected server /, connections + 1, 120e3);
       const serverText = run.logs.server.text();
