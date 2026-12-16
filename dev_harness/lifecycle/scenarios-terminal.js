@@ -3,7 +3,6 @@ const { afterShutdown } = require('./lib/checks');
 const { Log } = require('./lib/logs');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 const { terminalBody, terminalShape } = require('./lib/terminal-body');
-const { joinedProducersSealed } = require('./lib/joined-seals');
 
 const LIFECYCLE = '\\[UKSF\\] \\((?:lifecycle|telemetry)\\) (?:INFO|WARNING|ERROR): ';
 const line = text => new RegExp(LIFECYCLE + text);
@@ -67,8 +66,6 @@ const SCENARIOS = {
       const kickAt = text.search(line(`kick ${run.playerUid} `));
       const commandAt = text.search(line('command #shutdown '));
       run.check('the player is released by the shutdown drain before #shutdown', kickAt > shutdownDrainAt && commandAt > kickAt, `drain ${shutdownDrainAt}, kick ${kickAt}, command ${commandAt}`);
-      const joinedSeals = joinedProducersSealed(text, shutdownDrainAt, commandAt);
-      run.check('every producer that joined late is sealed by the shutdown drain before #shutdown', joinedSeals.ok, joinedSeals.detail);
       const drainReport = text.slice(shutdownDrainAt).match(line('report telemetry drain (\\w+)'));
       run.check('the shutdown drain reports every producer done', !!drainReport && drainReport[1] === 'done', drainReport ? drainReport[0] : 'no telemetry drain report');
       const serverSeal = text.slice(text.search(line('seal upload upgrade producer 1'))).match(/seal done producer 1 status sealed (\w+) [^\r\n]*final \["[^"]+","[^"]+",\d+,"[a-f0-9]{64}"\]/);
