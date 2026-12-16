@@ -70,7 +70,6 @@ if ((missionNamespace getVariable ["lc_captureHold", 0]) > 0) then {
 };
 
 if (lc_captureFreeze > 0) then {
-    lc_captureStagingMargin = 5;
     lc_fnc_partialPair = {
         private _queue = missionNamespace getVariable ["uksf_persistence_saveObjectQueue", []];
         private _unreached = _queue findIf {typeOf _x isEqualTo "Box_NATO_Ammo_F"};
@@ -84,7 +83,8 @@ if (lc_captureFreeze > 0) then {
     [{(missionNamespace getVariable ["lc_loadedCount", 0]) > 0 && {(missionNamespace getVariable ["uksf_lifecycle_phase", ""]) isEqualTo "capture"} && {(call lc_fnc_partialPair) isNotEqualTo []}}, {
         private _pair = call lc_fnc_partialPair;
         ["partialIds", str (_pair apply {_x getVariable ["uksf_persistence_persistenceID", ""]})] call lc_fnc_log;
-        [(uksf_lifecycle_phaseDeadlineAt - lc_captureStagingMargin + 1 - diag_tickTime) max 0] call lc_fnc_freeze;
+        [(uksf_lifecycle_phaseDeadlineAt + 1 - diag_tickTime) max 0] call lc_fnc_freeze;
+        (["capturePastDeadline", format ["%1 %2 %3 %4", (diag_tickTime - uksf_lifecycle_phaseDeadlineAt) toFixed 3, uksf_lifecycle_phase, missionNamespace getVariable ["uksf_persistence_capturing", false], (_pair select 1) in (missionNamespace getVariable ["uksf_persistence_saveObjectQueue", []])]]) call lc_fnc_log;
     }] call CBA_fnc_waitUntilAndExecute;
 };
 
@@ -103,7 +103,6 @@ if (lc_vehicles) then {
     }] call CBA_fnc_waitUntilAndExecute;
 };
 
-diag_log format ["[LC] samplerEnabled %1", missionNamespace getVariable ["lc_samplerRing", false]];
 if (missionNamespace getVariable ["lc_samplerRing", false]) then {
     call compile preprocessFileLineNumbers "samplerRing.sqf";
 };

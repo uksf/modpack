@@ -149,6 +149,8 @@ const SCENARIOS = {
       const [reached, unreached] = ids;
       const oldReached = find(before, reached), newReached = find(after, reached);
       const oldUnreached = find(before, unreached), newUnreached = find(after, unreached);
+      const [overshoot, phase, capturing, queued] = (events(run, 'capturePastDeadline')[0] || '').split(' ');
+      run.check('capture was still running with the second object queued past its deadline', +overshoot > 0 && phase === 'capture' && capturing === 'true' && queued === 'true', events(run, 'capturePastDeadline')[0] || 'no capturePastDeadline line');
       const body = terminalBody(ctx.saveRequestFile);
       run.check('the persistence_save request at the HTTP boundary is not partial', !!body && body.event.partial === false, body && JSON.stringify(body.event.partial));
       run.check('a reached object was updated by this save', !!oldReached && !!newReached && oldReached.customName !== 'partial-save-changed' && newReached.customName === 'partial-save-changed', `${reached}: ${oldReached && oldReached.customName} -> ${newReached && newReached.customName}`);

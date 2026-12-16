@@ -1,5 +1,4 @@
 call compile preprocessFileLineNumbers "settings.sqf";
-if (isServer) then {call compile preprocessFileLineNumbers "initServer.sqf"};
 if ((missionNamespace getVariable ["lc_ownerCapture", false]) isEqualType []) then {[] spawn compile preprocessFileLineNumbers "ownercapture.sqf"};
 if (missionNamespace getVariable ["lc_captureSpec", false]) then {[] spawn compile preprocessFileLineNumbers "capturespec.sqf"};
 if (missionNamespace getVariable ["lc_captureLanes", false]) then {[] spawn compile preprocessFileLineNumbers "capturelanes.sqf"};
