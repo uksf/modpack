@@ -4,15 +4,15 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..', '..', 'addons', 'telemetry', 'functions');
 const INCLUDE = '#include "\\u\\uksf\\addons\\telemetry\\script_component.hpp"';
 
-const FIELD_LINES = [
-  ['private _position = getPosASL _unit;', 'private _position = [0, 0, 0]; ["fields"] call lc_fnc_costBypass; ["position"] call lc_fnc_costBypass;'],
-  ['private _direction = vectorDir _unit;', 'private _direction = [0, 1, 0]; ["direction"] call lc_fnc_costBypass;'],
-  ['private _velocity = velocity _unit;', 'private _velocity = [0, 0, 0]; ["velocity"] call lc_fnc_costBypass;'],
-  ['private _weapon = currentWeapon _unit;', 'private _weapon = ""; ["weapon"] call lc_fnc_costBypass;'],
-  ['if (_weapon isNotEqualTo "") then {_aim = _unit weaponDirection _weapon};', '["aim"] call lc_fnc_costBypass;'],
-  ['private _animation = animationState _unit;', 'private _animation = "amovpercmstpsraswrfldnon"; ["animation"] call lc_fnc_costBypass;'],
-  ['private _stance = stance _unit;', 'private _stance = "STAND"; ["stance"] call lc_fnc_costBypass;'],
-  ['private _up = vectorUp _unit;', 'private _up = [0, 0, 1]; ["up"] call lc_fnc_costBypass;'],
+const FIELD_READS = [
+  ['private _position = getPosASL _unit;', 'getPosASL _unit', '[0, 0, 0]', ['fields', 'position']],
+  ['private _direction = vectorDir _unit;', 'vectorDir _unit', '[0, 1, 0]', ['direction']],
+  ['private _velocity = velocity _unit;', 'velocity _unit', '[0, 0, 0]', ['velocity']],
+  ['private _weapon = currentWeapon _unit;', 'currentWeapon _unit', '""', ['weapon']],
+  ['if (_weapon isNotEqualTo "") then {_aim = _unit weaponDirection _weapon};', '_unit weaponDirection _weapon', '[0, 0, 1]', ['aim']],
+  ['private _animation = animationState _unit;', 'animationState _unit', '"amovpercmstpsraswrfldnon"', ['animation']],
+  ['private _stance = stance _unit;', 'stance _unit', '"STAND"', ['stance']],
+  ['private _up = vectorUp _unit;', 'vectorUp _unit', '[0, 0, 1]', ['up']],
 ];
 const VISIT = '    lc_costVisited set [netId _unit, true];';
 const MOUNTED_DONE = '    _changed = [_entry, _now, _stamp] call FUNC(captureMounted);\n    PROFILE_STOP(mounted)';
@@ -46,10 +46,25 @@ function absolutise(source) {
   return replaceOnce(source, '#include "script_component.hpp"', INCLUDE, 'script_component include');
 }
 
-function constantFields(source = readSource('fnc_captureFields.sqf')) {
+function liveKey(part) {
+  return `live${part[0].toUpperCase()}${part.slice(1)}`;
+}
+
+function countedFields(constant, source) {
   let text = absolutise(source);
-  for (const [from, to] of FIELD_LINES) text = replaceOnce(text, from, to, from);
+  for (const [line, read, value, parts] of FIELD_READS) {
+    const counted = parts.map(part => `["${constant ? part : liveKey(part)}"] call lc_fnc_costBypass;`).join(' ');
+    text = replaceOnce(text, line, `${constant ? line.replace(read, value) : line} ${counted}`, line);
+  }
   return `#define CAPTURE_PROFILE\n${text}`;
+}
+
+function constantFields(source = readSource('fnc_captureFields.sqf')) {
+  return countedFields(true, source);
+}
+
+function liveFields(source = readSource('fnc_captureFields.sqf')) {
+  return countedFields(false, source);
 }
 
 const FRAME_FLUSH = '    call FUNC(captureFlush);';
@@ -77,6 +92,7 @@ function visitEntry(source = readSource('fnc_captureEntry.sqf')) {
 function costCopies() {
   return {
     'profiled_captureFieldsConstant.sqf': constantFields(),
+    'profiled_captureFieldsLive.sqf': liveFields(),
     'profiled_captureFlushSkip.sqf': skipFlush(),
     'profiled_captureFlushCall.sqf': callFlush(),
     'profiled_captureFrameCost.sqf': profiledFrame(),
@@ -84,4 +100,4 @@ function costCopies() {
   };
 }
 
-module.exports = { constantFields, skipFlush, callFlush, profiledFrame, costCopies, FIELD_LINES, FLUSH_BLOCK };
+module.exports = { constantFields, liveFields, skipFlush, callFlush, profiledFrame, costCopies, FLUSH_BLOCK };

@@ -1,6 +1,6 @@
 #include "\u\uksf\addons\telemetry\script_component.hpp"
 
-lc_costFieldsNormal = uksf_telemetry_profiled_captureFields;
+lc_costFieldsNormal = compile preprocessFileLineNumbers "profiled_captureFieldsLive.sqf";
 lc_costFieldsConstant = compile preprocessFileLineNumbers "profiled_captureFieldsConstant.sqf";
 lc_costFlushNormal = compile preprocessFileLineNumbers "profiled_captureFlushCall.sqf";
 lc_costFlushSkip = compile preprocessFileLineNumbers "profiled_captureFlushSkip.sqf";
