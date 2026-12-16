@@ -90,6 +90,6 @@ module.exports = {
   'cost-compare': {
     description: 'Matched off/on capture cost of normal, constant pose fields, and skipped telemetry batch extension at 254 entities',
     scenario: { world: 'Altis', headlessClients: 2, player: true, ownerCapture: fullCapture },
-    run: (run, ctx) => runCost(run, ctx, 1500e3),
+    run: (run, ctx) => runCost(run, ctx, 800e3),
   },
 };
