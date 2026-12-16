@@ -1,3 +1,6 @@
+#define PREFIX lc
+#define COMPONENT capture
+#include "\x\cba\addons\main\script_macros_common.hpp"
 if (!isServer) exitWith {};
 waitUntil {sleep 0.5; (missionNamespace getVariable ["uksf_telemetry_captureActive", false]) && {!isNil "lc_hcOwner"}};
 private _alpha = createGroup west;
@@ -15,17 +18,17 @@ lc_returnUnit disableAI "MOVE";
 }] remoteExecCall ["call", lc_hcOwner];
 private _deadline = diag_tickTime + 60;
 waitUntil {sleep 0.2; !isNil "lc_returnBravo" || {diag_tickTime >= _deadline}};
-if (isNil "lc_returnBravo") exitWith {diag_log "[LCRETURN] bravo timeout"};
+if (isNil "lc_returnBravo") exitWith {INFO("[LCRETURN] bravo timeout")};
 _deadline = diag_tickTime + 30;
 waitUntil {sleep 0.2; (lc_returnUnit getVariable ["uksf_telemetry_captureSerial", -1]) >= 0 || {diag_tickTime >= _deadline}};
-diag_log text format ["[LCRETURN] enrolled %1 %2", netId lc_returnUnit, lc_returnUnit getVariable ["uksf_telemetry_captureSerial", -1]];
+INFO_2("[LCRETURN] enrolled %1 %2",netId lc_returnUnit,(lc_returnUnit getVariable ["uksf_telemetry_captureSerial", -1]));
 [lc_returnUnit] joinSilent lc_returnBravo;
 _deadline = diag_tickTime + 30;
 waitUntil {sleep 0.2; !local lc_returnUnit || {diag_tickTime >= _deadline}};
-diag_log text format ["[LCRETURN] moved %1 %2 %3", owner lc_returnUnit, lc_hcOwner, groupId group lc_returnUnit];
+INFO_3("[LCRETURN] moved %1 %2 %3",owner lc_returnUnit,lc_hcOwner,groupId group lc_returnUnit);
 sleep 5;
 [lc_returnUnit] joinSilent _alpha;
 _deadline = diag_tickTime + 30;
 waitUntil {sleep 0.2; (local lc_returnUnit && {(lc_returnUnit getVariable ["uksf_telemetry_captureSerial", -1]) >= 0}) || {diag_tickTime >= _deadline}};
 sleep 2;
-diag_log text format ["[LCRETURN] done %1 %2 %3 %4 %5", netId lc_returnUnit, local lc_returnUnit, groupId _alpha, groupId lc_returnBravo, uksf_telemetry_runId];
+INFO_5("[LCRETURN] done %1 %2 %3 %4 %5",netId lc_returnUnit,local lc_returnUnit,groupId _alpha,groupId lc_returnBravo,uksf_telemetry_runId);
