@@ -21,8 +21,13 @@ function ownerLogs(run) {
   return logs;
 }
 
-async function waitOwnerEnd(logs, timeoutMs) {
-  for (const log of logs) if (!await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ truth/, timeoutMs)) throw new Error(`${log.name} did not finish the capture windows`);
+async function waitOwnerEnd(logs, timeoutMs, now = Date.now) {
+  const deadline = now() + timeoutMs;
+  const pattern = /\[LCOWNER\] END \S+ \S+ \d+ truth/;
+  for (const log of logs) {
+    const remaining = deadline - now();
+    if (remaining <= 0 || !await log.waitFor(pattern, remaining)) throw new Error(`${log.name} did not finish the capture windows`);
+  }
 }
 
 async function captureAfterShutdown(run, ctx, logs) {

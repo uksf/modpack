@@ -65,7 +65,7 @@ test('constant pose copy drops engine field reads and keeps the row build', () =
   const live = LIVE_POSE.filter(token => text.includes(token));
   assert.deepEqual(live, []);
   assert.equal(text.includes('["fields"] call lc_fnc_costBypass'), true);
-  assert.equal((text.match(/lc_fnc_costBypass/g) || []).length, 1);
+  assert.equal((text.match(/lc_fnc_costBypass/g) || []).length, 9);
   assert.equal(text.includes('[_id] + _position + _direction + _velocity + [_animation, _stance] + _aim + [_late]'), true);
   assert.equal(text.includes('[_id] + _position + _direction + _up + _velocity + [_late]'), true);
   assert.equal(text.startsWith('#define CAPTURE_PROFILE\n#include "\\u\\uksf\\addons\\telemetry\\script_component.hpp"'), true);

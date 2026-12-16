@@ -27,7 +27,7 @@ function missingLog(name, clock) {
 }
 
 test('comparison wait cancels sampling when the shared deadline fails', async () => {
-  const { waitCompared } = require('../scenarios-cost');
+  const { waitCompared } = require('./cost-wait');
   if (typeof waitCompared !== 'function') assert.fail('comparison wait is not a shared cancellable deadline');
   const clock = { t: 0 };
   let stopped = false;
@@ -39,6 +39,7 @@ test('comparison wait cancels sampling when the shared deadline fails', async ()
         while (!stop.done) await Promise.resolve();
         stopped = true;
       },
+      () => clock.t,
     ),
     /client did not finish the capture windows/,
   );
@@ -47,7 +48,7 @@ test('comparison wait cancels sampling when the shared deadline fails', async ()
 });
 
 test('sampler pause returns when the comparison deadline cancels it', async () => {
-  const { pause } = require('../scenarios-cost');
+  const { pause } = require('./cost-wait');
   if (typeof pause !== 'function') assert.fail('sampler pause is not cancellable');
   const stop = { done: false };
   const started = Date.now();

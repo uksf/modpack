@@ -195,9 +195,9 @@ test('rejects empty row, call, and bypass counters and accepts active ones', () 
   assert.ok(errors.includes('server server on3 skip extension bypass empty'), errors.join('; '));
   assert.ok(errors.includes('server server on3 skip formatted bytes empty'), errors.join('; '));
   const active = parseCost([
-    line('on1', 'normal', 1, 50, 10, 300, 10, 100, 0, 0, 0, 254, 12),
-    line('on2', 'constant', 3, 20, 10, 220, 10, 10, 40, 0, 0, 254, 9),
-    line('on3', 'skip', 5, 40, 10, 250, 10, 80, 0, 7, 900, 254, 0),
+    costLine({ name: 'on1', mode: 'normal', stage: 1, calls: 12, visited: '2:10' }),
+    costLine({ name: 'on2', mode: 'constant', stage: 3, calls: 9, fields: 40, position: 10, direction: 10, velocity: 10, weapon: 10, aim: 10, animation: 10, stance: 10, up: 10, visited: '2:10' }),
+    costLine({ name: 'on3', mode: 'skip', stage: 5, calls: 0, extension: 7, bytes: 900, drain: 0, visited: '2:10' }),
   ].join('\n'));
   assert.deepEqual(counterErrors(active), []);
 });

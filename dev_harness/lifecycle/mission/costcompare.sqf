@@ -5,7 +5,9 @@ lc_costFieldsConstant = compile preprocessFileLineNumbers "profiled_captureField
 lc_costFlushNormal = compile preprocessFileLineNumbers "profiled_captureFlushCall.sqf";
 lc_costFlushSkip = compile preprocessFileLineNumbers "profiled_captureFlushSkip.sqf";
 uksf_telemetry_profiled_captureFrame = compile preprocessFileLineNumbers "profiled_captureFrameCost.sqf";
+lc_costEntry = compile preprocessFileLineNumbers "profiled_captureEntryCost.sqf";
 lc_costFlush = lc_costFlushNormal;
+lc_costVisited = createHashMap;
 lc_costBypass = createHashMap;
 lc_costBypass set ["fields", 0];
 lc_costBypass set ["extension", 0];
@@ -74,6 +76,9 @@ lc_fnc_costTake = {
     _taken set ["extension", lc_costBypass getOrDefault ["extension", 0]];
     _taken set ["bytes", lc_costBypass getOrDefault ["formattedBytes", 0]];
     _taken set ["calls", lc_costBypass getOrDefault ["calls", 0]];
+    {
+        _taken set [_x, lc_costBypass getOrDefault [_x, 0]];
+    } forEach ["position", "direction", "velocity", "weapon", "aim", "animation", "stance", "up"];
     _taken set ["rows", lc_ownerProfileCounts getOrDefault ["flushed rows", 0]];
     _taken set ["watched", lc_ownerProfileCounts getOrDefault ["watched local", -1]];
     _taken set ["frameMs", lc_costFrameMs];
@@ -92,8 +97,16 @@ lc_fnc_costLog = {
     if (!lc_costHaveSnapshot) exitWith {};
     private _now = call lc_fnc_costTake;
     private _then = lc_costSnapshot;
+    private _drain = 0;
+    if (missionNamespace getVariable [QGVAR(captureActive), false]) then {
+        _drain = count GVAR(captureChunks);
+        if (GVAR(captureChunk) isNotEqualTo []) then {_drain = _drain + 1};
+    };
+    private _visitedIds = keys lc_costVisited;
+    _visitedIds sort true;
+    private _visited = if (_visitedIds isEqualTo []) then {"-"} else {_visitedIds joinString ","};
     private _line = format [
-        "[LCCOST] %1 %2 %3 %4 %5 handler %6 world %7 reads %8 build %9 flush %10 whole %11 %12 rows %13 fields %14 extension %15 bytes %16 calls %17 watched %18",
+        "[LCCOST] %1 %2 %3 %4 %5 handler %6 world %7 reads %8 build %9 flush %10 whole %11 %12 rows %13 fields %14 extension %15 bytes %16 calls %17 watched %18 drain %19 position %20 direction %21 velocity %22 weapon %23 aim %24 animation %25 stance %26 up %27 visited %28",
         lc_ownerRole,
         lc_ownerSlot,
         _then get "window",
@@ -111,7 +124,17 @@ lc_fnc_costLog = {
         (_now get "extension") - (_then get "extension"),
         (_now get "bytes") - (_then get "bytes"),
         (_now get "calls") - (_then get "calls"),
-        _then get "watched"
+        _then get "watched",
+        _drain,
+        (_now get "position") - (_then get "position"),
+        (_now get "direction") - (_then get "direction"),
+        (_now get "velocity") - (_then get "velocity"),
+        (_now get "weapon") - (_then get "weapon"),
+        (_now get "aim") - (_then get "aim"),
+        (_now get "animation") - (_then get "animation"),
+        (_now get "stance") - (_then get "stance"),
+        (_now get "up") - (_then get "up"),
+        _visited
     ];
     INFO(_line);
 };
@@ -120,6 +143,7 @@ lc_ownerCostWindow = lc_fnc_ownerWindow;
 lc_fnc_ownerWindow = {
     params ["_now"];
     call lc_fnc_costLog;
+    lc_costVisited = createHashMap;
     lc_costMode = call lc_fnc_costApply;
     [_now] call lc_ownerCostWindow;
     lc_costSnapshot = call lc_fnc_costTake;

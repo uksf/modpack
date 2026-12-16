@@ -62,7 +62,7 @@ test('buildMission packs every mission script that the mission compiles', () => 
     for (const [name, data] of files) headers.push(zero(name), integers(0, data.length, 0, 0, data.length));
     const body = Buffer.concat([...headers, zero(''), integers(0, 0, 0, 0, 0), ...files.map(([, data]) => data)]);
     fs.writeFileSync(path.join(directory, 'UKSFTemplate.VR.pbo'), Buffer.concat([body, Buffer.from([0]), crypto.createHash('sha1').update(body).digest()]));
-    const output = buildMission(directory, { name: 'test', persistenceKey: 'test', world: 'VR' });
+    const output = buildMission(directory, { name: 'test', persistenceKey: 'test', world: 'VR', ownerCapture: { costCompare: true } });
     const extracted = path.join(directory, 'extracted');
     execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(directory, output), extracted]);
     const missionDir = path.join(__dirname, '..', 'mission');

@@ -1,27 +1,10 @@
 const fs = require('fs'), path = require('path');
-const { execFile } = require('child_process');
-const { ownerLogs, waitOwnerEnd } = require('./lib/owner-run');
+const { ownerLogs } = require('./lib/owner-run');
 const { summariseFile, counterErrors } = require('./lib/cost-compare');
-const { sleep } = require('./lib/sleep');
+const { sampleLoad, waitCompared } = require('./lib/cost-wait');
 
 function owned(capture) {
   return capture.groups * capture.infantry + capture.vehicles * 2;
-}
-
-function processorLoad() {
-  return new Promise(resolve => {
-    execFile('powershell', ['-NoProfile', '-Command', '(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average'], { encoding: 'utf8', timeout: 20000 }, (error, stdout) => {
-      resolve(error ? { error: error.message, at: new Date().toISOString() } : { load: Number(stdout.trim()), at: new Date().toISOString() });
-    });
-  });
-}
-
-async function sampleLoad(stop, samples) {
-  while (!stop.done) {
-    samples.push(await processorLoad());
-    if (stop.done) return;
-    await sleep(15000);
-  }
 }
 
 function capture(overrides) {
@@ -41,26 +24,23 @@ function capture(overrides) {
 async function runCost(run, ctx, timeoutMs) {
   const logs = ownerLogs(run);
   const samples = [];
-  const stop = { done: false };
-  const sampling = sampleLoad(stop, samples);
   let failed = null;
   try {
-    await waitOwnerEnd(logs, timeoutMs);
+    await waitCompared(logs, timeoutMs, stop => sampleLoad(stop, samples));
   } catch (error) {
     failed = error;
-  } finally {
-    stop.done = true;
   }
-  await sampling;
   const expected = owned(run.scenario.ownerCapture);
   const repeats = run.scenario.ownerCapture.pairs / 3;
-  const results = logs.filter(log => log.file).map(log => ({ name: log.name, ...summariseFile(log.file) }));
+  const results = logs.filter(log => log.file).map(log => ({ name: log.name, ...summariseFile(log.file, repeats) }));
   fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'cost-compare.json'), JSON.stringify({ expected, repeats, results, load: samples, failed: failed ? String(failed.message || failed) : null }, null, 2));
   if (failed) throw failed;
   for (const result of results) {
     if (result.role === 'client') continue;
     const label = `${result.role} ${result.slot}`;
     run.check(`${label} no capture restart`, result.restartErrors.length === 0, JSON.stringify(result.restartErrors));
+    run.check(`${label} schedule`, result.scheduleErrors.length === 0, result.scheduleErrors.join('; ') || 'schedule matched');
+    run.check(`${label} fixtures visited`, result.workloadErrors.length === 0, result.workloadErrors.join('; ') || 'expected local fixtures were visited');
     for (const mode of ['normal', 'constant', 'skip']) {
       const side = result.modes[mode];
       run.check(`${label} ${mode} has ${repeats} matched windows`, side.repeats === repeats && side.unmatched.length === 0, JSON.stringify({ repeats: side.repeats, unmatched: side.unmatched }));
@@ -70,7 +50,7 @@ async function runCost(run, ctx, timeoutMs) {
     run.check(`${label} constant pose bypass ran`, result.modes.constant.fieldsBypass.every(count => count > 0) && result.modes.constant.extensionBypass.every(count => count === 0), JSON.stringify(result.modes.constant.fieldsBypass));
     const counters = counterErrors(result.windows);
     run.check(`${label} counters named the work`, counters.length === 0, counters.join('; ') || 'rows, calls, and bypass counts were non-empty');
-    run.check(`${label} extension bypass ran and formatted bytes`, result.modes.skip.extensionBypass.every(count => count > 0) && result.modes.skip.bytes.every(count => count > 0) && result.modes.skip.fieldsBypass.every(count => count === 0), JSON.stringify({ extension: result.modes.skip.extensionBypass, bytes: result.modes.skip.bytes }));
+    run.check(`${label} periodic extension bypass ran and formatted bytes`, result.modes.skip.extensionBypass.every(count => count > 0) && result.modes.skip.bytes.every(count => count > 0) && result.modes.skip.fieldsBypass.every(count => count === 0) && result.modes.skip.calls.every(count => count === 0) && result.modes.skip.drain.every(count => Number.isInteger(count) && count >= 0), JSON.stringify({ extension: result.modes.skip.extensionBypass, bytes: result.modes.skip.bytes, calls: result.modes.skip.calls, drain: result.modes.skip.drain }));
     for (const confound of result.confounds) run.note(`${label} confound`, confound);
     run.note(`${label} whole-frame minus matched off`, JSON.stringify(Object.fromEntries(['normal', 'constant', 'skip'].map(mode => [mode, result.modes[mode].wholeMinusOff]))));
     run.note(`${label} handler ms per frame`, JSON.stringify(Object.fromEntries(['normal', 'constant', 'skip'].map(mode => [mode, result.modes[mode].handlerMsPerFrame]))));
