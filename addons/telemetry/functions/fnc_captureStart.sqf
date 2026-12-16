@@ -4,7 +4,7 @@
         UKSF
     Description:
         Open the local telemetry and start owner-local capture. A call while capture runs for the same run and producer answers ok without reopening. Seal refuses a new open. An unresolved client spool path does not start capture and reports why. The caller retries a busy open.
-        While the writer starts, the call answers pending and a per-frame handler polls telemetryStatus every quarter second. When the writer is open, capture starts. When it fails, the failure is logged and capture does not start.
+        While the writer starts, the call answers pending and a per-frame handler polls telemetryStatus every quarter second. When the writer is open, capture starts and a client or headless client reports it with an immediate hello. When it fails, the failure is logged and capture does not start.
         Every local entity present at start is claimed with kind 12, because another producer may have sampled it before it moved here.
     Parameter(s):
         0: Run identifier <STRING>
@@ -36,7 +36,9 @@ if (_result isEqualTo "pending") exitWith {
         [_idPFH] call CBA_fnc_removePerFrameHandler;
         GVAR(captureOpening) = [];
         if (_state isEqualTo "open") exitWith {
-            _args call FUNC(captureStart);
+            if ((_args call FUNC(captureStart)) isEqualTo "ok" && {!isServer}) then {
+                call FUNC(clientHello);
+            };
         };
         ERROR_1("capture open failed: writer %1",_state);
     }, 0.25, [_runId, _producerId, _role]] call CBA_fnc_addPerFrameHandler;

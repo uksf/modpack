@@ -5,7 +5,7 @@
 
     Description:
         Handle the server's answer to a hello. Start local capture if it is not running, then store the token once one arrives.
-        A machine without the extension reports it and stops its hellos, as does any refused open except busy. A pending open keeps the hellos going until the writer opens, and the next hello reports it open; an open that answers ok is reported with an immediate hello. A headless client stops its hellos once its capture has opened.
+        A machine without the extension reports it and stops its hellos, as does any refused open except busy. A pending open keeps the hellos going until the writer opens, and capture start reports it open with an immediate hello; an open that answers ok is reported with an immediate hello. A headless client stops its hellos once its capture has opened.
         A player client hands the token and its upload URL to the extension, which persists both off the game thread and uploads to that URL. Each answer reads the token state from telemetryStatus: stored stops the hellos after one last hello, pending waits for the next answer, none or failed hands the token over again.
         After seal no capture is opened, but a player client whose capture opened still takes its token, so its sealed spool can upload. An answer for another run or producer is ignored.
 

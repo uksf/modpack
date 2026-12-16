@@ -9,10 +9,9 @@
         that sent the request and refuses a request whose UID is not that
         connection's UID. A decision belongs to that identity. A later
         identity for the same UID is a new connection and is decided again.
-        Once a terminal request has started a new connection is not admitted
-        and stays on the respawn screen. While the mission is locked the
-        current connection is kicked and every other admitted connection is
-        left alone.
+        Once a terminal request has started a new connection is refused and
+        kicked, and while the mission is locked the current connection is
+        kicked; every other admitted connection is left alone.
 
     Parameter(s):
         0: Player UID <STRING>
@@ -51,6 +50,7 @@ if (_phase isNotEqualTo "") exitWith {
     GVAR(playOwners) set [_uid, _identity];
     GVAR(playDecided) pushBackUnique _uid;
     INFO_3("play refused %1 %2 %3",_uid,_identity,_phase);
+    SERVER_COMMAND serverCommand format ["#kick %1", _owner];
 };
 
 GVAR(playOwners) set [_uid, _identity];

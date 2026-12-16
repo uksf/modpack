@@ -14,7 +14,9 @@
         A spool that was already sealed is not sealed again: the result is
         sent at once, done when its receipt matches final, otherwise sealed.
         A repeated request resends the result once it exists; while the
-        first seal is still running its result answers both.
+        first seal is still running its result answers both. A request that
+        requires upload after a seal that did not upgrades that seal: the
+        receipt is polled until the new deadline and a new result is sent.
 
     Parameter(s):
         0: Run id <STRING>
@@ -30,11 +32,22 @@
 params [["_runId", "", [""]], ["_upload", false, [false]], ["_deadline", 0, [0]]];
 
 if (GVAR(sealStarted)) exitWith {
+    if (_upload && {!GVAR(sealUpload)}) exitWith {
+        GVAR(sealUpload) = true;
+        GVAR(sealFlushUntil) = diag_tickTime + _deadline;
+        INFO_1("seal upload upgrade producer %1",GVAR(sealArgs) select 0);
+        if (GVAR(sealResult) isNotEqualTo []) then {
+            GVAR(sealResult) = [];
+            [FUNC(sealPoll), 0.1, GVAR(sealArgs)] call CBA_fnc_addPerFrameHandler;
+        };
+    };
     if (GVAR(sealResult) isNotEqualTo []) then {
         [QEGVAR(lifecycle,sealed), GVAR(sealResult)] call CBA_fnc_serverEvent;
     };
 };
 GVAR(sealStarted) = true;
+GVAR(sealUpload) = _upload;
+GVAR(sealFlushUntil) = diag_tickTime + _deadline;
 
 call FUNC(captureStop);
 private _producerId = missionNamespace getVariable [QGVAR(producerId), -1];
@@ -45,48 +58,5 @@ if (!_sealedBefore) then {
     "uksf" callExtension ["telemetrySeal", []];
 };
 
-[{
-    params ["_args", "_idPFH"];
-    _args params ["_producerId", "_runId", "_upload", "_sealBy", "_flushUntil", "_sealBegun", "_sealedBefore"];
-
-    private _raw = ("uksf" callExtension ["telemetryStatus", []])#0;
-    private _status = if ((_raw select [0, 1]) == "[") then {parseSimpleArray _raw} else {[]};
-    private _state = _status param [0, "error"];
-    private _warning = _status param [11, ""];
-    private _final = _status param [12, []];
-    if (_warning isNotEqualTo "") then {
-        [_warning] call FUNC(captureLimit);
-    };
-    if (_state isNotEqualTo "sealed" && {_state isNotEqualTo "error"} && {diag_tickTime < _sealBy}) exitWith {};
-
-    private _word = ["failed", "done"] select (_state isEqualTo "sealed");
-    if (_upload && {_state isEqualTo "sealed"}) then {
-        private _remaining = (0 max ((_flushUntil - diag_tickTime) * 1000)) toFixed 0;
-        private _rawReceipt = ("uksf" callExtension ["telemetryFlush", [_remaining]])#0;
-        private _receipt = if ((_rawReceipt select [0, 1]) == "[") then {parseSimpleArray _rawReceipt} else {[]};
-        _receipt params [["_receiptStatus", ""], ["_sha", ""], ["_run", ""], ["_producer", -1], ["_segNo", -1]];
-        _word = ["failed", "done"] select (
-            _receiptStatus in ["committed", "duplicate"]
-            && {_final isNotEqualTo []}
-            && {(_final select 0) isEqualTo _runId}
-            && {[_run, _producer, _segNo, _sha] isEqualTo _final}
-        );
-        if (_word isEqualTo "failed") then {
-            _word = ["", "sealed"] select _sealedBefore;
-            if (_word isEqualTo "" && {diag_tickTime >= _flushUntil}) then {
-                _word = "failed";
-            };
-        };
-    };
-    if (_word isEqualTo "") exitWith {};
-
-    [_idPFH] call CBA_fnc_removePerFrameHandler;
-    private _line = format ["seal done producer %1 status %2 %3 ms %4 final %5", _producerId, _state, _word, round ((diag_tickTime - _sealBegun) * 1000), _final];
-    if (_word isEqualTo "failed") then {
-        ERROR(_line);
-    } else {
-        INFO(_line);
-    };
-    GVAR(sealResult) = [_producerId, _word, _final];
-    [QEGVAR(lifecycle,sealed), GVAR(sealResult)] call CBA_fnc_serverEvent;
-}, 0.1, [_producerId, _runId, _upload, diag_tickTime + ([10, 10 min _deadline] select _upload), diag_tickTime + _deadline, _sealBegun, _sealedBefore]] call CBA_fnc_addPerFrameHandler;
+GVAR(sealArgs) = [_producerId, _runId, diag_tickTime + ([10, 10 min _deadline] select _upload), _sealBegun, _sealedBefore];
+[FUNC(sealPoll), 0.1, GVAR(sealArgs)] call CBA_fnc_addPerFrameHandler;

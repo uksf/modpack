@@ -24,7 +24,7 @@
 params ["", "", "", "", "_owner", "_join"];
 
 private _state = GVAR(admitted) getOrDefault [_owner, []];
-if (_state isEqualTo [] || {(_state select 5) isNotEqualTo _join}) exitWith {};
+if (_state isEqualTo [] || {(_state select 4) isNotEqualTo _join}) exitWith {};
 GVAR(admitted) deleteAt _owner;
 _state params ["_producerId"];
 [27, [_producerId]] call FUNC(eventEmit);
