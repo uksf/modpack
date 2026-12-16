@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::upload::Config;
 
+mod flight;
 mod tick;
 
 const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
@@ -33,6 +34,7 @@ pub struct Uploader {
     cleanup: HashMap<PathBuf, String>,
     eligible: Option<Instant>,
     clock: Box<dyn Fn() -> Instant + Send>,
+    flight: Option<flight::Flight>,
 }
 
 impl Uploader {
@@ -50,6 +52,7 @@ impl Uploader {
             cleanup: HashMap::new(),
             eligible: None,
             clock: Box::new(Instant::now),
+            flight: None,
         }
     }
 

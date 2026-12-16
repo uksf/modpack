@@ -11,6 +11,7 @@ use super::runtime_test::token_state;
 struct Admitted {
     root: crate::test_dir::TestDir,
     dir: PathBuf,
+    _resident: Option<ResidentUploadsStopped>,
 }
 
 struct ResidentUploadsStopped;
@@ -24,16 +25,16 @@ impl Drop for ResidentUploadsStopped {
     }
 }
 
-fn open_client(name: &str) -> (Admitted, ResidentUploadsStopped) {
+fn open_client(name: &str) -> Admitted {
     let root = crate::test_dir::TestDir::new(&format!("uksf-credential-upload-{name}"));
     unsafe {
         std::env::set_var("UKSF_TELEMETRY_DIR", &*root);
     }
-    super::owner::stop_uploads();
     let stopped = ResidentUploadsStopped;
     assert_eq!(super::open_ready(name, "client"), "ok");
+    super::owner::stop_uploads();
     let dir = identity::producer_dir(&root, &identity::for_role("client").unwrap(), name, "1");
-    (Admitted { root, dir }, stopped)
+    Admitted { root, dir, _resident: Some(stopped) }
 }
 
 fn admit(token: &str, url: &str) -> (String, String) {
@@ -61,7 +62,7 @@ fn credential_file(dir: &Path) -> Option<String> {
 fn refused_issuer_reaches_no_listener(name: &str, url: &str) {
     let _runtime = super::runtime_lock();
     let (issuer, default) = (ReceiptServer::committed(), ReceiptServer::committed());
-    let (admitted, _stopped) = open_client(name);
+    let admitted = open_client(name);
     let (answer, state) = admit("\"secret\"", url);
     upload_once(&admitted, &default);
     assert_eq!(default.count(), 0, "a token with issuer {url:?} was sent to the default API");
@@ -84,7 +85,7 @@ fn a_token_with_a_non_http_issuer_reaches_no_listener() {
 fn a_failed_publication_reaches_no_listener() {
     let _runtime = super::runtime_lock();
     let (issuer, default) = (ReceiptServer::committed(), ReceiptServer::committed());
-    let (admitted, _stopped) = open_client("failed-publication");
+    let admitted = open_client("failed-publication");
     fs::create_dir_all(admitted.dir.join("upload.credential.tmp")).unwrap();
     fs::create_dir_all(admitted.dir.join("upload.url.tmp")).unwrap();
     let (answer, state) = admit("\"secret\"", &format!("\"{}\"", issuer.base()));
@@ -99,7 +100,7 @@ fn a_failed_publication_reaches_no_listener() {
 fn a_different_second_token_keeps_the_first_issuer_and_bearer() {
     let _runtime = super::runtime_lock();
     let (issuer, default) = (ReceiptServer::committed(), ReceiptServer::committed());
-    let (admitted, _stopped) = open_client("second-token");
+    let admitted = open_client("second-token");
     let first = admit("\"first\"", &format!("\"{}/\"", issuer.base()));
     let second = admit("\"second\"", &format!("\"{}\"", default.base()));
     let uploader = upload_once(&admitted, &default);
@@ -136,7 +137,7 @@ fn legacy(name: &str, url: Option<&[u8]>) -> Admitted {
     if let Some(url) = url {
         fs::write(dir.join("upload.url"), url).unwrap();
     }
-    Admitted { root, dir }
+    Admitted { root, dir, _resident: None }
 }
 
 fn only_hit(server: &ReceiptServer, run: &str) {
@@ -182,7 +183,7 @@ fn a_legacy_folder_with_an_unreadable_url_uploads_nowhere() {
 fn readmitting_a_token_only_legacy_folder_binds_the_issuer() {
     let _runtime = super::runtime_lock();
     let (issuer, default) = (ReceiptServer::committed(), ReceiptServer::committed());
-    let (admitted, _stopped) = open_client("readmit");
+    let admitted = open_client("readmit");
     fs::write(admitted.dir.join("upload.token"), "old").unwrap();
     let answer = admit("\"old\"", &format!("\"{}\"", issuer.base()));
     upload_once(&admitted, &default);

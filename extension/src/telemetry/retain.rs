@@ -1,9 +1,10 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const AGE: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+const TRASH: &str = ".removing";
 
 pub fn remove_expired(root: &Path, keep: Option<&Path>, now: SystemTime) -> io::Result<()> {
     for dir in expired(root, now)? {
@@ -31,6 +32,7 @@ pub fn expired(root: &Path, now: SystemTime) -> io::Result<Vec<PathBuf>> {
 }
 
 pub fn sweep(root: &Path) {
+    purge_leftovers(root);
     let expired = match expired(root, SystemTime::now()) {
         Ok(expired) => expired,
         Err(error) => {
@@ -41,22 +43,50 @@ pub fn sweep(root: &Path) {
     #[cfg(test)]
     tests::selected(root);
     for dir in expired {
-        if super::owner::upload_phase(|| super::owner::with_active(|keep| remove_if_still_expired(&dir, keep))).is_none() {
-            return;
+        let Some(retired) = super::owner::upload_phase(|| super::owner::with_active(|keep| retire_if_still_expired(&dir, keep))) else { return };
+        if let Some(trash) = retired {
+            #[cfg(test)]
+            let _purged = tests::purging(&dir);
+            remove_logged(&trash);
         }
     }
 }
 
-fn remove_if_still_expired(dir: &Path, keep: Option<&Path>) {
+fn retire_if_still_expired(dir: &Path, keep: Option<&Path>) -> Option<PathBuf> {
     if keep.is_some_and(|path| same_dir(path, dir)) {
-        return;
+        return None;
     }
-    match is_expired(dir, SystemTime::now()) {
-        Ok(true) => remove_logged(dir),
-        Ok(false) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => log::warn!("client spool cleanup failed for {}: {error}", dir.display()),
+    let retired = is_expired(dir, SystemTime::now()).and_then(|expired| if expired { to_trash(dir).map(Some) } else { Ok(None) });
+    match retired {
+        Ok(trash) => trash,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => {
+            log::warn!("client spool cleanup failed for {}: {error}", dir.display());
+            None
+        }
     }
+}
+
+fn to_trash(dir: &Path) -> io::Result<PathBuf> {
+    let name = dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let trash = dir.with_file_name(format!("{name}.{stamp}{TRASH}"));
+    fs::rename(dir, &trash)?;
+    Ok(trash)
+}
+
+fn purge_leftovers(root: &Path) {
+    let Ok(runs) = super::layout::read_dir(root) else { return };
+    for run in runs.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()) {
+        let Ok(children) = super::layout::read_dir(&run) else { continue };
+        for trash in children.flatten().map(|entry| entry.path()).filter(|path| is_trash(path)) {
+            remove_logged(&trash);
+        }
+    }
+}
+
+fn is_trash(path: &Path) -> bool {
+    path.is_dir() && path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.ends_with(TRASH))
 }
 
 fn remove_logged(dir: &Path) {
@@ -152,6 +182,10 @@ fn same_dir(left: &Path, right: &Path) -> bool {
 #[cfg(test)]
 #[path = "retain_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "retain_purge_tests.rs"]
+mod purge_tests;
 
 #[cfg(test)]
 pub fn set_age(path: &Path, age: Duration) -> io::Result<()> {

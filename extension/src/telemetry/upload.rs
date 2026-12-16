@@ -1,15 +1,18 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
-use std::time::{Duration, Instant};
 
 use super::clock;
 use super::delivery::SealId;
-use super::uploader::{Tick, Uploader};
+use super::uploader::Uploader;
 
-const CLOCK_SAMPLES: u32 = 3;
-const CLOCK_EVERY: Duration = Duration::from_secs(600);
-const RETAIN_EVERY: Duration = Duration::from_secs(60);
+#[path = "upload_workers.rs"]
+mod workers;
+
+#[cfg(test)]
+pub use workers::nudge_retention;
+#[cfg(test)]
+use workers::{clock_with, run_with};
 
 #[derive(Clone)]
 pub struct Config {
@@ -81,35 +84,8 @@ pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &s
     }
     lock(&PUBLISHED).role = role.to_string();
     super::owner::bind();
-    start_thread();
+    workers::start_thread();
     super::wake::signal();
-}
-
-fn start_thread() {
-    if STARTED.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
-        return;
-    }
-    if std::thread::Builder::new().name("uksf-telemetry-upload".to_string()).spawn(run).is_err() {
-        STARTED.store(false, Ordering::Release);
-        log::error!("telemetry upload thread failed to start");
-        return;
-    }
-    if std::thread::Builder::new().name("uksf-telemetry-retain".to_string()).spawn(retain_loop).is_err() {
-        log::error!("telemetry retention thread failed to start");
-    }
-    if std::thread::Builder::new().name("uksf-telemetry-clock".to_string()).spawn(clock_loop).is_err() {
-        log::error!("telemetry clock thread failed to start");
-    }
-}
-
-fn retain_loop() {
-    loop {
-        let config = lock(&CONFIG).clone();
-        if config.role == "client" && !config.root.as_os_str().is_empty() {
-            super::retain::sweep(&config.root);
-        }
-        std::thread::sleep(RETAIN_EVERY);
-    }
 }
 
 pub fn format_status(writer: &Writer, warning: &str) -> String {
@@ -145,80 +121,6 @@ fn publish(uploader: &Uploader) {
     published.error = uploader.last_error().to_string();
     published.auth_failed = uploader.auth_failed;
     published.token_missing = uploader.token_missing();
-}
-
-fn run() {
-    run_with(|| lock(&CONFIG).clone(), || true);
-}
-
-fn run_with(config: impl Fn() -> Config, running: impl Fn() -> bool) {
-    let mut uploader = Uploader::new(PathBuf::new()).gated();
-    let mut pace = super::upload_pace::Pace::new(Instant::now());
-    while running() {
-        uploader.config = config();
-        let now = Instant::now();
-        let generation = super::wake::generation();
-        let Some(tick) = super::upload_pace::service(&mut uploader, &mut pace, now, generation) else {
-            park(&pace);
-            continue;
-        };
-        if super::wake::generation() != generation {
-            pace.missed(now);
-        }
-        publish(&uploader);
-        if let Tick::Waiting(_) = tick {
-            park(&pace);
-        }
-    }
-}
-
-fn park(pace: &super::upload_pace::Pace) {
-    let wait = pace.deadline(Instant::now()).saturating_duration_since(Instant::now());
-    if !wait.is_zero() {
-        let _ = super::wake::wait(pace.seen(), wait);
-    }
-}
-
-fn clock_loop() {
-    let mut best: Option<(i64, u32)> = None;
-    let mut taken = 0;
-    loop {
-        let base = lock(&CONFIG).base_url.clone();
-        let pause = if base.is_empty() {
-            Duration::from_secs(5)
-        } else {
-            match sample_clock(&base) {
-                Ok(sample) => {
-                    best = Some(clock::prefer(best, sample));
-                    taken += 1;
-                    if taken < CLOCK_SAMPLES {
-                        Duration::from_millis(20)
-                    } else {
-                        if let Some((offset, rtt)) = best.take() {
-                            clock::store(offset, rtt);
-                        }
-                        taken = 0;
-                        CLOCK_EVERY
-                    }
-                }
-                Err(error) => {
-                    log::warn!("telemetry clock sample failed: {error}");
-                    Duration::from_secs(5)
-                }
-            }
-        };
-        std::thread::sleep(pause);
-    }
-}
-
-pub fn sample_clock(base: &str) -> Result<(i64, u32), String> {
-    let before = clock::utc_now_ms();
-    let url = format!("{}/telemetry/time", base.trim_end_matches('/'));
-    let response = ureq::get(&url).timeout(Duration::from_secs(5)).call().map_err(|error| error.to_string())?;
-    let body = response.into_string().map_err(|error| error.to_string())?;
-    let after = clock::utc_now_ms();
-    let server = clock::parse_utc_ms(&body).ok_or_else(|| "bad time body".to_string())?;
-    Ok(clock::measure(before, after, server))
 }
 
 fn resolve_base(role: &str) -> String {
@@ -275,3 +177,11 @@ mod upload_hold_tests;
 #[cfg(test)]
 #[path = "upload_drain_tests.rs"]
 mod upload_drain_tests;
+
+#[cfg(test)]
+#[path = "upload_drain_backlog_tests.rs"]
+mod upload_drain_backlog_tests;
+
+#[cfg(test)]
+#[path = "drain_fixture.rs"]
+mod drain_fixture;

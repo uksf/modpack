@@ -42,7 +42,36 @@ pub(super) fn selected(root: &std::path::Path) {
     }
 }
 
-fn aged_producer(root: &std::path::Path, run: &str) -> std::path::PathBuf {
+pub(super) struct PurgePause {
+    pub target: std::path::PathBuf,
+    pub reached: std::sync::mpsc::Sender<String>,
+    pub release: std::sync::mpsc::Receiver<()>,
+    pub purged: std::sync::mpsc::Sender<()>,
+}
+
+pub(super) static PAUSE_PURGE: std::sync::Mutex<Option<PurgePause>> = std::sync::Mutex::new(None);
+
+pub(super) struct Purged(Option<std::sync::mpsc::Sender<()>>);
+
+impl Drop for Purged {
+    fn drop(&mut self) {
+        let _ = self.0.take().map(|purged| purged.send(()));
+    }
+}
+
+pub(super) fn purging(dir: &std::path::Path) -> Purged {
+    let mut pause = PAUSE_PURGE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !pause.as_ref().is_some_and(|held| held.target == dir) {
+        return Purged(None);
+    }
+    let held = pause.take().unwrap();
+    drop(pause);
+    let _ = held.reached.send(std::thread::current().name().unwrap_or("").to_string());
+    let _ = held.release.recv_timeout(Duration::from_secs(20));
+    Purged(Some(held.purged))
+}
+
+pub(super) fn aged_producer(root: &std::path::Path, run: &str) -> std::path::PathBuf {
     let dir = root.join(run).join("1");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("old.seg.gz"), b"old").unwrap();

@@ -28,6 +28,7 @@ pub(crate) fn runtime_lock() -> RuntimeGuard {
     static LOCK: Mutex<()> = Mutex::new(());
     let guard = RuntimeGuard(LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
     settle();
+    super::delivery::bind_runtime(0, "", "");
     guard
 }
 
@@ -48,6 +49,7 @@ impl Drop for RuntimeGuard {
     fn drop(&mut self) {
         let _held = &self.0;
         settle();
+        super::delivery::bind_runtime(0, "", "");
     }
 }
 

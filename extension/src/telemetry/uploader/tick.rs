@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
-use super::super::delivery::{self, SealId};
-use super::super::queue::{self, Job, Outcome, Payload};
+use super::super::delivery;
+use super::super::queue::{self, Job};
+use super::flight::{self, is_seal};
 use super::{Hold, Tick, Uploader, BACKOFF};
 
 impl Uploader {
@@ -41,15 +41,18 @@ impl Uploader {
             self.last_error = "no base url".to_string();
             return Tick::Idle;
         }
-        let final_seal = delivery::expected();
-        if let Some(index) = jobs.iter().position(|job| final_seal.as_ref().is_some_and(|id| is_seal(job, id))) {
-            let job = jobs.remove(index);
-            jobs.insert(0, job);
+        self.land(now);
+        let final_seal = delivery::outstanding();
+        if let Some(id) = &final_seal {
+            jobs.retain(|job| is_seal(job, id));
+        }
+        if let Some(flight) = &self.flight {
+            jobs.retain(|job| !flight.carries(&job.path));
         }
         let mut acted = false;
         let mut waiting: Option<Instant> = None;
         for job in jobs {
-            if delivery::expected() != final_seal {
+            if delivery::outstanding() != final_seal {
                 return Tick::Progress;
             }
             let Some(dir) = job.path.parent().map(Path::to_path_buf) else { continue };
@@ -79,26 +82,16 @@ impl Uploader {
                 }
             };
             acted = true;
-            let sha = payload.sha.clone();
-            let Some(outcome) = dispatch(base, &job, payload, token, final_seal.as_ref()) else { return Tick::Progress };
-            let now = self.at(now);
-            match outcome {
-                Outcome::Acked { receipt } => {
-                    self.holds.remove(&job.path);
-                    self.rejected.remove(&dir);
-                    delivery::note(SealId { run: job.run_id.clone(), producer: job.producer_id.clone(), seg_no: job.seg_no, sha: sha.clone() }, &receipt);
-                    self.acknowledged += 1;
-                    self.pending = self.pending.saturating_sub(1);
-                    self.cleanup.insert(job.path.clone(), sha);
-                    self.settle_cleanup();
+            match flight::launch(base, &job, payload, token) {
+                Ok(launched) => self.flight = Some(launched),
+                Err(error) => {
+                    self.arm_file(&job.path, self.at(now), &format!("upload thread failed: {error}"));
+                    continue;
                 }
-                Outcome::Auth { status } => {
-                    self.auth_failed = true;
-                    self.last_error = format!("http {status}");
-                    self.rejected.insert(dir, now + Duration::from_secs(60));
-                }
-                Outcome::Conflict => self.arm_file(&job.path, now, "http 409"),
-                Outcome::Retry { error } => self.arm_file(&job.path, now, &error),
+            }
+            self.land(now);
+            if self.flight.is_some() {
+                return Tick::Progress;
             }
         }
         self.publish_error();
@@ -133,7 +126,7 @@ impl Uploader {
         }
     }
 
-    fn settle_cleanup(&mut self) {
+    pub(super) fn settle_cleanup(&mut self) {
         let entries: Vec<(PathBuf, String)> = self.cleanup.iter().map(|(path, sha)| (path.clone(), sha.clone())).collect();
         for (path, sha) in entries {
             match self.phase(|| queue::remove_if_same(&path, &sha)) {
@@ -169,7 +162,7 @@ impl Uploader {
         }
     }
 
-    fn arm_file(&mut self, path: &Path, now: Instant, reason: &str) {
+    pub(super) fn arm_file(&mut self, path: &Path, now: Instant, reason: &str) {
         let step = self.holds.get(path).map(|hold| hold.step).unwrap_or(0);
         let delay = BACKOFF[step.min(BACKOFF.len() - 1)];
         let next = if step + 1 < BACKOFF.len() { step + 1 } else { step };
@@ -177,31 +170,6 @@ impl Uploader {
         self.last_error = reason.clone();
         self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next, reason });
     }
-}
-
-fn dispatch(base: String, job: &Job, payload: Payload, token: Option<String>, final_seal: Option<&SealId>) -> Option<Outcome> {
-    if final_seal.is_some_and(|id| is_seal(job, id)) {
-        return Some(queue::deliver(&base, job, &payload, token.as_deref()));
-    }
-    let (sent, outcome) = std::sync::mpsc::channel();
-    let owned = job.clone();
-    std::thread::Builder::new()
-        .name("uksf-telemetry-put".to_string())
-        .spawn(move || {
-            let _ = sent.send(queue::deliver(&base, &owned, &payload, token.as_deref()));
-        })
-        .ok()?;
-    loop {
-        match outcome.recv_timeout(Duration::from_millis(20)) {
-            Ok(outcome) => return Some(outcome),
-            Err(RecvTimeoutError::Timeout) if delivery::expected().as_ref() == final_seal => {}
-            Err(_) => return None,
-        }
-    }
-}
-
-fn is_seal(job: &Job, id: &SealId) -> bool {
-    job.run_id == id.run && job.producer_id == id.producer && job.seg_no == id.seg_no
 }
 
 fn clip(error: &str) -> String {
