@@ -10,6 +10,7 @@ const { startSaveProxy } = require('./lib/save-proxy');
 const { commandPassword, saveProxyPort } = require('./lib/harness-config');
 const { removePlayerSpools, pruneServerLogs, unlinkTelemetryJunction } = require('./lib/leftovers');
 const { FIXED_SERVER } = require('./lib/scratch');
+const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
 
@@ -93,41 +94,49 @@ function parseArgs(argv) {
   let activeRun = null;
   let paths = null;
   const { stage, clearMissions, apiEnv } = require('./lib/scratch');
-  const releaseRun = () => {
+  const releaseRun = async () => {
     const texts = [];
-    if (activeRun?.player?.rpt && fs.existsSync(activeRun.player.rpt)) texts.push(fs.readFileSync(activeRun.player.rpt, 'latin1'));
-    if (activeRun?.logs?.server) texts.push(activeRun.logs.server.text());
-    try { ctx.unreadableHandle?.remove(); } finally {
-      try { removePlayerSpools(texts); } finally {
-        try { pruneServerLogs(FIXED_SERVER, startedAt); } finally {
-          try { unlinkTelemetryJunction(FIXED_SERVER); } finally {
-            try { require('./lib/private-mongo').stopMongo(mongo); } finally {
-              try { clearMissions(paths); } finally {
-                fs.rmSync(scratchRoot, { recursive: true, force: true });
-              }
-            }
-          }
-        }
-      }
-    }
+    const ok = await cleanupSteps([
+      ['read run logs', () => {
+        if (activeRun?.player?.rpt && fs.existsSync(activeRun.player.rpt)) texts.push(fs.readFileSync(activeRun.player.rpt, 'latin1'));
+        if (activeRun?.logs?.server) texts.push(activeRun.logs.server.text());
+      }],
+      [`unreadable folder ${ctx.unreadableRun || '(none)'}`, () => ctx.unreadableHandle?.remove()],
+      ['player spools from run logs', () => removePlayerSpools(texts)],
+      [`server logs ${FIXED_SERVER}`, () => pruneServerLogs(FIXED_SERVER, startedAt)],
+      [`telemetry junction ${FIXED_SERVER}`, () => unlinkTelemetryJunction(FIXED_SERVER)],
+      [`private Mongo ${mongo?.dir || '(none)'}`, () => require('./lib/private-mongo').stopMongo(mongo)],
+      [`missions ${paths?.missions || '(none)'}`, () => clearMissions(paths)],
+      [`scratch ${scratchRoot}`, () => fs.rmSync(scratchRoot, { recursive: true, force: true })],
+    ], log);
+    if (!ok) throw new Error('run cleanup failed; see individual errors');
   };
-  const interrupt = () => {
-    try { ctx.api?.stop(); } finally {
-      try {
-        const { armaProcesses, killIdentity } = require('./lib/arma');
-        const owned = armaProcesses().filter(process => process.commandLine.split(/\s+/).some(arg => arg === `-lcRun=${ctx.runToken}` || arg === `-uksfTelemetryLaunch=${ctx.runToken}`));
-        for (const process of owned) if (!killIdentity(process, owned)) log(`interrupt cleanup refused changed identity ${process.pid}`);
-      } finally {
-        try { releaseRun(); } catch (error) { console.error(`interrupt cleanup failed: ${error.message}`); }
-        dismisser.kill();
-        ctx.focusGuard.stop();
-        release();
-        process.exit(130);
-      }
-    }
+  const ownedProcesses = () => {
+    const { armaProcesses } = require('./lib/arma');
+    const profiles = activeRun?.ownProcesses() ?? [];
+    const tagged = armaProcesses().filter(p => p.commandLine.split(/\s+/).some(arg => arg === `-lcRun=${ctx.runToken}` || arg === `-uksfTelemetryLaunch=${ctx.runToken}`));
+    return [...new Map([...profiles, ...tagged].map(p => [p.pid, p])).values()];
+  };
+  let interrupting = false;
+  const interrupt = async () => {
+    if (interrupting) return;
+    interrupting = true;
+    log('interrupt received; cleaning up');
+    const { killIdentity } = require('./lib/arma');
+    await cleanupSteps([
+      ['API stop', () => ctx.api?.stop()],
+      ['owned processes', () => { for (const p of ownedProcesses()) if (!killIdentity(p)) throw new Error(`refused changed identity ${p.pid}`); }],
+      ['owned process exit', () => waitForProcesses(ownedProcesses)],
+      [`run files ${scratchRoot}`, releaseRun],
+      ['dialog dismisser', () => dismisser.kill()],
+      ['focus guard', () => ctx.focusGuard.stop()],
+      ['GPU lock', release],
+    ], log);
+    process.exit(130);
   };
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', interrupt);
+  process.on('message', message => { if (message === 'interrupt') interrupt(); });
   try {
     paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'), scratchRoot);
     Object.assign(vars, { SERVER_PATH_DEV: paths.server, SERVER_PATH_PROFILES: paths.profiles, SERVER_PATH_CONFIGS: paths.configs, SERVER_PATH_PERF: paths.perf, MISSIONS_PATH: paths.missions });
@@ -183,16 +192,16 @@ function parseArgs(argv) {
         delete ctx.saveProxy;
         delete ctx.api.extraEnv.GameServers__ApiUrl;
         if (!ctx.api.pid) await ctx.api.start().catch(e => log(`API restart failed: ${e.message}`));
-        try {
-          await run.cleanup();
-        } finally {
-          if (unreadable) unreadable.remove();
-          delete ctx.unreadableRun;
-          delete ctx.unreadableHandle;
-        }
-        removeRunProfiles(ctx.vars.SERVER_PATH_PROFILES, ctx.serverName);
-        if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id });
-        if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` });
+        const profiles = ctx.vars.SERVER_PATH_PROFILES;
+        const cleaned = await cleanupSteps([
+          ['run cleanup', () => run.cleanup()],
+          ['owned process exit', () => waitForProcesses(ownedProcesses)],
+          [`unreadable folder ${unreadable?.folder || '(none)'}`, () => { if (unreadable) unreadable.remove(); delete ctx.unreadableRun; delete ctx.unreadableHandle; }],
+          [`profiles ${profiles} matching ${ctx.serverName}`, () => removeRunProfiles(profiles, ctx.serverName)],
+          [`server record ${ctx.serverRecord?.id || '(none)'}`, () => { if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id }); }],
+          [`persistence ${key}`, () => { if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` }); }],
+        ], log);
+        if (!cleaned) run.check('cleanup completed', false, 'see cleanup errors');
       }
       for (const c of run.checks) log(`  ${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.detail ? ` (${c.detail})` : ''}`);
       results.push({ name, pass: run.checks.length > 0 && run.checks.every(c => c.pass) });
@@ -202,7 +211,7 @@ function parseArgs(argv) {
     ctx.api?.stop();
     process.removeListener('SIGINT', interrupt);
     process.removeListener('SIGTERM', interrupt);
-    try { releaseRun(); } finally {
+    try { await releaseRun(); } finally {
       dismisser.kill();
       ctx.focusGuard.stop();
       release();
