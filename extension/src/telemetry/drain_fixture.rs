@@ -138,8 +138,15 @@ impl Drop for Api {
     }
 }
 
+pub struct Scan {
+    pub started: Instant,
+    pub paths: Vec<PathBuf>,
+    pub launched: Vec<String>,
+}
+
 pub struct Driver {
     reports: Receiver<String>,
+    scans: Receiver<Scan>,
     barrier: mpsc::Sender<mpsc::Sender<()>>,
     gates: Vec<Arc<Gate>>,
     stop: Arc<AtomicBool>,
@@ -153,14 +160,16 @@ impl Driver {
 
     pub fn with_clock(uploader: Uploader, base: String, apis: &[&Api]) -> Self {
         let (report, reports) = mpsc::channel();
+        let (scan_tx, scans) = mpsc::channel();
         let (barrier, barriers) = mpsc::channel::<mpsc::Sender<()>>();
         let stop = Arc::new(AtomicBool::new(true));
         let config = uploader.config;
         let handles = super::launch_workers(move || config.clone(), move || base.clone(), Arc::clone(&stop), move |uploader| {
             while let Ok(reached) = barriers.try_recv() { let _ = reached.send(()); }
             let _ = report.send(uploader.last_error().to_string());
+            let _ = scan_tx.send(Scan { started: uploader.scan_started(), paths: uploader.scan_paths().to_vec(), launched: uploader.launched().to_vec() });
         }).unwrap();
-        Self { reports, barrier, gates: apis.iter().map(|api| Arc::clone(&api.gate)).collect(), stop, handles }
+        Self { reports, scans, barrier, gates: apis.iter().map(|api| Arc::clone(&api.gate)).collect(), stop, handles }
     }
 
     pub fn barrier(&self) -> bool {
@@ -168,6 +177,37 @@ impl Driver {
         if self.barrier.send(sent).is_err() { return false; }
         super::super::wake::signal();
         reached.recv_timeout(Duration::from_secs(10)).is_ok()
+    }
+
+    pub fn launches(&self, within: Duration, mut done: impl FnMut(&[String]) -> bool) -> Result<Vec<String>, String> {
+        let deadline = Instant::now() + within;
+        let mut latest = Vec::new();
+        loop {
+            if Instant::now() >= deadline {
+                return Err(format!("dispatch order missing after {within:?}: {latest:?}"));
+            }
+            match self.scans.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(scan) => {
+                    latest = scan.launched;
+                    if done(&latest) { return Ok(latest); }
+                }
+                Err(error) => return Err(format!("dispatch order missing after {within:?}: {latest:?}: {error}")),
+            }
+        }
+    }
+
+    pub fn examined(&self, armed: Instant, path: &Path, within: Duration) -> Result<Scan, String> {
+        let deadline = Instant::now() + within;
+        loop {
+            if Instant::now() >= deadline {
+                return Err(format!("no scan after registration examined {}", path.display()));
+            }
+            match self.scans.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(scan) if scan.started > armed && scan.paths.iter().any(|found| found == path) => return Ok(scan),
+                Ok(_) => {}
+                Err(error) => return Err(format!("no scan after registration examined {}: {error}", path.display())),
+            }
+        }
     }
 
     pub fn receipt(&self, within: Duration, runtime: u64, expected: &str) -> Result<(), String> {

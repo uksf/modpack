@@ -36,6 +36,12 @@ pub struct Uploader {
     clock: Box<dyn Fn() -> Instant + Send>,
     flight: Option<flight::Flight>,
     final_flight: Option<flight::Flight>,
+    #[cfg(test)]
+    scan_started: Instant,
+    #[cfg(test)]
+    scan_paths: Vec<PathBuf>,
+    #[cfg(test)]
+    launched: Vec<String>,
 }
 
 impl Uploader {
@@ -55,6 +61,12 @@ impl Uploader {
             clock: Box::new(Instant::now),
             flight: None,
             final_flight: None,
+            #[cfg(test)]
+            scan_started: Instant::now(),
+            #[cfg(test)]
+            scan_paths: Vec::new(),
+            #[cfg(test)]
+            launched: Vec::new(),
         }
     }
 
@@ -108,6 +120,21 @@ impl Uploader {
     #[cfg(test)]
     pub fn acknowledged(&self) -> u64 {
         self.acknowledged
+    }
+
+    #[cfg(test)]
+    pub fn launched(&self) -> &[String] {
+        &self.launched
+    }
+
+    #[cfg(test)]
+    pub fn scan_started(&self) -> Instant {
+        self.scan_started
+    }
+
+    #[cfg(test)]
+    pub fn scan_paths(&self) -> &[PathBuf] {
+        &self.scan_paths
     }
 
     fn phase<T>(&self, action: impl FnOnce() -> T) -> Option<T> {

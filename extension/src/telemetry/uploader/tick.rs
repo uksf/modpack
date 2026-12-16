@@ -42,14 +42,24 @@ impl Uploader {
             self.last_error = "no base url".to_string();
             return Tick::Idle;
         }
+        #[cfg(test)]
+        {
+            self.scan_started = now;
+            self.scan_paths = jobs.iter().map(|job| job.path.clone()).collect();
+        }
         jobs.retain(|job| !self.flight.as_ref().is_some_and(|flight| flight.carries(&job.path))
             && !self.final_flight.as_ref().is_some_and(|flight| flight.carries(&job.path)));
-        if let Some(id) = delivery::outstanding() {
-            jobs.sort_by_key(|job| !is_seal(job, &id));
+        let ordered = delivery::outstanding();
+        if let Some(id) = &ordered {
+            jobs.sort_by_key(|job| !is_seal(job, id));
         }
         let mut acted = false;
         let mut waiting: Option<Instant> = None;
         for job in jobs {
+            if fresh_final(&ordered) {
+                self.publish_error();
+                return Tick::Progress;
+            }
             let final_job = delivery::outstanding().is_some_and(|id| is_seal(&job, &id));
             if if final_job { self.final_flight.is_some() } else { self.flight.is_some() } {
                 continue;
@@ -82,6 +92,10 @@ impl Uploader {
             };
             #[cfg(test)]
             super::super::upload::drain_fixture::prepared(&job.path);
+            if fresh_final(&ordered) {
+                self.publish_error();
+                return Tick::Progress;
+            }
             let final_job = delivery::outstanding().is_some_and(|id| is_seal(&job, &id));
             if if final_job { self.final_flight.is_some() } else { self.flight.is_some() } {
                 continue;
@@ -89,6 +103,8 @@ impl Uploader {
             acted = true;
             match flight::launch(base, &job, payload, token) {
                 Ok(launched) => {
+                    #[cfg(test)]
+                    self.launched.push(format!("/telemetry/runs/{}/producers/{}/segments/{}", job.run_id, job.producer_id, job.seg_no));
                     if final_job { self.final_flight = Some(launched) } else { self.flight = Some(launched) }
                 },
                 Err(error) => {
@@ -177,6 +193,10 @@ impl Uploader {
         self.last_error = reason.clone();
         self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next, reason });
     }
+}
+
+fn fresh_final(ordered: &Option<delivery::SealId>) -> bool {
+    delivery::outstanding().is_some_and(|id| ordered.as_ref() != Some(&id))
 }
 
 fn clip(error: &str) -> String {
