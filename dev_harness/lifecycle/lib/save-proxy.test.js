@@ -46,3 +46,33 @@ test('a protocol-3 persistence save is forwarded and answered with an empty 200'
   if (seen.length !== 2 || seen[0].protocol !== '3' || !seen[0].body.includes('persistence_save')) throw new Error(JSON.stringify(seen));
   if (receipt !== '{"status":"committed","saveId":"abc","sha256":"def"}') throw new Error(receipt);
 });
+
+test('a held persistence save reaches the API only after release', async () => {
+  const seen = [];
+  const upstream = await listen((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      seen.push(req.url);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"status":"committed"}');
+    });
+  });
+  const dir = tempDir('save-proxy-hold-');
+  const proxy = await startSaveProxy({ listen: 0, target: `http://127.0.0.1:${upstream.port}`, mode: 'hold-save', receiptFile: path.join(dir, 'receipt.log') });
+  const save = fetch(`${proxy.url}/gameservers/save`, {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain', 'x-uksf-protocol': '3' },
+    body: '["persistence_save",[]]',
+  });
+  for (let attempt = 0; attempt < 50 && proxy.heldSaves() === 0; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+  const other = await fetch(`${proxy.url}/gameservers/events`, { method: 'POST', headers: { 'x-uksf-protocol': '2' }, body: '["mission_ended",[]]' });
+  const beforeRelease = [...seen];
+  proxy.releaseSave();
+  const response = await save;
+  const text = await response.text();
+  proxy.stop();
+  upstream.server.close();
+  if (proxy.heldSaves() !== 1) throw new Error(`held ${proxy.heldSaves()}`);
+  if (other.status !== 200 || JSON.stringify(beforeRelease) !== JSON.stringify(['/gameservers/events'])) throw new Error(`before release ${JSON.stringify(beforeRelease)}`);
+  if (text !== '{"status":"committed"}' || JSON.stringify(seen) !== JSON.stringify(['/gameservers/events', '/gameservers/save'])) throw new Error(`after release ${text} ${JSON.stringify(seen)}`);
+});

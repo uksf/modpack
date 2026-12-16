@@ -1,6 +1,11 @@
 const fs = require('fs'), path = require('path');
 const { afterShutdown } = require('./lib/checks');
+const { Log } = require('./lib/logs');
+const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 const { terminalBody, terminalShape } = require('./lib/terminal-body');
+
+const LIFECYCLE = '\\[UKSF\\] \\((?:lifecycle|telemetry)\\) (?:INFO|WARNING|ERROR): ';
+const line = text => new RegExp(LIFECYCLE + text);
 
 const STORED_SHAPE = path.join(__dirname, 'fixtures', 'terminal-shape.json');
 
@@ -39,6 +44,38 @@ const SCENARIOS = {
       run.check('frozen player data is in the terminal body after the player disconnected', !!body && !!body.data.players[run.playerUid] && lastIndex(text, /\[LC\] playerDisconnected/) >= 0 && lastIndex(text, /\[LC\] playerDisconnected/) < lastIndex(text, /API persistence save: /), body && Object.keys(body.data.players).join(','));
       run.check('frozen player position is the captured one', !!body && !!body.data.players[run.playerUid] && body.data.players[run.playerUid].position[0] !== 1.5, body && JSON.stringify(body.data.players[run.playerUid] && body.data.players[run.playerUid].position));
       common(run, ctx, body);
+    },
+  },
+  'stop-after-restart-save': {
+    description: 'A website stop after the #restart save was submitted runs the shutdown drain: producers upload, the player is released, then #shutdown',
+    scenario: { objects: 20, headlessClients: 1, player: true, saveProxy: 'hold-save' },
+    async run(run, ctx) {
+      await run.command('restart');
+      const submitted = await run.logs.server.waitFor(/API persistence save: /, 200e3);
+      for (let attempt = 0; attempt < 60 && ctx.saveProxy.heldSaves() === 0; attempt++) await new Promise(resolve => setTimeout(resolve, 1000));
+      run.check('the restart save is submitted and held at the API boundary', !!submitted && ctx.saveProxy.heldSaves() === 1, `held ${ctx.saveProxy.heldSaves()}`);
+      await run.stop();
+      const accepted = await run.logs.server.waitFor(line('request shutdown '), 60e3);
+      run.check('the shutdown upgrade is accepted while the restart save is outstanding', !!accepted, 'no shutdown request line');
+      ctx.saveProxy.releaseSave();
+      await afterShutdown(run, ctx, { boxes: 20 });
+      const text = run.logs.server.text();
+      const drains = [...text.matchAll(new RegExp(line('phase drain \\S+ (\\w+) ').source, 'g'))];
+      run.check('a restart drain, then a shutdown drain after the save outcome', drains.length === 2 && drains[0][1] === 'restart' && drains[1][1] === 'shutdown' && drains[1].index > text.search(/Shutdown save outcome: delivered/), drains.map(match => match[0]).join(' | '));
+      const shutdownDrainAt = drains.length === 2 ? drains[1].index : Infinity;
+      const kickAt = text.search(line(`kick ${run.playerUid} `));
+      const commandAt = text.search(line('command #shutdown '));
+      run.check('the player is released by the shutdown drain before #shutdown', kickAt > shutdownDrainAt && commandAt > kickAt, `drain ${shutdownDrainAt}, kick ${kickAt}, command ${commandAt}`);
+      const drainReport = text.slice(shutdownDrainAt).match(line('report telemetry drain (\\w+)'));
+      run.check('the shutdown drain reports every producer done', !!drainReport && drainReport[1] === 'done', drainReport ? drainReport[0] : 'no telemetry drain report');
+      const serverSeal = text.slice(text.search(line('seal upload upgrade producer 1'))).match(/seal done producer 1 status sealed (\w+) [^\r\n]*final \["[^"]+","[^"]+",\d+,"[a-f0-9]{64}"\]/);
+      run.check('the server seal is upgraded to a matching upload receipt', text.search(line('seal upload upgrade producer 1')) >= 0 && !!serverSeal && serverSeal[1] === 'done', serverSeal ? serverSeal[0] : 'no upgraded server seal');
+      const client = new Log('client', () => run.player.rpt).text();
+      const clientUpgradeAt = client.search(/seal upload upgrade producer /);
+      const clientSeal = clientUpgradeAt >= 0 ? client.slice(clientUpgradeAt).match(/seal done producer \S+ status sealed (\w+)/) : null;
+      run.check('the player seal is upgraded to a matching upload receipt', !!clientSeal && clientSeal[1] === 'done', clientSeal ? clientSeal[0] : `upgrade at ${clientUpgradeAt}`);
+      run.check('the mission is not restarted', !run.logs.server.has(RESTART_COMMAND), run.logs.server.lines(RESTART_COMMAND).join(' | '));
+      run.check('one capture and one save', run.logs.server.lines(/Shutdown save capture started/).length === 1 && run.logs.server.lines(/Shutdown save outcome/).length === 1, run.logs.server.lines(/Shutdown save (?:capture started|outcome)/).join(' | '));
     },
   },
 };
