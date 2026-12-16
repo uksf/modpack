@@ -32,27 +32,27 @@ if (isRemoteExecuted) then {
     private _unit = allPlayers param [allPlayers findIf {owner _x isEqualTo _caller}, objNull];
     if (admin _caller <= 0 && {!(getPlayerUID _unit in WHITELIST)}) then {
         _goal = "";
-        diag_log text format ["[LC] request unauthorised owner %1", _caller];
+        WARNING_1("request unauthorised owner %1",_caller);
     };
 };
 if !(_goal in ["end", "restart", "shutdown"]) exitWith {};
 
 private _rank = ["end", "restart", "shutdown"];
 if (GVAR(goal) isNotEqualTo "" && {(_rank find GVAR(goal)) >= (_rank find _goal)}) exitWith {
-    diag_log text format ["[LC] request ignored %1 during %2", _goal, GVAR(goal)];
+    INFO_2("request ignored %1 during %2",_goal,GVAR(goal));
 };
 if (GVAR(commandStarted)) exitWith {
-    diag_log text format ["[LC] request refused %1 after command", _goal];
+    WARNING_1("request refused %1 after command",_goal);
 };
 
 GVAR(generation) = GVAR(generation) + 1;
 GVAR(goal) = _goal;
-diag_log text format ["[LC] request %1 generation %2", _goal, GVAR(generation)];
+INFO_2("request %1 generation %2",_goal,GVAR(generation));
 
 if (GVAR(goal) isEqualTo "shutdown" && {!GVAR(endingSent)} && {GVAR(phase) isNotEqualTo ""}) then {
     ["shutdown_ending"] call EFUNC(api,sendEvent);
     GVAR(endingSent) = true;
-    diag_log text "[LC] event shutdown_ending";
+    INFO("event shutdown_ending");
 };
 
 if (GVAR(phase) isEqualTo "") then {

@@ -9,7 +9,7 @@ module.exports = {
     async run(run, ctx) {
       await run.stop();
       run.check('server and HC exited after upload', await run.waitForStop(300000));
-      const seal = run.logs.server.text().match(/seal done producer 1 status sealed done[^\r\n]*final \[""([^\"]+)"",""([^\"]+)"",(\d+),""([a-f0-9]{64})""\]/);
+      const seal = run.logs.server.text().match(/seal done producer 1 status sealed done[^\r\n]*final \["([^"]+)","([^"]+)",(\d+),"([a-f0-9]{64})"\]/);
       run.check('dedicated extension received a final-segment seal receipt', !!seal, seal ? seal[0] : 'no final-segment seal receipt');
       if (!seal) return;
       const [, runId, producerId, segmentNumber, hash] = seal;

@@ -126,7 +126,7 @@ const SCENARIOS = {
       run.check('server and HC processes exit', exited, run.ownProcesses().map(p => p.pid).join(','));
       const outcome = run.logs.server.lines(/Shutdown save outcome/).join(' | ');
       run.check('save outcome reported delivered', /outcome: delivered/.test(outcome), outcome);
-      run.check('partial capture was not skipped', !run.logs.server.has(/\[LC\] event saveSkipped/));
+      run.check('partial capture was not skipped', !run.logs.server.has(/\[UKSF\] \(lifecycle\) WARNING: event saveSkipped/));
       const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
       run.check('mission_ended reports saved=true', /saved: true/.test(ended), ended);
       const doc = ctx.db('persistence', { key });

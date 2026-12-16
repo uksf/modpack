@@ -35,11 +35,11 @@ if (_mode isEqualTo "report") exitWith {
     if !(_name in GVAR(participants)) exitWith {};
     private _bucket = GVAR(reports) getOrDefault [_phase, createHashMap];
     if (_phase isNotEqualTo GVAR(phase) || {_name in _bucket}) exitWith {
-        diag_log text format ["[LC] report late %1 %2 %3", _name, _phase, _result];
+        WARNING_3("report late %1 %2 %3",_name,_phase,_result);
     };
     _bucket set [_name, [_result, _token]];
     GVAR(reports) set [_phase, _bucket];
-    diag_log text format ["[LC] report %1 %2 %3 %4", _name, _phase, _result, _token];
+    INFO_4("report %1 %2 %3 %4",_name,_phase,_result,_token);
 };
 
 if (_mode isEqualTo "tick") exitWith {
@@ -61,9 +61,9 @@ if (_mode isEqualTo "tick") exitWith {
                 _bucket set [_x, ["failed", "timeout"]];
                 if (_x isEqualTo "persistence" && {_phase in ["capture", "shutdown"]} && {!GVAR(saveSkipped)}) then {
                     GVAR(saveSkipped) = true;
-                    diag_log text "[LC] event saveSkipped";
+                    WARNING("event saveSkipped");
                 };
-                diag_log text format ["[LC] report %1 %2 failed timeout", _x, _phase];
+                WARNING_2("report %1 %2 failed timeout",_x,_phase);
             };
         } forEach GVAR(participants);
         GVAR(reports) set [_phase, _bucket];
@@ -103,7 +103,7 @@ GVAR(phaseDeadlineAt) = diag_tickTime + _deadline;
 if (_mode isEqualTo "admitStop" && {GVAR(goal) isEqualTo "shutdown"} && {!GVAR(endingSent)}) then {
     ["shutdown_ending"] call EFUNC(api,sendEvent);
     GVAR(endingSent) = true;
-    diag_log text "[LC] event shutdown_ending";
+    INFO("event shutdown_ending");
 };
 if (_mode isEqualTo "freeze") then {
     call FUNC(freeze);
@@ -116,7 +116,7 @@ if (_mode isEqualTo "shutdown") then {
     ["enter"] call FUNC(command);
 };
 
-diag_log text format ["[LC] phase %1 %2 %3 %4 %5", _mode, GVAR(runId), GVAR(goal), _deadline, _hold];
+INFO_5("phase %1 %2 %3 %4 %5",_mode,GVAR(runId),GVAR(goal),_deadline,_hold);
 [QGVAR(phase), [_mode, GVAR(runId), GVAR(goal), _deadline, _hold, +GVAR(members)]] call CBA_fnc_globalEvent;
 
 [{

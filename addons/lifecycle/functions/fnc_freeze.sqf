@@ -28,4 +28,4 @@ GVAR(members) = [];
     };
 } forEach _admitted;
 GVAR(producers) = call EFUNC(telemetry,captureMembers);
-diag_log text format ["[LC] freeze members %1 producers %2", GVAR(members), GVAR(producers)];
+INFO_2("freeze members %1 producers %2",GVAR(members),GVAR(producers));

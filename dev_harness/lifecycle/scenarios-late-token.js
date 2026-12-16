@@ -12,7 +12,7 @@ module.exports = {
       const held = ctx.saveProxy.heldTokenRequests();
       run.check('token issuance was held before drain', held > 0 && !client.has(/\[LCTOKEN\] stored/), `${held} refused requests; stored before drain=${client.has(/\[LCTOKEN\] stored/)}`);
       await run.stop();
-      const drain = await run.logs.server.waitFor(/\[LC\] phase drain /, 120e3);
+      const drain = await run.logs.server.waitFor(/\[UKSF\] \(lifecycle\) INFO: phase drain /, 120e3);
       run.check('drain started before token release', !!drain && !client.has(/\[LCTOKEN\] stored/), drain ? drain[0] : 'no drain phase');
       ctx.saveProxy.releaseToken();
       const stored = await client.waitFor(/\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 40e3);

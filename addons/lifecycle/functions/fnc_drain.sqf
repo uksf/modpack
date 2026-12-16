@@ -43,14 +43,14 @@ if (_mode isEqualTo "begin") exitWith {
     {
         _x params ["_producerId", "_result", "_final"];
         (GVAR(drain) get "results") set [_producerId, _result];
-        diag_log text format ["[LC] seal %1 %2 %3", _producerId, _result, _final];
+        INFO_3("seal %1 %2 %3",_producerId,_result,_final);
     } forEach EGVAR(telemetry,departed);
 };
 
 if (_mode isEqualTo "gone") exitWith {
     _args params ["_identity"];
     GVAR(gone) pushBackUnique _identity;
-    diag_log text format ["[LC] playerGone %1", _identity];
+    INFO_1("playerGone %1",_identity);
 };
 
 if (isNil QGVAR(drain)) exitWith {false};
@@ -61,12 +61,12 @@ if (_mode isEqualTo "result") exitWith {
     _args params ["_producerId", "_result", ["_final", []]];
     if (GVAR(phase) isNotEqualTo "drain" || {diag_tickTime >= GVAR(phaseDeadlineAt)}) exitWith {
         if (_result isNotEqualTo "departed") then {
-            diag_log text format ["[LC] seal late %1 %2 %3", _producerId, _result, _final];
+            WARNING_3("seal late %1 %2 %3",_producerId,_result,_final);
         };
     };
     if (GVAR(producers) findIf {(_x#1) isEqualTo _producerId} < 0 || {_producerId in _results}) exitWith {};
     _results set [_producerId, _result];
-    diag_log text format ["[LC] seal %1 %2 %3", _producerId, _result, _final];
+    INFO_3("seal %1 %2 %3",_producerId,_result,_final);
     if (call _fnc_settled) then {
         private _failed = false;
         {
@@ -83,7 +83,7 @@ if (_mode isEqualTo "expire") exitWith {
         _x params ["", "_producerId"];
         if !(_producerId in _results) then {
             _results set [_producerId, "timeout"];
-            diag_log text format ["[LC] seal %1 timeout", _producerId];
+            WARNING_1("seal %1 timeout",_producerId);
         };
     } forEach GVAR(producers);
 };
@@ -100,7 +100,7 @@ private _release = diag_tickTime >= (GVAR(drain) get "releaseAt");
         if (_release || {!_waiting}) then {
             _kicked pushBack _identity;
             if (([_owner] call FUNC(connection)) isEqualTo _identity) then {
-                diag_log text format ["[LC] kick %1 %2", _uid, _owner];
+                INFO_2("kick %1 %2",_uid,_owner);
                 SERVER_COMMAND serverCommand format ["#kick %1", _owner];
             } else {
                 GVAR(gone) pushBackUnique _identity;

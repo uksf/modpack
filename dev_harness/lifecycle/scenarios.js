@@ -137,9 +137,9 @@ const SCENARIOS = {
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 40 });
       run.check('the upgrade is not a second capture', run.logs.server.lines(/Shutdown save capture started/).length === 1, run.logs.server.lines(/Shutdown save capture started/).join(' | '));
-      run.check('the mission is not restarted', run.logs.server.lines(/\[LC\] loaded server /).length === 1 && !run.logs.server.has(/\[LC\] command #restart/));
+      run.check('the mission is not restarted', run.logs.server.lines(/\[LC\] loaded server /).length === 1 && !run.logs.server.has(/\[UKSF\] \(lifecycle\) INFO: command #restart/));
       run.check('one shutdown save runs', run.logs.server.lines(/Shutdown save outcome/).length === 1, run.logs.server.lines(/Shutdown save outcome/).join(' | '));
-      run.check('one #shutdown after the save outcome', run.logs.server.lines(/\[LC\] command #shutdown/).length === 1 && order(run, [/Shutdown save outcome/, /\[LC\] command #shutdown/]).ok);
+      run.check('one #shutdown after the save outcome', run.logs.server.lines(/\[UKSF\] \(lifecycle\) INFO: command #shutdown/).length === 1 && order(run, [/Shutdown save outcome/, /\[UKSF\] \(lifecycle\) INFO: command #shutdown/]).ok);
     },
   },
   'vehicle-eligibility': {

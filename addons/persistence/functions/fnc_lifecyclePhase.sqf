@@ -75,11 +75,12 @@ if (_phase isEqualTo "shutdown") exitWith {
     };
     [_seq, _deadline, {
         params ["_outcome"];
-        diag_log text format ["Shutdown save outcome: %1", _outcome];
         GVAR(missionSaved) = _outcome isEqualTo "delivered";
         if (GVAR(missionSaved)) then {
+            INFO_1("Shutdown save outcome: %1",_outcome);
             ["shutdown", "done", "delivered"] call FUNC(lifecycleDelivered);
         } else {
+            ERROR_1("Shutdown save outcome: %1",_outcome);
             ["shutdown", "failed", _outcome] call FUNC(lifecycleDelivered);
         };
     }, [], EGVAR(lifecycle,phaseDeadlineAt)] call EFUNC(api,whenSent);

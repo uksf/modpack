@@ -38,7 +38,7 @@ if (_result isEqualTo "pending") exitWith {
         if (_state isEqualTo "open") exitWith {
             _args call FUNC(captureStart);
         };
-        diag_log format ["[UKSF telemetry] capture open failed: writer %1", _state];
+        ERROR_1("capture open failed: writer %1",_state);
     }, 0.25, [_runId, _producerId, _role]] call CBA_fnc_addPerFrameHandler;
     _result
 };
@@ -49,7 +49,7 @@ if (_result isEqualTo "error: spool root") exitWith {
     _result
 };
 if (_result isNotEqualTo "ok") exitWith {
-    diag_log format ["[UKSF telemetry] capture open refused: %1", _result];
+    ERROR_1("capture open refused: %1",_result);
     _result
 };
 GVAR(runId) = _runId;

@@ -40,7 +40,7 @@ call FUNC(captureStop);
 private _producerId = missionNamespace getVariable [QGVAR(producerId), -1];
 private _sealBegun = diag_tickTime;
 private _sealedBefore = ((("uksf" callExtension ["telemetryStatus", []])#0) select [0, 9]) isEqualTo "[""sealed""";
-diag_log format ["[UKSF telemetry] seal begin producer %1 tick %2 sealed before %3", _producerId, _sealBegun, _sealedBefore];
+INFO_3("seal begin producer %1 tick %2 sealed before %3",_producerId,_sealBegun,_sealedBefore);
 if (!_sealedBefore) then {
     "uksf" callExtension ["telemetrySeal", []];
 };
@@ -81,7 +81,12 @@ if (!_sealedBefore) then {
     if (_word isEqualTo "") exitWith {};
 
     [_idPFH] call CBA_fnc_removePerFrameHandler;
-    diag_log format ["[UKSF telemetry] seal done producer %1 status %2 %3 ms %4 final %5", _producerId, _state, _word, round ((diag_tickTime - _sealBegun) * 1000), _final];
+    private _line = format ["seal done producer %1 status %2 %3 ms %4 final %5", _producerId, _state, _word, round ((diag_tickTime - _sealBegun) * 1000), _final];
+    if (_word isEqualTo "failed") then {
+        ERROR(_line);
+    } else {
+        INFO(_line);
+    };
     GVAR(sealResult) = [_producerId, _word, _final];
     [QEGVAR(lifecycle,sealed), GVAR(sealResult)] call CBA_fnc_serverEvent;
 }, 0.1, [_producerId, _runId, _upload, diag_tickTime + ([10, 10 min _deadline] select _upload), diag_tickTime + _deadline, _sealBegun, _sealedBefore]] call CBA_fnc_addPerFrameHandler;
