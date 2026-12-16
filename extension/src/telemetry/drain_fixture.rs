@@ -182,6 +182,14 @@ impl Driver {
         self.barrier.send(sent).is_ok() && reached.recv_timeout(Duration::from_secs(10)).is_ok()
     }
 
+    pub fn receipt(&self, within: Duration, runtime: u64, expected: &str) -> Result<(), String> {
+        if self.until(within, |_| super::super::delivery::receipt_for(runtime) == expected) {
+            Ok(())
+        } else {
+            Err(format!("final receipt missing after {within:?}: {expected}"))
+        }
+    }
+
     pub fn until(&self, within: Duration, mut done: impl FnMut(&str) -> bool) -> bool {
         let deadline = Instant::now() + within;
         loop {

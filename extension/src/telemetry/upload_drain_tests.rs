@@ -96,6 +96,17 @@ fn final_registration_after_payload_preparation_keeps_the_backlog_slot_free() {
 }
 
 #[test]
+fn missing_receipt_reports_failure_and_stops_the_workers() {
+    let _runtime = super::super::runtime_lock();
+    let root = crate::test_dir::TestDir::new("uksf-drain-no-receipt");
+    let uploader = Uploader::new(root.to_path_buf());
+    let driver = Driver::start(uploader, &[]);
+    let result = driver.receipt(Duration::from_millis(20), RUNTIME, "expected-receipt");
+    drop(driver);
+    assert_eq!(result, Err("final receipt missing after 20ms: expected-receipt".to_string()));
+}
+
+#[test]
 fn a_put_already_in_flight_for_the_final_segment_is_not_sent_twice() {
     let _runtime = super::super::runtime_lock();
     let root = crate::test_dir::TestDir::new("uksf-drain-promoted");
