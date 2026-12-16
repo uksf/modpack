@@ -32,6 +32,16 @@ if ((_ids - lcCostReports) isNotEqualTo []) exitWith {INFO_1("fail cost reports 
 private _denied = ["positions", "identity", "shots", "hits", "deaths"] findIf {[_x, false] call _switch};
 if (_denied >= 0) exitWith {INFO_1("fail core accepted %1",_denied)};
 ["markers", false] call _switch;
+if (missionNamespace getVariable ["lc_switchRejoin", false]) then {
+    INFO("rejoin while disabled");
+    _limit = diag_tickTime + 240;
+    waitUntil {
+        sleep 0.25;
+        private _active = (call uksf_telemetry_fnc_captureMembers) apply {_x#1};
+        (count _active == 3 && {(_active - _ids) isNotEqualTo []}) || {diag_tickTime > _limit}
+    };
+    _ids = (call uksf_telemetry_fnc_captureMembers) apply {_x#1};
+};
 ["during"] call _sample;
 ["markers", true] call _switch;
 ["after"] call _sample;

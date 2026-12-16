@@ -2,6 +2,16 @@ const { readRunSegments } = require('./lib/captured');
 const { markerSwitchFailures } = require('./lib/marker-switch');
 
 module.exports = {
+  'capture-switch-rejoin': {
+    description: 'A returning player starts capture with the current marker gap',
+    scenario: { world: 'Altis', headlessClients: 1, player: true, captureSwitch: true, switchRejoin: true },
+    async run(run, ctx) {
+      const gap = await run.logs.server.waitFor(/\[LCSWITCH\] \(capture\) INFO: (?:rejoin while disabled|fail [^\r\n]*)/, 220e3);
+      if (!gap?.[0].endsWith('rejoin while disabled')) throw new Error(gap?.[0] ?? 'no marker gap to rejoin');
+      await run.player.relaunch();
+      await module.exports['capture-switch'].run(run, ctx);
+    },
+  },
   'capture-switch': {
     description: 'Marker recording pauses and resumes while every producer keeps recording positions',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureSwitch: true },
@@ -13,7 +23,15 @@ module.exports = {
       if (!signal?.[1]) return;
       const ids = JSON.parse(signal[2]).map(String);
       run.check('three distinct producers', new Set(ids).size === 3, ids.join(','));
-      const failures = markerSwitchFailures(readRunSegments(run, ctx, signal[1]), ids, '1', 42);
+      const producers = readRunSegments(run, ctx, signal[1]);
+      let lateId;
+      if (run.scenario.switchRejoin) {
+        const joins = producers.find(p => p.producerId === '1')?.rawRows
+          .filter(row => row.kind === 26 && row.fields[2] === run.playerUid).map(row => row.fields[0]) ?? [];
+        lateId = joins[1];
+        run.check('only the replacement player producer remains active', joins.length === 2 && !ids.includes(joins[0]) && ids.includes(lateId), JSON.stringify(joins));
+      }
+      const failures = markerSwitchFailures(producers, ids, '1', 42, lateId);
       run.check('marker gap and continuous positions on every producer', failures.length === 0, failures.join('; '));
     },
   },

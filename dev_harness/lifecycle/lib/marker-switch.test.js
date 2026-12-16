@@ -19,6 +19,16 @@ test('each producer keeps sampling while the server suspends and resumes marker 
   assert.deepEqual(check(producer('srv', data.toSpliced(5, 1)), client), ['srv: missing lcMarker_after']);
 });
 
+test('a new producer records the existing gap before its first sample and resumes with the others', () => {
+  const late = records => markerSwitchFailures([server, producer('new', records)], ['srv', 'new'], 'srv', 99, 'new');
+  const records = ['99\tmarkers\t0', '0\tunit', '99\tmarkers\t1', '0\tunit'];
+  assert.deepEqual(late(records), []);
+  assert.deepEqual(late(records.slice(1)), ['new: expected markers off then on, got ["1"]']);
+  for (const kind of [0, 21, 22, 23]) {
+    assert.deepEqual(late([`${kind}\tother`, ...records]), [`new: kind ${kind} before initial marker state`]);
+  }
+});
+
 test('a missing, duplicate or reversed transition cannot borrow evidence from another producer', () => {
   for (const states of [[], [0], [1, 0], [0, 0, 1]]) {
     const other = producer('client', states.map(state => `99\tmarkers\t${state}`));
