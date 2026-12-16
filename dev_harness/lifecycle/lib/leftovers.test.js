@@ -19,6 +19,18 @@ test('player spool cleanup deletes only the run id read from the RPT', () => {
   assert.deepEqual(runIdsFromText('[CAPTURESPEC] run "not-a-run"'), []);
 });
 
+test('player spool cleanup recognizes the server mission session', () => {
+  const root = tempDir('uksf-spool-');
+  const runId = '4bd7ca45-6a0a-4baa-809f-8f768a019007';
+  const other = '22222222-2222-2222-2222-222222222222';
+  fs.mkdirSync(path.join(root, runId, '3'), { recursive: true });
+  fs.mkdirSync(path.join(root, other), { recursive: true });
+  const removed = removePlayerSpools([` 1:37:50 [UKSF] (api) INFO: Mission session: ${runId}`], root);
+  assert.deepEqual(removed, [path.join(root, runId)]);
+  assert.equal(fs.existsSync(path.join(root, runId)), false);
+  assert.equal(fs.existsSync(path.join(root, other)), true);
+});
+
 test('server log prune removes only logs born during the run and unlinks the telemetry junction', () => {
   const server = tempDir('uksf-server-');
   const logs = path.join(server, 'logs');

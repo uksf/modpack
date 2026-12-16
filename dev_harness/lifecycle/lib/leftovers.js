@@ -9,6 +9,7 @@ function runIdsFromText(text) {
   const ids = new Set();
   const source = String(text || '');
   for (const pattern of [
+    /\[UKSF\] \(api\) \w+: Mission session: ([a-f0-9-]+)/gi,
     /\[LCTOKEN\] stored ([a-f0-9-]+)/gi,
     /\[CAPTURESPEC\] run (\S+)/g,
     /\[LCLANE\] run ([a-f0-9-]+)/gi,
