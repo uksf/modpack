@@ -1,3 +1,6 @@
+#define PREFIX capturespec
+#define COMPONENT spec
+#include "\x\cba\addons\main\script_macros_common.hpp"
 call compile preprocessFileLineNumbers "capturespec_uav.sqf";
 if (!isServer) exitWith {};
 ["cap_spec_playerPos", {
@@ -99,6 +102,26 @@ waitUntil {
     _delta >= 70 || {diag_tickTime > _turretDeadline}
 };
 sleep 1;
+[8, ["capSpecTraverse"]] call uksf_telemetry_fnc_eventEmit;
+private _hullBefore = getDir _vehicle;
+private _traverseBefore = _vehicle weaponDirection _turretWeapon;
+_gunner enableAI "WEAPONAIM";
+_gunner enableAI "ANIM";
+private _watchPoint = _vehicle getRelPos [150, (_vehicle getRelDir ((getPosASL _vehicle) vectorAdd (_traverseBefore vectorMultiply 100))) + 120];
+_gunner doWatch _watchPoint;
+_vehicle lockCameraTo [AGLToASL _watchPoint, _turretPath, false];
+private _traverseAfter = _traverseBefore;
+private _traverseDeadline = diag_tickTime + 12;
+waitUntil {
+    sleep 0.2;
+    _traverseAfter = _vehicle weaponDirection _turretWeapon;
+    private _delta = abs (((_traverseAfter select 0) atan2 (_traverseAfter select 1)) - ((_traverseBefore select 0) atan2 (_traverseBefore select 1)));
+    if (_delta > 180) then {_delta = 360 - _delta};
+    _delta >= 90 || {diag_tickTime > _traverseDeadline}
+};
+sleep 1;
+_traverseAfter = _vehicle weaponDirection _turretWeapon;
+INFO_4("traverse hull %1 %2 aim %3 %4",_hullBefore,getDir _vehicle,(_traverseBefore select 0) atan2 (_traverseBefore select 1),(_traverseAfter select 0) atan2 (_traverseAfter select 1));
 _gunner moveOut _vehicle;
 _rider moveOut _vehicle;
 sleep 1;

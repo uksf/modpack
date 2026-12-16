@@ -3,6 +3,7 @@ const path = require('path');
 const { readRunSegments } = require('./lib/captured');
 const { joinShots, chronologicalSpan, unexplainedOwnerSwitches } = require('./lib/capture_checks');
 const { sealResults } = require('./lib/open-checks');
+const { telemetryScriptErrors } = require('./lib/script-errors');
 
 function azimuth(x, y) {
   return Math.atan2(+x, +y) * 180 / Math.PI;
@@ -99,6 +100,15 @@ module.exports = {
         turretTurns.push(turn(azimuth(turrets[i - 1].fields[4], turrets[i - 1].fields[5]), azimuth(turrets[i].fields[4], turrets[i].fields[5])));
       }
       run.check('T-41 turret traverse of about 90 degrees', turretTurns.some(delta => delta >= 70 && delta <= 110), turretTurns.map(delta => delta.toFixed(1)).join(','));
+      const traverse = text.match(/\[CAPTURESPEC\] \(spec\) INFO: traverse hull (\S+) (\S+) aim (\S+) (\S+)/);
+      const traverseAt = rows.findIndex(row => row.kind === 8 && row.fields[0] === 'capSpecTraverse');
+      const baseline = turrets.filter(row => rows.indexOf(row) < traverseAt).at(-1);
+      const traversed = turrets.filter(row => rows.indexOf(row) > traverseAt).map(row => turn(azimuth(baseline.fields[4], baseline.fields[5]), azimuth(row.fields[4], row.fields[5])));
+      const stationary = traverse && turn(num(traverse[1]), num(traverse[2])) < 1 && turn(num(traverse[3]), num(traverse[4])) >= 45;
+      run.check('T-41c turret traverse on a stationary hull changes kind 41 direction', !!stationary && !!baseline && traversed.some(delta => delta >= 30), `${traverse ? traverse[0] : 'no traverse log'} turns=${traversed.map(delta => delta.toFixed(1)).join(',')}`);
+      const scriptErrors = [run.logs.server, ...run.logs.hcs].flatMap(log => telemetryScriptErrors(log.text()).map(error => `${log.name} ${error}`));
+      if (run.player && run.player.rpt && fs.existsSync(run.player.rpt)) scriptErrors.push(...telemetryScriptErrors(fs.readFileSync(run.player.rpt, 'latin1')).map(error => `client ${error}`));
+      run.check('no telemetry function script error in any RPT', scriptErrors.length === 0, scriptErrors.slice(0, 5).join('; ') || 'none');
       run.check('twin turret directions settle before sampling', /\[CAPTURESPEC\] twinStable true/.test(text));
       const twin = text.match(/\[CAPTURESPEC\] twin (\S+) (\[[^\]]*\]) ([^\s"]+) ([^\s"]+) ([^\s"]+) (\[[^\]]*\]) ([^\s"]+) ([^\s"]+) ([^\s"]+)/);
       const twinRows = twin ? rows.filter(row => row.kind === 41 && row.fields[0] === twin[1]) : [];
