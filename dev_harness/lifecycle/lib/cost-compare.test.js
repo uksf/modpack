@@ -129,6 +129,22 @@ test('partial constant-field bypass is not a full pose bypass', () => {
   assert.ok(errors.some(error => error.includes('direction') && error.includes('bypass')), errors.join('; ') || 'partial constant-field bypass accepted');
 });
 
+test('men-only constant window bypasses every man read and no vehicle up read', () => {
+  const errors = counterErrors(parseCost(costLine({
+    name: 'on2', mode: 'constant', stage: 3, calls: 3, fields: 16,
+    position: 16, direction: 16, velocity: 16, weapon: 16, aim: 16, animation: 16, stance: 16, up: 0,
+  })));
+  assert.deepEqual(errors, []);
+});
+
+test('constant window whose man and vehicle reads miss a pose is partial', () => {
+  const errors = counterErrors(parseCost(costLine({
+    name: 'on2', mode: 'constant', stage: 3, calls: 3, fields: 16,
+    position: 16, direction: 16, velocity: 16, weapon: 10, aim: 10, animation: 10, stance: 10, up: 4,
+  })));
+  assert.ok(errors.some(error => error.includes('man and vehicle')), errors.join('; ') || 'missed pose accepted');
+});
+
 function workload(text) {
   const check = require('./cost-compare').workloadErrors;
   return check ? check(text) : [];
@@ -196,7 +212,7 @@ test('rejects empty row, call, and bypass counters and accepts active ones', () 
   assert.ok(errors.includes('server server on3 skip formatted bytes empty'), errors.join('; '));
   const active = parseCost([
     costLine({ name: 'on1', mode: 'normal', stage: 1, calls: 12, visited: '2:10' }),
-    costLine({ name: 'on2', mode: 'constant', stage: 3, calls: 9, fields: 40, position: 10, direction: 10, velocity: 10, weapon: 10, aim: 10, animation: 10, stance: 10, up: 10, visited: '2:10' }),
+    costLine({ name: 'on2', mode: 'constant', stage: 3, calls: 9, fields: 40, position: 10, direction: 10, velocity: 10, weapon: 6, aim: 6, animation: 6, stance: 6, up: 4, visited: '2:10' }),
     costLine({ name: 'on3', mode: 'skip', stage: 5, calls: 0, extension: 7, bytes: 900, drain: 0, visited: '2:10' }),
   ].join('\n'));
   assert.deepEqual(counterErrors(active), []);

@@ -184,9 +184,14 @@ function counterErrors(windows) {
     if (window.mode === 'constant') {
       if (PARTS.some(part => window[part] == null)) errors.push(`${label} field parts not recorded`);
       else {
-        for (const part of PARTS) {
-          if (window[part] !== window.position || !(window[part] > 0)) errors.push(`${label} ${part} bypass ${window[part]}`);
+        if (!(window.position > 0)) errors.push(`${label} position bypass ${window.position}`);
+        for (const part of ['direction', 'velocity']) {
+          if (window[part] !== window.position) errors.push(`${label} ${part} bypass ${window[part]}`);
         }
+        for (const part of ['aim', 'animation', 'stance']) {
+          if (window[part] !== window.weapon) errors.push(`${label} ${part} bypass ${window[part]}`);
+        }
+        if (window.weapon + window.up !== window.position) errors.push(`${label} man and vehicle bypass ${window.weapon} + ${window.up} is not ${window.position}`);
       }
     } else if (PARTS.some(part => window[part] != null && window[part] !== 0)) {
       const part = PARTS.find(name => window[name] !== 0);
