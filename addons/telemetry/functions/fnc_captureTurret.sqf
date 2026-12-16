@@ -21,18 +21,30 @@ private _path = _vehicle unitTurret _unit;
 if (_path isEqualTo [] || {_path isEqualTo [-1]}) exitWith {false};
 private _weapon = _vehicle currentWeaponTurret _path;
 if (_weapon isEqualTo "") exitWith {false};
-private _config = [_vehicle, _path] call CBA_fnc_getTurret;
-private _begin = _vehicle selectionPosition getText (_config >> "gunBeg");
-private _end = _vehicle selectionPosition getText (_config >> "gunEnd");
+private _turretEntry = _entry select 8;
+if (_turretEntry isEqualTo []) then {
+    _turretEntry = [objNull, 0, -1, "", -1, [], objNull, [], "", [], []];
+    _entry set [8, _turretEntry];
+};
+private _begin = [0, 0, 0];
+private _end = [0, 0, 0];
+if ((_turretEntry select 6) isEqualTo _vehicle && {(_turretEntry select 7) isEqualTo _path} && {(_turretEntry select 8) isEqualTo _weapon}) then {
+    _begin = _turretEntry select 9;
+    _end = _turretEntry select 10;
+} else {
+    private _config = [_vehicle, _path] call CBA_fnc_getTurret;
+    _begin = _vehicle selectionPosition getText (_config >> "gunBeg");
+    _end = _vehicle selectionPosition getText (_config >> "gunEnd");
+    _turretEntry set [6, _vehicle];
+    _turretEntry set [7, +_path];
+    _turretEntry set [8, _weapon];
+    _turretEntry set [9, _begin];
+    _turretEntry set [10, _end];
+};
 private _aim = [0, 0, 0];
 if (_begin isNotEqualTo _end) then {
     _aim = (_vehicle modelToWorldWorld _end) vectorFromTo (_vehicle modelToWorldWorld _begin);
 };
-private _turretEntry = _entry select 8;
-if (_turretEntry isEqualTo []) then {
-    _turretEntry = [objNull, 0, -1, "", -1, []];
-    _entry set [8, _turretEntry];
-};
 private _fields = [netId _vehicle, _path, netId _unit, _weapon, _aim select 0, _aim select 1, _aim select 2];
-private _compare = str [netId _vehicle, _path, netId _unit, _weapon, [_aim] call FUNC(aimKey)];
+private _compare = [netId _vehicle, _path, netId _unit, _weapon, [_aim] call FUNC(aimKey)];
 [_turretEntry, _fields, _now, _stamp, _compare, 41] call FUNC(captureSample)

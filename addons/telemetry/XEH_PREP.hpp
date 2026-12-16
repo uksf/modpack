@@ -21,7 +21,6 @@ PREP(aimKey);
 PREP(captureClass);
 PREP(captureIdentity);
 PREP(captureFields);
-PREP(captureCompare);
 PREP(captureSeat);
 PREP(captureMounted);
 PREP(captureTurret);

@@ -14,7 +14,7 @@
         [1, [netId player]] call uksf_telemetry_fnc_eventEmit
 */
 params ["_kind", "_fields", ["_stamp", []]];
-if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
+if !(GVAR(captureActive)) exitWith {};
 if (_stamp isEqualTo []) then {
     _stamp = call FUNC(captureStamp);
 };

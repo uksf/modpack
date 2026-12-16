@@ -75,7 +75,7 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
 };
 if (!local _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) >= 0}) exitWith {};
 if (_claim) then {[12, [netId _unit]] call FUNC(eventEmit)};
-[_unit] call FUNC(captureIdentity);
+[_unit, _man] call FUNC(captureIdentity);
 if (_man) then {[_unit] call FUNC(captureSeat)};
 if (!alive _unit) exitWith {};
 GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast), 0]) + 1;
@@ -83,4 +83,4 @@ _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
 GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
 private _now = diag_tickTime;
 private _ring = if (!_man) then {0} else {[3, 1] select isPlayer _unit};
-((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man];
+((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man, netId _unit];

@@ -17,5 +17,6 @@
 params ["_unit"];
 [_unit] call FUNC(captureUnwatch);
 _unit setVariable [QGVAR(identity), []];
+_unit setVariable [QGVAR(identityRaw), []];
 _unit setVariable [QGVAR(seat), []];
 [_unit] call FUNC(captureTrack);
