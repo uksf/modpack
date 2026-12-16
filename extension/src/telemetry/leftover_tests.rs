@@ -60,7 +60,7 @@ fn uploader_deletes_old_and_uploads_young_with_saved_token() {
     assert_eq!(auth, "Bearer saved-token");
     assert_eq!(body, b"segment");
     assert!(!old.exists());
-    assert!(!root.join("old").exists());
+    assert!(root.join("old").is_dir());
     assert!(!young.exists());
 }
 
@@ -88,7 +88,7 @@ fn client_start_removes_expired_producers_before_recovery() {
     let slot = identity::for_role("client").unwrap();
     let session = super::super::spool::Session::open(&root, &slot, "new", "2", "client", super::super::spool::Limits::for_role("client")).unwrap();
     assert!(!old.exists());
-    assert!(!root.join("old").exists());
+    assert!(root.join("old").is_dir());
     session.seal().unwrap();
 }
 

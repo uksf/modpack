@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use super::super::delivery::{self, SealId};
@@ -36,16 +36,16 @@ impl Uploader {
         for final_slot in [false, true] {
             let slot = if final_slot { &mut self.final_flight } else { &mut self.flight };
             let Some(flight) = slot.take() else { continue };
-            match flight.outcome.try_recv() {
+            match flight.outcome.recv_timeout(Duration::from_millis(20)) {
                 Ok(outcome) => {
                     let at = self.at(now);
                     self.settle(&flight.job, flight.sha, outcome, at);
                 }
-                Err(TryRecvError::Empty) => {
+                Err(RecvTimeoutError::Timeout) => {
                     let slot = if final_slot { &mut self.final_flight } else { &mut self.flight };
                     *slot = Some(flight);
                 }
-                Err(TryRecvError::Disconnected) => self.arm_file(&flight.job.path, self.at(now), "upload thread disconnected"),
+                Err(RecvTimeoutError::Disconnected) => self.arm_file(&flight.job.path, self.at(now), "upload thread disconnected"),
             }
         }
     }

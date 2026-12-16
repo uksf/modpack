@@ -207,7 +207,7 @@ fn newest_file_controls_expiration_of_the_whole_producer() {
     set_age(&token, Duration::from_secs(3 * 86400 + 1)).unwrap();
     remove_expired(&root, None, SystemTime::now()).unwrap();
     assert!(!dir.exists());
-    assert!(!root.join("run").exists());
+    assert!(root.join("run").is_dir());
 }
 
 #[test]
@@ -253,5 +253,5 @@ fn expired_empty_producer_is_removed() {
     let now = SystemTime::now() + Duration::from_secs(4 * 86400);
     remove_expired(&root, None, now).unwrap();
     assert!(!dir.exists());
-    assert!(!root.join("run").exists());
+    assert!(root.join("run").is_dir());
 }

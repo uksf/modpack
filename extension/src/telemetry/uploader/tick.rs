@@ -94,6 +94,7 @@ impl Uploader {
                     continue;
                 }
             }
+            self.land(now);
         }
         self.publish_error();
         if self.flight.is_some() || self.final_flight.is_some() {

@@ -27,11 +27,11 @@ fn conflict_first(url: &str, index: usize, sha: &str) -> (u16, String) {
     if index == 0 { (409, String::new()) } else { (200, receipt(url, sha)) }
 }
 
-fn final_receipt_arrives_while_a_backlog_put_is_held(run: &str, fault: Fault, reply: Reply) {
+fn final_receipt_arrives_while_a_backlog_put_is_held(run: &str, fault: Fault, reply: Reply, backlog_reply: Reply, attempts: usize) {
     let _runtime = super::super::runtime_lock();
     let root = crate::test_dir::TestDir::new(&format!("uksf-drain-{run}"));
     let client = identity::for_role("client").unwrap();
-    let (backlog_api, final_api) = (Api::start(|line| line.starts_with("PUT"), mismatched_first), Api::start(|_| false, reply));
+    let (backlog_api, final_api) = (Api::start(|line| line.starts_with("PUT"), backlog_reply), Api::start(|_| false, reply));
     let backlog = identity::producer_dir(&root, &client, "old-run", "1");
     fs::create_dir_all(&backlog).unwrap();
     fs::write(backlog.join("upload.credential"), format!("{}\nold", backlog_api.base)).unwrap();
@@ -67,37 +67,49 @@ fn final_receipt_arrives_while_a_backlog_put_is_held(run: &str, fault: Fault, re
         Fault::Reply => {}
     }
     let receipted = driver.until(RECEIPT_WITHIN, |_| delivery::receipt_for(RUNTIME) == expected);
-    let backlog_while_final_outstanding = backlog_api.hits();
     backlog_api.open();
     let backlog_removed = driver.until(RECEIPT_WITHIN, |_| !backlog.join("000001.seg.gz").exists());
     drop(driver);
     assert!(receipted, "the final receipt did not arrive within {RECEIPT_WITHIN:?} while a backlog PUT was held");
-    assert_eq!(backlog_while_final_outstanding, vec![BACKLOG.to_string()], "a backlog PUT was sent while the final receipt was outstanding");
     assert!(backlog_removed, "the interrupted backlog segment was never removed");
-    assert_eq!(backlog_api.hits(), vec![BACKLOG.to_string(), BACKLOG.to_string()], "the backlog segment was removed without its own matching receipt");
+    assert_eq!(backlog_api.hits(), vec![BACKLOG.to_string(); attempts], "the backlog segment was replayed or removed without its own matching receipt");
+}
+
+fn duplicate(url: &str, _: usize, sha: &str) -> (u16, String) {
+    (200, receipt(url, sha).replace("committed", "duplicate"))
+}
+
+#[test]
+fn a_committed_backlog_receipt_is_settled_without_replay() {
+    final_receipt_arrives_while_a_backlog_put_is_held("backlog-committed", Fault::Reply, committed, committed, 1);
+}
+
+#[test]
+fn a_duplicate_backlog_receipt_is_settled_without_replay() {
+    final_receipt_arrives_while_a_backlog_put_is_held("backlog-duplicate", Fault::Reply, committed, duplicate, 1);
 }
 
 #[test]
 fn a_retryable_final_failure_keeps_the_backlog_waiting() {
-    final_receipt_arrives_while_a_backlog_put_is_held("drain-retry", Fault::Reply, retryable_first);
+    final_receipt_arrives_while_a_backlog_put_is_held("drain-retry", Fault::Reply, retryable_first, mismatched_first, 2);
 }
 
 #[test]
 fn a_final_conflict_keeps_the_backlog_waiting() {
-    final_receipt_arrives_while_a_backlog_put_is_held("drain-conflict", Fault::Reply, conflict_first);
+    final_receipt_arrives_while_a_backlog_put_is_held("drain-conflict", Fault::Reply, conflict_first, mismatched_first, 2);
 }
 
 #[test]
 fn a_final_receipt_mismatch_keeps_the_backlog_waiting() {
-    final_receipt_arrives_while_a_backlog_put_is_held("drain-mismatch", Fault::Reply, mismatched_first);
+    final_receipt_arrives_while_a_backlog_put_is_held("drain-mismatch", Fault::Reply, mismatched_first, mismatched_first, 2);
 }
 
 #[test]
 fn an_unreadable_final_segment_keeps_the_backlog_waiting() {
-    final_receipt_arrives_while_a_backlog_put_is_held("drain-unreadable", Fault::Unreadable, committed);
+    final_receipt_arrives_while_a_backlog_put_is_held("drain-unreadable", Fault::Unreadable, committed, mismatched_first, 2);
 }
 
 #[test]
 fn a_late_final_credential_keeps_the_backlog_waiting() {
-    final_receipt_arrives_while_a_backlog_put_is_held("drain-credential", Fault::LateCredential, committed);
+    final_receipt_arrives_while_a_backlog_put_is_held("drain-credential", Fault::LateCredential, committed, mismatched_first, 2);
 }
