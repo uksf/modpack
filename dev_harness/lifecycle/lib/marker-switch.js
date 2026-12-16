@@ -1,32 +1,51 @@
-function markerSwitchFailures(producers, expectedIds, serverId, switchKind, lateId) {
+const areas = {
+  markers: [21, 22, 23], buildings: [24], weather: [19], fps: [36], status: [33],
+  turrets: [41], paths: [32], control: [28], medical: [7, 8, 15], explosives: [16, 17],
+};
+
+function switchFailures(producers, expectedIds, serverId, lateId, targets = Object.keys(areas)) {
   const failures = [];
   if (!expectedIds.includes(serverId)) failures.push(`server ${serverId} missing from expected producers`);
   for (const id of expectedIds) {
     const rows = producers.find(producer => producer.producerId === id)?.rawRows ?? [];
-    const changes = rows.filter(row => row.kind === switchKind && row.fields[0] === 'markers');
-    const states = changes.map(row => row.fields[1]);
-    if (states.length !== 2 || states[0] !== '0' || states[1] !== '1') {
-      failures.push(`${id}: expected markers off then on, got ${JSON.stringify(states)}`);
-      continue;
-    }
-    const off = rows.indexOf(changes[0]);
-    const on = rows.indexOf(changes[1]);
-    const during = rows.slice(off + 1, on);
-    const leaked = during.find(row => [21, 22, 23].includes(row.kind));
-    if (leaked) failures.push(`${id}: marker kind ${leaked.kind} while off`);
-    for (const [phase, window] of [['before', rows.slice(0, off)], ['during', during], ['after', rows.slice(on + 1)]]) {
-      if (id === lateId && phase === 'before') {
-        const early = window.find(row => [0, 21, 22, 23].includes(row.kind));
-        if (early) failures.push(`${id}: kind ${early.kind} before initial marker state`);
+    let gapStart = 0;
+    let gapEnd = rows.length;
+    for (const area of targets) {
+      const changes = rows.filter(row => row.kind === 42 && row.fields[0] === area);
+      const states = changes.map(row => row.fields[1]);
+      if (states.length !== 2 || states[0] !== '0' || states[1] !== '1') {
+        failures.push(`${id}: expected ${area} off then on, got ${JSON.stringify(states)}`);
         continue;
       }
-      if (!window.some(row => row.kind === 0)) failures.push(`${id}: no position ${phase} switch interval`);
-      if (id !== serverId || phase === 'during') continue;
-      const marker = `lcMarker_${phase}`;
-      if (!window.some(row => row.kind === 21 && row.fields[0] === marker)) failures.push(`${id}: missing ${marker}`);
+      const off = rows.indexOf(changes[0]);
+      const on = rows.indexOf(changes[1]);
+      gapStart = Math.max(gapStart, off + 1);
+      gapEnd = Math.min(gapEnd, on);
+      const matches = row => areas[area].includes(row.kind);
+      const leaked = rows.slice(off + 1, on).find(matches);
+      if (leaked) failures.push(`${id}: ${area} kind ${leaked.kind} while off`);
+      const before = rows.slice(0, off);
+      if (id === lateId) {
+        const early = before.find(row => row.kind === 0 || matches(row));
+        if (early) failures.push(`${id}: kind ${early.kind} before initial ${area} state`);
+      }
+      for (const [phase, window] of [['before', before], ['after', rows.slice(on + 1)]]) {
+        if (id === lateId && phase === 'before') continue;
+        if (area === 'fps' || (area === 'weather' && id === serverId)) {
+          if (!window.some(matches)) failures.push(`${id}: no ${area} ${phase} switch interval`);
+        }
+        if (area !== 'markers') continue;
+        if (!window.some(row => row.kind === 0)) failures.push(`${id}: no position ${phase} switch interval`);
+        if (id !== serverId) continue;
+        const marker = `lcMarker_${phase}`;
+        if (!window.some(row => row.kind === 21 && row.fields[0] === marker)) failures.push(`${id}: missing ${marker}`);
+      }
+    }
+    if (gapStart && !rows.slice(gapStart, gapEnd).some(row => row.kind === 0)) {
+      failures.push(`${id}: no position during switch interval`);
     }
   }
   return failures;
 }
 
-module.exports = { markerSwitchFailures };
+module.exports = { switchFailures };

@@ -1,19 +1,19 @@
 const { readRunSegments } = require('./lib/captured');
-const { markerSwitchFailures } = require('./lib/marker-switch');
+const { switchFailures } = require('./lib/marker-switch');
 
 module.exports = {
   'capture-switch-rejoin': {
-    description: 'A returning player starts capture with the current marker gap',
+    description: 'A returning player starts capture with the current optional capture gaps',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureSwitch: true, switchRejoin: true },
     async run(run, ctx) {
       const gap = await run.logs.server.waitFor(/\[LCSWITCH\] \(capture\) INFO: (?:rejoin while disabled|fail [^\r\n]*)/, 220e3);
-      if (!gap?.[0].endsWith('rejoin while disabled')) throw new Error(gap?.[0] ?? 'no marker gap to rejoin');
+      if (!gap?.[0].endsWith('rejoin while disabled')) throw new Error(gap?.[0] ?? 'no capture gap to rejoin');
       await run.player.relaunch();
       await module.exports['capture-switch'].run(run, ctx);
     },
   },
   'capture-switch': {
-    description: 'Marker recording pauses and resumes while every producer keeps recording positions',
+    description: 'Optional capture pauses and resumes while every producer keeps recording positions',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureSwitch: true },
     async run(run, ctx) {
       const signal = await run.logs.server.waitFor(/\[LCSWITCH\] \(capture\) INFO: (?:done (\S+) (\[[0-9, ]+\])|fail [^\r\n]*)/, 260e3);
@@ -31,8 +31,8 @@ module.exports = {
         lateId = joins[1];
         run.check('only the replacement player producer remains active', joins.length === 2 && !ids.includes(joins[0]) && ids.includes(lateId), JSON.stringify(joins));
       }
-      const failures = markerSwitchFailures(producers, ids, '1', 42, lateId);
-      run.check('marker gap and continuous positions on every producer', failures.length === 0, failures.join('; '));
+      const failures = switchFailures(producers, ids, '1', lateId);
+      run.check('optional capture gaps and continuous positions on every producer', failures.length === 0, failures.join('; '));
     },
   },
 };

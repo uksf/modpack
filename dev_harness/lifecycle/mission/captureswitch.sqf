@@ -17,7 +17,7 @@ private _sample = {
     private _marker = createMarker ["lcMarker_" + _phase, [14600,16700]];
     _marker setMarkerText _phase;
     deleteMarker _marker;
-    private _end = diag_tickTime + 8;
+    private _end = diag_tickTime + 14;
     waitUntil {sleep 0.2; diag_tickTime >= _end};
 };
 lcCostReports = [];
@@ -31,7 +31,8 @@ private _handler = ["uksf_telemetry_costReport", {
 if ((_ids - lcCostReports) isNotEqualTo []) exitWith {INFO_1("fail cost reports %1",lcCostReports)};
 private _denied = ["positions", "identity", "shots", "hits", "deaths"] findIf {[_x, false] call _switch};
 if (_denied >= 0) exitWith {INFO_1("fail core accepted %1",_denied)};
-["markers", false] call _switch;
+private _areas = +uksf_telemetry_areas;
+{[_x, false] call _switch} forEach _areas;
 if (missionNamespace getVariable ["lc_switchRejoin", false]) then {
     INFO("rejoin while disabled");
     _limit = diag_tickTime + 240;
@@ -43,6 +44,6 @@ if (missionNamespace getVariable ["lc_switchRejoin", false]) then {
     _ids = (call uksf_telemetry_fnc_captureMembers) apply {_x#1};
 };
 ["during"] call _sample;
-["markers", true] call _switch;
+{[_x, true] call _switch} forEach _areas;
 ["after"] call _sample;
 INFO_2("done %1 %2",uksf_telemetry_runId,_ids);
