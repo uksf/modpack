@@ -42,7 +42,7 @@ if (hasInterface) exitWith {
     for "_i" from 0 to (lbSize _picker - 1) do {_names pushBack (_picker lbText _i)};
     private _texts = [ctrlText (_controls select (_pickerIndex + 1)), ctrlText (_controls select (_markers + 1)), ctrlText (_controls select (_markers + 2)), ctrlText (_controls select (_buildings + 1))];
     ["panel", [_names, _texts]] call _report;
-    ctrlActivate (_controls select (_markers + 2));
+    (_controls select (_markers + 2)) ctrlActivate true;
     sleep 2;
     ["toggled", ctrlText (_controls select (_markers + 2))] call _report;
     _panel closeDisplay 1;

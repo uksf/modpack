@@ -24,7 +24,7 @@ function panelFailures(results, ids) {
   const [names, [total, markers, button, buildings]] = panel.data;
   expect(panel.markersOff, 'curator switch did not turn markers off');
   expect(names.length === ids.length, `panel lists ${names.length} producers: ${names.join('; ')}`);
-  expect(/^Capture frame handler: \d+ µs/.test(total), `panel total: ${total}`);
+  expect(/^Capture frame handler: \d+ \S+s +\(\d+ frames\)$/.test(total), `panel total: ${total}`);
   expect(markers === 'Off' && button === 'Turn on', `markers row shows ${markers} / ${button}`);
   expect(/^\d+$/.test(buildings), `buildings row shows ${buildings}`);
   expect(toggled && !toggled.markersOff && toggled.data === 'Turn off', `panel button did not turn markers on: ${JSON.stringify(toggled)}`);
