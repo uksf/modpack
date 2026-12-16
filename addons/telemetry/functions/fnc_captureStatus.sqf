@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Write kind 33 when a vehicle's fuel, engine or damage changes, checked every ten seconds.
+        Write kind 33 when a vehicle's fuel, engine or damage changes, checked every ten seconds. The first check after the status area is turned on, or after this machine takes the vehicle, writes kind 33 even when nothing changed.
     Parameter(s):
         0: Vehicle <OBJECT>
         1: Time <NUMBER>

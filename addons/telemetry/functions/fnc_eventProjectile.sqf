@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Tag a projectile with its shot sequence and attach the hit handlers. A submunition gets the same sequence and handlers, so cluster, airburst and penetrator hits stay attributed. Only projectiles that are not bullets or pellets get a sampled path, and that decision is cached per ammo class. The path entry stores the last written position so a settled chemlight, smoke shell or mine is not written again.
+        Tag a projectile with its shot sequence and attach the hit handlers. A submunition gets the same sequence and handlers, so cluster, airburst and penetrator hits stay attributed. Only projectiles that are not bullets or pellets get a sampled path, and that decision is cached per ammo class. No path is tracked while the paths area is off. The path entry stores the last written position so a settled chemlight, smoke shell or mine is not written again.
     Parameter(s):
         0: Projectile <OBJECT>
         1: Shot sequence <NUMBER>

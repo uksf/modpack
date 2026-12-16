@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Show per-producer capture timings and mission-wide switches in Zeus. Closing the display stops requests.
+        Show per-producer capture timings and mission-wide switches in Zeus. A producer leaves the picker 10 seconds after its last report. Closing the display stops requests.
     Parameter(s):
         None
     Return Value:
@@ -54,7 +54,7 @@ private _handler = [QGVAR(costReport), {
 [{
     disableSerialization;
     params ["_args", "_id"];
-    _args params ["_display", "_picker", "_total", "_rows", "_handler", "_next"];
+    _args params ["_display", "_picker", "_total", "_rows", "_handler", "_next", "_shown"];
     if (isNull _display || {!GVAR(captureActive)}) exitWith {
         [QGVAR(costReport), _handler] call CBA_fnc_removeEventHandler;
         [_id] call CBA_fnc_removePerFrameHandler;
@@ -64,9 +64,13 @@ private _handler = [QGVAR(costReport), {
         [] remoteExecCall [QFUNC(requestCosts), 2];
         _args set [5, diag_tickTime + 5];
     };
+    {
+        if (diag_tickTime - (_y select 0) >= 10) then {GVAR(reports) deleteAt _x};
+    } forEach +GVAR(reports);
     private _names = keys GVAR(reports);
     _names sort true;
-    if (lbSize _picker != count _names) then {
+    if (_names isNotEqualTo _shown) then {
+        _args set [6, _names];
         private _selected = _picker lbText (lbCurSel _picker);
         lbClear _picker;
         {_picker lbAdd _x} forEach _names;
@@ -84,4 +88,4 @@ private _handler = [QGVAR(costReport), {
         _button ctrlSetText (["Turn off", "Turn on"] select _off);
         _value ctrlSetText (if (_off) then {"Off"} else {if (_fresh) then {str (_values select (_forEachIndex + 1))} else {"-"}});
     } forEach _rows;
-}, 0.25, [_display, _picker, _total, _rows, _handler, 0]] call CBA_fnc_addPerFrameHandler;
+}, 0.25, [_display, _picker, _total, _rows, _handler, 0, []]] call CBA_fnc_addPerFrameHandler;

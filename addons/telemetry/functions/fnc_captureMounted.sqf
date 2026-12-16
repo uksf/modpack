@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Sample a mounted man as kind 40 and the turret he occupies as kind 41. The turret is local to its gunner, so it is sampled here.
+        Sample a mounted man as kind 40 and the turret he occupies as kind 41. The turret is local to its gunner, so it is sampled here. Kind 41 is skipped while the turrets area is off, and its baseline is cleared when the area is turned on again.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>

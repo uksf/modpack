@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Write weather, clock, frame-rate and UAV control rows on their own schedules. Rows use the sampler frame stamp.
+        Write weather, clock, frame-rate and UAV control rows on their own schedules. The weather, fps and control areas skip their rows while they are off. Rows use the sampler frame stamp.
     Parameter(s):
         None
     Return Value:
