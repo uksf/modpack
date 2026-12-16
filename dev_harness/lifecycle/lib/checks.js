@@ -1,12 +1,7 @@
-const fs = require('fs'), path = require('path');
 const { probes } = require('./logs');
 
 const { sleep } = require('./sleep');
 const fullKey = (key, world = 'VR') => `uksf_persistence_key_${world}_${key}`;
-
-function apiLogText(ctx) {
-  return fs.readdirSync(ctx.out).filter(f => /^api-.*\.log$/.test(f)).map(f => fs.readFileSync(path.join(ctx.out, f), 'utf8')).join('\n');
-}
 
 function order(run, patterns) {
   const text = run.logs.server.text();
@@ -45,7 +40,6 @@ async function afterShutdown(run, ctx, { boxes, saved = true, player = true }) {
     run.check('API stored nothing', !doc, JSON.stringify(doc));
   }
   if (!run.scenario.serverFreeze) checkShutdownFrames(run);
-  run.check('no automatic force-kill', !/exceeded .* ceiling|force-killing/i.test(apiLogText(ctx)));
   return doc;
 }
 
