@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
 const { parseCost, summariseWindows, counterErrors, median } = require('./cost-compare');
 
 function line(name, mode, stage, handlerMs, handlerCalls, wholeMs, wholeN, rows, fields, extension, bytes, watched, calls = 0) {
@@ -52,4 +54,22 @@ test('rejects empty row, call, and bypass counters and accepts active ones', () 
     line('on3', 'skip', 5, 40, 10, 250, 10, 80, 0, 7, 900, 254, 0),
   ].join('\n'));
   assert.deepEqual(counterErrors(active), []);
+});
+
+function missionLandVehicles(sqm) {
+  return [...sqm.matchAll(/type="([^"]+)";/g)].map(match => match[1]).filter(type => type === 'B_MRAP_01_F' || type === 'B_LSV_01_unarmed_F');
+}
+
+test('cost-compare drops mission land vehicles before the server watch is taken', () => {
+  const sqm = fs.readFileSync(path.join(__dirname, '..', 'mission', 'mission.sqm'), 'utf8');
+  const placed = missionLandVehicles(sqm);
+  assert.deepEqual(placed, ['B_MRAP_01_F', 'B_LSV_01_unarmed_F']);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'mission', 'ownercapture.sqf'), 'utf8');
+  assert.equal(source.includes('B_LSV_01_unarmed_F'), false, 'workload spawn must not create the mission LSV');
+  const drop = source.indexOf('[LCOWNER] DROP');
+  const start = source.indexOf('missionNamespace setVariable ["lc_ownerStart"');
+  assert.ok(drop > 0 && start > drop, `drop at ${drop} must precede owner start at ${start}`);
+  assert.match(source, /lc_ownerCapture param \[10, false\]/);
+  assert.match(source, /isKindOf "LandVehicle" && \{_objects find _x < 0\}/);
+  assert.equal(25 * 10 + 2 * 2 + placed.length, 256);
 });

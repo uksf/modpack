@@ -72,6 +72,14 @@ if (isServer) then {
     missionNamespace setVariable ["lc_ownerTruth", _truth, true];
     {_objects pushBackUnique _x} forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
     missionNamespace setVariable ["lc_ownerObjects", _objects, true];
+    if (lc_ownerCapture param [10, false]) then {
+        {
+            if (_x isKindOf "LandVehicle" && {_objects find _x < 0}) then {
+                diag_log text format ["[LCOWNER] DROP %1 %2", netId _x, typeOf _x];
+                deleteVehicle _x;
+            };
+        } forEach vehicles;
+    };
     private _settleDeadline = diag_tickTime + 120;
     waitUntil {sleep 1; diag_tickTime >= _settleDeadline || {{_x params ["_group", "_owner"]; groupOwner _group != _owner} count _groups == 0}};
     private _unsettledGroups = _groups select {_x params ["_group", "_owner"]; groupOwner _group != _owner};
