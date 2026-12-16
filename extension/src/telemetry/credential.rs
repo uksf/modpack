@@ -21,7 +21,11 @@ pub fn read(dir: &Path) -> io::Result<Credential> {
 fn read_unbound(dir: &Path) -> io::Result<Credential> {
     let token = fs::read_to_string(dir.join("upload.token"))?;
     if token.is_empty() { return Err(io::Error::other("empty token")); }
-    let url = fs::read_to_string(dir.join("upload.url")).ok().map(|url| url.trim().trim_end_matches('/').to_string()).filter(|url| !url.is_empty());
+    let url = match fs::read_to_string(dir.join("upload.url")) {
+        Ok(text) => Some(issuer(&text).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid legacy upload url"))?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(io::Error::new(io::ErrorKind::InvalidData, format!("unreadable legacy upload url: {error}"))),
+    };
     Ok(Credential { url, token })
 }
 
@@ -32,15 +36,24 @@ fn parse(text: &str) -> Option<Credential> {
 }
 
 pub fn issuer(url: &str) -> Option<String> {
-    let url = url.trim().trim_end_matches('/');
-    let host = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
-    (!host.is_empty() && !url.chars().any(|ch| ch.is_whitespace() || ch.is_control())).then(|| url.to_string())
+    let text = url.trim().trim_end_matches('/');
+    if !(text.starts_with("https://") || text.starts_with("http://")) || text.chars().any(|ch| ch.is_whitespace() || ch.is_control() || ch == '"') {
+        return None;
+    }
+    let parsed = ureq::get(text).request_url().ok()?;
+    let parsed = parsed.as_url();
+    (parsed.query().is_none() && parsed.fragment().is_none() && parsed.username().is_empty() && parsed.password().is_none()).then(|| text.to_string())
 }
 
 pub fn publish(dir: &Path, url: &str, token: &str) -> io::Result<()> {
     let wanted = parse(&format!("{url}\n{token}")).ok_or_else(|| io::Error::other("invalid credential"))?;
+    super::owner::publication(|| bind(dir, wanted))
+}
+
+fn bind(dir: &Path, wanted: Credential) -> io::Result<()> {
     match read(dir) {
-        Ok(existing) if existing.token == wanted.token && existing.url.as_ref().is_none_or(|bound| *bound == url) => return Ok(()),
+        Ok(existing) if existing.token == wanted.token && existing.url == wanted.url => return Ok(()),
+        Ok(existing) if existing.token == wanted.token && existing.url.is_none() => {}
         Ok(_) => return Err(io::Error::other("a different credential is already published")),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
