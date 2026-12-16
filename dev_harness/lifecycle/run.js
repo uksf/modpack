@@ -108,7 +108,7 @@ function parseArgs(argv) {
       [`telemetry junction ${FIXED_SERVER}`, () => unlinkTelemetryJunction(FIXED_SERVER)],
       [`private Mongo ${mongo?.directory || '(none)'}`, () => require('./lib/private-mongo').stopMongo(mongo)],
       [`missions ${paths?.missions || '(none)'}`, () => clearMissions(paths)],
-      [`scratch ${scratchRoot}`, () => fs.rmSync(scratchRoot, { recursive: true, force: true })],
+      [`scratch ${scratchRoot}`, () => { if (ownedProcesses().length) throw new Error('owned processes have not exited'); fs.rmSync(scratchRoot, { recursive: true, force: true }); }],
     ], log);
     if (!ok) throw new Error('run cleanup failed; see individual errors');
   };
@@ -191,13 +191,14 @@ function parseArgs(argv) {
         run.check('scenario ran to completion', false, error.message);
       } finally {
         const profiles = ctx.vars.SERVER_PATH_PROFILES;
+        let processesExited = false;
         const cleaned = await cleanupSteps([
           ['save proxy', () => { if (proxy) proxy.stop(); delete ctx.saveProxy; delete ctx.api.extraEnv.GameServers__ApiUrl; }],
           ['API restart', () => { if (!ctx.api.pid) return ctx.api.start(); }],
           ['run cleanup', () => run.cleanup()],
-          ['owned process exit', () => waitForProcesses(ownedProcesses)],
+          ['owned process exit', async () => { await waitForProcesses(ownedProcesses); processesExited = true; }],
           [`unreadable folder ${unreadable?.folder || '(none)'}`, () => { if (unreadable) unreadable.remove(); delete ctx.unreadableRun; delete ctx.unreadableHandle; }],
-          [`profiles ${profiles} matching ${ctx.serverName}`, () => removeRunProfiles(profiles, ctx.serverName)],
+          [`profiles ${profiles} matching ${ctx.serverName}`, () => { if (!processesExited) throw new Error('owned processes have not exited'); removeRunProfiles(profiles, ctx.serverName); }],
           [`server record ${ctx.serverRecord?.id || '(none)'}`, () => { if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id }); }],
           [`persistence ${key}`, () => { if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` }); }],
         ], log);
