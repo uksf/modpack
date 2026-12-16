@@ -1,92 +1,12 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use super::delivery::{self, SealId};
-use super::queue::{self, Job, Outcome};
-use super::retain;
-use super::upload::Config;
-
-const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
-
-struct Hold {
-    until: Instant,
-    step: usize,
-    reason: String,
-}
-
-pub enum Tick {
-    Progress,
-    Waiting(Instant),
-    Idle,
-}
-
-pub struct Uploader {
-    pub config: Config,
-    pub pending: u64,
-    acknowledged: u64,
-    last_error: String,
-    pub auth_failed: bool,
-    gated: bool,
-    rejected: HashMap<PathBuf, Instant>,
-    holds: HashMap<PathBuf, Hold>,
-    missing: HashSet<PathBuf>,
-    cleanup: HashMap<PathBuf, String>,
-}
+use super::super::delivery::{self, SealId};
+use super::super::queue::{self, Job, Outcome};
+use super::{Hold, Tick, Uploader, BACKOFF};
 
 impl Uploader {
-    pub fn new(root: PathBuf) -> Self {
-        Self {
-            config: Config { root, role: "server".to_string(), ..Config::new() },
-            pending: 0,
-            acknowledged: 0,
-            last_error: String::new(),
-            auth_failed: false,
-            gated: false,
-            rejected: HashMap::new(),
-            holds: HashMap::new(),
-            missing: HashSet::new(),
-            cleanup: HashMap::new(),
-        }
-    }
-
-    pub fn gated(mut self) -> Self {
-        self.gated = true;
-        self
-    }
-
-    #[cfg(test)]
-    pub fn configure(&mut self, role: &str, base_url: &str, token: &str) {
-        self.config.role = role.to_string();
-        self.config.base_url = base_url.trim_end_matches('/').to_string();
-        self.config.token = token.trim().to_string();
-    }
-
-    #[cfg(test)]
-    pub fn place(&mut self, root: &Path, slot: &super::identity::Slot) {
-        self.config.root = root.to_path_buf();
-        self.config.server = slot.server.clone();
-        self.config.slot = slot.slot.clone();
-        self.config.launch = slot.launch.clone();
-    }
-
-    pub fn last_error(&self) -> &str {
-        &self.last_error
-    }
-
-    pub fn token_missing(&self) -> bool {
-        !self.missing.is_empty()
-    }
-
-    #[cfg(test)]
-    pub fn acknowledged(&self) -> u64 {
-        self.acknowledged
-    }
-
-    fn phase<T>(&self, action: impl FnOnce() -> T) -> Option<T> {
-        if self.gated { super::owner::upload_phase(action) } else { Some(action()) }
-    }
-
     pub fn tick(&mut self, now: Instant) -> Tick {
         let client = self.config.role == "client";
         if !client && (self.config.slot.is_empty() || self.config.launch.is_empty()) {
@@ -112,7 +32,7 @@ impl Uploader {
             }
         };
         self.settle_cleanup();
-        self.forget_left(&jobs);
+        self.forget_left(&jobs, now);
         jobs.retain(|job| !self.cleanup.contains_key(&job.path));
         self.pending = jobs.len() as u64;
         if self.config.base_url.is_empty() {
@@ -143,7 +63,7 @@ impl Uploader {
             } else {
                 None
             };
-            let base = if client { super::credential::read_url(&dir) } else { None }.unwrap_or_else(|| self.config.base_url.clone());
+            let base = if client { super::super::credential::read_url(&dir) } else { None }.unwrap_or_else(|| self.config.base_url.clone());
             let Some(read) = self.phase(|| queue::read(&job)) else { break };
             let payload = match read {
                 Ok(payload) => payload,
@@ -189,7 +109,7 @@ impl Uploader {
             self.auth_failed = true;
             return None;
         }
-        match super::credential::read(dir) {
+        match super::super::credential::read(dir) {
             Ok(token) => {
                 self.missing.remove(dir);
                 Some(token)
@@ -215,11 +135,12 @@ impl Uploader {
         }
     }
 
-    fn forget_left(&mut self, jobs: &[Job]) {
+    fn forget_left(&mut self, jobs: &[Job], now: Instant) {
         let live: HashSet<_> = jobs.iter().map(|job| job.path.clone()).collect();
         self.holds.retain(|path, _| live.contains(path));
         let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(Path::to_path_buf)).collect();
         self.missing.retain(|dir| parents.contains(dir));
+        self.rejected.retain(|_, until| *until > now);
     }
 
     fn publish_error(&mut self) {
@@ -247,10 +168,10 @@ impl Uploader {
     }
 }
 
-fn retain_client(config: &Config) {
+fn retain_client(config: &super::super::upload::Config) {
     if config.role == "client" && !config.root.as_os_str().is_empty() {
-        super::owner::with_active(|keep| {
-            if let Err(error) = retain::remove_expired(&config.root, keep, SystemTime::now()) {
+        super::super::owner::with_active(|keep| {
+            if let Err(error) = super::super::retain::remove_expired(&config.root, keep, SystemTime::now()) {
                 log::warn!("client spool cleanup failed: {error}");
             }
         });

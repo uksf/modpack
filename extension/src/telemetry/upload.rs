@@ -84,6 +84,7 @@ pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &s
     lock(&PUBLISHED).role = role.to_string();
     super::owner::bind();
     start_thread();
+    super::wake::signal();
 }
 
 fn start_thread() {
@@ -105,6 +106,7 @@ pub fn set_token(token: &str) {
     let mut published = lock(&PUBLISHED);
     published.token_present = present;
     published.auth_failed = false;
+    super::wake::signal();
 }
 
 pub fn format_status(writer: &Writer, warning: &str) -> String {
@@ -147,6 +149,7 @@ fn run() {
     let mut clock_not_before = Instant::now();
     let mut burst_left = CLOCK_SAMPLES;
     let mut burst_best: Option<(i64, u32)> = None;
+    let mut pace = super::upload_pace::Pace::new(Instant::now());
     loop {
         let config = lock(&CONFIG).clone();
         if config.token_gen != uploader.config.token_gen {
@@ -176,23 +179,31 @@ fn run() {
             std::thread::sleep(Duration::from_millis(20));
             continue;
         }
-        let tick = uploader.tick(now);
+        let generation = super::wake::generation();
+        let clock_at = (burst_left > 0 && !uploader.config.base_url.is_empty()).then_some(clock_not_before);
+        let Some(tick) = super::upload_pace::service(&mut uploader, &mut pace, now, generation) else {
+            park(&pace, clock_at);
+            continue;
+        };
+        if super::wake::generation() != generation {
+            pace.missed(now);
+        }
         publish(&uploader);
-        pause(tick);
+        if let Tick::Waiting(_) = tick {
+            park(&pace, clock_at);
+        }
     }
 }
 
-fn pause(tick: Tick) {
-    let slice = Duration::from_millis(200);
-    match tick {
-        Tick::Waiting(until) => {
-            let pause = until.saturating_duration_since(Instant::now()).min(slice);
-            if !pause.is_zero() {
-                std::thread::sleep(pause);
-            }
-        }
-        Tick::Idle => std::thread::sleep(slice),
-        Tick::Progress => std::thread::sleep(Duration::from_millis(20)),
+fn park(pace: &super::upload_pace::Pace, clock_at: Option<Instant>) {
+    let now = Instant::now();
+    let mut deadline = pace.deadline(now);
+    if let Some(at) = clock_at {
+        deadline = deadline.min(at);
+    }
+    let wait = deadline.saturating_duration_since(Instant::now());
+    if !wait.is_zero() {
+        let _ = super::wake::wait(pace.seen(), wait);
     }
 }
 
@@ -244,3 +255,11 @@ mod tests;
 #[cfg(test)]
 #[path = "upload_status_tests.rs"]
 mod upload_status_tests;
+
+#[cfg(test)]
+#[path = "upload_wake_tests.rs"]
+mod upload_wake_tests;
+
+#[cfg(test)]
+#[path = "upload_retry_tests.rs"]
+mod upload_retry_tests;

@@ -22,7 +22,9 @@ mod spool;
 mod spool_types;
 mod token;
 mod upload;
+mod upload_pace;
 mod uploader;
+mod wake;
 mod warn;
 mod writer;
 
