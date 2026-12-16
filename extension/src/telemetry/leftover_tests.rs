@@ -57,6 +57,9 @@ fn uploader_deletes_old_and_uploads_young_with_saved_token() {
     super::super::retain::sweep(&root);
     uploader.tick(Instant::now());
     let (auth, body) = handle.join().unwrap();
+    super::super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+        young.exists().then(|| format!("young segment {} was not delivered", young.display()))
+    });
     assert_eq!(auth, "Bearer saved-token");
     assert_eq!(body, b"segment");
     assert!(!old.exists());

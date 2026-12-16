@@ -127,7 +127,9 @@ fn an_upload_keeps_a_file_whose_bytes_changed_after_it_was_read() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
     uploader.configure("server", &server.base());
-    uploader.tick(Instant::now());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("replaced segment {} was not acknowledged", path.display()))
+    });
     assert_eq!(server.count(), 1);
     assert_eq!(fs::read(&path).unwrap(), b"replacement");
 }

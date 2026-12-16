@@ -27,7 +27,9 @@ fn missing_token_survives_another_upload_error() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure("client", &base);
-    uploader.tick(std::time::Instant::now());
+    super::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |uploader| {
+        (!uploader.last_error().contains("409")).then(|| format!("conflict for {} did not settle: {}", posted.display(), uploader.last_error()))
+    });
     assert!(uploader.last_error().contains("409"), "{}", uploader.last_error());
     assert!(!missing.join("upload.token").exists(), "missing producer gained a token");
 
