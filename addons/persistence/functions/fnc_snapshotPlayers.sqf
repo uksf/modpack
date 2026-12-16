@@ -25,7 +25,7 @@ private _startedAt = diag_tickTime;
 private _count = 0;
 {
     _x params ["_uid", "_owner", "_join"];
-    private _index = allPlayers findIf {owner _x isEqualTo _owner && {getPlayerUID _x isEqualTo _uid} && {_x getVariable [QGVAR(inPlay), false]}};
+    private _index = allPlayers findIf {owner _x isEqualTo _owner && {getPlayerUID _x isEqualTo _uid} && {[_x] call FUNC(inPlay)}};
     if (_index >= 0 && {([_owner] call EFUNC(lifecycle,connection)) isEqualTo [_owner, _join]}) then {
         [allPlayers select _index, _uid] call FUNC(storePlayerData);
         _count = _count + 1;

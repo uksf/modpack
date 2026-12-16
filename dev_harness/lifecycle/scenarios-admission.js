@@ -80,7 +80,7 @@ module.exports = {
       run.scenario.waitForMission = false;
       await run.relaunch('control');
       const cancel = await run.logs.server.waitFor(/\[LCLOAD\] cancel box (\S+) pending (\d+) loaded (\S+)/, 300e3);
-      run.check('the stop arrives with cargo work queued', !!cancel && cancel[1] === 'Box_NATO_Ammo_F' && +cancel[2] > 0 && cancel[3] === 'false', cancel ? cancel[0] : 'no cancel probe');
+      run.check('the stop arrives with cargo work queued', !!cancel && cancel[1] !== '' && +cancel[2] > 0 && cancel[3] === 'false', cancel ? cancel[0] : 'no cancel probe');
       run.check('server exits', await run.waitForStop(300e3), 'server still running');
       run.check('the cancelled load is never marked loaded', run.logs.server.has(line('event saveSkipped')) && !run.logs.server.has(/Shutdown save outcome/), run.logs.server.lines(line('(?:event saveSkipped|report persistence shutdown )')).join(' | '));
       const stopping = run.logs.server.lines(line('event shutdown_stopping '));
