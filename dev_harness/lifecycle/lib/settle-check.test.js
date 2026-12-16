@@ -8,7 +8,7 @@ const marker = (name, seq) => ({ kind: 8, fields: [name, seq] });
 const verdicts = (text, producers) => settleChecks(text, producers).map(([, ok]) => ok);
 
 test('a correlated throw that moves, rests and stays quiet passes every settle check', () => {
-  const rows = [path32(7, 1), path32(7, 2), path32(7, 3), path32(7, 3.5), marker('lcSettleRest', 7), path32(9, 1), marker('lcSettleQuiet', 7)];
+  const rows = [path32(7, 1), path32(7, 2), path32(7, 3), path32(7, 3.5), path32(7, 3.5004), marker('lcSettleRest', 7), path32(9, 1), marker('lcSettleQuiet', 7)];
   assert.deepEqual(verdicts(SHOT, [{ producerId: '1', rawRows: rows }]), [true, true, true]);
 });
 

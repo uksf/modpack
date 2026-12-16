@@ -13,12 +13,14 @@ function settleChecks(text, producers) {
   const flight = rows.slice(0, rest < 0 ? rows.length : rest).filter(row => row.kind === 32 && isSeq(row));
   let moves = 0;
   let repeats = 0;
+  const steps = [];
   for (let i = 1; i < flight.length; i++) {
     const step = Math.hypot(...[1, 2, 3].map(index => +flight[i].fields[index] - +flight[i - 1].fields[index]));
-    if (step < 1e-3) repeats++; else moves++;
+    steps.push(+step.toFixed(5));
+    if (step === 0) repeats++; else moves++;
   }
   const later = rest < 0 ? [] : rows.slice(rest + 1).filter(row => row.kind === 32 && isSeq(row));
-  const detail = JSON.stringify({ producerId, seq, ammo, producer: !!producer, flight: flight.length, moves, repeats, rest, quiet, later: later.length });
+  const detail = JSON.stringify({ producerId, seq, ammo, producer: !!producer, flight: flight.length, moves, repeats, rest, quiet, later: later.length, lastSteps: steps.slice(-8) });
   checks.push([`shot ${seq} from producer ${producerId} wrote kind 32 at several moving positions before rest`, rest >= 0 && moves >= 3 && repeats === 0, detail]);
   checks.push([`shot ${seq} wrote no kind 32 row after rest, across the quiet interval`, rest >= 0 && quiet > rest && later.length === 0, detail]);
   return checks;
