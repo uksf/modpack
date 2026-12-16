@@ -223,15 +223,12 @@ fn store_token(dir: &std::path::Path, upload_url: &str, value: &str, shared: &Sh
     *shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = if stored { "stored" } else { "failed" };
 }
 
-pub fn telemetry_flush(remaining_ms: Raw) -> String {
+pub fn telemetry_flush(_remaining_ms: Raw) -> String {
     let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();
     };
     let _ = runtime.shared.request_seal();
-    if let Ok(remaining) = remaining_ms.0.trim().trim_matches('"').parse::<u64>() {
-        delivery::drain_ends_in(runtime.id, std::time::Duration::from_millis(remaining));
-    }
     delivery::receipt_for(runtime.id)
 }
 
