@@ -11,7 +11,7 @@ const TEMPLATE = 'UKSFTemplate.VR.pbo';
 const PLAYER_PROFILE = 'uksflifecycle';
 const CLIENT_RPTS = path.join(process.env.LOCALAPPDATA, 'Arma 3');
 const MISSION_DIR = path.join(__dirname, '..', 'mission');
-let templateRoot = null;
+const templateRoots = new Map();
 let processCache = { at: 0, list: [] };
 
 function pause(ms) {
@@ -36,13 +36,19 @@ function playerSpawnMission(sqm) {
 }
 
 function templateFiles(missionsPath) {
-  if (!templateRoot) {
+  const template = path.resolve(missionsPath, TEMPLATE);
+  if (!templateRoots.has(template)) {
     const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-mission-'));
+    try {
+      execFileSync('hemtt', ['utils', 'pbo', 'unpack', template, path.join(unpacked, 'm')], { stdio: 'ignore' });
+    } catch (error) {
+      fs.rmSync(unpacked, { recursive: true, force: true });
+      throw error;
+    }
     process.on('exit', () => fs.rmSync(unpacked, { recursive: true, force: true }));
-    execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
-    templateRoot = path.join(unpacked, 'm');
+    templateRoots.set(template, path.join(unpacked, 'm'));
   }
-  return templateRoot;
+  return templateRoots.get(template);
 }
 
 function buildMission(missionsPath, scenario) {
@@ -90,7 +96,7 @@ function buildMission(missionsPath, scenario) {
     if ((scenario.world || 'VR') === 'Altis') {
       files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
     }
-    const mission = `${scenario.missionName || `LifecycleTest-${crypto.randomUUID()}`}.${scenario.world || 'VR'}`;
+    const mission = `LifecycleTest-${crypto.randomUUID()}.${scenario.world || 'VR'}`;
     const target = path.join(missionsPath, `${mission}.pbo`);
     const pbo = packPbo([...files].map(([name, data]) => [name, data]));
     for (let attempt = 0; ; attempt++) {
