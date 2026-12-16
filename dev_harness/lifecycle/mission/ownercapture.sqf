@@ -72,6 +72,13 @@ if (isServer) then {
     missionNamespace setVariable ["lc_ownerTruth", _truth, true];
     {_objects pushBackUnique _x} forEach (allPlayers select {!(_x isKindOf "HeadlessClient_F")});
     missionNamespace setVariable ["lc_ownerObjects", _objects, true];
+    if (lc_ownerCapture param [10, false]) then {
+        {
+            if (_x isKindOf "LandVehicle" && {_objects find _x < 0}) then {
+                deleteVehicle _x;
+            };
+        } forEach vehicles;
+    };
     private _settleDeadline = diag_tickTime + 120;
     waitUntil {sleep 1; diag_tickTime >= _settleDeadline || {{_x params ["_group", "_owner"]; groupOwner _group != _owner} count _groups == 0}};
     private _unsettledGroups = _groups select {_x params ["_group", "_owner"]; groupOwner _group != _owner};
@@ -110,13 +117,24 @@ lc_fnc_ownerWindow = {
 };
 if (lc_ownerCapture param [8, false]) then {call compile preprocessFileLineNumbers "ownermodes.sqf"};
 if (lc_ownerCapture param [9, false]) then {call compile preprocessFileLineNumbers "ownerprofile.sqf"};
+if (lc_ownerCapture param [10, false]) then {call compile preprocessFileLineNumbers "costcompare.sqf"};
 lc_ownerDone = false;
 if (hasInterface && {lc_ownerCapture select 7}) then {call compile preprocessFileLineNumbers "ownerinput.sqf"};
 lc_ownerWindowStart = diag_tickTime;
 isNil {[lc_ownerWindowStart] call lc_fnc_ownerWindow};
 lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     private _now = diag_tickTime;
-    if (_now - lc_ownerWindowStart >= lc_ownerDuration) then {
+    private _turn = _now - lc_ownerWindowStart >= lc_ownerDuration;
+    if (!isNil "lc_costFrames") then {
+        if (_turn) then {lc_costFrameSkip = 2};
+        if (lc_costFrameSkip > 0) then {
+            lc_costFrameSkip = lc_costFrameSkip - 1;
+        } else {
+            lc_costFrameMs = lc_costFrameMs + (diag_deltaTime * 1000);
+            lc_costFrameN = lc_costFrameN + 1;
+        };
+    };
+    if (_turn) then {
         lc_ownerStage = lc_ownerStage + 1;
         lc_ownerWindowStart = _now;
         if (lc_ownerStage < lc_ownerStages) then {
@@ -137,7 +155,7 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
         _x params ["_kind", "_unit"];
         lc_ownerTruthRows pushBack [_stamp, _kind, netId _unit, (getPosASL _unit) apply {_x toFixed 4}, velocity _unit, vectorDir _unit, animationState _unit, lc_ownerStage, if (lc_ownerCapture select 7) then {_unit distance2D (missionNamespace getVariable ["lc_ownerPlayer", _unit])} else {-1}];
     } forEach lc_ownerTruthLocal;
-    if (lc_ownerPairs > 0 || {lc_ownerCapture param [8, false]} || {_now - lc_ownerFpsLast >= 1}) then {
+    if ((lc_ownerPairs > 0 && {isNil "lc_costFrames"}) || {lc_ownerCapture param [8, false]} || {_now - lc_ownerFpsLast >= 1}) then {
         lc_ownerFpsLast = _now;
         lc_ownerFps pushBack [lc_ownerWindow, diag_fps, diag_fpsMin, diag_frameNo, diag_deltaTime * 1000];
     };

@@ -2,6 +2,8 @@ const fs = require('fs'), path = require('path');
 const { readMachine, samplesFor, report } = require('./ownercapture');
 const { readRunSegments } = require('./captured');
 const { fpsReport } = require('./player-report');
+const { sleep } = require('./sleep');
+const { assertRunning } = require('./interrupt');
 
 const SAME_FRAME_P99_METRES = 0.5;
 const MAX_FPS_DROP = 0.1;
@@ -21,8 +23,20 @@ function ownerLogs(run) {
   return logs;
 }
 
-async function waitOwnerEnd(logs, timeoutMs) {
-  for (const log of logs) if (!await log.waitFor(/\[LCOWNER\] END \S+ \S+ \d+ truth/, timeoutMs)) throw new Error(`${log.name} did not finish the capture windows`);
+const OWNER_END = /\[LCOWNER\] END \S+ \S+ \d+ truth/;
+const OWNER_POLL_MS = 1000;
+
+async function waitOwnerEnd(logs, timeoutMs, now = Date.now, pause = sleep) {
+  const deadline = now() + timeoutMs;
+  let waiting = logs;
+  for (;;) {
+    assertRunning('wait for the capture windows');
+    waiting = waiting.filter(log => !log.has(OWNER_END));
+    if (!waiting.length) return;
+    const remaining = deadline - now();
+    if (remaining <= 0) throw new Error(`${waiting.map(log => log.name).join(', ')} did not finish the capture windows`);
+    await pause(Math.min(OWNER_POLL_MS, remaining));
+  }
 }
 
 async function captureAfterShutdown(run, ctx, logs) {

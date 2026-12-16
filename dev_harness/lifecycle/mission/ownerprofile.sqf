@@ -4,15 +4,6 @@
 uksf_telemetry_profile = createHashMap;
 lc_ownerProfileCounts = createHashMap;
 lc_ownerProfileRowsActive = false;
-lc_ownerProfileFlush = uksf_telemetry_fnc_captureFlush;
-uksf_telemetry_fnc_captureFlush = {
-    if (lc_ownerProfileRowsActive) then {
-        private _rows = 0;
-        {_rows = _rows + count (_x select 1)} forEach uksf_telemetry_captureFrames;
-        lc_ownerProfileCounts set ["flushed rows", (lc_ownerProfileCounts getOrDefault ["flushed rows", 0]) + _rows];
-    };
-    call lc_ownerProfileFlush;
-};
 lc_ownerProfileCounted = [];
 lc_ownerProfileUnitEvents = ["Local", "Deleted", "Killed", "FiredMan", "GetInMan", "SeatSwitchedMan", "GetOutMan"];
 lc_ownerProfileCbaEvents = ["ace_medical_woundReceived", "ace_vehicle_damage_damageApplied", "ace_unconscious", "ace_cardiacArrest", "ace_coma", "ace_explosives_place", "ace_explosives_defuse"];
