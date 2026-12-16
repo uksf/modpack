@@ -40,3 +40,10 @@ test('buildMission preserves nested template functions', () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('a failed template unpack removes its temporary folder', () => {
+  const temp = tempDir('unpack-temp-');
+  const script = "try { require(process.argv[1]).buildMission(process.argv[2], { world: 'VR' }); } catch {}";
+  execFileSync(process.execPath, ['-e', script, path.join(__dirname, 'arma.js'), path.join(temp, 'no-missions')], { env: { ...process.env, TEMP: temp, TMP: temp } });
+  assert.deepEqual(fs.readdirSync(temp), []);
+});

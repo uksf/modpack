@@ -2,6 +2,8 @@ const fs = require('fs'), path = require('path'), os = require('os'), crypto = r
 const { execFileSync, spawn } = require('child_process');
 const { packPbo } = require('./pack-pbo');
 const { commandPassword } = require('./harness-config');
+const { assertRunning } = require('./interrupt');
+const { sleep } = require('./sleep');
 
 const ARMA = process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3';
 const TEMPLATE = 'UKSFTemplate.VR.pbo';
@@ -35,9 +37,9 @@ function playerSpawnMission(sqm) {
 function templateFiles(missionsPath) {
   if (!templateRoot) {
     const unpacked = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-mission-'));
+    process.on('exit', () => fs.rmSync(unpacked, { recursive: true, force: true }));
     execFileSync('hemtt', ['utils', 'pbo', 'unpack', path.join(missionsPath, TEMPLATE), path.join(unpacked, 'm')], { stdio: 'ignore' });
     templateRoot = path.join(unpacked, 'm');
-    process.on('exit', () => fs.rmSync(unpacked, { recursive: true, force: true }));
   }
   return templateRoot;
 }
@@ -123,13 +125,20 @@ function findClientRpt(since, tag) {
 }
 
 class Player {
-  constructor({ port, password, mods, log, runToken, focusGuard, apiUrl }) {
-    Object.assign(this, { port, password, mods, log, runToken, focusGuard, apiUrl });
+  constructor({ port, password, mods, log, runToken, focusGuard, apiUrl, readyTimeoutMs = 90e3, exitTimeoutMs = 30e3 }) {
+    Object.assign(this, { port, password, mods, log, runToken, focusGuard, apiUrl, readyTimeoutMs, exitTimeoutMs });
     this.pid = 0;
     this.rpt = null;
   }
 
+  ownedClients() {
+    return armaProcesses().filter(p => p.commandLine.split(/\s+/).includes(`-lcRun=${this.runToken}`));
+  }
+
   async launch() {
+    assertRunning('launch the player client');
+    const running = this.ownedClients();
+    if (running.length) throw new Error(`previous player client still running: ${running.map(p => p.pid).join(', ')}`);
     const argv = ['-window', '-noPause', '-noSound', '-noSplash', '-skipIntro', '-world=empty', `-name=${PLAYER_PROFILE}`,
       `-lcRun=${this.runToken}`, '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`];
     if (this.apiUrl) argv.push(`-apiUrl=${this.apiUrl}`);
@@ -154,23 +163,30 @@ class Player {
 
   alive() { return this.pid && isRunning(this.pid); }
 
-  async relaunch() {
-    const previous = this.pid;
+  async stop() {
     this.kill();
-    const gone = Date.now() + 30e3;
-    while (previous && isRunning(previous) && Date.now() < gone) await new Promise(r => setTimeout(r, 200));
+    const deadline = Date.now() + this.exitTimeoutMs;
+    for (let running = this.ownedClients(); running.length; running = this.ownedClients()) {
+      if (Date.now() >= deadline) throw new Error(`player client still running: ${running.map(p => p.pid).join(', ')}`);
+      await sleep(200);
+    }
+  }
+
+  async relaunch() {
+    await this.stop();
     for (let attempt = 1; attempt <= 3; attempt++) {
       await this.launch();
-      const connected = Date.now() + 90e3;
+      const connected = Date.now() + this.readyTimeoutMs;
       let ready = false;
       while (Date.now() < connected && this.alive()) {
         if (this.rpt && fs.existsSync(this.rpt) && /Connected to Steam servers|sessionID:/.test(fs.readFileSync(this.rpt, 'latin1'))) { ready = true; break; }
         await new Promise(r => setTimeout(r, 500));
       }
       if (ready) return;
-      this.log(`player client exited during startup (attempt ${attempt})`);
+      this.log(`player client not ready within ${this.readyTimeoutMs} ms (attempt ${attempt})`);
+      await this.stop();
     }
-    throw new Error('player client exited during startup three times');
+    throw new Error('player client did not become ready three times');
   }
 
   screenshot(file) {
@@ -179,7 +195,7 @@ class Player {
   }
 
   kill() {
-    const owned = armaProcesses().filter(p => p.commandLine.split(/\s+/).includes(`-lcRun=${this.runToken}`));
+    const owned = this.ownedClients();
     for (const process of owned) {
       if (killIdentity(process, owned)) this.log(`player client killed (pid ${process.pid})`);
     }
