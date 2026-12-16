@@ -103,7 +103,10 @@ fn a_different_second_token_keeps_the_first_issuer_and_bearer() {
     let admitted = open_client("second-token");
     let first = admit("\"first\"", &format!("\"{}/\"", issuer.base()));
     let second = admit("\"second\"", &format!("\"{}\"", default.base()));
-    let uploader = upload_once(&admitted, &default);
+    let mut uploader = upload_once(&admitted, &default);
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("credential upload for {} was not acknowledged", admitted.dir.display()))
+    });
     assert_eq!(default.count(), 0, "the second issuer received capture");
     assert_eq!(first, ("pending".to_string(), "stored".to_string()));
     assert_eq!(second, ("pending".to_string(), "failed".to_string()));

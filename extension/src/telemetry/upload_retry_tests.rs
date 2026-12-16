@@ -7,6 +7,7 @@ use super::super::identity::{self, Slot};
 use super::super::upload_pace::{self, Pace};
 use super::super::receipt_server::{receipt, ReceiptServer};
 use super::super::uploader::Uploader;
+use super::drain_fixture::until_settled;
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-retry-{name}"))
@@ -24,21 +25,6 @@ fn producer(root: &Path) -> PathBuf {
 
 fn rejecting_twice() -> ReceiptServer {
     ReceiptServer::start(|index, hit| if index < 2 { (401, String::new()) } else { (200, receipt(&hit.url, &hit.sha)) })
-}
-
-fn until_settled(uploader: &mut Uploader, now: Instant, within: Duration, mut missing: impl FnMut(&Uploader) -> Option<String>) {
-    let deadline = Instant::now() + within;
-    loop {
-        let pending = missing(uploader);
-        if let Some(missing) = pending {
-            if Instant::now() >= deadline {
-                panic!("{missing}");
-            }
-            uploader.tick(now);
-        } else {
-            return;
-        }
-    }
 }
 
 #[test]
@@ -92,7 +78,7 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
     let generation = pace.seen();
     assert!(upload_pace::service(&mut uploader, &mut pace, now, generation).is_some(), "first scan skipped {}", aged.display());
     until_settled(&mut uploader, now, Duration::from_secs(10), |uploader| {
-        if server.count() == 1 && uploader.last_error() == "http 401" {
+        if server.count() == 1 && uploader.rejection_deadline(aged.parent().unwrap()) == Some(now + Duration::from_secs(60)) {
             None
         } else {
             Some(format!("rejected producer {} did not settle: count={} error={}", aged.display(), server.count(), uploader.last_error()))
@@ -110,7 +96,7 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
     assert!(upload_pace::service(&mut uploader, &mut pace, removed_at, generation).is_some(), "retention scan skipped {}", aged.display());
     assert!(!aged.exists(), "retention left rejected producer {}", aged.display());
     until_settled(&mut uploader, removed_at, Duration::from_secs(10), |uploader| {
-        if server.count() == 2 && uploader.last_error() == "http 401" {
+        if server.count() == 2 && uploader.rejection_deadline(later.parent().unwrap()) == Some(removed_at + Duration::from_secs(60)) {
             None
         } else {
             Some(format!("later producer {} did not settle its rejecting PUT: count={} error={}", later.display(), server.count(), uploader.last_error()))
@@ -153,7 +139,7 @@ fn a_rejection_survives_a_scan_that_misses_its_producer() {
     let generation = pace.seen();
     assert!(upload_pace::service(&mut uploader, &mut pace, now, generation).is_some(), "first scan skipped {}", segment.display());
     until_settled(&mut uploader, now, Duration::from_secs(10), |uploader| {
-        if server.count() == 1 && uploader.last_error() == "http 401" {
+        if server.count() == 1 && uploader.rejection_deadline(&dir) == Some(now + Duration::from_secs(60)) {
             None
         } else {
             Some(format!("producer {} did not settle its rejecting PUT: count={} error={}", segment.display(), server.count(), uploader.last_error()))

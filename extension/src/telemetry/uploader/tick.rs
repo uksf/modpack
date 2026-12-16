@@ -17,6 +17,7 @@ impl Uploader {
         }
         let slot_dir = if client { self.config.root.clone() } else { self.config.root.join(&self.config.server).join(&self.config.slot) };
         let base = if client { slot_dir.clone() } else { slot_dir.join(&self.config.launch) };
+        let ordered = delivery::outstanding();
         let Some(listed) = self.phase(|| {
             if slot_dir.is_file() {
                 return Err(std::io::Error::other("slot path is not a directory"));
@@ -51,7 +52,6 @@ impl Uploader {
         }
         jobs.retain(|job| !self.flight.as_ref().is_some_and(|flight| flight.carries(&job.path))
             && !self.final_flight.as_ref().is_some_and(|flight| flight.carries(&job.path)));
-        let ordered = delivery::outstanding();
         if let Some(id) = &ordered {
             jobs.sort_by_key(|job| !is_seal(job, id));
         }

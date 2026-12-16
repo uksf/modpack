@@ -118,6 +118,11 @@ impl Uploader {
     }
 
     #[cfg(test)]
+    pub fn rejection_deadline(&self, dir: &std::path::Path) -> Option<Instant> {
+        self.rejected.get(dir).copied()
+    }
+
+    #[cfg(test)]
     pub fn acknowledged(&self) -> u64 {
         self.acknowledged
     }

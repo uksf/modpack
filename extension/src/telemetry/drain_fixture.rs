@@ -9,6 +9,17 @@ use super::super::format;
 use super::super::receipt_server::receipt;
 use super::super::uploader::Uploader;
 
+pub fn until_settled(uploader: &mut Uploader, now: Instant, within: Duration, mut missing: impl FnMut(&Uploader) -> Option<String>) {
+    let deadline = Instant::now() + within;
+    loop {
+        match missing(uploader) {
+            None => return,
+            Some(reason) if Instant::now() >= deadline => panic!("{reason}"),
+            Some(_) => { uploader.tick(now); }
+        }
+    }
+}
+
 pub type Reply = fn(&str, usize, &str) -> (u16, String);
 
 pub struct PreparePause {

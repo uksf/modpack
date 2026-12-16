@@ -32,9 +32,9 @@ fn discovery_uploads_a_second_run_and_leaves_an_earlier_launch() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure("server", &server.base());
-    for _ in 0..4 {
-        uploader.tick(Instant::now());
-    }
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), std::time::Duration::from_secs(10), |_| {
+        (current_a.exists() || current_b.exists()).then(|| format!("current segments {} and {} were not both delivered", current_a.display(), current_b.display()))
+    });
     assert_eq!(server.count(), 2);
     assert!(!current_a.exists(), "current producer was not uploaded");
     assert!(!current_b.exists(), "second run under the current launch was not uploaded");
@@ -54,7 +54,9 @@ fn a_conflict_does_not_block_the_next_file() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
     uploader.configure("server", &server.base());
-    uploader.tick(Instant::now());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), std::time::Duration::from_secs(10), |uploader| {
+        (second.exists() || uploader.acknowledged() != 1).then(|| format!("segment {} was not delivered after conflict", second.display()))
+    });
     let urls: Vec<String> = server.hits().into_iter().map(|hit| hit.url).collect();
     assert_eq!(urls, ["/telemetry/runs/run1/producers/7/segments/1", "/telemetry/runs/run1/producers/7/segments/2"], "409 blocked the next file");
     assert_eq!(fs::read(&first).unwrap(), b"conflict");

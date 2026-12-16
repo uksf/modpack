@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use super::super::format;
 use super::super::identity::Slot;
 use super::super::uploader::Uploader;
+use super::drain_fixture::until_settled;
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-upload-{name}"))
@@ -78,6 +79,9 @@ fn a_file_at_slot_launch_run_producer_is_uploaded() {
     let mut uploader = uploader(&root, port);
     uploader.tick(Instant::now());
     let (url, sha, body, auth) = handle.join().unwrap();
+    until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        (path.exists() || uploader.acknowledged() != 1).then(|| format!("{} was not acknowledged and deleted", path.display()))
+    });
     assert_eq!(url, "/telemetry/runs/run1/producers/7/segments/1");
     assert_eq!(body, b"segment-bytes");
     assert_eq!(sha, format::hex(&format::sha256(&body)));
@@ -104,8 +108,10 @@ fn a_matching_duplicate_deletes_and_a_mismatch_keeps_the_file() {
     let path = producer(&root).join("000001.seg.gz");
     fs::write(&path, b"again").unwrap();
     let (port, handle) = serve(200, "duplicate");
-    uploader(&root, port).tick(Instant::now());
+    let mut duplicate_uploader = uploader(&root, port);
+    duplicate_uploader.tick(Instant::now());
     handle.join().unwrap();
+    until_settled(&mut duplicate_uploader, Instant::now(), Duration::from_secs(10), |_| path.exists().then(|| format!("duplicate {} was not deleted", path.display())));
     assert!(!path.exists());
 
     let root = temp("mismatch");
@@ -115,6 +121,7 @@ fn a_matching_duplicate_deletes_and_a_mismatch_keeps_the_file() {
     let mut uploader = uploader(&root, port);
     uploader.tick(Instant::now());
     handle.join().unwrap();
+    until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| (uploader.last_error() != "receipt mismatch").then(|| format!("mismatch for {} was not settled: {}", path.display(), uploader.last_error())));
     assert!(path.exists());
     assert_eq!(uploader.last_error(), "receipt mismatch");
     assert_eq!(uploader.acknowledged(), 0);
@@ -187,8 +194,10 @@ fn flush_is_the_current_seal_or_nothing() {
     let (port, handle) = serve(200, "committed");
     super::super::delivery::bind_runtime(u64::MAX - 1, "run1", "7");
     super::super::delivery::expect(u64::MAX - 1, delivery.clone());
-    uploader(&root, port).tick(Instant::now());
+    let mut uploader = uploader(&root, port);
+    uploader.tick(Instant::now());
     handle.join().unwrap();
+    until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| super::super::delivery::receipt_for(u64::MAX - 1).is_empty().then(|| format!("final receipt for {} was not observed", path.display())));
     let flushed = super::super::delivery::receipt_for(u64::MAX - 1);
     assert!(flushed.contains("committed") && flushed.contains(&delivery.sha), "{flushed}");
     assert_eq!(fs::read(older.join("000001.seg.gz")).unwrap(), b"older-seg");

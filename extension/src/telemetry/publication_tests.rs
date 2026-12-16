@@ -108,7 +108,9 @@ fn an_upload_paused_across_a_recovery_collision_deletes_only_its_own_bytes() {
     uploader.tick(Instant::now());
     assert_eq!(fs::read(&path).unwrap(), bytes, "the upload deleted while recovery owned the slot");
     owner::resume_uploads();
-    uploader.tick(Instant::now());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        (path.exists() || uploader.acknowledged() != 1).then(|| format!("recovered segment {} was not acknowledged", path.display()))
+    });
     let retried = server.count() - 1;
     assert!(!path.exists(), "the acknowledged bytes were not cleaned up");
     assert!(path.with_file_name("000003.seg.gz").exists(), "the colliding source was lost");

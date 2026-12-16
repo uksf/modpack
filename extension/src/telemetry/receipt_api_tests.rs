@@ -72,7 +72,14 @@ fn flush_of(root: &Path, place: &Slot, role: &str, base: &str, run: &str, produc
     let mut uploader = Uploader::new(root.to_path_buf());
     uploader.place(root, place);
     uploader.configure(role, base);
-    uploader.tick(Instant::now());
+    let path = super::identity::producer_dir(root, place, run, producer).join(format!("{seg:06}.seg.gz"));
+    if path.exists() {
+        super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(40), |uploader| {
+            (super::delivery::receipt_for(runtime).is_empty() && uploader.last_error().is_empty()).then(|| format!("receipt outcome for {} was not observed", path.display()))
+        });
+    } else {
+        uploader.tick(Instant::now());
+    }
     let delivery = super::delivery::receipt_for(runtime);
     let (tx, _writer) = crossbeam_channel::bounded(1);
     super::runtime_test::install(runtime, "sealed", tx);

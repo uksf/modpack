@@ -138,7 +138,9 @@ fn an_upload_is_receipted_while_a_sweep_is_walking() {
     uploader.configure("client", "http://127.0.0.1:9");
     let (receipted_tx, receipted) = std::sync::mpsc::channel();
     let ticking = std::thread::spawn(move || {
-        uploader.tick(std::time::Instant::now());
+        super::super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), Duration::from_secs(5), |uploader| {
+            (uploader.acknowledged() != 1).then(|| "upload while retention walked was not acknowledged".to_string())
+        });
         let _ = receipted_tx.send(uploader.acknowledged());
     });
     let outcome = receipted.recv_timeout(Duration::from_secs(5));
