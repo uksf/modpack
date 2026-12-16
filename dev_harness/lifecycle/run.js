@@ -95,15 +95,17 @@ function parseArgs(argv) {
   let activeRun = null;
   let paths = null;
   const { stage, clearMissions, apiEnv } = require('./lib/scratch');
-  const releaseRun = async () => {
+  const removeRunSpools = () => {
+    if (ownedProcesses().length) throw new Error('owned processes have not exited');
     const texts = [];
+    if (activeRun?.player?.rpt && fs.existsSync(activeRun.player.rpt)) texts.push(fs.readFileSync(activeRun.player.rpt, 'latin1'));
+    if (activeRun?.logs?.server) texts.push(activeRun.logs.server.text());
+    removePlayerSpools(texts);
+  };
+  const releaseRun = async () => {
     const ok = await cleanupSteps([
-      ['read run logs', () => {
-        if (activeRun?.player?.rpt && fs.existsSync(activeRun.player.rpt)) texts.push(fs.readFileSync(activeRun.player.rpt, 'latin1'));
-        if (activeRun?.logs?.server) texts.push(activeRun.logs.server.text());
-      }],
       [`unreadable folder ${ctx.unreadableRun || '(none)'}`, () => ctx.unreadableHandle?.remove()],
-      ['player spools from run logs', () => removePlayerSpools(texts)],
+      ['player spools from run logs', removeRunSpools],
       [`server logs ${FIXED_SERVER}`, () => pruneServerLogs(FIXED_SERVER, startedAt)],
       [`telemetry junction ${FIXED_SERVER}`, () => unlinkTelemetryJunction(FIXED_SERVER)],
       [`private Mongo ${mongo?.directory || '(none)'}`, () => require('./lib/private-mongo').stopMongo(mongo)],
@@ -198,6 +200,7 @@ function parseArgs(argv) {
           ['run cleanup', () => run.cleanup()],
           ['owned process exit', async () => { await waitForProcesses(ownedProcesses); processesExited = true; }],
           [`unreadable folder ${unreadable?.folder || '(none)'}`, () => { if (unreadable) unreadable.remove(); delete ctx.unreadableRun; delete ctx.unreadableHandle; }],
+          ['player spools from run logs', removeRunSpools],
           [`profiles ${profiles} matching ${ctx.serverName}`, () => { if (!processesExited) throw new Error('owned processes have not exited'); removeRunProfiles(profiles, ctx.serverName); }],
           [`server record ${ctx.serverRecord?.id || '(none)'}`, () => { if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id }); }],
           [`persistence ${key}`, () => { if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` }); }],
