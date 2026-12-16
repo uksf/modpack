@@ -4,17 +4,19 @@
         Tim Beswick
 
     Description:
-        Loads all saved data
+        Loads all saved data.
+        The deferred object load stops when the lifecycle generation has changed.
 
     Parameter(s):
-        None
+        0: Lifecycle generation the load started in <NUMBER>
 
     Return Value:
         None
 
     Example:
-        call uksf_persistence_fnc_loadAllData
+        [_generation] call uksf_persistence_fnc_loadAllData
 */
+params ["_generation"];
 
 {
     _x params ["_id", "_function"];
@@ -23,4 +25,8 @@
     [_data] call _function;
 } forEach GVAR(deserializers);
 
-[{call FUNC(loadAllObjectData)}] call CBA_fnc_execNextFrame;
+[{
+    params ["_generation"];
+    if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
+    [[], 0, _generation] call FUNC(loadAllObjectData);
+}, [_generation]] call CBA_fnc_execNextFrame;

@@ -32,11 +32,6 @@ GVAR(apiLoadedSession) = nil;
 
 private _hash = profileNamespace getVariable [GVAR(key), []];
 TRACE_1("Loaded data",_hash);
-// TODO: When switching to API-only data source, move player data out of the root namespace.
-// Currently players are stored as individual UID-keyed variables at the namespace root
-// (e.g. "76561197993062869" → [playerData]). They should be stored under a single
-// "players" key as a hashmap of UID → data, matching the API session format.
-// This will remove the need for GVAR(playerUids) and the regex-based UID detection below.
 GVAR(dataNamespace) = [_hash] call CBA_fnc_deserializeNamespace;
 GVAR(playerUids) = [];
 {
@@ -45,7 +40,6 @@ GVAR(playerUids) = [];
     };
 } forEach (allVariables GVAR(dataNamespace));
 
-// Snapshot profile data for API comparison (before loadServerData modifies the namespace)
 private _profilePlayers = createHashMap;
 {
     private _playerData = GVAR(dataNamespace) getVariable [_x, []];
@@ -63,16 +57,6 @@ GVAR(profileSnapshot) = createHashMapFromArray [
     ["playerUids", +GVAR(playerUids)]
 ];
 
-// Also snapshot serializer data
-{
-    _x params ["_id"];
-    private _data = GVAR(dataNamespace) getVariable [_id, []];
-    if (count _data > 0) then {
-        GVAR(profileSnapshot) set [_id, +_data];
-    };
-} forEach GVAR(serializers);
-
-// Trigger API load in parallel for proofing comparison
 private _result = ("uksf" callExtension ["load", [GVAR(key)]]) select 0;
 INFO_1("Proofing API load triggered: %1",_result);
 

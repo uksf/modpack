@@ -4,22 +4,23 @@
         Tim Beswick
 
     Description:
-        Loads all saved object data over a number of frames to ease loading
+        Loads all saved object data over a number of frames to ease loading.
+        Stops when the lifecycle generation differs from the one the load started in.
 
     Parameter(s):
-        None
+        0: Objects to load, empty loads all saved objects <ARRAY>
+        1: Retry count <NUMBER>
+        2: Lifecycle generation the load started in <NUMBER>
 
     Return Value:
         None
 
     Example:
-        [_objects, _retry] call uksf_persistence_fnc_loadAllObjectData
+        [_objects, _retry, _generation] call uksf_persistence_fnc_loadAllObjectData
 */
 #define MAX_ABORTED_RETRIES 3
 
-params [["_objects", []], ["_retry", 0]];
-
-private _generation = missionNamespace getVariable [QEGVAR(lifecycle,generation), 0];
+params [["_objects", []], ["_retry", 0], ["_generation", 0]];
 
 if (_retry >= MAX_ABORTED_RETRIES) exitWith {
     INFO_1("Max retries reached with %1 aborted objects left unloaded",count _objects);
@@ -63,9 +64,6 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
         [_idPFH] call CBA_fnc_removePerFrameHandler;
         publicVariable QGVAR(abortedObjectIds);
 
-        // Flush any second-failed objects deferred during this pass. One save covers all of them
-        // — see fnc_loadObjectData abort branch for context.
-
         if (GVAR(pendingAbortedRemovals) isNotEqualTo []) then {
             private _allObjects = GVAR(dataNamespace) getVariable [QGVAR(objects), []];
             {
@@ -97,7 +95,7 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
             [{
                 params ["_objects", "_retry", "_generation"];
                 if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
-                [_objects, _retry] call FUNC(loadAllObjectData);
+                [_objects, _retry, _generation] call FUNC(loadAllObjectData);
             }, [_abortedObjects, _retry + 1, _generation], 5] call CBA_fnc_waitAndExecute;
         } else {
             GVAR(objectLoadDone) = true;

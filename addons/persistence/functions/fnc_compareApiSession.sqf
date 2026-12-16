@@ -221,17 +221,20 @@ private _customMismatches = 0;
     private _key = _x;
     private _profileValue = _snapshot getOrDefault [_key, []];
     private _apiValue = _session getOrDefault [_key, []];
-    if ([_profileValue, _apiValue] call _isEqual) then {
-        _customMatches = _customMatches + 1;
-    } else {
-        // Profile doesn't save default/empty data, so skip if profile is empty
-        if (_profileValue isEqualTo []) then {
+    call {
+        if !(_key in _snapshot) exitWith {
+            _customMismatches = _customMismatches + 1;
+            WARNING_2("Custom data '%1': MISMATCH — no profile snapshot, api count=%2",_key,count _apiValue);
+        };
+        if ([_profileValue, _apiValue] call _isEqual) exitWith {
+            _customMatches = _customMatches + 1;
+        };
+        if (_profileValue isEqualTo []) exitWith {
             _customMatches = _customMatches + 1;
             INFO_2("Custom data '%1': profile empty (default data), api count=%2 — skipping",_key,count _apiValue);
-        } else {
-            _customMismatches = _customMismatches + 1;
-            WARNING_3("Custom data '%1': MISMATCH — profile count=%2, api count=%3",_key,count _profileValue,count _apiValue);
         };
+        _customMismatches = _customMismatches + 1;
+        WARNING_3("Custom data '%1': MISMATCH — profile count=%2, api count=%3",_key,count _profileValue,count _apiValue);
     };
 } forEach _customDataKeys;
 
