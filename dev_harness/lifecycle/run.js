@@ -91,6 +91,7 @@ function parseArgs(argv) {
   ctx.focusGuard = opts.keepFocus ? startFocusGuard({ token: ctx.runToken, log: path.join(out, 'focus.log') }) : { track() {}, stop() {} };
   const results = [];
   const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));
+  log(`run scratch ${scratchRoot} token ${ctx.runToken}`);
   let activeRun = null;
   let paths = null;
   const { stage, clearMissions, apiEnv } = require('./lib/scratch');
@@ -105,7 +106,7 @@ function parseArgs(argv) {
       ['player spools from run logs', () => removePlayerSpools(texts)],
       [`server logs ${FIXED_SERVER}`, () => pruneServerLogs(FIXED_SERVER, startedAt)],
       [`telemetry junction ${FIXED_SERVER}`, () => unlinkTelemetryJunction(FIXED_SERVER)],
-      [`private Mongo ${mongo?.dir || '(none)'}`, () => require('./lib/private-mongo').stopMongo(mongo)],
+      [`private Mongo ${mongo?.directory || '(none)'}`, () => require('./lib/private-mongo').stopMongo(mongo)],
       [`missions ${paths?.missions || '(none)'}`, () => clearMissions(paths)],
       [`scratch ${scratchRoot}`, () => fs.rmSync(scratchRoot, { recursive: true, force: true })],
     ], log);
@@ -141,6 +142,7 @@ function parseArgs(argv) {
     paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'), scratchRoot);
     Object.assign(vars, { SERVER_PATH_DEV: paths.server, SERVER_PATH_PROFILES: paths.profiles, SERVER_PATH_CONFIGS: paths.configs, SERVER_PATH_PERF: paths.perf, MISSIONS_PATH: paths.missions });
     mongo = await require('./lib/private-mongo').startMongo();
+    log(`private Mongo directory ${mongo.directory}`);
     isolated = true;
     db('initialise');
     const databaseUri = mongo.uri.replace('/?', `/${databaseName}?`);
@@ -188,12 +190,10 @@ function parseArgs(argv) {
       } catch (error) {
         run.check('scenario ran to completion', false, error.message);
       } finally {
-        if (proxy) proxy.stop();
-        delete ctx.saveProxy;
-        delete ctx.api.extraEnv.GameServers__ApiUrl;
-        if (!ctx.api.pid) await ctx.api.start().catch(e => log(`API restart failed: ${e.message}`));
         const profiles = ctx.vars.SERVER_PATH_PROFILES;
         const cleaned = await cleanupSteps([
+          ['save proxy', () => { if (proxy) proxy.stop(); delete ctx.saveProxy; delete ctx.api.extraEnv.GameServers__ApiUrl; }],
+          ['API restart', () => { if (!ctx.api.pid) return ctx.api.start(); }],
           ['run cleanup', () => run.cleanup()],
           ['owned process exit', () => waitForProcesses(ownedProcesses)],
           [`unreadable folder ${unreadable?.folder || '(none)'}`, () => { if (unreadable) unreadable.remove(); delete ctx.unreadableRun; delete ctx.unreadableHandle; }],
