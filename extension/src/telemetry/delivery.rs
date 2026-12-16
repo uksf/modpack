@@ -29,8 +29,11 @@ pub fn expect(runtime: u64, id: SealId) {
     }
 }
 
-pub fn expected() -> Option<SealId> {
-    lock().expected.clone()
+pub fn outstanding() -> Option<SealId> {
+    let state = lock();
+    let expected = state.expected.as_ref()?;
+    let receipted = state.latest.as_ref().is_some_and(|(id, _)| id == expected);
+    if receipted { None } else { Some(expected.clone()) }
 }
 
 pub fn note(id: SealId, body: &str) {

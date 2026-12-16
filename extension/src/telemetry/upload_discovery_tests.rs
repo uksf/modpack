@@ -1,8 +1,8 @@
 use std::fs;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::identity::{self, Slot};
+use super::receipt_server::{receipt, ReceiptServer};
 use super::uploader::Uploader;
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
@@ -11,20 +11,6 @@ fn temp(name: &str) -> crate::test_dir::TestDir {
 
 fn slot() -> Slot {
     Slot { server: "srv".into(), slot: "dedi".into(), launch: "launch-a".into() }
-}
-
-fn receipt(url: &str, sha: &str) -> String {
-    let parts: Vec<&str> = url.split('/').filter(|part| !part.is_empty()).collect();
-    format!(
-        r#"{{"status":"committed","sha256":"{sha}","run":"{}","producer":{},"segNo":{}}}"#,
-        parts.get(2).copied().unwrap_or(""),
-        parts.get(4).copied().unwrap_or("0"),
-        parts.get(6).copied().unwrap_or("0")
-    )
-}
-
-fn sha_of(request: &tiny_http::Request) -> String {
-    request.headers().iter().find(|item| item.field.equiv("X-Uksf-Sha256")).map(|item| item.value.as_str().to_string()).unwrap_or_default()
 }
 
 #[test]
@@ -42,24 +28,14 @@ fn discovery_uploads_a_second_run_and_leaves_an_earlier_launch() {
     let older = slot_dir.join("launch-old").join("run9").join("3").join("000004.seg.gz");
     fs::create_dir_all(older.parent().unwrap()).unwrap();
     fs::write(&older, b"old-launch").unwrap();
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    let handle = std::thread::spawn(move || {
-        for _ in 0..2 {
-            let Ok(Some(mut request)) = server.recv_timeout(Duration::from_secs(2)) else { break };
-            let url = request.url().to_string();
-            let sha = sha_of(&request);
-            let _ = request.as_reader().read_to_end(&mut Vec::new());
-            let _ = request.respond(tiny_http::Response::from_string(receipt(&url, &sha)).with_status_code(200));
-        }
-    });
+    let server = ReceiptServer::committed();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
-    for _ in 0..4 {
-        uploader.tick(Instant::now());
-    }
-    let _ = handle.join();
+    uploader.configure("server", &server.base());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), std::time::Duration::from_secs(10), |_| {
+        (current_a.exists() || current_b.exists()).then(|| format!("current segments {} and {} were not both delivered", current_a.display(), current_b.display()))
+    });
+    assert_eq!(server.count(), 2);
     assert!(!current_a.exists(), "current producer was not uploaded");
     assert!(!current_b.exists(), "second run under the current launch was not uploaded");
     assert_eq!(fs::read(&older).unwrap(), b"old-launch");
@@ -74,28 +50,16 @@ fn a_conflict_does_not_block_the_next_file() {
     let second = dir.join("000002.seg.gz");
     fs::write(&first, b"conflict").unwrap();
     fs::write(&second, b"later").unwrap();
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    let handle = std::thread::spawn(move || {
-        let mut urls = Vec::new();
-        for _ in 0..2 {
-            let Ok(Some(mut request)) = server.recv_timeout(Duration::from_secs(2)) else { break };
-            let url = request.url().to_string();
-            let status = if url.ends_with("/1") { 409 } else { 200 };
-            let sha = sha_of(&request);
-            let _ = request.as_reader().read_to_end(&mut Vec::new());
-            let body = if status == 409 { r#"{"error":"different hash"}"#.to_string() } else { receipt(&url, &sha) };
-            let _ = request.respond(tiny_http::Response::from_string(body).with_status_code(status));
-            urls.push(url);
-        }
-        urls
-    });
+    let server = ReceiptServer::start(|_, hit| if hit.url.ends_with("/1") { (409, r#"{"error":"different hash"}"#.to_string()) } else { (200, receipt(&hit.url, &hit.sha)) });
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
-    uploader.tick(Instant::now());
-    let urls = handle.join().unwrap();
-    assert!(urls.iter().any(|url| url.ends_with("/2")), "409 blocked the next file: {urls:?}");
-    assert!(first.exists());
+    uploader.configure("server", &server.base());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), std::time::Duration::from_secs(10), |uploader| {
+        (second.exists() || uploader.acknowledged() != 1).then(|| format!("segment {} was not delivered after conflict", second.display()))
+    });
+    let urls: Vec<String> = server.hits().into_iter().map(|hit| hit.url).collect();
+    assert_eq!(urls, ["/telemetry/runs/run1/producers/7/segments/1", "/telemetry/runs/run1/producers/7/segments/2"], "409 blocked the next file");
+    assert_eq!(fs::read(&first).unwrap(), b"conflict");
     assert!(!second.exists());
+    assert_eq!(uploader.acknowledged(), 1);
 }

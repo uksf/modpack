@@ -87,6 +87,7 @@ pub mod faults {
 
     static DENIED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
     static VANISH: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    static VANISH_FILES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
     pub fn deny(path: &Path) {
         DENIED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(path.to_path_buf());
@@ -100,7 +101,12 @@ pub mod faults {
         VANISH.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(path.to_path_buf());
     }
 
+    pub fn vanish_file_on_listing_its_folder(file: &Path) {
+        VANISH_FILES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(file.to_path_buf());
+    }
+
     pub(super) fn check(path: &Path) -> io::Result<()> {
+        VANISH_FILES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|file| file.parent() != Some(path) || std::fs::remove_file(file).is_err());
         let mut vanish = VANISH.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(index) = vanish.iter().position(|item| item == path) {
             vanish.remove(index);

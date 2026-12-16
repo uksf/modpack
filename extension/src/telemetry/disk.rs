@@ -90,6 +90,8 @@ pub fn ensure_dir(path: &Path) -> io::Result<()> {
     if let Some(parent) = path.parent() && parent != path && !parent.as_os_str().is_empty() {
         ensure_dir(parent)?;
     }
+    #[cfg(test)]
+    super::retain::purge_tests::pause_creation(path);
     match fs::create_dir(path) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(()),

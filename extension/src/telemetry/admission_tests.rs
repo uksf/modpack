@@ -1,37 +1,16 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::identity::{self, Slot};
+use super::runtime_test::{clear_place, place, token_state};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-admission-{name}"))
 }
 
-fn place(root: &Path, slot: &str) {
-    unsafe {
-        std::env::set_var("UKSF_TELEMETRY_DIR", root);
-        std::env::set_var("UKSF_TELEMETRY_SERVER", "srv");
-        std::env::set_var("UKSF_TELEMETRY_SLOT", slot);
-        std::env::set_var("UKSF_TELEMETRY_LAUNCH", "launch-a");
-    }
-}
-
-fn clear_place() {
-    unsafe {
-        std::env::remove_var("UKSF_TELEMETRY_DIR");
-        std::env::remove_var("UKSF_TELEMETRY_SERVER");
-        std::env::remove_var("UKSF_TELEMETRY_SLOT");
-        std::env::remove_var("UKSF_TELEMETRY_LAUNCH");
-    }
-}
-
 fn state() -> String {
     super::telemetry_status().trim_start_matches("[\"").split('"').next().unwrap_or("").to_string()
-}
-
-fn token_state() -> String {
-    super::telemetry_status().trim_end_matches(']').rsplit(',').next().unwrap_or("").trim_matches('"').to_string()
 }
 
 fn open(run: &str, role: &str) -> (String, Duration) {
@@ -109,19 +88,19 @@ fn a_held_token_write_answers_pending_and_stores_after_seal() {
     let sealed = state();
     fs::write(dir.join("hold-token"), b"hold").unwrap();
     let started = Instant::now();
-    let answer = super::telemetry_token(crate::raw::Raw("\"secret-token\"".into()), crate::raw::Raw(String::new()));
+    let answer = super::telemetry_token(crate::raw::Raw("\"secret-token\"".into()), crate::raw::Raw("\"https://api.example\"".into()));
     let took = started.elapsed();
     std::thread::sleep(Duration::from_millis(300));
     let held = token_state();
-    let file_while_held = dir.join("upload.token").exists();
-    let repeated = super::telemetry_token(crate::raw::Raw("\"secret-token\"".into()), crate::raw::Raw(String::new()));
+    let file_while_held = dir.join("upload.credential").exists();
+    let repeated = super::telemetry_token(crate::raw::Raw("\"secret-token\"".into()), crate::raw::Raw("\"https://api.example\"".into()));
     fs::remove_file(dir.join("hold-token")).unwrap();
     let started = Instant::now();
     while token_state() == "pending" && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(10));
     }
     let after = token_state();
-    let stored = fs::read_to_string(dir.join("upload.token")).unwrap_or_default();
+    let stored = fs::read_to_string(dir.join("upload.credential")).unwrap_or_default();
     clear_place();
     assert_eq!(opened, "pending", "{opened}");
     assert_eq!(opened_state.last().map(String::as_str), Some("open"), "{opened_state:?}");
@@ -133,7 +112,7 @@ fn a_held_token_write_answers_pending_and_stores_after_seal() {
     assert!(!file_while_held, "token file written while held");
     assert_eq!(repeated, "pending");
     assert_eq!(after, "stored", "token did not reach stored");
-    assert_eq!(stored, "secret-token");
+    assert_eq!(stored, "https://api.example\nsecret-token");
 }
 
 #[test]
@@ -146,7 +125,7 @@ fn a_refused_token_write_reports_failed() {
     let place_slot = identity::for_role("server").unwrap();
     let dir = identity::producer_dir(&root, &place_slot, "run-token-fail", "1");
     fs::write(dir.join("upload.token"), b"other-token").unwrap();
-    let answer = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw(String::new()));
+    let answer = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw("https://api.example".into()));
     let started = Instant::now();
     while token_state() == "pending" && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(10));
