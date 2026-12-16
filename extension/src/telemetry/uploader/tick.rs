@@ -32,6 +32,8 @@ impl Uploader {
                 return Tick::Waiting(self.at(now) + Duration::from_secs(2));
             }
         };
+        #[cfg(test)]
+        super::super::upload::drain_fixture::listed(&base);
         self.settle_cleanup();
         let scanned = self.at(now);
         self.forget_left(&jobs, scanned);

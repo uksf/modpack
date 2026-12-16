@@ -17,11 +17,21 @@ pub struct PreparePause {
     pub release: Receiver<()>,
 }
 
+pub static LISTED: Mutex<Option<PreparePause>> = Mutex::new(None);
+
 pub static PREPARE: Mutex<Option<PreparePause>> = Mutex::new(None);
 
 pub fn prepared(path: &Path) {
+    pause(&PREPARE, path);
+}
+
+pub fn listed(path: &Path) {
+    pause(&LISTED, path);
+}
+
+fn pause(target: &Mutex<Option<PreparePause>>, path: &Path) {
     let pause = {
-        let mut slot = PREPARE.lock().unwrap();
+        let mut slot = target.lock().unwrap();
         if slot.as_ref().is_some_and(|pause| pause.path == path) { slot.take() } else { None }
     };
     if let Some(pause) = pause {

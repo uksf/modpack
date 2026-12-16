@@ -6,7 +6,7 @@ use super::super::delivery::{self, SealId};
 use super::super::format;
 use super::super::identity::{self, Slot};
 use super::super::uploader::Uploader;
-use super::drain_fixture::{clock_time, committed, Api, Driver, PreparePause, PREPARE};
+use super::drain_fixture::{clock_time, committed, Api, Driver, PreparePause, LISTED, PREPARE};
 
 const RUNTIME: u64 = u64::MAX - 50;
 const RECEIPT_WITHIN: Duration = Duration::from_secs(10);
@@ -192,4 +192,49 @@ fn a_final_segment_already_in_flight_is_not_sent_twice() {
     assert_eq!(final_received, Ok(()));
     assert_eq!(final_api.hits().iter().filter(|line| line.ends_with(final_put)).count(), 1, "the final PUT was duplicated");
     assert!(!segment.exists(), "the receipted final segment was kept");
+}
+
+#[test]
+fn a_final_registered_after_discovery_precedes_the_remaining_backlog() {
+    let _runtime = super::super::runtime_lock();
+    let root = crate::test_dir::TestDir::new("uksf-drain-discovery");
+    let client = identity::for_role("client").unwrap();
+    let api = Api::start(|_| false, committed);
+    let backlog = identity::producer_dir(&root, &client, "old-run", "1");
+    let last = identity::producer_dir(&root, &client, "new-run", "2");
+    fs::create_dir_all(&backlog).unwrap();
+    fs::create_dir_all(&last).unwrap();
+    fs::write(backlog.join("upload.credential"), format!("{}\nold", api.base)).unwrap();
+    fs::write(last.join("upload.credential"), format!("{}\nnew", api.base)).unwrap();
+    for seg in 1..=3 {
+        let path = backlog.join(format!("{seg:06}.seg.gz"));
+        fs::write(&path, format!("backlog-{seg}")).unwrap();
+        fs::File::options().write(true).open(&path).unwrap().set_modified(SystemTime::now() - Duration::from_secs((40 - seg) as u64)).unwrap();
+    }
+    delivery::bind_runtime(RUNTIME, "new-run", "2");
+    let (reached_tx, reached) = mpsc::channel();
+    let (release, release_rx) = mpsc::channel();
+    *LISTED.lock().unwrap() = Some(PreparePause { path: root.to_path_buf(), reached: reached_tx, release: release_rx });
+    let mut uploader = Uploader::new(root.to_path_buf());
+    uploader.place(&root, &client);
+    uploader.configure("client", "http://127.0.0.1:9");
+    let driver = Driver::start(uploader, &[&api]);
+    let listed = reached.recv_timeout(RECEIPT_WITHIN).is_ok();
+    fs::write(last.join("000001.seg.gz"), b"final").unwrap();
+    let expected = expect(RUNTIME, "new-run", "2", b"final");
+    let _ = release.send(());
+    let final_put = "/telemetry/runs/new-run/producers/2/segments/1";
+    let waiting: Vec<String> = (1..=3).map(|seg| format!("/telemetry/runs/old-run/producers/1/segments/{seg}")).collect();
+    let order = driver.launches(RECEIPT_WITHIN, |launched| launched.iter().any(|line| line == final_put) && waiting.iter().all(|line| launched.contains(line)));
+    let uploaded = driver.receipt(RECEIPT_WITHIN, RUNTIME, &expected);
+    drop(driver);
+    *LISTED.lock().unwrap() = None;
+    assert!(listed, "the backlog discovery did not complete");
+    let order = order.unwrap_or_else(|error| panic!("{error}"));
+    let final_at = order.iter().position(|line| line == final_put).unwrap();
+    for line in &waiting {
+        let at = order.iter().position(|seen| seen == line).expect(line);
+        assert!(final_at < at, "final at {final_at} was not before {line} at {at}: {order:?}");
+    }
+    assert_eq!(uploaded, Ok(()), "the final receipt did not arrive");
 }
