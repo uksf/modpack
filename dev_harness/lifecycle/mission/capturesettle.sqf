@@ -22,10 +22,9 @@ sleep 2;
 } forEach ["Chemlight_green", "SmokeShell"];
 _unit selectWeapon "Throw";
 {
-    _x params ["_muzzle", "_ammo"];
-    _unit fire ["Throw", _muzzle, _ammo];
+    _unit fire _x;
     sleep 0.4;
-} forEach [["Chemlight_greenMuzzle", "Chemlight_green"], ["SmokeShellMuzzle", "SmokeShell"], ["HandGrenadeMuzzle", "Chemlight_green"]];
+} forEach ["Chemlight_greenMuzzle", "SmokeShellMuzzle", "HandGrenadeMuzzle"];
 sleep 1;
 private _shots = _unit getVariable ["lc_settleShots", []];
 if (_shots isEqualTo []) then {
