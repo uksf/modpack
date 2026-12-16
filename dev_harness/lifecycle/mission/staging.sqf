@@ -4,7 +4,9 @@
 if (!isServer) exitWith {};
 addMissionEventHandler ["HandleDisconnect", {
     params ["_unit", "", "_uid"];
-    INFO_3("[LCSTAGE] disconnect %1 in-play %2 admitted %3",_uid,(_unit getVariable ["uksf_persistence_inPlay", false]),(_uid in (missionNamespace getVariable ["uksf_persistence_admittedUids", []])));
+    private _inPlay = _unit getVariable ["uksf_persistence_inPlay", false];
+    private _admitted = _uid in (missionNamespace getVariable ["uksf_persistence_admittedUids", []]);
+    INFO_3("[LCSTAGE] disconnect %1 in-play %2 admitted %3",_uid,_inPlay,_admitted);
     false
 }];
 private _deadline = diag_tickTime + 180;

@@ -11,6 +11,7 @@ lc_fnc_log = {
     };
     private _parts = ceil (count _text / 800);
     for "_i" from 0 to (_parts - 1) do {
-        INFO_6("[LC] %1 %2 %3 #part %4 %5 |%6|",_event,_role,_tick,_i,_parts,(_text select [_i * 800, 800]));
+        private _part = _text select [_i * 800, 800];
+        INFO_6("[LC] %1 %2 %3 #part %4 %5 |%6|",_event,_role,_tick,_i,_parts,_part);
     };
 };

@@ -88,7 +88,7 @@ waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
 waitUntil {sleep 0.1; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
 lc_ownerCaptureArgs = [uksf_telemetry_runId, uksf_telemetry_producerId, uksf_telemetry_role];
 INFO_4("[LCOWNER] CAPTURE %1 %2 %3 %4",_role,_slot,uksf_telemetry_runId,uksf_telemetry_producerId);
-{INFO_1("[LCOWNER] LOCAL %1",(str [netId _x, typeOf _x, !isNull objectParent _x]))} forEach ((missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x});
+{private _entry = str [netId _x, typeOf _x, !isNull objectParent _x]; INFO_1("[LCOWNER] LOCAL %1",_entry)} forEach ((missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x});
 lc_ownerDuration = lc_ownerCapture select 0;
 lc_ownerRole = _role;
 lc_ownerSlot = _slot;

@@ -44,7 +44,9 @@ INFO_5("[LCHANDOFF] ready %1 %2 %3 %4 %5",netId lc_handoffShooter,netId lc_hando
 lc_handoffFrame = addMissionEventHandler ["EachFrame", {
     if (local lc_handoffShooter && {local lc_handoffCasualty}) then {
         private _stamp = call uksf_telemetry_fnc_captureStamp;
-        INFO_2("[LCHANDOFF] serial-before %1 %2",(lc_handoffShooter getVariable ["uksf_telemetry_captureSerial", -1]),(lc_handoffCasualty getVariable ["uksf_telemetry_captureSerial", -1]));
+        private _shooterSerial = lc_handoffShooter getVariable ["uksf_telemetry_captureSerial", -1];
+        private _casualtySerial = lc_handoffCasualty getVariable ["uksf_telemetry_captureSerial", -1];
+        INFO_2("[LCHANDOFF] serial-before %1 %2",_shooterSerial,_casualtySerial);
         lc_handoffShooter forceWeaponFire [currentWeapon lc_handoffShooter, "Single"];
         lc_handoffCasualty setDamage 1;
         INFO_2("[LCHANDOFF] events %1 %2",_stamp,diag_tickTime);

@@ -19,7 +19,9 @@ if (hasInterface && {missionNamespace getVariable ["lc_tokenProbe", false]}) the
             private _status = "uksf" callExtension "telemetryStatus";
             private _state = if ((_status select [0, 1]) isEqualTo "[") then {(parseSimpleArray _status) param [13, "none"]} else {"unavailable"};
             if (_state isNotEqualTo _previous) then {
-                INFO_3("[LCTOKEN] %1 %2 %3",_state,(missionNamespace getVariable ["uksf_telemetry_runId", ""]),(missionNamespace getVariable ["uksf_telemetry_producerId", 0]));
+                private _runId = missionNamespace getVariable ["uksf_telemetry_runId", ""];
+                private _producerId = missionNamespace getVariable ["uksf_telemetry_producerId", 0];
+                INFO_3("[LCTOKEN] %1 %2 %3",_state,_runId,_producerId);
                 _previous = _state;
             };
             sleep 0.05;

@@ -10,7 +10,8 @@ if (!isServer) exitWith {};
 waitUntil {sleep 1; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
 private _ready = diag_tickTime + 180;
 waitUntil {sleep 1; missionNamespace getVariable ["lc_clientReady", -1] >= 0 || {diag_tickTime > _ready}};
-INFO_1("[CAPTURESPEC] run %1",(missionNamespace getVariable ["uksf_telemetry_runId", ""]));
+private _runId = missionNamespace getVariable ["uksf_telemetry_runId", ""];
+INFO_1("[CAPTURESPEC] run %1",_runId);
 
 [7, ["probe3", 1, "x"]] call uksf_telemetry_fnc_eventEmit;
 [8, ["probe1"]] call uksf_telemetry_fnc_eventEmit;

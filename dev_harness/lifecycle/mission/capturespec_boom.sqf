@@ -37,7 +37,8 @@ private _arm = {
             };
             private _targetId = if (isNull _hitEntity) then {"none"} else {netId _hitEntity};
             private _count = if (_hitSelections isEqualType []) then {count _hitSelections} else {-1};
-            INFO_6("[CAPTURESPEC] boom seq=%1 target=%2 x=%3 y=%4 z=%5 nsel=%6",(_proj getVariable ["uksf_telemetry_shotSeq", 0]),_targetId,_pos select 0,_pos select 1,_pos select 2,_count);
+            private _seq = _proj getVariable ["uksf_telemetry_shotSeq", 0];
+            INFO_6("[CAPTURESPEC] boom seq=%1 target=%2 x=%3 y=%4 z=%5 nsel=%6",_seq,_targetId,_pos select 0,_pos select 1,_pos select 2,_count);
         }];
         [_projectile] spawn {
             params ["_projectile"];

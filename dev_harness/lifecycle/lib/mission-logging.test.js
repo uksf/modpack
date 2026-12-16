@@ -23,6 +23,31 @@ test('mission tree logs only through CBA macros under a CBA header', () => {
   assert.deepEqual(headerless, []);
 });
 
+function nestedMacroCommas(text) {
+  const found = [];
+  const macro = new RegExp(logMacro.source, 'g');
+  for (let match = macro.exec(text); match; match = macro.exec(text)) {
+    let depth = 0;
+    let quote = null;
+    for (let i = match.index + match[0].length - 1; i < text.length; i++) {
+      const c = text[i];
+      if (quote) { if (c === quote) quote = null; continue; }
+      if (c === '"' || c === "'") quote = c;
+      else if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c) && --depth === 0) break;
+      else if (c === ',' && depth > 1) { found.push(text.slice(match.index, i + 1).split('\n').pop()); break; }
+    }
+  }
+  return found;
+}
+
+test('log macro arguments carry no nested comma, because the preprocessor splits on every comma', () => {
+  const broken = missionScripts().flatMap(script => nestedMacroCommas(script.text).map(line => `${script.name}: ${line.trim()}`));
+  assert.deepEqual(broken, []);
+  assert.deepEqual(nestedMacroCommas('INFO_1("%1",(x getVariable ["a", 1]));'), ['INFO_1("%1",(x getVariable ["a",']);
+  assert.deepEqual(nestedMacroCommas('INFO_2("%1, %2",_a,_b);'), []);
+});
+
 test('mission tree still emits every marker the harness readers match', () => {
   const text = missionScripts().map(script => script.text).join('\n');
   const markers = [
