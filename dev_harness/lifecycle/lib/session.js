@@ -2,6 +2,7 @@ const fs = require('fs'), path = require('path');
 const { buildMission, armaProcesses, Player } = require('./arma');
 const { serverLogs, Log } = require('./logs');
 const { sleep } = require('./sleep');
+const { signal } = require('./interrupt');
 const { runIdsFromText } = require('./leftovers');
 const { interrupted } = require('./interrupt');
 
@@ -152,7 +153,7 @@ class Run {
   }
 
   async command(name) {
-    const res = await fetch(`http://127.0.0.1:${this.ctx.serverApiPort}/command`, { method: 'POST', body: JSON.stringify([name]) });
+    const res = await fetch(`http://127.0.0.1:${this.ctx.serverApiPort}/command`, { method: 'POST', body: JSON.stringify([name]), signal: signal() });
     this.note('command sent', `${name} ${res.status}`);
     return res.status;
   }

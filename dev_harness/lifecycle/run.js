@@ -11,7 +11,7 @@ const { commandPassword, saveProxyPort } = require('./lib/harness-config');
 const { removePlayerSpools, pruneServerLogs, unlinkTelemetryJunction } = require('./lib/leftovers');
 const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
-const { interrupt, interrupted, untilInterrupted } = require('./lib/interrupt');
+const { interrupt, interrupted, runInterruptible } = require('./lib/interrupt');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
 
@@ -154,7 +154,7 @@ function parseArgs(argv) {
       let unreadable = null;
       ctx.serverRecord = null;
       try {
-        await untilInterrupted((async () => {
+        await runInterruptible(async () => {
           if (def.scenario.unreadableRun) {
             unreadable = require('./lib/unreadable').unreadableRun();
             ctx.unreadableRun = unreadable.folder;
@@ -178,7 +178,7 @@ function parseArgs(argv) {
           await ctx.api.start();
           await run.launch();
           await def.run(run, ctx);
-        })());
+        });
       } catch (error) {
         run.check('scenario ran to completion', false, error.message);
       } finally {
@@ -199,10 +199,10 @@ function parseArgs(argv) {
       }
       for (const c of run.checks) log(`  ${c.pass ? 'PASS' : 'FAIL'} ${c.name}${c.detail ? ` (${c.detail})` : ''}`);
       results.push({ name, pass: run.checks.length > 0 && run.checks.every(c => c.pass) });
-      ctx.api.stop();
+      await ctx.api.stop();
     }
   } finally {
-    ctx.api?.stop();
+    await ctx.api?.stop();
     process.removeListener('SIGINT', onInterrupt);
     process.removeListener('SIGTERM', onInterrupt);
     try { await releaseRun(); } finally {

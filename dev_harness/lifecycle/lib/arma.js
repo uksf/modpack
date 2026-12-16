@@ -118,8 +118,8 @@ function killIdentity(process, listed = armaProcesses()) {
   return true;
 }
 
-function findClientRpt(since, tag) {
-  return fs.readdirSync(CLIENT_RPTS).filter(f => /^arma3_x64_.*\.rpt$/i.test(f)).map(f => path.join(CLIENT_RPTS, f))
+function findClientRpt(since, tag, directory = CLIENT_RPTS) {
+  return fs.readdirSync(directory).filter(f => /^arma3_x64_.*\.rpt$/i.test(f)).map(f => path.join(directory, f))
     .filter(f => fs.statSync(f).mtimeMs >= since - 2000)
     .find(f => fs.readFileSync(f, 'latin1').slice(0, 12000).includes(tag));
 }
@@ -140,8 +140,9 @@ class Player {
     const running = this.ownedClients();
     if (running.length) throw new Error(`previous player client still running: ${running.map(p => p.pid).join(', ')}`);
     const argv = ['-window', '-noPause', '-noSound', '-noSplash', '-skipIntro', '-world=empty', `-name=${PLAYER_PROFILE}`,
-      `-lcRun=${this.runToken}`, '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`];
+      `-lcRun=${this.runToken}`, `-lcLaunch=${crypto.randomUUID()}`, '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`];
     if (this.apiUrl) argv.push(`-apiUrl=${this.apiUrl}`);
+    const launchTag = argv.find(arg => arg.startsWith('-lcLaunch='));
     this.startedAt = Date.now();
     this.rpt = null;
     const child = spawn(path.join(ARMA, 'arma3_x64.exe'), argv, { cwd: ARMA, detached: true, stdio: 'ignore' });
@@ -151,8 +152,8 @@ class Player {
     this.log(`player client started (pid ${this.pid})`);
     const deadline = Date.now() + 90e3;
     while (Date.now() < deadline && !this.rpt) {
-      await new Promise(r => setTimeout(r, 1000));
-      this.rpt = findClientRpt(this.startedAt, `-lcRun=${this.runToken}`);
+      await sleep(1000);
+      this.rpt = findClientRpt(this.startedAt, launchTag);
     }
     if (!this.rpt || !this.pid) throw new Error('player client PID or RPT not found within 90 s');
     const text = fs.readFileSync(this.rpt, 'latin1');
@@ -180,7 +181,7 @@ class Player {
       let ready = false;
       while (Date.now() < connected && this.alive()) {
         if (this.rpt && fs.existsSync(this.rpt) && /Connected to Steam servers|sessionID:/.test(fs.readFileSync(this.rpt, 'latin1'))) { ready = true; break; }
-        await new Promise(r => setTimeout(r, 500));
+        await sleep(500);
       }
       if (ready) return;
       this.log(`player client not ready within ${this.readyTimeoutMs} ms (attempt ${attempt})`);
@@ -203,4 +204,4 @@ class Player {
   }
 }
 
-module.exports = { ARMA, buildMission, playerSpawnMission, armaProcesses, isRunning, killIdentity, Player };
+module.exports = { ARMA, buildMission, playerSpawnMission, armaProcesses, isRunning, killIdentity, findClientRpt, Player };

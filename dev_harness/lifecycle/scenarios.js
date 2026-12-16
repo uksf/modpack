@@ -53,7 +53,7 @@ const SCENARIOS = {
     scenario: { objects: 50, serverFreeze: 8 },
     async run(run, ctx) {
       await run.stop();
-      ctx.api.stop();
+      await ctx.api.stop();
       run.note('API down');
       await sleep(30e3);
       await ctx.api.start();
@@ -66,7 +66,7 @@ const SCENARIOS = {
     scenario: { objects: 20, serverFreeze: 8 },
     async run(run, ctx) {
       await run.stop();
-      ctx.api.stop();
+      await ctx.api.stop();
       run.note('API down');
       const exited = await run.logs.server.waitFor(/Shutdown save outcome: (\w+)/, 200e3);
       run.note('outcome', exited && exited[1]);
