@@ -41,7 +41,7 @@ if (_known isNotEqualTo [] && {_known isNotEqualTo _identity}) then {
 if (missionNamespace getVariable [QEGVAR(lifecycle,locked), false]) exitWith {
     GVAR(playOwners) set [_uid, _identity];
     GVAR(playDecided) pushBackUnique _uid;
-    diag_log text format ["[LC] play locked %1 %2", _uid, _identity];
+    INFO_2("play locked %1 %2",_uid,_identity);
     SERVER_COMMAND serverCommand format ["#kick %1", _owner];
 };
 
@@ -50,11 +50,11 @@ private _phase = missionNamespace getVariable [QEGVAR(lifecycle,phase), ""];
 if (_phase isNotEqualTo "") exitWith {
     GVAR(playOwners) set [_uid, _identity];
     GVAR(playDecided) pushBackUnique _uid;
-    diag_log text format ["[LC] play refused %1 %2 %3", _uid, _identity, _phase];
+    INFO_3("play refused %1 %2 %3",_uid,_identity,_phase);
 };
 
 GVAR(playOwners) set [_uid, _identity];
 GVAR(playDecided) pushBackUnique _uid;
 GVAR(admittedUids) pushBackUnique _uid;
-diag_log text format ["[LC] play admitted %1 %2", _uid, _identity];
+INFO_2("play admitted %1 %2",_uid,_identity);
 [QGVAR(playAdmit), [_owner], _owner] call CBA_fnc_ownerEvent;

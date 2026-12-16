@@ -17,10 +17,10 @@ async function endMissionChecks(text) {
 }
 
 test('end-mission requires delivered save and saved mission ending before MPEnded', async () => {
-  const delivered = 'Shutdown save outcome: delivered';
+  const delivered = '[UKSF] (persistence) INFO: Shutdown save outcome: delivered';
   const ended = 'Sending mission_ended for session-1, saved: true';
   const mpEnded = '[LC] MPEnded server 176.722';
-  const addonEnded = '[LC] MPEnded';
+  const addonEnded = '[UKSF] (lifecycle) INFO: MPEnded';
   const check = 'save delivered, then mission_ended saved=true, then MPEnded';
   assert.equal((await endMissionChecks([delivered, ended, mpEnded].join('\n'))).get(check), true);
   assert.equal((await endMissionChecks([delivered, addonEnded, ended, mpEnded].join('\n'))).get(check), true);

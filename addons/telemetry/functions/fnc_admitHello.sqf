@@ -4,7 +4,7 @@
         UKSF
 
     Description:
-        Answer a client hello, sent with remoteExecCall so the sender is remoteExecutedOwner. The uid, name and role (client or hc) come from the server's user info for that owner, because a headless client has no player uid of its own. A headless client's remoteExecCall reaches the server with remoteExecutedOwner 0, so then the sender's own clientOwner is used, and only when the server's user info marks that owner headless. Hellos are ignored until server capture runs and from an owner with no user info. After seal only a connection that already holds a producer is answered, so it can still receive its upload token; no producer is allocated.
+        Answer a client hello, sent with remoteExecCall so the sender is remoteExecutedOwner. The uid, name and role (client or hc) come from the server's user info for that owner, because a headless client has no player uid of its own. A headless client's remoteExecCall reaches the server with remoteExecutedOwner 0, so then the sender's own clientOwner is used, and only when the server's user info marks that owner headless. Hellos are ignored until server capture runs and from an owner with no user info. Once the lifecycle phase has started, the same boundary that closes play admission, only a connection that already holds a producer is answered, so it can still receive its upload token; no producer is allocated.
         A new connection gets the next producer id, kind 26 and, unless it is a headless client, an upload token request. A known connection keeps its producer id. A different connection on a known owner is a replacement: the old producer departs first and the replacement gets its own.
         A hello for the owner's producer records whether its capture is open and whether its token is stored. Until the token is stored the server polls the token result, reissues a failed request, and replies with the run, the producer id, and the token and its upload URL once issued, empty before that. The upload URL is the public address of the API that issued the token, so the client uploads to that API.
 
@@ -41,7 +41,7 @@ if (_state isNotEqualTo [] && {(_state select 5) isNotEqualTo _join}) then {
     [0, "", "", false, _owner, _state select 5] call FUNC(admitLeave);
     _state = [];
 };
-if (_state isEqualTo [] && {GVAR(sealStarted)}) exitWith {};
+if (_state isEqualTo [] && {GVAR(sealStarted) || {(missionNamespace getVariable [QEGVAR(lifecycle,phase), ""]) isNotEqualTo ""}}) exitWith {};
 if (_state isEqualTo []) then {
     private _producerId = GVAR(nextProducer);
     GVAR(nextProducer) = _producerId + 1;

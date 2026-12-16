@@ -19,7 +19,7 @@ if (!isServer || {GVAR(sealStarted)} || {GVAR(captureActive)}) exitWith {};
 
 private _runId = missionNamespace getVariable [QEGVAR(lifecycle,runId), ""];
 if (_runId isEqualTo "") exitWith {
-    diag_log text "[UKSF telemetry] Admission skipped: no lifecycle run id";
+    WARNING("Admission skipped: no lifecycle run id");
 };
 
 GVAR(runId) = _runId;
@@ -29,5 +29,5 @@ if (_result isEqualTo "error: busy") exitWith {
     [FUNC(admitBegin), [], 1] call CBA_fnc_waitAndExecute;
 };
 if !(_result in ["ok", "pending"]) then {
-    diag_log text format ["[UKSF telemetry] Server capture did not open: %1", _result];
+    ERROR_1("Server capture did not open: %1",_result);
 };

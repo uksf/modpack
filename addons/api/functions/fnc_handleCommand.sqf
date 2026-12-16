@@ -10,7 +10,10 @@
 
         Persistence loads and terminal goals (shutdown, endMission, restart)
         are called directly on the server, so no network event can reach
-        them. Every other type raises QGVAR(command) with [type, args] so
+        them. ["shutdown", "idle"] requests shutdown only while every
+        connected user is a headless client; otherwise it logs shutdown idle
+        refused with the count of other users and does nothing. Plain
+        ["shutdown"] always requests shutdown. Every other type raises QGVAR(command) with [type, args] so
         consuming components can dispatch by type. args is the tail of the
         parsed array (everything after the type token), passed through
         verbatim.
@@ -42,7 +45,13 @@ private _args = _parsed select [1, count _parsed - 1];
 TRACE_1("Received command",_type);
 switch (_type) do {
     case "persistence_load": {[_args] call EFUNC(persistence,handleApiLoadChunk)};
-    case "shutdown": {["shutdown"] call EFUNC(lifecycle,request)};
+    case "shutdown": {
+        private _users = {!((getUserInfo _x) param [7, false])} count allUsers;
+        if ((_args param [0, ""]) isEqualTo "idle" && {_users > 0}) exitWith {
+            INFO_1("shutdown idle refused %1",_users);
+        };
+        ["shutdown"] call EFUNC(lifecycle,request);
+    };
     case "endMission": {["end"] call EFUNC(lifecycle,request)};
     case "restart": {["restart"] call EFUNC(lifecycle,request)};
     default {[QGVAR(command), [_type, _args]] call CBA_fnc_localEvent};

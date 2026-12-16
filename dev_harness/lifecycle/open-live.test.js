@@ -12,9 +12,9 @@ test('open-live waits for the client seal after the server begins sealing', asyn
   fs.writeFileSync(rpt, 'client connected\n');
   const checks = [];
   const server = {
-    text: () => '[LC-OPEN] old-event-clear\n[UKSF telemetry] seal begin\n',
+    text: () => '[LC-OPEN] old-event-clear\n[UKSF] (telemetry) INFO: seal begin\n',
     has: () => true,
-    lines: () => ['[UKSF telemetry] seal begin'],
+    lines: () => ['[UKSF] (telemetry) INFO: seal begin'],
     waitFor: async () => ['match', 'unconfirmed'],
   };
   const run = {
@@ -25,7 +25,7 @@ test('open-live waits for the client seal after the server begins sealing', asyn
     check: (name, pass) => checks.push({ name, pass }),
     headlessClientPids: () => [],
   };
-  const timer = setTimeout(() => fs.appendFileSync(rpt, '[UKSF telemetry] seal begin\n'), 100);
+  const timer = setTimeout(() => fs.appendFileSync(rpt, '[UKSF] (telemetry) INFO: seal begin\n'), 100);
   try {
     await SCENARIOS['open-live'].run(run, { out, saveReceiptFile: path.join(out, 'receipt') });
     assert.equal(checks.find(check => check.name === 'seal starts on phase drain').pass, true);

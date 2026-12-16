@@ -21,6 +21,7 @@ PREP(handleApiLoadChunk);
 PREP(rebuildHashmaps);
 PREP(handleDisconnect);
 PREP(initClient);
+PREP(inPlay);
 PREP(initServer);
 PREP(leavePlay);
 PREP(inspectSavedData);

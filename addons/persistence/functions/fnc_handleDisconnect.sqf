@@ -7,7 +7,8 @@
         Handles client disconnect on server. Headless clients are not players
         and store nothing. A unit that never entered play, such as the unit a
         player holds on the respawn screen before admission, stores nothing,
-        so it never replaces that player's stored record. After capture
+        so it never replaces that player's stored record; in a mission that
+        does not respawn on start every unit is in play. After capture
         closes nothing is stored.
 
     Parameter(s):
@@ -32,6 +33,6 @@ if (_unit isKindOf "HeadlessClient_F") exitWith {};
 [GVAR(hashFirstRespawn), _uid, true] call CBA_fnc_hashSet;
 [GVAR(hashBodies), _uid, _unit] call CBA_fnc_hashSet;
 
-if (_unit getVariable [QGVAR(inPlay), false] && {!(missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false])}) then {
+if ([_unit] call FUNC(inPlay) && {!(missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false])}) then {
     [_unit, _uid] call FUNC(storePlayerData);
 };

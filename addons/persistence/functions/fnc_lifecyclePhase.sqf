@@ -12,8 +12,8 @@
         however long it takes; uksf_persistence_capturing holds the capture
         phase open until it reports. Shutdown submits the staged body and
         reports done only for a matching receipt, or unsaved when the mission
-        has no persistence key. Any other outcome is failed and the token is
-        that outcome.
+        has no persistence key or was not loaded. Any other outcome is failed
+        and the token is that outcome.
 
     Parameter(s):
         0: Phase <STRING>
@@ -61,7 +61,10 @@ if (_phase isEqualTo "shutdown") exitWith {
     if (!GVAR(dataSaved)) exitWith {
         ["shutdown", "done", "unsaved"] call FUNC(lifecycleDelivered);
     };
-    if !(missionNamespace getVariable [QGVAR(loaded), false] && {missionNamespace getVariable [QGVAR(staged), false]}) exitWith {
+    if !(missionNamespace getVariable [QGVAR(loaded), false]) exitWith {
+        ["shutdown", "done", "unsaved"] call FUNC(lifecycleDelivered);
+    };
+    if !(missionNamespace getVariable [QGVAR(staged), false]) exitWith {
         if !(missionNamespace getVariable [QEGVAR(lifecycle,saveSkipped), false]) then {
             [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
         };
@@ -75,11 +78,12 @@ if (_phase isEqualTo "shutdown") exitWith {
     };
     [_seq, _deadline, {
         params ["_outcome"];
-        diag_log text format ["Shutdown save outcome: %1", _outcome];
         GVAR(missionSaved) = _outcome isEqualTo "delivered";
         if (GVAR(missionSaved)) then {
+            INFO_1("Shutdown save outcome: %1",_outcome);
             ["shutdown", "done", "delivered"] call FUNC(lifecycleDelivered);
         } else {
+            ERROR_1("Shutdown save outcome: %1",_outcome);
             ["shutdown", "failed", _outcome] call FUNC(lifecycleDelivered);
         };
     }, [], EGVAR(lifecycle,phaseDeadlineAt)] call EFUNC(api,whenSent);

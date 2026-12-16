@@ -35,7 +35,7 @@ module.exports = {
       run.check('deleted man leaves both watch tables', !!deletedWatch && deletedWatch[1] === 'true' && deletedWatch[2] === 'true', deletedWatch ? deletedWatch[0] : 'deleted watch state missing');
       const seals = sealResults(text);
       const outcomes = Object.values(seals).map(results => results.join());
-      run.check('every producer has one drain result: the kicked HC departed, the rest done, and the processes exited', exited && outcomes.length === 2 + run.scenario.headlessClients && outcomes.filter(outcome => outcome === 'departed').length === run.scenario.headlessClients && outcomes.filter(outcome => outcome === 'done').length === 2, JSON.stringify(seals));
+      run.check('every frozen producer has one drain result: the HC kicked before the stop adds none, the rest done, and the processes exited', exited && outcomes.length === 2 && outcomes.every(outcome => outcome === 'done'), JSON.stringify(seals));
       const clientSeal = run.player && run.player.rpt && fs.existsSync(run.player.rpt) ? (fs.readFileSync(run.player.rpt, 'latin1').match(/seal begin producer \S+ tick (\S+) sealed before true[\s\S]*?seal done producer \S+ status \S+ (\S+) ms (\d+)/) || []) : [];
       run.check('the client sealed mid-run answers the drain at once without sealing again', clientSeal.length > 0 && clientSeal[2] === 'done' && +clientSeal[3] < 1000, clientSeal[0] ? clientSeal[0].replace(/\s+/g, ' ').slice(-120) : 'none');
       const clean = value => String(value || '').replace(/["']/g, '');

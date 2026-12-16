@@ -3,6 +3,7 @@ const { sleep, fullKey, order, afterShutdown } = require('./lib/checks');
 const { probes } = require('./lib/logs');
 const { parseSqf, diff } = require('./lib/sqf');
 const { terminalBody } = require('./lib/terminal-body');
+const { SAVE_SKIPPED } = require('./lib/forbidden-lines');
 
 const PLAYER_FIELDS = { vehicle: 1, loadout: 4, earplugs: 7, attached: 8, radios: 9 };
 const WOUND_FIELDS = ['openwounds', 'bandagedwounds', 'stitchedwounds', 'bodypartdamage', 'fractures', 'tourniquets', 'bloodvolume', 'medications'];
@@ -126,7 +127,7 @@ const SCENARIOS = {
       run.check('server and HC processes exit', exited, run.ownProcesses().map(p => p.pid).join(','));
       const outcome = run.logs.server.lines(/Shutdown save outcome/).join(' | ');
       run.check('save outcome reported delivered', /outcome: delivered/.test(outcome), outcome);
-      run.check('partial capture was not skipped', !run.logs.server.has(/\[LC\] event saveSkipped/));
+      run.check('partial capture was not skipped', !run.logs.server.has(SAVE_SKIPPED));
       const ended = run.logs.server.lines(/Sending mission_ended/).join(' | ');
       run.check('mission_ended reports saved=true', /saved: true/.test(ended), ended);
       const doc = ctx.db('persistence', { key });

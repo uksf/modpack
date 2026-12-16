@@ -27,5 +27,5 @@ if (_warning isEqualTo "") exitWith {};
     while {_line select [0, 1] == " "} do {_line = _line select [1]};
     if (_line isEqualTo "" || {_line in GVAR(limitWarned)}) then { continue };
     GVAR(limitWarned) pushBack _line;
-    diag_log text format ["[UKSF telemetry] %1", _line];
+    WARNING(_line);
 } forEach (_warning splitString "|");

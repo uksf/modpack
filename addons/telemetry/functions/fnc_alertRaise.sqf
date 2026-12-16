@@ -30,6 +30,6 @@ if (_reason isNotEqualTo "") then {
     _line = format ["%1: %2 (%3) producer %4", _reason, _name, _uid, _producerId];
     _hint = format ["%1: %2 (%3)", _reason, _name, _uid];
 };
-diag_log text format ["[UKSF telemetry] %1", _line];
+WARNING(_line);
 
 [QGVAR(alertHint), [_hint]] call CBA_fnc_globalEvent;

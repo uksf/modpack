@@ -26,7 +26,7 @@ module.exports = {
       const capture = (run.logs.server.text().match(/\[LCOPEN\] active server .* run ([a-f0-9-]+)/i) || [])[1];
       await run.stop();
       run.check('server exits after drain', await run.waitForStop(300e3), 'server or HC still running after drain');
-      const runId = capture || (run.logs.server.text().match(/\[LC\] phase drain ([a-f0-9-]+)/i) || [])[1];
+      const runId = capture || (run.logs.server.text().match(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): phase drain ([a-f0-9-]+)/i) || [])[1];
       const producers = runId ? readRunSegments(run, ctx, runId) : [];
       const server = producers.find(producer => producer.producerId === '1');
       const rows = server ? server.rawRows : [];

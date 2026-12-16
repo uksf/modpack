@@ -35,14 +35,14 @@ function raised(source, name, uid, producer, reason) {
     const branch = source.slice(branchAt, source.indexOf('};', branchAt))
     const formats = [...branch.matchAll(/format \["([^"]+)"/g)].map(match => match[1])
     return {
-      log: `[uksf_telemetry] ${applyFormat(formats[0], [reason, name, uid, String(producer)])}`,
+      log: `[UKSF] (telemetry) WARNING: ${applyFormat(formats[0], [reason, name, uid, String(producer)])}`,
       hint: applyFormat(formats[1], [reason, name, uid]),
     }
   }
   const line = source.match(/format \["(Missing extension:[^"]+)"/)[1]
   const hint = source.match(/format \["(Missing telemetry extension:[^"]+)"/)[1]
   return {
-    log: `[uksf_telemetry] ${applyFormat(line, [name, uid, String(producer)])}`,
+    log: `[UKSF] (telemetry) WARNING: ${applyFormat(line, [name, uid, String(producer)])}`,
     hint: applyFormat(hint, [name, uid]),
   }
 }
@@ -62,7 +62,7 @@ test('an unresolved client spool does not start capture and explains why', () =>
   assert.match(report.hint, new RegExp(outcome.reason))
   assert.match(report.hint, /Pilot \(uid\)/)
   const unchanged = raised(raise, 'Pilot', 'uid', 2, '')
-  assert.equal(unchanged.log, '[uksf_telemetry] Missing extension: Pilot (uid) producer 2')
+  assert.equal(unchanged.log, '[UKSF] (telemetry) WARNING: Missing extension: Pilot (uid) producer 2')
   assert.equal(unchanged.hint, 'Missing telemetry extension: Pilot (uid)')
 })
 

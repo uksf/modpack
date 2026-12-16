@@ -118,7 +118,7 @@ addMissionEventHandler ["MarkerDeleted", {
     if (_owner isNotEqualTo clientOwner) exitWith {};
     GVAR(playAdmitted) = true;
     setPlayerRespawnTime GVAR(respawnNormal);
-    diag_log text format ["[LC] play respawn %1 %2", _owner, GVAR(respawnNormal)];
+    INFO_2("play respawn %1 %2",_owner,GVAR(respawnNormal));
 }] call CBA_fnc_addEventHandler;
 
 GVAR(playAdmitted) = false;
@@ -140,7 +140,7 @@ GVAR(respawnNormal) = 1;
         };
         GVAR(playHeld) = true;
         GVAR(playWaitAt) = 0;
-        diag_log text format ["[LC] play hold %1", GVAR(respawnNormal)];
+        INFO_1("play hold %1",GVAR(respawnNormal));
     };
     setPlayerRespawnTime 1e6;
     if (getPlayerUID player isEqualTo "") exitWith {};

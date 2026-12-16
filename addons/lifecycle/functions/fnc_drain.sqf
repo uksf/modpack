@@ -4,21 +4,23 @@
         Tim Beswick
 
     Description:
-        The one drain record. Begin starts it with whether upload is required
-        and the release threshold, and records departed for every producer
-        that left before it. A seal result records one terminal result per
-        frozen producer with its final seal; a second or late result is
-        history, and a departure before the drain waits for begin. A gone
-        connection is recorded by identity. The tick releases a frozen player
-        connection by #kick when every producer on its owner has a result or
-        the release threshold has elapsed, and only while that connection is
-        still current. An HC is never kicked. Drain is settled when upload is
-        not required, or every frozen producer has a result and every frozen
-        player connection is gone. Expire marks the remaining producers timed
-        out.
+        The one drain record. Freeze indexes the frozen producers by owner and
+        the frozen player connections by identity. Begin starts the drain with
+        whether upload is required and the release threshold. A seal result
+        records one terminal result per frozen producer with its final seal
+        and removes it from its owner's waiting producers; a departure counts
+        from freeze, any other result only during drain, and a second or late
+        result is history. A gone connection is dropped only when it is a
+        frozen identity. The tick releases a frozen player connection by #kick
+        when its owner has no waiting producer or the release threshold has
+        elapsed, and only while that connection is still current. An HC is
+        never kicked. Drain is settled when upload is not required, or every
+        frozen producer has a result and every frozen player connection is
+        gone. Expire marks the remaining producers timed out.
 
     Parameter(s):
-        0: Mode, "begin", "result", "gone", "tick" or "expire" <STRING>
+        0: Mode, "freeze", "begin", "result", "gone", "tick" or "expire"
+           <STRING>
         1: Begin [upload required, release seconds], result [producer id,
            "done", "sealed", "failed" or "departed", final seal], gone
            [[owner, join id]] <ARRAY>
@@ -32,81 +34,90 @@
 */
 params ["_mode", ["_args", []]];
 
+if (_mode isEqualTo "freeze") exitWith {
+    GVAR(producerOwners) = createHashMap;
+    GVAR(waiting) = createHashMap;
+    {
+        _x params ["_owner", "_producerId"];
+        GVAR(producerOwners) set [_producerId, _owner];
+        (GVAR(waiting) getOrDefaultCall [_owner, {[]}, true]) pushBack _producerId;
+    } forEach GVAR(producers);
+    GVAR(present) = createHashMap;
+    {
+        _x params ["_uid", "_owner", "_join"];
+        GVAR(present) set [[_owner, _join], _uid];
+    } forEach GVAR(members);
+    GVAR(unreleased) = +GVAR(present);
+};
+
 if (_mode isEqualTo "begin") exitWith {
     _args params ["_upload", "_hold"];
     GVAR(drain) = createHashMapFromArray [
         ["upload", _upload],
-        ["releaseAt", diag_tickTime + _hold],
-        ["results", createHashMap],
-        ["kicked", []]
+        ["releaseAt", diag_tickTime + _hold]
     ];
-    {
-        _x params ["_producerId", "_result", "_final"];
-        (GVAR(drain) get "results") set [_producerId, _result];
-        diag_log text format ["[LC] seal %1 %2 %3", _producerId, _result, _final];
-    } forEach EGVAR(telemetry,departed);
 };
 
 if (_mode isEqualTo "gone") exitWith {
     _args params ["_identity"];
-    GVAR(gone) pushBackUnique _identity;
-    diag_log text format ["[LC] playerGone %1", _identity];
+    if !(_identity in GVAR(present)) exitWith {};
+    GVAR(present) deleteAt _identity;
+    GVAR(unreleased) deleteAt _identity;
+    INFO_1("playerGone %1",_identity);
 };
-
-if (isNil QGVAR(drain)) exitWith {false};
-private _results = GVAR(drain) get "results";
-private _fnc_settled = {GVAR(producers) findIf {!((_x#1) in _results)} < 0};
 
 if (_mode isEqualTo "result") exitWith {
     _args params ["_producerId", "_result", ["_final", []]];
-    if (GVAR(phase) isNotEqualTo "drain" || {diag_tickTime >= GVAR(phaseDeadlineAt)}) exitWith {
-        if (_result isNotEqualTo "departed") then {
-            diag_log text format ["[LC] seal late %1 %2 %3", _producerId, _result, _final];
-        };
+    private _departed = _result isEqualTo "departed";
+    if (!_departed && {GVAR(phase) isNotEqualTo "drain" || {diag_tickTime >= GVAR(phaseDeadlineAt)}}) exitWith {
+        WARNING_3("seal late %1 %2 %3",_producerId,_result,_final);
     };
-    if (GVAR(producers) findIf {(_x#1) isEqualTo _producerId} < 0 || {_producerId in _results}) exitWith {};
-    _results set [_producerId, _result];
-    diag_log text format ["[LC] seal %1 %2 %3", _producerId, _result, _final];
-    if (call _fnc_settled) then {
-        private _failed = false;
-        {
-            if !(_y in ["done", "departed"]) then {
-                _failed = true;
-            };
-        } forEach _results;
+    if (!(_producerId in GVAR(producerOwners)) || {_producerId in GVAR(results)}) exitWith {};
+    GVAR(results) set [_producerId, _result];
+    private _owner = GVAR(producerOwners) get _producerId;
+    private _ownerWaiting = GVAR(waiting) get _owner;
+    _ownerWaiting deleteAt (_ownerWaiting find _producerId);
+    if (_ownerWaiting isEqualTo []) then {
+        GVAR(waiting) deleteAt _owner;
+    };
+    INFO_3("seal %1 %2 %3",_producerId,_result,_final);
+    if (GVAR(phase) isEqualTo "drain" && {count GVAR(results) isEqualTo count GVAR(producerOwners)}) then {
+        private _failed = (values GVAR(results)) findIf {!(_x in ["done", "departed"])} >= 0;
         ["report", ["telemetry", "drain", ["done", "failed"] select _failed]] call FUNC(phase);
     };
 };
 
+if (isNil QGVAR(drain)) exitWith {false};
+
 if (_mode isEqualTo "expire") exitWith {
     {
-        _x params ["", "_producerId"];
-        if !(_producerId in _results) then {
-            _results set [_producerId, "timeout"];
-            diag_log text format ["[LC] seal %1 timeout", _producerId];
+        if !(_x in GVAR(results)) then {
+            GVAR(results) set [_x, "timeout"];
+            WARNING_1("seal %1 timeout",_x);
         };
-    } forEach GVAR(producers);
+    } forEach GVAR(producerOwners);
+    GVAR(waiting) = createHashMap;
 };
 
 if !(GVAR(drain) get "upload") exitWith {true};
 
-private _kicked = GVAR(drain) get "kicked";
 private _release = diag_tickTime >= (GVAR(drain) get "releaseAt");
+private _released = [];
 {
-    _x params ["_uid", "_owner", "_join"];
-    private _identity = [_owner, _join];
-    if (!(_identity in GVAR(gone)) && {!(_identity in _kicked)}) then {
-        private _waiting = GVAR(producers) findIf {(_x#0) isEqualTo _owner && {!((_x#1) in _results)}} >= 0;
-        if (_release || {!_waiting}) then {
-            _kicked pushBack _identity;
-            if (([_owner] call FUNC(connection)) isEqualTo _identity) then {
-                diag_log text format ["[LC] kick %1 %2", _uid, _owner];
-                SERVER_COMMAND serverCommand format ["#kick %1", _owner];
-            } else {
-                GVAR(gone) pushBackUnique _identity;
-            };
-        };
+    if (_release || {!((_x#0) in GVAR(waiting))}) then {
+        _released pushBack [_x, _y];
     };
-} forEach GVAR(members);
+} forEach GVAR(unreleased);
+{
+    _x params ["_identity", "_uid"];
+    _identity params ["_owner"];
+    GVAR(unreleased) deleteAt _identity;
+    if (([_owner] call FUNC(connection)) isEqualTo _identity) then {
+        INFO_2("kick %1 %2",_uid,_owner);
+        SERVER_COMMAND serverCommand format ["#kick %1", _owner];
+    } else {
+        GVAR(present) deleteAt _identity;
+    };
+} forEach _released;
 
-(call _fnc_settled) && {GVAR(members) findIf {!([_x#1, _x#2] in GVAR(gone))} < 0}
+count GVAR(results) isEqualTo count GVAR(producerOwners) && {count GVAR(present) isEqualTo 0}

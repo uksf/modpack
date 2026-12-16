@@ -26,19 +26,19 @@ async function openLive(run, ctx, outcome) {
   run.check('old shutdown event window closed', window.closed);
   run.check('no seal on the old shutdown event', window.noSeal);
   await run.stop();
-  const drain = await run.logs.server.waitFor(/\[LC\] phase drain \S+ shutdown 45 30/, 120e3);
+  const drain = await run.logs.server.waitFor(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): phase drain \S+ shutdown 45 30/, 120e3);
   run.check('drain waits for participants up to 45 s', !!drain, drain && drain[0]);
-  const sealed = await waitLog(run.logs.server, /\[UKSF telemetry\] seal begin/, 60e3);
+  const sealed = await waitLog(run.logs.server, /\[UKSF\] \(telemetry\) (?:INFO|WARNING|ERROR): seal begin/, 60e3);
   const client = new Log('client', () => run.player?.rpt);
   const clientSeal = await client.waitFor(/seal begin/, 60e3);
   if (run.player && run.player.rpt) fs.copyFileSync(run.player.rpt, path.join(ctx.out, 'client.rpt'));
   run.check('seal starts on phase drain', !!sealed && !!clientSeal);
-  const kicks = await waitLog(run.logs.server, /\[LC\] kick /, 90e3);
+  const kicks = await waitLog(run.logs.server, /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): kick /, 90e3);
   const kickLines = kicks || [];
   run.check('player kicked once', kickLines.length === 1, kickLines.join(' | '));
   const hcPids = run.headlessClientPids();
   run.check('HC not kicked', hcPids.some(isRunning), hcPids.join(','));
-  const stopping = await run.logs.server.waitFor(/\[LC\] event shutdown_stopping (\S+)/, 180e3);
+  const stopping = await run.logs.server.waitFor(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): event shutdown_stopping (\S+)/, 180e3);
   const saved = receipt(ctx);
   let parsed = null;
   try { parsed = JSON.parse(saved); } catch {}
@@ -48,7 +48,7 @@ async function openLive(run, ctx, outcome) {
   } else {
     run.check('shutdown save delivered', stopping && stopping[1] === 'delivered' && parsed && (parsed.status === 'committed' || parsed.status === 'duplicate'), `${stopping && stopping[1]} ${saved}`);
   }
-  const shutdown = await run.logs.server.waitFor(/\[LC\] command #shutdown/, 60e3);
+  const shutdown = await run.logs.server.waitFor(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): command #shutdown/, 60e3);
   run.check('save then #shutdown', !!shutdown);
   const seals = sealResults(run.logs.server.text());
   const producers = Object.keys(seals);

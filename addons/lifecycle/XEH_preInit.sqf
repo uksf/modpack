@@ -16,7 +16,11 @@ GVAR(phaseDeadlineAt) = 0;
 GVAR(reports) = createHashMap;
 GVAR(members) = [];
 GVAR(producers) = [];
-GVAR(gone) = [];
+GVAR(producerOwners) = createHashMap;
+GVAR(waiting) = createHashMap;
+GVAR(results) = createHashMap;
+GVAR(present) = createHashMap;
+GVAR(unreleased) = createHashMap;
 GVAR(saveSkipped) = false;
 GVAR(captureClosed) = false;
 GVAR(commandStarted) = false;
@@ -47,17 +51,17 @@ if (isServer) then {
     [QGVAR(saveSubmitted), {
         if (GVAR(goal) isEqualTo "shutdown") then {
             ["shutdown_delivering"] call EFUNC(api,sendEvent);
-            diag_log text "[LC] event shutdown_delivering";
+            INFO("event shutdown_delivering");
         };
     }] call CBA_fnc_addEventHandler;
     [QGVAR(saveSkipped), {
         GVAR(saveSkipped) = true;
-        diag_log text "[LC] event saveSkipped";
+        WARNING("event saveSkipped");
     }] call CBA_fnc_addEventHandler;
 
     addMissionEventHandler ["MPEnded", {
         GVAR(ended) = true;
-        diag_log text "[LC] MPEnded";
+        INFO("MPEnded");
     }];
 };
 
