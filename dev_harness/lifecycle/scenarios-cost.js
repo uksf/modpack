@@ -85,7 +85,7 @@ module.exports = {
   'cost-compare-smoke': {
     description: 'Short capture-cost probe: one window each of normal, constant pose, and skipped extension',
     scenario: { world: 'Altis', headlessClients: 1, player: true, ownerCapture: capture({ seconds: 8, infantry: 1, groups: 1, vehicles: 0, settle: 5, pairs: 3 }) },
-    run: (run, ctx) => runCost(run, ctx, 900e3),
+    run: (run, ctx) => runCost(run, ctx, 180e3),
   },
   'cost-compare': {
     description: 'Matched off/on capture cost of normal, constant pose fields, and skipped telemetry batch extension at 254 entities',
