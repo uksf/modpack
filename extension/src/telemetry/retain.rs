@@ -1,23 +1,48 @@
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 const AGE: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 
 pub fn remove_expired(root: &Path, keep: Option<&Path>, now: SystemTime) -> io::Result<()> {
-    for dir in super::layout::producers(root)? {
+    for dir in expired(root, now)? {
         if keep.is_some_and(|path| same_dir(path, &dir)) {
             continue;
         }
-        if let Err(error) = expire_folder(&dir, now) && error.kind() != io::ErrorKind::NotFound {
-            log::warn!("client spool cleanup failed for {}: {error}", dir.display());
-        }
+        remove_logged(&dir);
     }
     Ok(())
 }
 
-fn expire_folder(dir: &Path, now: SystemTime) -> io::Result<()> {
+pub fn expired(root: &Path, now: SystemTime) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for dir in super::layout::producers(root)? {
+        #[cfg(test)]
+        tests::walking(&dir);
+        match is_expired(&dir, now) {
+            Ok(true) => found.push(dir),
+            Ok(false) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => log::warn!("client spool cleanup failed for {}: {error}", dir.display()),
+        }
+    }
+    Ok(found)
+}
+
+pub fn remove_unless_kept(dir: &Path, keep: Option<&Path>) {
+    if !keep.is_some_and(|path| same_dir(path, dir)) {
+        remove_logged(dir);
+    }
+}
+
+fn remove_logged(dir: &Path) {
+    if let Err(error) = remove(dir) && error.kind() != io::ErrorKind::NotFound {
+        log::warn!("client spool cleanup failed for {}: {error}", dir.display());
+    }
+}
+
+fn is_expired(dir: &Path, now: SystemTime) -> io::Result<bool> {
     let mut newest = None;
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -37,15 +62,17 @@ fn expire_folder(dir: &Path, now: SystemTime) -> io::Result<()> {
         Some(modified) => modified,
         None => fs::metadata(dir)?.modified()?,
     };
-    if now.duration_since(modified).unwrap_or_default() >= AGE {
-        super::disk::usage_changed(dir);
-        fs::remove_dir_all(dir)?;
-        if let Some(run) = dir.parent() {
-            match fs::remove_dir(run) {
-                Ok(()) => {},
-                Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty || error.kind() == io::ErrorKind::NotFound => {},
-                Err(error) => return Err(error),
-            }
+    Ok(now.duration_since(modified).unwrap_or_default() >= AGE)
+}
+
+fn remove(dir: &Path) -> io::Result<()> {
+    super::disk::usage_changed(dir);
+    fs::remove_dir_all(dir)?;
+    if let Some(run) = dir.parent() {
+        match fs::remove_dir(run) {
+            Ok(()) => {},
+            Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty || error.kind() == io::ErrorKind::NotFound => {},
+            Err(error) => return Err(error),
         }
     }
     Ok(())
@@ -68,7 +95,7 @@ pub fn retire_released(base: &Path, keep: &Path) {
 
 fn retire_folder(dir: &Path, keep: &Path) -> io::Result<()> {
     if !same_dir(keep, dir) && !pending_segment(dir)? {
-        for name in ["upload.token", "upload.url"] {
+        for name in ["upload.credential", "upload.token", "upload.url"] {
             let file = dir.join(name);
             if file.is_file() {
                 fs::remove_file(file)?;

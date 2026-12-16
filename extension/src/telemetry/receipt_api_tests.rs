@@ -71,7 +71,7 @@ fn flush_of(root: &Path, place: &Slot, role: &str, base: &str, run: &str, produc
     super::delivery::expect(runtime, super::delivery::SealId { run: run.into(), producer: producer.into(), seg_no: seg, sha: sha.into() });
     let mut uploader = Uploader::new(root.to_path_buf());
     uploader.place(root, place);
-    uploader.configure(role, base, "");
+    uploader.configure(role, base);
     uploader.tick(Instant::now());
     let receipt = super::delivery::receipt_for(runtime);
     (receipt.clone(), receipt)

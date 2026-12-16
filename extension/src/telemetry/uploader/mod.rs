@@ -31,6 +31,8 @@ pub struct Uploader {
     holds: HashMap<PathBuf, Hold>,
     missing: HashSet<PathBuf>,
     cleanup: HashMap<PathBuf, String>,
+    retained_at: Option<Instant>,
+    clock: Box<dyn Fn() -> Instant + Send>,
 }
 
 impl Uploader {
@@ -46,6 +48,8 @@ impl Uploader {
             holds: HashMap::new(),
             missing: HashSet::new(),
             cleanup: HashMap::new(),
+            retained_at: None,
+            clock: Box::new(Instant::now),
         }
     }
 
@@ -55,10 +59,25 @@ impl Uploader {
     }
 
     #[cfg(test)]
-    pub fn configure(&mut self, role: &str, base_url: &str, token: &str) {
+    pub fn with_clock(mut self, clock: impl Fn() -> Instant + Send + 'static) -> Self {
+        self.clock = Box::new(clock);
+        self
+    }
+
+    #[cfg(test)]
+    pub fn on_scan_clock(self) -> Self {
+        let created = Instant::now();
+        self.with_clock(move || created)
+    }
+
+    fn at(&self, scan: Instant) -> Instant {
+        (self.clock)().max(scan)
+    }
+
+    #[cfg(test)]
+    pub fn configure(&mut self, role: &str, base_url: &str) {
         self.config.role = role.to_string();
         self.config.base_url = base_url.trim_end_matches('/').to_string();
-        self.config.token = token.trim().to_string();
     }
 
     #[cfg(test)]

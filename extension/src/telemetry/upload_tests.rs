@@ -23,7 +23,7 @@ fn producer(root: &Path) -> PathBuf {
 fn uploader(root: &Path, port: u16) -> Uploader {
     let mut uploader = Uploader::new(root.to_path_buf());
     uploader.place(root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader
 }
 
@@ -93,7 +93,7 @@ fn an_empty_scan_reports_no_delivery() {
     let _dir = producer(&root);
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
-    uploader.configure("server", "http://127.0.0.1:9", "");
+    uploader.configure("server", "http://127.0.0.1:9");
     uploader.tick(Instant::now());
     assert_eq!(uploader.acknowledged(), 0);
 }
@@ -151,7 +151,7 @@ fn a_server_does_not_upload_an_earlier_launch() {
     fs::write(&path, b"old-launch").unwrap();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
-    uploader.configure("server", "http://127.0.0.1:9", "");
+    uploader.configure("server", "http://127.0.0.1:9");
     uploader.tick(Instant::now());
     assert_eq!(fs::read(&path).unwrap(), b"old-launch");
 }

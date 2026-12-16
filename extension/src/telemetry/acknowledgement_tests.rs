@@ -54,7 +54,7 @@ fn serve(status: &'static str) -> (u16, Arc<Mutex<Vec<String>>>, Arc<AtomicUsize
 fn uploader(root: &Path, port: u16) -> Uploader {
     let mut uploader = Uploader::new(root.to_path_buf());
     uploader.place(root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader
 }
 

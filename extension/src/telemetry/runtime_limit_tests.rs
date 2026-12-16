@@ -142,7 +142,7 @@ fn a_missing_client_token_stays_missing() {
     let place_slot = Slot { server: String::new(), slot: "client".into(), launch: String::new() };
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place_slot);
-    uploader.configure("client", "http://127.0.0.1:1", "memory-token");
+    uploader.configure("client", "http://127.0.0.1:1");
     let dir = identity::producer_dir(&root, &place_slot, "run1", "2");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("000001.seg.gz"), b"bytes").unwrap();

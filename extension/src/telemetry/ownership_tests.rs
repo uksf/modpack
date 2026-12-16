@@ -90,7 +90,7 @@ fn later_writer(role: &str, name: &str) {
     let port = accept_uploads(&mut holder);
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
-    uploader.configure(role, &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure(role, &format!("http://127.0.0.1:{port}"));
     for _ in 0..4 {
         uploader.tick(std::time::Instant::now());
     }
@@ -121,7 +121,7 @@ fn a_client_still_uploads_an_earlier_launch() {
     let port = accept_uploads(&mut holder);
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
-    uploader.configure("client", &format!("http://127.0.0.1:{port}"), "token");
+    uploader.configure("client", &format!("http://127.0.0.1:{port}"));
     fs::write(path.parent().unwrap().join("upload.token"), b"token").unwrap();
     uploader.tick(std::time::Instant::now());
     assert!(!path.exists(), "client left an earlier launch unuploaded");

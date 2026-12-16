@@ -53,7 +53,7 @@ fn uploader_deletes_old_and_uploads_young_with_saved_token() {
     let slot = identity::for_role("client").unwrap();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot);
-    uploader.configure("client", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("client", &format!("http://127.0.0.1:{port}"));
     uploader.tick(Instant::now());
     let (auth, body) = handle.join().unwrap();
     assert_eq!(auth, "Bearer saved-token");
@@ -77,7 +77,7 @@ fn current_client_producer_is_not_expired() {
     let _active = super::super::owner::Active::hold(&dir);
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot);
-    uploader.configure("client", "", "");
+    uploader.configure("client", "");
     uploader.tick(Instant::now());
     assert!(current.exists());
     assert!(!expired.exists());
@@ -134,7 +134,7 @@ fn uploader_continues_past_locked_expired_folder() {
     let slot = identity::for_role("client").unwrap();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot);
-    uploader.configure("client", "", "");
+    uploader.configure("client", "");
     uploader.tick(Instant::now());
     assert!(bad.exists());
     assert!(!good.exists());

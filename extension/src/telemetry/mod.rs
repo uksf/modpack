@@ -50,6 +50,9 @@ pub use token::{telemetry_issue_token, telemetry_token_result};
 #[cfg(test)] #[path = "isolation_tests.rs"] mod isolation_tests;
 #[cfg(test)] #[path = "acknowledgement_tests.rs"] mod acknowledgement_tests;
 #[cfg(test)] #[path = "admission_tests.rs"] mod admission_tests;
+#[cfg(test)] pub(crate) mod receipt_server;
+#[cfg(test)] #[path = "dropped_rows_tests.rs"] mod dropped_rows_tests;
+#[cfg(test)] #[path = "credential_upload_tests.rs"] mod credential_upload_tests;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -133,7 +136,7 @@ static NEXT_RUNTIME: AtomicU64 = AtomicU64::new(1);
 static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
 
 fn drop_rows(shared: &Shared, rows: &str) -> String {
-    shared.dropped.fetch_add(parse::count_top(rows), Ordering::Relaxed);
+    shared.dropped.fetch_add(writer::unprocessed(rows), Ordering::Relaxed);
     shared.dropped.load(Ordering::Relaxed).to_string()
 }
 
@@ -187,20 +190,24 @@ pub fn telemetry_token(token: Raw, upload_url: Raw) -> String {
         return format!("error: {state}");
     }
     let value = unquote(&token.0);
-    let upload_url = Some(unquote(&upload_url.0)).filter(|url| url.starts_with("https://") || url.starts_with("http://"));
     if value.is_empty() {
         return "error: empty token".to_string();
     }
-    {
+    let upload_url = {
         let mut token_state = runtime.shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if *token_state == "pending" {
             return "pending".to_string();
         }
+        let Some(upload_url) = credential::issuer(&unquote(&upload_url.0)) else {
+            *token_state = "failed";
+            return "error: invalid upload url".to_string();
+        };
         *token_state = "pending";
-    }
-    let (id, dir, shared) = (runtime.id, runtime.dir.clone(), Arc::clone(&runtime.shared));
+        upload_url
+    };
+    let (dir, shared) = (runtime.dir.clone(), Arc::clone(&runtime.shared));
     drop(guard);
-    std::thread::spawn(move || store_token(id, &dir, &value, upload_url.as_deref(), &shared));
+    std::thread::spawn(move || store_token(&dir, &upload_url, &value, &shared));
     "pending".to_string()
 }
 
@@ -209,17 +216,10 @@ fn unquote(raw: &str) -> String {
     trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed).replace("\"\"", "\"")
 }
 
-fn store_token(id: u64, dir: &std::path::Path, value: &str, upload_url: Option<&str>, shared: &Shared) {
+fn store_token(dir: &std::path::Path, upload_url: &str, value: &str, shared: &Shared) {
     #[cfg(test)]
     credential::hold(dir);
-    if let Some(url) = upload_url && credential::read_url(dir).as_deref() != Some(url.trim_end_matches('/')) {
-        let _ = credential::write_url(dir, url).inspect_err(|error| log::error!("telemetry upload url persistence failed for {}: {error}", dir.display()));
-    }
-    let stored = credential::read(dir).ok().as_deref() == Some(value)
-        || credential::write(dir, value).inspect_err(|error| log::error!("telemetry token persistence failed for {}: {error}", dir.display())).is_ok();
-    if stored && RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().is_some_and(|runtime| runtime.id == id) {
-        upload::set_token(value);
-    }
+    let stored = credential::publish(dir, upload_url, value).inspect_err(|error| log::error!("telemetry credential persistence failed for {}: {error}", dir.display())).is_ok();
     *shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = if stored { "stored" } else { "failed" };
 }
 

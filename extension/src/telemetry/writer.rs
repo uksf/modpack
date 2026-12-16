@@ -151,7 +151,7 @@ fn refuse(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, app
     shared.set_state("error");
 }
 
-fn unprocessed(rows: &str) -> u64 {
+pub(super) fn unprocessed(rows: &str) -> u64 {
     let (valid, gaps) = super::frames::chargeable(rows);
     valid + gaps
 }

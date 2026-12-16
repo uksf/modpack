@@ -55,7 +55,7 @@ fn discovery_uploads_a_second_run_and_leaves_an_earlier_launch() {
     });
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     for _ in 0..4 {
         uploader.tick(Instant::now());
     }
@@ -92,7 +92,7 @@ fn a_conflict_does_not_block_the_next_file() {
     });
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader.tick(Instant::now());
     let urls = handle.join().unwrap();
     assert!(urls.iter().any(|url| url.ends_with("/2")), "409 blocked the next file: {urls:?}");

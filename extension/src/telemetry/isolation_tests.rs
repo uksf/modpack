@@ -51,7 +51,7 @@ fn accept(count: usize) -> (u16, std::thread::JoinHandle<Vec<String>>) {
 
 fn client_uploader(root: &Path, port: u16) -> Uploader {
     let mut uploader = Uploader::new(root.to_path_buf());
-    uploader.configure("client", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("client", &format!("http://127.0.0.1:{port}"));
     uploader
 }
 
@@ -84,7 +84,7 @@ fn a_vanishing_run_or_producer_does_not_stop_a_healthy_upload() {
     let (port, handle) = accept(1);
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader.tick(Instant::now());
     let urls = handle.join().unwrap();
     assert_eq!(urls, ["/telemetry/runs/run1/producers/7/segments/1"]);

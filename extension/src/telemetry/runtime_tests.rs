@@ -135,7 +135,7 @@ fn a_later_success_keeps_the_conflict_reason() {
     });
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot("launch-a"));
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader.tick(Instant::now());
     handle.join().unwrap();
     assert!(uploader.last_error().contains("409"), "conflict reason cleared: {}", uploader.last_error());
@@ -219,7 +219,7 @@ fn a_live_writer_keeps_its_token() {
     }
     let opened = super::open_ready("run1", "client");
     assert_eq!(opened, "ok", "{opened}");
-    let stored = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw(String::new()));
+    let stored = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw("https://api.example".into()));
     assert_eq!(stored, "pending", "{stored}");
     for _ in 0..200 {
         if super::telemetry_status().ends_with(",\"stored\"]") {
@@ -228,7 +228,7 @@ fn a_live_writer_keeps_its_token() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let place = Slot { server: "srv".into(), slot: "client".into(), launch: "launch-a".into() };
-    let token = identity::producer_dir(&root, &place, "run1", "1").join("upload.token");
+    let token = identity::producer_dir(&root, &place, "run1", "1").join("upload.credential");
     assert!(token.exists(), "token was not written");
     super::owner::with_active(|keep| super::retain::remove_expired(&root, keep, std::time::SystemTime::now())).unwrap();
     assert!(token.exists(), "live writer token was retired");

@@ -6,6 +6,8 @@ use super::super::delivery::{self, SealId};
 use super::super::queue::{self, Job, Outcome};
 use super::{Hold, Tick, Uploader, BACKOFF};
 
+const RETAIN_EVERY: Duration = Duration::from_secs(60);
+
 impl Uploader {
     pub fn tick(&mut self, now: Instant) -> Tick {
         let client = self.config.role == "client";
@@ -15,11 +17,14 @@ impl Uploader {
         }
         let slot_dir = if client { self.config.root.clone() } else { self.config.root.join(&self.config.server).join(&self.config.slot) };
         let base = if client { slot_dir.clone() } else { slot_dir.join(&self.config.launch) };
+        if client && self.retained_at.is_none_or(|at| now.saturating_duration_since(at) >= RETAIN_EVERY) {
+            self.retained_at = Some(now);
+            self.retain_client();
+        }
         let Some(listed) = self.phase(|| {
             if slot_dir.is_file() {
                 return Err(std::io::Error::other("slot path is not a directory"));
             }
-            retain_client(&self.config);
             queue::list_jobs(&base)
         }) else {
             return Tick::Idle;
@@ -28,7 +33,7 @@ impl Uploader {
             Ok(jobs) => jobs,
             Err(error) => {
                 self.last_error = clip(&error.to_string());
-                return Tick::Waiting(now + Duration::from_secs(2));
+                return Tick::Waiting(self.at(now) + Duration::from_secs(2));
             }
         };
         self.settle_cleanup();
@@ -50,31 +55,36 @@ impl Uploader {
             if delivery::expected() != final_seal {
                 return Tick::Progress;
             }
-            if let Some(hold) = self.holds.get(&job.path) && hold.until > now {
-                waiting = Some(waiting.map_or(hold.until, |until| until.min(hold.until)));
+            let Some(dir) = job.path.parent().map(Path::to_path_buf) else { continue };
+            if let Some(until) = self.held_until(&job.path, &dir, self.at(now)) {
+                waiting = Some(waiting.map_or(until, |earliest| earliest.min(until)));
+                if client && self.rejected.contains_key(&dir) {
+                    self.last_error = "producer token rejected".to_string();
+                    self.auth_failed = true;
+                }
                 continue;
             }
-            let Some(dir) = job.path.parent().map(Path::to_path_buf) else { continue };
-            let token = if client {
-                match self.client_token(&dir, now) {
-                    Some(token) => Some(token),
+            let (base, token) = if client {
+                match self.client_credential(&dir) {
+                    Some(credential) => (credential.url.unwrap_or_else(|| self.config.base_url.clone()), Some(credential.token)),
                     None => continue,
                 }
             } else {
-                None
+                (self.config.base_url.clone(), None)
             };
-            let base = if client { super::super::credential::read_url(&dir) } else { None }.unwrap_or_else(|| self.config.base_url.clone());
             let Some(read) = self.phase(|| queue::read(&job)) else { break };
             let payload = match read {
                 Ok(payload) => payload,
                 Err(error) => {
-                    self.arm_file(&job.path, now, &format!("read failed: {error}"));
+                    self.arm_file(&job.path, self.at(now), &format!("read failed: {error}"));
                     acted = true;
                     continue;
                 }
             };
             acted = true;
-            match queue::deliver(&base, &job, &payload, token.as_deref()) {
+            let outcome = queue::deliver(&base, &job, &payload, token.as_deref());
+            let now = self.at(now);
+            match outcome {
                 Outcome::Acked { receipt } => {
                     self.holds.remove(&job.path);
                     self.rejected.remove(&dir);
@@ -103,16 +113,17 @@ impl Uploader {
         }
     }
 
-    fn client_token(&mut self, dir: &Path, now: Instant) -> Option<String> {
-        if self.rejected.get(dir).is_some_and(|until| *until > now) {
-            self.last_error = "producer token rejected".to_string();
-            self.auth_failed = true;
-            return None;
-        }
+    fn held_until(&self, path: &Path, dir: &Path, now: Instant) -> Option<Instant> {
+        let file = self.holds.get(path).map(|hold| hold.until);
+        let producer = self.rejected.get(dir).copied();
+        file.into_iter().chain(producer).filter(|until| *until > now).max()
+    }
+
+    fn client_credential(&mut self, dir: &Path) -> Option<super::super::credential::Credential> {
         match super::super::credential::read(dir) {
-            Ok(token) => {
+            Ok(credential) => {
                 self.missing.remove(dir);
-                Some(token)
+                Some(credential)
             }
             Err(_) => {
                 self.missing.insert(dir.to_path_buf());
@@ -166,15 +177,23 @@ impl Uploader {
         self.last_error = reason.clone();
         self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next, reason });
     }
-}
 
-fn retain_client(config: &super::super::upload::Config) {
-    if config.role == "client" && !config.root.as_os_str().is_empty() {
-        super::super::owner::with_active(|keep| {
-            if let Err(error) = super::super::retain::remove_expired(&config.root, keep, SystemTime::now()) {
+    fn retain_client(&self) {
+        if self.config.root.as_os_str().is_empty() {
+            return;
+        }
+        let expired = match super::super::retain::expired(&self.config.root, SystemTime::now()) {
+            Ok(expired) => expired,
+            Err(error) => {
                 log::warn!("client spool cleanup failed: {error}");
+                return;
             }
-        });
+        };
+        for dir in expired {
+            if self.phase(|| super::super::owner::with_active(|keep| super::super::retain::remove_unless_kept(&dir, keep))).is_none() {
+                return;
+            }
+        }
     }
 }
 

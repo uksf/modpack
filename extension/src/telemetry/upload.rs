@@ -15,8 +15,6 @@ pub struct Config {
     pub root: PathBuf,
     pub base_url: String,
     pub role: String,
-    pub token: String,
-    pub token_gen: u64,
     pub server: String,
     pub slot: String,
     pub launch: String,
@@ -24,7 +22,7 @@ pub struct Config {
 
 impl Config {
     pub const fn new() -> Self {
-        Self { root: PathBuf::new(), base_url: String::new(), role: String::new(), token: String::new(), token_gen: 0, server: String::new(), slot: String::new(), launch: String::new() }
+        Self { root: PathBuf::new(), base_url: String::new(), role: String::new(), server: String::new(), slot: String::new(), launch: String::new() }
     }
 }
 
@@ -64,11 +62,10 @@ struct Published {
     auth_failed: bool,
     token_missing: bool,
     role: String,
-    token_present: bool,
 }
 
 static CONFIG: Mutex<Config> = Mutex::new(Config::new());
-static PUBLISHED: Mutex<Published> = Mutex::new(Published { pending: 0, error: String::new(), auth_failed: false, token_missing: false, role: String::new(), token_present: false });
+static PUBLISHED: Mutex<Published> = Mutex::new(Published { pending: 0, error: String::new(), auth_failed: false, token_missing: false, role: String::new() });
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &str) {
@@ -97,22 +94,10 @@ fn start_thread() {
     }
 }
 
-pub fn set_token(token: &str) {
-    let mut config = lock(&CONFIG);
-    config.token = token.to_string();
-    config.token_gen = config.token_gen.saturating_add(1);
-    let present = !config.token.is_empty();
-    drop(config);
-    let mut published = lock(&PUBLISHED);
-    published.token_present = present;
-    published.auth_failed = false;
-    super::wake::signal();
-}
-
 pub fn format_status(writer: &Writer, warning: &str) -> String {
     let (offset, rtt) = clock::snapshot();
     let published = lock(&PUBLISHED);
-    let token_state = token_label(&published.role, published.token_present, published.auth_failed, published.token_missing);
+    let token_state = token_label(&published.role, writer.token == "stored", published.auth_failed, published.token_missing);
     let final_seal = match &writer.final_seal {
         Some(id) => format!("[{},{},{},{}]", sqf_string(&id.run), sqf_string(&id.producer), id.seg_no, sqf_string(&id.sha)),
         None => "[]".to_string(),
@@ -151,11 +136,7 @@ fn run() {
     let mut burst_best: Option<(i64, u32)> = None;
     let mut pace = super::upload_pace::Pace::new(Instant::now());
     loop {
-        let config = lock(&CONFIG).clone();
-        if config.token_gen != uploader.config.token_gen {
-            uploader.auth_failed = false;
-        }
-        uploader.config = config;
+        uploader.config = lock(&CONFIG).clone();
         let now = Instant::now();
         if burst_left > 0 && now >= clock_not_before && !uploader.config.base_url.is_empty() {
             match sample_clock(&uploader.config.base_url) {

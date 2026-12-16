@@ -24,9 +24,9 @@ fn producer(root: &Path) -> PathBuf {
 }
 
 fn uploader(root: &Path, port: u16) -> Uploader {
-    let mut uploader = Uploader::new(root.to_path_buf());
+    let mut uploader = Uploader::new(root.to_path_buf()).on_scan_clock();
     uploader.place(root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader
 }
 

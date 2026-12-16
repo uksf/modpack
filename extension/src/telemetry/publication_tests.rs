@@ -72,7 +72,7 @@ fn serve_once(during: impl FnOnce() + Send + 'static) -> (u16, std::thread::Join
 fn uploader(root: &Path, port: u16) -> Uploader {
     let mut uploader = Uploader::new(root.to_path_buf()).gated();
     uploader.place(root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader
 }
 
@@ -135,7 +135,7 @@ fn an_upload_keeps_a_file_whose_bytes_changed_after_it_was_read() {
     let (port, handle) = serve_once(move || fs::write(&swap, b"replacement").unwrap());
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader.tick(Instant::now());
     handle.join().unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"replacement");

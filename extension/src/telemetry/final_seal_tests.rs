@@ -160,7 +160,7 @@ fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
     let (port, server) = committed_once();
     let mut uploader = super::uploader::Uploader::new(root.clone());
     uploader.place(&root, &slot());
-    uploader.configure("server", &format!("http://127.0.0.1:{port}"), "");
+    uploader.configure("server", &format!("http://127.0.0.1:{port}"));
     uploader.tick(std::time::Instant::now());
     server.join().unwrap();
     assert_eq!(super::telemetry_flush(Raw("500".into())), format!("[\"committed\",\"{sha}\",\"run1\",\"1\",1]"));
