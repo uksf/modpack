@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use super::lock::SlotLock;
@@ -13,7 +13,6 @@ static HELD: Mutex<Option<Held>> = Mutex::new(None);
 static ACTIVE: Mutex<Option<(u64, PathBuf)>> = Mutex::new(None);
 static NEXT_ACTIVE: AtomicU64 = AtomicU64::new(1);
 static UPLOADS_STOPPED: Mutex<bool> = Mutex::new(false);
-static BOUND: AtomicBool = AtomicBool::new(false);
 
 pub struct Active(u64);
 
@@ -41,10 +40,6 @@ pub fn with_active<T>(action: impl FnOnce(Option<&Path>) -> T) -> T {
 
 pub fn owns(slot_dir: &Path) -> bool {
     lock(&HELD).as_ref().is_some_and(|held| held.slot_dir == slot_dir)
-}
-
-pub fn bind() {
-    BOUND.store(true, Ordering::Release);
 }
 
 pub fn stop_uploads() {
@@ -93,11 +88,6 @@ pub fn adopt(slot_dir: PathBuf, file_lock: SlotLock) {
 #[cfg(test)]
 pub fn release() {
     *lock(&HELD) = None;
-}
-
-#[cfg(test)]
-pub fn maintenance_started() -> bool {
-    BOUND.load(Ordering::Acquire)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

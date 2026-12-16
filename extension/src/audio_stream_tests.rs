@@ -5,7 +5,7 @@
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 
-use crate::audio::{STREAM_FREQ, STREAM_PREBUFFER_MS};
+use crate::audio::{stream_ready, STREAM_FREQ, STREAM_PREBUFFER_MS};
 
 /// Decode one base64 i16 LE PCM frame the way handle_feed does.
 fn feed_decode(b64: &str) -> Vec<i16> {
@@ -23,15 +23,11 @@ fn feed_decode_round_trips_pcm() {
 
 #[test]
 fn prebuffer_waits_then_starts_when_met() {
-    // The pump's ready gate, measured against PCM received: hold back below the
-    // prebuffer, start once that much has arrived, and play whatever is left the
-    // moment the stream closes.
     let prebuffer = STREAM_FREQ as usize * STREAM_PREBUFFER_MS / 1000;
-    let ready = |open: bool, fed: usize, queued: usize| if open { fed >= prebuffer } else { queued > 0 };
-    assert!(!ready(true, prebuffer - 1, 0)); // below headroom
-    assert!(ready(true, prebuffer, 0)); // headroom met
-    assert!(ready(false, 0, 1)); // closed with any queue
-    assert!(!ready(false, 0, 0)); // closed and empty
+    assert!(!stream_ready(true, prebuffer - 1, prebuffer, 6));
+    assert!(stream_ready(true, prebuffer, prebuffer, 0));
+    assert!(stream_ready(false, 0, prebuffer, 1));
+    assert!(!stream_ready(false, 0, prebuffer, 0));
 }
 
 #[test]

@@ -109,15 +109,7 @@ impl Session {
         if charge_gaps {
             self.dropped += gaps;
         }
-        let mut encoded = Vec::new();
-        let mut count = 0_u64;
-        for group in decoded {
-            if group.rows.is_empty() {
-                continue;
-            }
-            encoded.extend(format::encode_batch(&group.stamp, &group.rows));
-            count += group.rows.len() as u64;
-        }
+        let count = decoded.iter().map(|group| group.rows.len() as u64).sum::<u64>();
         if count == 0 {
             return Ok(());
         }
@@ -129,20 +121,31 @@ impl Session {
                     self.dropped += count;
                     return Ok(());
                 }
-                Err(error) => return Err(disk::as_inventory(error)),
+                Err(error) => return Err(disk::as_inventory(&self.slot_dir, error)),
             }
         } else {
             None
         };
+        let start = self.buf.len();
+        for group in &decoded {
+            format::encode_batch(&mut self.buf, &group.stamp, &group.rows);
+        }
         let header_len = header.as_ref().map(|text| text.len() as u64).unwrap_or(0);
-        if !self.admits(encoded.len() as u64 + header_len)? {
-            self.dropped += count;
-            return Ok(());
+        match self.admits(header_len) {
+            Ok(true) => {}
+            Ok(false) => {
+                self.buf.truncate(start);
+                self.dropped += count;
+                return Ok(());
+            }
+            Err(error) => {
+                self.buf.truncate(start);
+                return Err(error);
+            }
         }
         if self.planned_header.is_none() {
             self.planned_header = header;
         }
-        self.buf.extend(encoded);
         self.pending_rows += count;
         Ok(())
     }
@@ -169,7 +172,7 @@ impl Session {
                 self.planned_header = None;
                 return Ok(());
             }
-            Err(error) => return Err(disk::as_inventory(error)),
+            Err(error) => return Err(disk::as_inventory(&self.slot_dir, error)),
         };
         let path = self.dir.join(format!("{seg:06}.open"));
         let header = self.planned_header.take().filter(|text| header_number(text) == Some(seg)).unwrap_or_else(|| {
@@ -193,7 +196,6 @@ impl Session {
         self.file = Some(file);
         self.seg_no = seg;
         self.opened = Some(Instant::now());
-        self.segment_rows = 0;
         self.last_sync = Instant::now();
         Ok(())
     }
@@ -212,7 +214,7 @@ impl Session {
                     self.buf.clear();
                     return Ok(());
                 }
-                Err(error) => return Err(disk::as_inventory(error)),
+                Err(error) => return Err(disk::as_inventory(&self.slot_dir, error)),
             }
         } else {
             0
@@ -229,13 +231,12 @@ impl Session {
         let Some(file) = self.file.as_mut() else { return Ok(()) };
         let boundary = file.stream_position()?;
         if let Err(error) = super::write::write_body(file, &self.buf, fault) {
-            super::write::keep_complete_prefix(file, boundary, &mut self.buf, &mut self.pending_rows, &mut self.rows, &mut self.segment_rows);
+            super::write::keep_complete_prefix(file, boundary, &mut self.buf, &mut self.pending_rows, &mut self.rows);
             self.open_bytes = file.stream_position().unwrap_or(self.open_bytes);
             self.used = None;
             return Err(error);
         }
         self.note_written(self.buf.len() as u64);
-        self.segment_rows += self.pending_rows;
         self.rows += self.pending_rows;
         self.pending_rows = 0;
         self.buf.clear();

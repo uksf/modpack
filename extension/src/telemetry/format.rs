@@ -1,7 +1,9 @@
+use std::io::Write;
+
 use sha2::{Digest, Sha256};
 
 use crate::telemetry::parse::{dated_parts, stamp_parts};
-use crate::telemetry::row::Sample;
+use crate::telemetry::row::{write_sanitized, Sample};
 
 pub fn sha256(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
@@ -21,21 +23,21 @@ pub fn header_line(run: &str, producer: &str, role: &str, seg: u32, opened_ms: u
     format!("H\t{run}\t{producer}\t{role}\t{seg}\t{opened_ms}\t{offset_ms}\t{rtt_ms}\n")
 }
 
-pub fn encode_batch(stamp: &str, rows: &[Sample]) -> Vec<u8> {
-    let mut out = if let Some(parts) = dated_parts(stamp) {
-        format!("S\t{}\t{}\t{}\t{}\t{}\n", parts[0], parts[1], parts[2], parts[3], parts[4]).into_bytes()
-    } else {
-        let parts = stamp_parts(stamp);
-        format!("S\t{}\t{}\t{}\t{}\n", parts[0], parts[1], parts[2], parts[3]).into_bytes()
+pub fn encode_batch(out: &mut Vec<u8>, stamp: &str, rows: &[Sample]) {
+    let _ = match dated_parts(stamp) {
+        Some(parts) => writeln!(out, "S\t{}\t{}\t{}\t{}\t{}", parts[0], parts[1], parts[2], parts[3], parts[4]),
+        None => {
+            let parts = stamp_parts(stamp);
+            writeln!(out, "S\t{}\t{}\t{}\t{}", parts[0], parts[1], parts[2], parts[3])
+        }
     };
     for row in rows {
         out.extend_from_slice(b"R\t");
-        out.extend_from_slice(crate::telemetry::row::sanitize(&row.kind).as_bytes());
+        write_sanitized(out, &row.kind);
         for token in &row.fields {
             out.push(b'\t');
-            out.extend_from_slice(token.encode().as_bytes());
+            token.write_to(out);
         }
         out.push(b'\n');
     }
-    out
 }

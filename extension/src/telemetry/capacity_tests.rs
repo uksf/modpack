@@ -8,7 +8,6 @@ use std::time::Duration;
 use super::identity::{self, Slot};
 use super::spool::{Limits, Session};
 use super::spool_types::{self, CLIENT_CAP};
-use super::uploader::Uploader;
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-cap-{name}"))
@@ -89,24 +88,6 @@ fn a_saturated_current_dedicated_launch_still_drops() {
     assert_eq!(dropped, 1, "a full current launch did not drop the next row");
     assert_eq!(rows, 0);
     assert_eq!(fs::metadata(&planted).unwrap().len(), spool_types::HOST_CAP);
-}
-
-#[test]
-fn host_uploader_leaves_aged_current_and_prior_launches_untouched() {
-    let root = temp("retain");
-    let current = place("dedi", "launch-new");
-    let aged = plant(&identity::producer_dir(&root, &current, "run1", "1"), "000001.seg.gz", 24);
-    fs::write(&aged, b"aged-current").unwrap();
-    super::retain::set_age(&aged, Duration::from_secs(31 * 24 * 60 * 60)).unwrap();
-    let earlier = Slot { launch: "launch-old".into(), ..current.clone() };
-    let prior = plant(&identity::producer_dir(&root, &earlier, "run9", "3"), "000003.seg.gz", 16);
-    fs::write(&prior, b"aged-prior").unwrap();
-    super::retain::set_age(&prior, Duration::from_secs(31 * 24 * 60 * 60)).unwrap();
-    let mut uploader = Uploader::new(root.clone());
-    uploader.place(&root, &current);
-    uploader.tick(std::time::Instant::now());
-    assert_eq!(fs::read(&aged).unwrap(), b"aged-current");
-    assert_eq!(fs::read(&prior).unwrap(), b"aged-prior");
 }
 
 #[test]

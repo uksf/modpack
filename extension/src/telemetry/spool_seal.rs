@@ -41,7 +41,6 @@ impl Session {
         self.segments += 1;
         self.sha256 = sealed.sha256;
         self.opened = None;
-        self.segment_rows = 0;
         Ok(())
     }
 }

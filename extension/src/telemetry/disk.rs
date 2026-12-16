@@ -41,11 +41,14 @@ thread_local! {
 }
 
 #[derive(Debug)]
-struct Inventory;
+struct Inventory {
+    path: PathBuf,
+    source: io::Error,
+}
 
 impl std::fmt::Display for Inventory {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("inventory")
+        write!(formatter, "inventory of {} failed: {}", self.path.display(), self.source)
     }
 }
 
@@ -55,12 +58,12 @@ pub fn is_inventory(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|inner| inner.is::<Inventory>())
 }
 
-pub fn as_inventory(error: io::Error) -> io::Error {
-    if is_inventory(&error) { error } else { inventory(error) }
+pub fn as_inventory(path: &Path, error: io::Error) -> io::Error {
+    if is_inventory(&error) { error } else { inventory(path, error) }
 }
 
-fn inventory(error: io::Error) -> io::Error {
-    io::Error::new(error.kind(), Inventory)
+fn inventory(path: &Path, source: io::Error) -> io::Error {
+    io::Error::new(source.kind(), Inventory { path: path.to_path_buf(), source })
 }
 
 pub fn absent(path: &Path) -> io::Result<bool> {
@@ -115,8 +118,8 @@ pub fn tree_bytes(dir: &Path) -> io::Result<u64> {
     WALKS.with(|walks| walks.set(walks.get() + 1));
     match fs::metadata(dir) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
-        Err(error) => return Err(inventory(error)),
-        Ok(meta) if !meta.is_dir() => return Err(inventory(io::Error::other("not a directory"))),
+        Err(error) => return Err(inventory(dir, error)),
+        Ok(meta) if !meta.is_dir() => return Err(inventory(dir, io::Error::other("not a directory"))),
         Ok(_) => {}
     }
     let mut total = 0_u64;

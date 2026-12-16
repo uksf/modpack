@@ -52,10 +52,9 @@ fn touched(open: &Path, sealed: &Path, aged: &Path, token: &Path) -> Vec<&'stati
     found
 }
 
-fn accept_uploads(port_slot: &mut Option<u16>) -> u16 {
+fn accept_uploads() -> u16 {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
-    *port_slot = Some(port);
     std::thread::spawn(move || {
         while let Ok(Some(mut request)) = server.recv_timeout(Duration::from_secs(2)) {
             let url = request.url().to_string();
@@ -86,8 +85,7 @@ fn later_writer(role: &str, name: &str) {
     let mut session = Session::open(&root, &place, "run1", "1", role, Limits::for_role(role)).unwrap();
     session.push("[1,2,3,4]", r#"[[0,"current",1]]"#).unwrap();
     session.seal().unwrap();
-    let mut holder = None;
-    let port = accept_uploads(&mut holder);
+    let port = accept_uploads();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure(role, &format!("http://127.0.0.1:{port}"));
@@ -117,8 +115,7 @@ fn a_client_still_uploads_an_earlier_launch() {
     let path = identity::producer_dir(&root, &earlier, "run9", "3").join("000004.seg.gz");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, b"old-launch").unwrap();
-    let mut holder = None;
-    let port = accept_uploads(&mut holder);
+    let port = accept_uploads();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure("client", &format!("http://127.0.0.1:{port}"));

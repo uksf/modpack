@@ -78,7 +78,68 @@ impl<'a> Parser<'a> {
         None
     }
 
+    pub fn each_top(&mut self, mut each: impl FnMut(&'a str)) -> Option<()> {
+        self.skip();
+        if self.bump()? != b'[' {
+            return None;
+        }
+        loop {
+            self.skip();
+            if self.peek()? == b']' {
+                self.bump();
+                return Some(());
+            }
+            let start = self.index;
+            self.skim()?;
+            each(std::str::from_utf8(&self.bytes[start..self.index]).ok()?);
+            self.skip();
+            if self.peek() == Some(b',') {
+                self.bump();
+            }
+        }
+    }
+
+    fn skim(&mut self) -> Option<()> {
+        self.skip();
+        match self.peek()? {
+            b'[' => {
+                self.bump();
+                loop {
+                    self.skip();
+                    if self.peek()? == b']' {
+                        self.bump();
+                        return Some(());
+                    }
+                    self.skim()?;
+                    self.skip();
+                    if self.peek() == Some(b',') {
+                        self.bump();
+                    }
+                }
+            }
+            b'"' => {
+                self.bump();
+                loop {
+                    if self.bump()? == b'"' {
+                        if self.peek() != Some(b'"') {
+                            return Some(());
+                        }
+                        self.bump();
+                    }
+                }
+            }
+            b'-' | b'0'..=b'9' => self.number_span().map(drop),
+            b't' | b'f' => self.boolean().map(drop),
+            b'n' | b'<' => self.nil().map(drop),
+            _ => None,
+        }
+    }
+
     fn number(&mut self) -> Option<Value> {
+        self.number_span().map(|span| Value::Num(span.to_string()))
+    }
+
+    fn number_span(&mut self) -> Option<&'a str> {
         let start = self.index;
         if self.peek() == Some(b'-') {
             self.bump();
@@ -108,7 +169,7 @@ impl<'a> Parser<'a> {
                 return None;
             }
         }
-        Some(Value::Num(std::str::from_utf8(&self.bytes[start..self.index]).ok()?.to_string()))
+        std::str::from_utf8(&self.bytes[start..self.index]).ok()
     }
 
     fn boolean(&mut self) -> Option<Value> {

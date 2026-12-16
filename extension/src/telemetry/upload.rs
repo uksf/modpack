@@ -72,6 +72,11 @@ static CONFIG: Mutex<Config> = Mutex::new(Config::new());
 static PUBLISHED: Mutex<Published> = Mutex::new(Published { pending: 0, error: String::new(), auth_failed: false, token_missing: false, role: String::new() });
 static STARTED: AtomicBool = AtomicBool::new(false);
 
+#[cfg(test)]
+pub fn workers_started() -> bool {
+    STARTED.load(std::sync::atomic::Ordering::Acquire)
+}
+
 pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &str) {
     {
         let mut config = lock(&CONFIG);
@@ -83,7 +88,6 @@ pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &s
         config.launch = slot.launch.clone();
     }
     lock(&PUBLISHED).role = role.to_string();
-    super::owner::bind();
     workers::start_thread();
     super::wake::signal();
 }

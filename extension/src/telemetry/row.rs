@@ -1,4 +1,4 @@
-use super::parse::{Parser, Value};
+use super::parse::Value;
 
 pub const ARRAY_MARK: char = '\u{1e}';
 
@@ -9,10 +9,13 @@ pub enum Token {
 }
 
 impl Token {
-    pub fn encode(&self) -> String {
+    pub fn write_to(&self, out: &mut Vec<u8>) {
         match self {
-            Token::Text(text) => sanitize(text),
-            Token::List(json) => format!("{ARRAY_MARK}{json}"),
+            Token::Text(text) => write_sanitized(out, text),
+            Token::List(json) => {
+                out.push(ARRAY_MARK as u8);
+                out.extend_from_slice(json.as_bytes());
+            }
         }
     }
 }
@@ -23,94 +26,78 @@ pub struct Sample {
     pub fields: Vec<Token>,
 }
 
-impl Sample {
-    pub fn id(&self) -> &str {
-        match self.fields.first() {
-            Some(Token::Text(text)) => text,
-            _ => "",
-        }
-    }
-}
-
 pub fn sample(value: Value) -> Option<Sample> {
     let Value::Arr(items) = value else { return None };
     let mut items = items.into_iter();
-    let kind = scalar(&items.next()?)?;
-    let mut fields = Vec::new();
-    for item in items {
-        fields.push(token(item));
-    }
+    let kind = scalar(items.next()?)?;
+    let fields = items.map(token).collect();
     Some(Sample { kind, fields })
-}
-
-pub fn samples(rows: &str) -> (Vec<Sample>, u64) {
-    let mut parser = Parser::new(rows);
-    let Some(Value::Arr(items)) = parser.parse() else {
-        return (Vec::new(), super::parse::count_top(rows));
-    };
-    let mut parsed = Vec::with_capacity(items.len());
-    let mut gaps = 0;
-    for item in items {
-        match sample(item) {
-            Some(row) => parsed.push(row),
-            None => gaps += 1,
-        }
-    }
-    (parsed, gaps)
 }
 
 fn token(value: Value) -> Token {
     match value {
-        Value::Arr(items) => Token::List(json_array(&items)),
-        other => Token::Text(scalar(&other).unwrap_or_default()),
+        Value::Arr(items) => {
+            let mut json = String::new();
+            json_array(&mut json, &items);
+            Token::List(json)
+        }
+        other => Token::Text(scalar(other).unwrap_or_default()),
     }
 }
 
-fn scalar(value: &Value) -> Option<String> {
+fn scalar(value: Value) -> Option<String> {
     match value {
         Value::Num(token) => Some(trim_number(token)),
-        Value::Str(token) => Some(token.clone()),
+        Value::Str(token) => Some(token),
         Value::Bool(flag) => Some(flag.to_string()),
         Value::Nil => Some(String::new()),
         Value::Arr(_) => None,
     }
 }
 
-fn trim_number(token: &str) -> String {
+fn trimmed(token: &str) -> &str {
     if !token.contains('.') || token.contains(['e', 'E']) {
-        return token.to_string();
+        return token;
     }
-    let trimmed = token.trim_end_matches('0').trim_end_matches('.');
-    match trimmed {
-        "-0" | "-" | "" => "0".to_string(),
-        other => other.to_string(),
+    match token.trim_end_matches('0').trim_end_matches('.') {
+        "-0" | "-" | "" => "0",
+        other => other,
     }
 }
 
-fn json_array(items: &[Value]) -> String {
-    let mut out = String::from("[");
+fn trim_number(mut token: String) -> String {
+    let kept = trimmed(&token);
+    if !token.starts_with(kept) {
+        return kept.to_string();
+    }
+    let length = kept.len();
+    token.truncate(length);
+    token
+}
+
+fn json_array(out: &mut String, items: &[Value]) {
+    out.push('[');
     for (index, item) in items.iter().enumerate() {
         if index > 0 {
             out.push(',');
         }
-        out.push_str(&json_value(item));
+        json_value(out, item);
     }
     out.push(']');
-    out
 }
 
-fn json_value(value: &Value) -> String {
+fn json_value(out: &mut String, value: &Value) {
     match value {
-        Value::Arr(items) => json_array(items),
-        Value::Num(token) => trim_number(token),
-        Value::Bool(flag) => flag.to_string(),
-        Value::Nil => "null".to_string(),
-        Value::Str(token) => json_string(token),
+        Value::Arr(items) => json_array(out, items),
+        Value::Num(token) => out.push_str(trimmed(token)),
+        Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
+        Value::Nil => out.push_str("null"),
+        Value::Str(token) => json_string(out, token),
     }
 }
 
-fn json_string(text: &str) -> String {
-    let mut out = String::from("\"");
+fn json_string(out: &mut String, text: &str) {
+    out.push('"');
     for ch in text.chars() {
         match ch {
             '"' => out.push_str("\\\""),
@@ -123,16 +110,31 @@ fn json_string(text: &str) -> String {
         }
     }
     out.push('"');
-    out
 }
 
-pub fn sanitize(value: &str) -> String {
-    value.replace(['\t', '\n', '\r', ARRAY_MARK], " ")
+pub fn write_sanitized(out: &mut Vec<u8>, value: &str) {
+    let reserved = |byte: u8| matches!(byte, b'\t' | b'\n' | b'\r') || byte == ARRAY_MARK as u8;
+    if value.bytes().any(reserved) {
+        out.extend(value.bytes().map(|byte| if reserved(byte) { b' ' } else { byte }));
+    } else {
+        out.extend_from_slice(value.as_bytes());
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn samples(rows: &str) -> (Vec<Sample>, u64) {
+        let (decoded, gaps) = super::super::frames::groups("", rows);
+        (decoded.into_iter().flat_map(|group| group.rows).collect(), gaps)
+    }
+
+    fn encoded(token: &Token) -> String {
+        let mut out = Vec::new();
+        token.write_to(&mut out);
+        String::from_utf8(out).unwrap()
+    }
 
     #[test]
     fn variable_rows_and_nested_arrays_are_not_gaps() {
@@ -145,7 +147,7 @@ mod tests {
         assert_eq!(parsed[2].fields.len(), 40);
         assert_eq!(parsed[3].fields[1], Token::List(r#"["pelvis","head"]"#.to_string()));
         assert_eq!(parsed[3].fields[2], Token::List("[]".to_string()));
-        assert_eq!(parsed[3].fields[1].encode(), format!("{ARRAY_MARK}[\"pelvis\",\"head\"]"));
+        assert_eq!(encoded(&parsed[3].fields[1]), format!("{ARRAY_MARK}[\"pelvis\",\"head\"]"));
     }
 
     #[test]
@@ -153,7 +155,7 @@ mod tests {
         let (parsed, gaps) = samples(r#"[[14.0000,5.0000,1.2500,-0.0000,0.5000,100,"7.000",[1.2500,3.0000]]]"#);
         assert_eq!(gaps, 0);
         assert_eq!(parsed[0].kind, "14");
-        let fields: Vec<String> = parsed[0].fields.iter().map(Token::encode).collect();
+        let fields: Vec<String> = parsed[0].fields.iter().map(encoded).collect();
         assert_eq!(fields.join("|"), format!("5|1.25|0|0.5|100|7.000|{ARRAY_MARK}[1.25,3]"));
     }
 }

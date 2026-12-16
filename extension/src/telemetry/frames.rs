@@ -66,19 +66,48 @@ fn marker_stamp(value: &Value) -> Option<String> {
     Some(format!("[{seconds},{millis}]"))
 }
 
-pub fn stamp_millis(parts: &[String; 4]) -> u32 {
-    let numbers: Vec<u32> = parts.iter().filter_map(|part| part.parse().ok()).collect();
-    if numbers.len() != 4 {
-        return 0;
+pub fn unprocessed(rows: &str) -> u64 {
+    let mut items = 0_u64;
+    let mut markers = 0_u64;
+    let walked = Parser::new(rows).each_top(|item| {
+        items += 1;
+        if item.trim_start_matches(|ch: char| ch == '[' || ch.is_ascii_whitespace()).starts_with("\"#\"") && Parser::new(item).parse().is_some_and(|value| marker_stamp(&value).is_some()) {
+            markers += 1;
+        }
+    });
+    match walked {
+        Some(()) => items - markers,
+        None => super::parse::count_top(rows),
     }
-    ((numbers[0] * 60 + numbers[1]) * 60 + numbers[2]) * 1000 + numbers[3]
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::format::encode_batch;
-    use super::{groups, stamp_millis};
+    use super::super::row::Token;
+    use super::{chargeable, groups, unprocessed};
     use crate::telemetry::parse::stamp_parts;
+
+    fn stamp_millis(parts: &[String; 4]) -> u32 {
+        let numbers: Vec<u32> = parts.iter().filter_map(|part| part.parse().ok()).collect();
+        ((numbers[0] * 60 + numbers[1]) * 60 + numbers[2]) * 1000 + numbers[3]
+    }
+
+    fn encoded(stamp: &str, rows: &[super::Sample]) -> Vec<u8> {
+        let mut out = Vec::new();
+        encode_batch(&mut out, stamp, rows);
+        out
+    }
+
+    #[test]
+    fn unprocessed_counts_every_item_but_valid_frame_markers() {
+        let rows = r##"[["#",20000,1],[0,"a",1],5,[],[["x"]],["#",99999,1],["#",2026,12,11,86399,800]]"##;
+        let (valid, gaps) = chargeable(rows);
+        assert_eq!((valid, gaps), (2, 3));
+        assert_eq!(unprocessed(rows), 5);
+        assert_eq!(unprocessed(r#"[[0,"a"],[1,"b""#), 2);
+        assert_eq!(unprocessed("not rows"), 0);
+    }
 
     fn row(id: &str) -> String {
         format!(r#"[0,"{id}",1,2,3,0,0,1,0,0,0,"amov","STAND","",0]"#)
@@ -98,11 +127,11 @@ mod tests {
         let (decoded, gaps) = groups("[0,0]", &rows);
         assert_eq!(gaps, 0);
         assert_eq!(decoded.len(), 2);
-        assert_eq!(decoded[0].rows[0].id(), "a");
-        assert_eq!(decoded[1].rows[0].id(), "b");
+        assert_eq!(decoded[0].rows[0].fields[0], Token::Text("a".into()));
+        assert_eq!(decoded[1].rows[0].fields[0], Token::Text("b".into()));
         let times: Vec<u32> = decoded.iter().map(|group| stamp_millis(&stamp_parts(&group.stamp))).collect();
         assert_eq!(times, vec![20_000_001, 20_000_040]);
-        let encoded = decoded.iter().map(|group| encode_batch(&group.stamp, &group.rows)).collect::<Vec<_>>();
+        let encoded = decoded.iter().map(|group| encoded(&group.stamp, &group.rows)).collect::<Vec<_>>();
         let text = String::from_utf8(encoded.concat()).unwrap();
         let mut stamp = 0_u32;
         let mut seen = Vec::new();
@@ -135,7 +164,7 @@ mod tests {
         let (decoded, gaps) = groups("[0,0]", rows);
         assert_eq!(gaps, 0);
         assert_eq!(decoded.len(), 1);
-        let text = String::from_utf8(encode_batch(&decoded[0].stamp, &decoded[0].rows)).unwrap();
+        let text = String::from_utf8(encoded(&decoded[0].stamp, &decoded[0].rows)).unwrap();
         assert!(text.starts_with("S\t2026\t12\t11\t86399\t800\n"), "{text}");
     }
 }

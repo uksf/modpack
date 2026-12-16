@@ -32,7 +32,7 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
             session
         }
         Err(error) => {
-            log::error!("telemetry open failed: {error}");
+            log::error!("telemetry open failed for run {run} producer {producer}: {error}");
             shared.set_state("error");
             return;
         }
@@ -50,15 +50,15 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
             match session.poll(std::time::Instant::now()) {
                 Ok(()) => {}
                 Err(error) if disk::is_inventory(&error) => {
-                    if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults) {
+                    if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults, &format!("run {run} producer {producer} after {error}")) {
                         return;
                     }
                     std::thread::sleep(Duration::from_millis(50));
                     continue;
                 }
                 Err(error) => {
-                    log::error!("telemetry poll failed: {error}");
-                    refuse(&shared, &mut session, &rx, &mut applied);
+                    log::error!("telemetry poll failed for run {run} producer {producer}: {error}");
+                    refuse(&shared, &mut session, &rx, &mut applied, &format!("run {run} producer {producer} after {error}"));
                     return;
                 }
             }
@@ -71,32 +71,32 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(Msg::Batch { stamp, rows }) => {
                 if let Err(error) = session.push(&stamp, &rows) {
-                    log::error!("telemetry push failed: {error}");
+                    log::error!("telemetry push failed for run {run} producer {producer}: {error}");
                     if !disk::is_inventory(&error) {
                         if !session.has_deferred() {
-                            session.add_dropped(unprocessed(&rows));
+                            session.add_dropped(frames::unprocessed(&rows));
                         }
-                        refuse(&shared, &mut session, &rx, &mut applied);
+                        refuse(&shared, &mut session, &rx, &mut applied, &format!("run {run} producer {producer} after {error}"));
                         return;
                     }
                 }
             }
             Ok(Msg::Rotate) => {
                 if let Err(error) = session.cut() {
-                    log::error!("telemetry rotate failed: {error}");
+                    log::error!("telemetry rotate failed for run {run} producer {producer}: {error}");
                 }
             }
             Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
             Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
         }
         if let Err(error) = session.poll(std::time::Instant::now()) {
-            log::error!("telemetry poll failed: {error}");
+            log::error!("telemetry poll failed for run {run} producer {producer}: {error}");
             if disk::is_inventory(&error) {
-                if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults) {
+                if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults, &format!("run {run} producer {producer} after {error}")) {
                     return;
                 }
             } else {
-                refuse(&shared, &mut session, &rx, &mut applied);
+                refuse(&shared, &mut session, &rx, &mut applied, &format!("run {run} producer {producer} after {error}"));
                 return;
             }
         }
@@ -121,13 +121,13 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
             shared.set_state("sealed");
         }
         Err(error) => {
-            log::error!("telemetry seal failed: {error}");
+            log::error!("telemetry seal failed for run {run} producer {producer}: {error}");
             shared.set_state("error");
         }
     }
 }
 
-fn abandon_seal(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, faults: &mut u8) -> bool {
+fn abandon_seal(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, faults: &mut u8, writer: &str) -> bool {
     if !shared.seal.load(Ordering::Relaxed) {
         return false;
     }
@@ -135,25 +135,20 @@ fn abandon_seal(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg
     if *faults <= 1 {
         return false;
     }
-    refuse(shared, session, rx, applied);
+    refuse(shared, session, rx, applied, writer);
     true
 }
 
-fn refuse(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64) {
+fn refuse(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, writer: &str) {
     session.refuse_unwritten();
     while let Ok(msg) = rx.try_recv() {
         if let Msg::Batch { rows, .. } = msg {
-            session.add_dropped(unprocessed(&rows));
+            session.add_dropped(frames::unprocessed(&rows));
         }
     }
     note_dropped(shared, session.dropped(), applied);
-    log::error!("telemetry writer refused");
+    log::error!("telemetry writer refused further rows for {writer}");
     shared.set_state("error");
-}
-
-pub(super) fn unprocessed(rows: &str) -> u64 {
-    let (valid, gaps) = super::frames::chargeable(rows);
-    valid + gaps
 }
 
 pub(super) fn note_dropped(shared: &Shared, dropped: u64, applied: &mut u64) {

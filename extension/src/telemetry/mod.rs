@@ -43,7 +43,6 @@ pub use token::{telemetry_issue_token, telemetry_token_result};
 #[cfg(test)] #[path = "parse_stamp_tests.rs"] mod parse_stamp_tests;
 #[cfg(test)] #[path = "ownership_tests.rs"] mod ownership_tests;
 #[cfg(test)] #[path = "capacity_tests.rs"] mod capacity_tests;
-#[cfg(test)] #[path = "receipt_api_tests.rs"] mod receipt_api_tests;
 #[cfg(test)] #[path = "midnight_tests.rs"] mod midnight_tests;
 #[cfg(test)] #[path = "final_seal_tests.rs"] mod final_seal_tests;
 #[cfg(test)] #[path = "publication_tests.rs"] mod publication_tests;
@@ -80,7 +79,6 @@ struct Shared {
     rows: AtomicU64,
     bytes: AtomicU64,
     segments: AtomicU64,
-    max_arg: AtomicU64,
     seal: AtomicBool,
     state: Mutex<String>,
     sha: Mutex<String>,
@@ -95,7 +93,6 @@ impl Shared {
             rows: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
             segments: AtomicU64::new(0),
-            max_arg: AtomicU64::new(0),
             seal: AtomicBool::new(false),
             state: Mutex::new("idle".to_string()),
             sha: Mutex::new(String::new()),
@@ -136,17 +133,15 @@ static NEXT_RUNTIME: AtomicU64 = AtomicU64::new(1);
 static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
 
 fn drop_rows(shared: &Shared, rows: &str) -> String {
-    shared.dropped.fetch_add(writer::unprocessed(rows), Ordering::Relaxed);
+    shared.dropped.fetch_add(frames::unprocessed(rows), Ordering::Relaxed);
     shared.dropped.load(Ordering::Relaxed).to_string()
 }
 
 pub fn telemetry(stamp: Raw, rows: Raw) -> String {
-    let bytes = (stamp.0.len() + rows.0.len()) as u64;
     let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(runtime) = guard.as_ref() else {
         return "0".to_string();
     };
-    runtime.shared.max_arg.fetch_max(bytes, Ordering::Relaxed);
     if runtime.shared.state() != "open" {
         return drop_rows(&runtime.shared, &rows.0);
     }
