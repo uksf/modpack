@@ -161,6 +161,10 @@ const SCENARIOS = {
       const ending = Date.now() + 60e3;
       while (Date.now() < ending && !run.phasesSeen().includes('Ending')) await sleep(200);
       run.check('watcher saw Ending before the kill guards', run.phasesSeen().includes('Ending'), run.phasesSeen().join(' > ') || 'no phase');
+      const early = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill?confirmDataLoss=true`);
+      run.check('kill refused while shutdown is proceeding normally', early.status === 400 && /stopping normally/.test(early.text), `${early.status} ${early.text.slice(0, 160)}`);
+      const offer = await require('./lib/kill-offer').waitForKillOffer(() => ctx.api.server(ctx.serverName), 60e3);
+      run.note('kill offered', offer);
       const kill = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill`);
       run.check('kill without confirmation refused', kill.status === 400 && /persistence data/.test(kill.text), `${kill.status} ${kill.text.slice(0, 160)}`);
       const refusedAll = await killOwnTargets(ctx.api, run.ownProcesses().map(process => process.pid));
