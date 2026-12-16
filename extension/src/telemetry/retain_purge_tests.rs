@@ -16,7 +16,7 @@ struct CreationPause {
 
 static CREATION: Mutex<Option<CreationPause>> = Mutex::new(None);
 
-pub(super) fn pause_creation(path: &Path) {
+pub(in crate::telemetry) fn pause_creation(path: &Path) {
     let pause = {
         let mut slot = CREATION.lock().unwrap();
         if slot.as_ref().is_some_and(|pause| pause.path == path) { slot.take() } else { None }
