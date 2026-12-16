@@ -32,7 +32,6 @@ GVAR(cargoPending) = GVAR(cargoPending) + 1;
     if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {
         GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;
     };
-    params ["_object", "_inventory"];
     if (count _inventory < 4) exitWith {
         WARNING_1("Malformed inventory data for %1, skipping inventory restore",_object);
         GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;

@@ -23,11 +23,15 @@ params [["_members", []]];
 
 private _startedAt = diag_tickTime;
 private _count = 0;
+private _units = createHashMap;
+{
+    _units set [[owner _x, getPlayerUID _x], _x];
+} forEach allPlayers;
 {
     _x params ["_uid", "_owner", "_join"];
-    private _index = allPlayers findIf {owner _x isEqualTo _owner && {getPlayerUID _x isEqualTo _uid} && {[_x] call FUNC(inPlay)}};
-    if (_index >= 0 && {([_owner] call EFUNC(lifecycle,connection)) isEqualTo [_owner, _join]}) then {
-        [allPlayers select _index, _uid] call FUNC(storePlayerData);
+    private _unit = _units getOrDefault [[_owner, _uid], objNull];
+    if (!isNull _unit && {[_unit] call FUNC(inPlay)} && {([_owner] call EFUNC(lifecycle,connection)) isEqualTo [_owner, _join]}) then {
+        [_unit, _uid] call FUNC(storePlayerData);
         _count = _count + 1;
     };
 } forEach _members;
