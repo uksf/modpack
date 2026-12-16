@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Buffer a telemetry row into the current chunk. A marker opens the chunk when the stamp changes, and a new chunk starts at 50 rows or 32 KB, under the 64 KB callback size. Fields are stored as given, including nested arrays.
+        Buffer a telemetry row into the current chunk. A marker opens the chunk when the stamp changes, and a new chunk starts at 50 rows or an estimated 32 KB. The estimate counts 160 bytes per row and the string length of a marker row, so it is not the serialised byte count, and one large row can exceed it. Fields are stored as given, including nested arrays.
     Parameter(s):
         0: Event kind <NUMBER>
         1: Event fields <ARRAY>

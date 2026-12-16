@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Visit one pending entry. A null, dead or already enrolled entity leaves the pending set. A local living entity is enrolled and leaves. Any other entity stays on the 1 s ring. A dead object does not become alive again; respawn makes a new object.
+        Visit one pending entry. A null, dead or already enrolled entity leaves the pending set. A local living entity is enrolled with the sampler frame stamp and leaves. Any other entity stays on the 1 s ring. A dead object does not become alive again; respawn makes a new object.
     Parameter(s):
         0: Pending entry <ARRAY>
         1: Time <NUMBER>
@@ -25,7 +25,7 @@ if (!_pending || {!alive _unit} || {_enrolled}) exitWith {
     -1
 };
 if (local _unit) exitWith {
-    [_unit] call FUNC(captureOwn);
+    [_unit, GVAR(captureFrameStamp)] call FUNC(captureOwn);
     _unit setVariable [QGVAR(capturePendingQueued), false];
     -1
 };

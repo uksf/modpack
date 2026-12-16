@@ -8,7 +8,7 @@
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
         Samples carry the frame's UTC stamp.
-        A pose is unchanged when position, direction and velocity each stay within 0.0001 of the last written fields, animation and stance match, and aim stays within one degree. The compare value is the last written fields when unchanged, otherwise the new fields.
+        A pose is unchanged when position, direction and velocity each stay within 0.0001 of the last written fields, animation and stance match, and aim stays within one degree. Last written fields of another shape, such as a mounted pose, count as a change. The compare value is the last written fields when unchanged, otherwise the new fields.
         Entry: unit, serial, previous sample time, last written fields, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, unused, man flag, net id.
     Parameter(s):
         0: Sampler entry <ARRAY>
@@ -70,7 +70,7 @@ if (_mounted) then {
     private _fields = [_unit, _late, _man, _entry select 13] call PROFILED(captureFields);
     PROFILE_START(compare)
     private _written = _entry select 3;
-    private _poseChanged = _written isEqualType "" || {_written isEqualTo []};
+    private _poseChanged = _written isEqualType "" || {!(_written isEqualTypeArray _fields)};
     if (!_poseChanged) then {
         _poseChanged = ((_fields select [1, 3]) vectorDistance (_written select [1, 3])) >= 0.0001 || {((_fields select [4, 3]) vectorDistance (_written select [4, 3])) >= 0.0001};
         if (!_poseChanged && {_man}) then {

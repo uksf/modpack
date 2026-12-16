@@ -9,12 +9,13 @@
     Parameter(s):
         0: Entity <OBJECT>
         1: Claim the entity <BOOL> (Optional, default false)
+        2: UTC stamp for the claim, identity and seat rows, empty for a fresh stamp <ARRAY> (Optional, default [])
     Return Value:
         None
     Example:
         [player] call uksf_telemetry_fnc_captureTrack
 */
-params ["_unit", ["_claim", false]];
+params ["_unit", ["_claim", false], ["_stamp", []]];
 if (isNull _unit) exitWith {};
 private _man = _unit isKindOf "CAManBase";
 if !(_man || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"}) exitWith {};
@@ -73,9 +74,9 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     _unit setVariable [QGVAR(captureWatchHandlers), _handlers];
 };
 if (!local _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) >= 0}) exitWith {};
-if (_claim) then {[12, [netId _unit]] call FUNC(eventEmit)};
-[_unit, _man] call FUNC(captureIdentity);
-if (_man) then {[_unit] call FUNC(captureSeat)};
+if (_claim) then {[12, [netId _unit], _stamp] call FUNC(eventEmit)};
+[_unit, _man, _stamp] call FUNC(captureIdentity);
+if (_man) then {[_unit, _stamp] call FUNC(captureSeat)};
 if (!alive _unit) exitWith {};
 GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast), 0]) + 1;
 _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
