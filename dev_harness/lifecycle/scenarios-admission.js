@@ -78,15 +78,22 @@ module.exports = {
       run.check('a completed load is saved again', !!control && control.typeCounts.Box_NATO_Ammo_F === 5, JSON.stringify(control && control.typeCounts));
       run.scenario.loadCancel = true;
       run.scenario.waitForMission = false;
-      await run.relaunch('control');
-      const cancel = await run.logs.server.waitFor(/\[LCLOAD\] cancel box (\S+) pending (\d+) loaded (\S+)/, 300e3);
-      run.check('the stop arrives with cargo work queued', !!cancel && cancel[1] !== '' && +cancel[2] > 0 && cancel[3] === 'false', cancel ? cancel[0] : 'no cancel probe');
-      run.check('server exits', await run.waitForStop(300e3), 'server still running');
-      run.check('the cancelled load is never marked loaded', run.logs.server.has(line('event saveSkipped')) && !run.logs.server.has(/Shutdown save outcome/), run.logs.server.lines(line('(?:event saveSkipped|report persistence shutdown )')).join(' | '));
-      const stopping = run.logs.server.lines(line('event shutdown_stopping '));
-      run.check('shutdown reports the save as not sent', stopping.length === 1 && !/delivered/.test(stopping[0]), stopping.join(' | '));
-      const after = savedDocument(run, ctx);
-      run.check('the earlier save is unchanged', !!control && !!after && after.savedAt === control.savedAt && JSON.stringify(after.typeCounts) === JSON.stringify(control.typeCounts), `before ${control && control.savedAt} after ${after && after.savedAt}`);
+      for (const nested of [false, true]) {
+        run.scenario.loadCancelNested = nested;
+        const label = nested ? 'nested inventory callback' : 'outer dispatch';
+        await run.relaunch(nested ? 'outer-cancelled' : 'control');
+        const cancel = await run.logs.server.waitFor(/\[LCLOAD\] cancel box (\S+) pending (\d+) loaded (\S+)/, 300e3);
+        run.check(`${label}: stop arrives with cargo work queued`, !!cancel && cancel[1] !== '' && +cancel[2] > 0 && cancel[3] === 'false', cancel ? cancel[0] : 'no cancel probe');
+        const drained = await run.logs.server.waitFor(/\[LCLOAD\] drained (\S+) pending (\d+) loaded (\S+)/, 60e3);
+        run.check(`${label}: cancelled work drains without marking loaded before freeze releases`, !!drained && drained[1] === String(nested) && drained[2] === '0' && drained[3] === 'false', drained ? drained[0] : 'no drained probe');
+        run.check(`${label}: server exits`, await run.waitForStop(300e3), 'server still running');
+        const stopping = run.logs.server.lines(line('event shutdown_stopping '));
+        run.check(`${label}: shutdown reports unsaved`, stopping.length === 1 && /event shutdown_stopping unsaved$/.test(stopping[0]), stopping.join(' | ') || 'no shutdown stopping event');
+        const submitted = run.logs.server.lines(line('event shutdown_(?:saving|delivering)'));
+        run.check(`${label}: no save is submitted`, submitted.length === 0 && !run.logs.server.has(/Shutdown save outcome/), submitted.join(' | ') || 'shutdown save outcome logged');
+        const after = savedDocument(run, ctx);
+        run.check(`${label}: earlier save is unchanged`, !!control && !!after && after.savedAt === control.savedAt && JSON.stringify(after.typeCounts) === JSON.stringify(control.typeCounts), `before ${control && control.savedAt} after ${after && after.savedAt}`);
+      }
     },
   },
   'idle-shutdown': {
