@@ -2,6 +2,8 @@ const fs = require('fs'), path = require('path');
 const { buildMission, armaProcesses, Player } = require('./arma');
 const { serverLogs, Log } = require('./logs');
 const { sleep } = require('./sleep');
+const { runIdsFromText } = require('./leftovers');
+const { interrupted } = require('./interrupt');
 
 const PHASES = ['None', 'Ending', 'Saving', 'Stopping', 'Delivering'];
 
@@ -14,6 +16,7 @@ class Run {
   constructor(ctx, scenario) {
     this.ctx = ctx;
     this.extraPids = [];
+    this.spoolIds = new Set();
     this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, savedHelipad: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, world: "VR", ...scenario };
     if (!Number.isInteger(this.scenario.headlessClients) || this.scenario.headlessClients < 0 || this.scenario.headlessClients > 3) throw new Error('headlessClients must be an integer from 0 to 3');
     if (!['VR', 'Altis'].includes(this.scenario.world)) throw new Error('world must be VR or Altis');
@@ -45,6 +48,7 @@ class Run {
     this.password = record.password;
     this.mods = record.mods;
     const missionName = buildMission(ctx.vars.MISSIONS_PATH, { ...scenario, persistenceKey: scenario.noPersistence ? '' : scenario.persistenceKey });
+    ctx.createdMissions?.push(path.join(ctx.vars.MISSIONS_PATH, missionName));
     this.missionName = missionName;
     this.since = Date.now();
     this.logs = serverLogs({
@@ -88,9 +92,17 @@ class Run {
 
   async relaunch(label) {
     clearInterval(this.watcher);
-    if (this.player) this.player.kill();
+    if (this.player) await this.player.stop();
+    this.playerSpoolIds();
     this.archive(label);
     await this.launch();
+  }
+
+  playerSpoolIds() {
+    const texts = [this.logs?.server?.text()];
+    if (this.player?.rpt && fs.existsSync(this.player.rpt)) texts.push(fs.readFileSync(this.player.rpt, 'latin1'));
+    for (const id of texts.flatMap(runIdsFromText)) this.spoolIds.add(id);
+    return [...this.spoolIds];
   }
 
   archive(label) {
@@ -189,7 +201,7 @@ class Run {
       }
     }
     let offline = false;
-    for (let i = 0; i < 60 && !offline; i++) {
+    for (let i = 0; i < 60 && !offline && !interrupted(); i++) {
       try {
         const s = (await this.ctx.api.server(this.ctx.serverName)).status;
         offline = !s.running && !s.launching;

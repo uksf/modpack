@@ -1,5 +1,6 @@
 const fs = require('fs'), path = require('path');
 const { sleep } = require('./sleep');
+const { assertRunning } = require('./interrupt');
 
 function newestFile(dir, pattern, since) {
   if (!fs.existsSync(dir)) return null;
@@ -54,6 +55,7 @@ class Log {
   async waitForCount(pattern, count, timeoutMs) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      assertRunning(`wait for ${pattern}`);
       const hits = this.lines(pattern);
       if (hits.length >= count) return hits;
       await sleep(1000);
@@ -64,6 +66,7 @@ class Log {
   async waitFor(pattern, timeoutMs, abort) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      assertRunning(`wait for ${pattern}`);
       const match = this.text().match(pattern);
       if (match) return match;
       if (abort && abort()) return null;

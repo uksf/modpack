@@ -11,6 +11,7 @@ const { commandPassword, saveProxyPort } = require('./lib/harness-config');
 const { removePlayerSpools, pruneServerLogs, unlinkTelemetryJunction } = require('./lib/leftovers');
 const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
+const { interrupt, interrupted, untilInterrupted } = require('./lib/interrupt');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
 
@@ -95,21 +96,19 @@ function parseArgs(argv) {
   let activeRun = null;
   let paths = null;
   const { stage, clearMissions, apiEnv } = require('./lib/scratch');
+  ctx.createdMissions = [];
   const removeRunSpools = () => {
     if (ownedProcesses().length) throw new Error('owned processes have not exited');
-    const texts = [];
-    if (activeRun?.player?.rpt && fs.existsSync(activeRun.player.rpt)) texts.push(fs.readFileSync(activeRun.player.rpt, 'latin1'));
-    if (activeRun?.logs?.server) texts.push(activeRun.logs.server.text());
-    removePlayerSpools(texts);
+    removePlayerSpools(activeRun?.playerSpoolIds() ?? []);
   };
   const releaseRun = async () => {
     const ok = await cleanupSteps([
       [`unreadable folder ${ctx.unreadableRun || '(none)'}`, () => ctx.unreadableHandle?.remove()],
       ['player spools from run logs', removeRunSpools],
       [`server logs ${FIXED_SERVER}`, () => pruneServerLogs(FIXED_SERVER, startedAt)],
-      [`telemetry junction ${FIXED_SERVER}`, () => unlinkTelemetryJunction(FIXED_SERVER)],
+      [`telemetry junction ${FIXED_SERVER}`, () => unlinkTelemetryJunction(FIXED_SERVER, path.join(scratchRoot, 'uksf_telemetry'))],
       [`private Mongo ${mongo?.directory || '(none)'}`, () => require('./lib/private-mongo').stopMongo(mongo)],
-      [`missions ${paths?.missions || '(none)'}`, () => clearMissions(paths)],
+      [`missions ${ctx.createdMissions.join(', ') || '(none)'}`, () => clearMissions(ctx.createdMissions)],
       [`scratch ${scratchRoot}`, () => { if (ownedProcesses().length) throw new Error('owned processes have not exited'); fs.rmSync(scratchRoot, { recursive: true, force: true }); }],
     ], log);
     if (!ok) throw new Error('run cleanup failed; see individual errors');
@@ -120,26 +119,14 @@ function parseArgs(argv) {
     const tagged = armaProcesses().filter(p => p.commandLine.split(/\s+/).some(arg => arg === `-lcRun=${ctx.runToken}` || arg === `-uksfTelemetryLaunch=${ctx.runToken}`));
     return [...new Map([...profiles, ...tagged].map(p => [p.pid, p])).values()];
   };
-  let interrupting = false;
-  const interrupt = async () => {
-    if (interrupting) return;
-    interrupting = true;
+  const onInterrupt = () => {
+    if (interrupted()) return;
     log('interrupt received; cleaning up');
-    const { killIdentity } = require('./lib/arma');
-    await cleanupSteps([
-      ['API stop', () => ctx.api?.stop()],
-      ['owned processes', () => { for (const p of ownedProcesses()) if (!killIdentity(p)) throw new Error(`refused changed identity ${p.pid}`); }],
-      ['owned process exit', () => waitForProcesses(ownedProcesses)],
-      [`run files ${scratchRoot}`, releaseRun],
-      ['dialog dismisser', () => dismisser.kill()],
-      ['focus guard', () => ctx.focusGuard.stop()],
-      ['GPU lock', release],
-    ], log);
-    process.exit(130);
+    interrupt();
   };
-  process.once('SIGINT', interrupt);
-  process.once('SIGTERM', interrupt);
-  process.on('message', message => { if (message === 'interrupt') interrupt(); });
+  process.once('SIGINT', onInterrupt);
+  process.once('SIGTERM', onInterrupt);
+  process.on('message', message => { if (message === 'interrupt') onInterrupt(); });
   try {
     paths = stage(vars.SERVER_PATH_DEV, vars.SERVER_PATH_PERF, path.join(vars.MISSIONS_PATH, 'UKSFTemplate.VR.pbo'), scratchRoot);
     Object.assign(vars, { SERVER_PATH_DEV: paths.server, SERVER_PATH_PROFILES: paths.profiles, SERVER_PATH_CONFIGS: paths.configs, SERVER_PATH_PERF: paths.perf, MISSIONS_PATH: paths.missions });
@@ -156,6 +143,7 @@ function parseArgs(argv) {
       log(`player telemetry ${ctx.clientApiUrl}`);
     }
     for (const name of names) {
+      if (interrupted()) break;
       const def = SCENARIOS[name];
       ctx.serverName = `LifecycleTest-${process.pid}-${Date.now().toString(36)}`;
       const key = `lc_${name.replace(/-/g, '_')}_${Date.now().toString(36)}`;
@@ -166,29 +154,31 @@ function parseArgs(argv) {
       let unreadable = null;
       ctx.serverRecord = null;
       try {
-        if (def.scenario.unreadableRun) {
-          unreadable = require('./lib/unreadable').unreadableRun();
-          ctx.unreadableRun = unreadable.folder;
-          ctx.unreadableHandle = unreadable;
-          log(`unreadable client run ${unreadable.folder}`);
-        }
-        ctx.serverRecord = db('insert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
-        if (def.scenario.saveProxy) {
-          const receiptFile = path.join(out, `${name}-receipt.log`);
-          fs.rmSync(receiptFile, { force: true });
-          const requestFile = path.join(out, `${name}-request.log`);
-          fs.rmSync(requestFile, { force: true });
-          ctx.uploadCaptureDir = path.join(scratchRoot, 'upload-capture');
-          proxy = await startSaveProxy({ listen: saveProxyPort, target: `http://127.0.0.1:${opts.apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
-          ctx.saveProxy = proxy;
-          ctx.saveReceiptFile = receiptFile;
-          ctx.saveRequestFile = requestFile;
-          ctx.api.extraEnv.GameServers__ApiUrl = proxy.url;
-          log(`save proxy ${proxy.url} mode ${def.scenario.saveProxy}`);
-        }
-        await ctx.api.start();
-        await run.launch();
-        await def.run(run, ctx);
+        await untilInterrupted((async () => {
+          if (def.scenario.unreadableRun) {
+            unreadable = require('./lib/unreadable').unreadableRun();
+            ctx.unreadableRun = unreadable.folder;
+            ctx.unreadableHandle = unreadable;
+            log(`unreadable client run ${unreadable.folder}`);
+          }
+          ctx.serverRecord = db('insert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
+          if (def.scenario.saveProxy) {
+            const receiptFile = path.join(out, `${name}-receipt.log`);
+            fs.rmSync(receiptFile, { force: true });
+            const requestFile = path.join(out, `${name}-request.log`);
+            fs.rmSync(requestFile, { force: true });
+            ctx.uploadCaptureDir = path.join(scratchRoot, 'upload-capture');
+            proxy = await startSaveProxy({ listen: saveProxyPort, target: `http://127.0.0.1:${opts.apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
+            ctx.saveProxy = proxy;
+            ctx.saveReceiptFile = receiptFile;
+            ctx.saveRequestFile = requestFile;
+            ctx.api.extraEnv.GameServers__ApiUrl = proxy.url;
+            log(`save proxy ${proxy.url} mode ${def.scenario.saveProxy}`);
+          }
+          await ctx.api.start();
+          await run.launch();
+          await def.run(run, ctx);
+        })());
       } catch (error) {
         run.check('scenario ran to completion', false, error.message);
       } finally {
@@ -196,7 +186,7 @@ function parseArgs(argv) {
         let processesExited = false;
         const cleaned = await cleanupSteps([
           ['save proxy', () => { if (proxy) proxy.stop(); delete ctx.saveProxy; delete ctx.api.extraEnv.GameServers__ApiUrl; }],
-          ['API restart', () => { if (!ctx.api.pid) return ctx.api.start(); }],
+          ['API', () => { if (interrupted()) return ctx.api.stop(); if (!ctx.api.pid) return ctx.api.start(); }],
           ['run cleanup', () => run.cleanup()],
           ['owned process exit', async () => { await waitForProcesses(ownedProcesses); processesExited = true; }],
           [`unreadable folder ${unreadable?.folder || '(none)'}`, () => { if (unreadable) unreadable.remove(); delete ctx.unreadableRun; delete ctx.unreadableHandle; }],
@@ -213,8 +203,8 @@ function parseArgs(argv) {
     }
   } finally {
     ctx.api?.stop();
-    process.removeListener('SIGINT', interrupt);
-    process.removeListener('SIGTERM', interrupt);
+    process.removeListener('SIGINT', onInterrupt);
+    process.removeListener('SIGTERM', onInterrupt);
     try { await releaseRun(); } finally {
       dismisser.kill();
       ctx.focusGuard.stop();
@@ -223,5 +213,6 @@ function parseArgs(argv) {
   }
   log(`=== results (${out})`);
   for (const r of results) log(`  ${r.pass ? 'PASS' : 'FAIL'} ${r.name}`);
+  if (interrupted()) process.exit(130);
   process.exit(results.every(r => r.pass) ? 0 : 1);
 })().catch(error => { console.error(error); process.exit(1); });

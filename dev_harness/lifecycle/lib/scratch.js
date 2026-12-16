@@ -74,18 +74,14 @@ function stage(sourceServer, perfFile, templatePbo, root) {
     root: ROOT,
     server,
     missions,
-    missionsBefore: fs.readdirSync(missions),
     profiles: path.join(ROOT, 'profiles'),
     configs: path.join(ROOT, 'configs'),
     perf,
   };
 }
 
-function clearMissions(paths) {
-  if (!paths) return;
-  for (const name of fs.readdirSync(paths.missions)) {
-    if (!paths.missionsBefore.includes(name)) fs.rmSync(path.join(paths.missions, name), { recursive: true, force: true });
-  }
+function clearMissions(created) {
+  for (const file of created) fs.rmSync(file, { force: true });
 }
 
 function apiEnv(paths) {

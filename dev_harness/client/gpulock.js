@@ -1,9 +1,12 @@
-// One Arma client set at a time on this host, across agent sessions. Every session that starts Arma waits
-// while the lock file exists and is under two hours old, writes it with its name, and deletes it at the end.
-// A process started by a lock holder (drive.js clients) sets VC_LOCK_HELD=1 and skips the lock.
 const fs = require('fs'), path = require('path'), os = require('os');
 const LOCK = process.env.ARMA_GPU_LOCK || path.join(os.homedir(), '.agent-scratch', 'arma-gpu.lock');
 const STALE_MS = 2 * 3600e3;
+
+const holderAlive = () => {
+    const pid = Number(fs.readFileSync(LOCK, 'utf8').match(/ pid (\d+) /)?.[1]);
+    if (!pid) return false;
+    try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+};
 
 const waitForRemoval = () => new Promise((resolve) => {
     const done = () => { clearTimeout(timer); watcher.close(); resolve(); };
@@ -16,7 +19,7 @@ async function acquire(owner, { handleSignals = true } = {}) {
     fs.mkdirSync(path.dirname(LOCK), { recursive: true });
     for (;;) {
         try {
-            if (Date.now() - fs.statSync(LOCK).mtimeMs >= STALE_MS) fs.rmSync(LOCK, { force: true });
+            if (Date.now() - fs.statSync(LOCK).mtimeMs >= STALE_MS && !holderAlive()) fs.rmSync(LOCK, { force: true });
         } catch {}
         try {
             fs.writeFileSync(LOCK, `${owner} pid ${process.pid} ${new Date().toISOString()}\n`, { flag: 'wx' });

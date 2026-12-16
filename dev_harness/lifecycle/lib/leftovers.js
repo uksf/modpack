@@ -25,10 +25,10 @@ function runIdsFromText(text) {
   return [...ids];
 }
 
-function removePlayerSpools(texts, root = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry') : '') {
+function removePlayerSpools(ids, root = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry') : '') {
   if (!root || !fs.existsSync(root)) return [];
   const removed = [];
-  for (const id of new Set(texts.flatMap(runIdsFromText))) {
+  for (const id of new Set(ids.filter(isRunId))) {
     const folder = path.join(root, id);
     if (!fs.existsSync(folder)) continue;
     fs.rmSync(folder, { recursive: true, force: true });
@@ -52,11 +52,15 @@ function pruneServerLogs(serverDir, since) {
   return removed;
 }
 
-function unlinkTelemetryJunction(serverDir) {
+function sameDirectory(a, b) {
+  return path.resolve(a.replace(/^\\\\\?\\/, '')).toLowerCase() === path.resolve(b).toLowerCase();
+}
+
+function unlinkTelemetryJunction(serverDir, runTarget) {
   const junction = path.join(serverDir, 'uksf_telemetry');
   let stat;
   try { stat = fs.lstatSync(junction); } catch { return false; }
-  if (!stat.isSymbolicLink()) return false;
+  if (!stat.isSymbolicLink() || !sameDirectory(fs.readlinkSync(junction), runTarget)) return false;
   fs.unlinkSync(junction);
   return true;
 }

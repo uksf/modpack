@@ -3,11 +3,13 @@ const { spawn } = require('child_process');
 const { isRunning, armaProcesses, killIdentity } = require('./lib/arma');
 const { dediArgs } = require('./lib/launch_args');
 const { killOwnTargets } = require('./lib/kill-scope');
+const { assertRunning } = require('./lib/interrupt');
 
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 
 function spawnBareServer(ctx, name, apiUrl, port) {
+  assertRunning('start a bare server');
   const profiles = path.join(ctx.out, name);
   fs.mkdirSync(profiles, { recursive: true });
   const exe = path.join(ctx.vars.SERVER_PATH_DEV, 'arma3server_x64.exe');

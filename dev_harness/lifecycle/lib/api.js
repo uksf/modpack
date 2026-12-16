@@ -8,6 +8,7 @@ const CLAIM = {
 };
 const ROLES = ['MEMBER', 'CONFIRMED', 'ADMIN', 'SUPERADMIN', 'COMMAND', 'NCO', 'SERVERS'];
 const { sleep } = require('./sleep');
+const { assertRunning } = require('./interrupt');
 const b64 = value => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
 
 function settingsPath(apiDir) {
@@ -63,6 +64,7 @@ class Api {
   }
 
   async start() {
+    assertRunning('start the API');
     const bin = binDir(this.apiDir);
     const logFile = path.join(this.out, `api-${this.port}-${++this.starts}.log`);
     const output = fs.openSync(logFile, 'a');
@@ -100,6 +102,7 @@ class Api {
   }
 
   async request(method, route, body) {
+    assertRunning(`${method} ${route}`);
     const res = await fetch(`${this.url}${route}`, {
       method, headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30e3),

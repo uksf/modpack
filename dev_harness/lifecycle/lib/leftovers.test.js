@@ -12,7 +12,7 @@ test('player spool cleanup deletes only the run id read from the RPT', () => {
   fs.mkdirSync(path.join(root, runId, '3'), { recursive: true });
   fs.writeFileSync(path.join(root, runId, '3', 'upload.token'), 'token');
   fs.mkdirSync(path.join(root, other), { recursive: true });
-  const removed = removePlayerSpools([`[LCTOKEN] stored ${runId} 3`], root);
+  const removed = removePlayerSpools(runIdsFromText(`[LCTOKEN] stored ${runId} 3`), root);
   assert.deepEqual(removed, [path.join(root, runId)]);
   assert.equal(fs.existsSync(path.join(root, runId)), false);
   assert.equal(fs.existsSync(path.join(root, other)), true);
@@ -25,7 +25,7 @@ test('player spool cleanup recognizes the server mission session', () => {
   const other = '22222222-2222-2222-2222-222222222222';
   fs.mkdirSync(path.join(root, runId, '3'), { recursive: true });
   fs.mkdirSync(path.join(root, other), { recursive: true });
-  const removed = removePlayerSpools([` 1:37:50 [UKSF] (api) INFO: Mission session: ${runId}`], root);
+  const removed = removePlayerSpools(runIdsFromText(` 1:37:50 [UKSF] (api) INFO: Mission session: ${runId}`), root);
   assert.deepEqual(removed, [path.join(root, runId)]);
   assert.equal(fs.existsSync(path.join(root, runId)), false);
   assert.equal(fs.existsSync(path.join(root, other)), true);
@@ -46,7 +46,23 @@ test('server log prune removes only logs born during the run and unlinks the tel
   assert.deepEqual(pruneServerLogs(server, Number.MAX_SAFE_INTEGER), []);
   assert.deepEqual(pruneServerLogs(server, 0).sort(), [old, born].sort());
   assert.equal(fs.existsSync(other), true);
-  assert.equal(unlinkTelemetryJunction(server), true);
+  assert.equal(unlinkTelemetryJunction(server, logs), true);
   assert.equal(fs.existsSync(junction), false);
-  assert.equal(unlinkTelemetryJunction(server), false);
+  assert.equal(unlinkTelemetryJunction(server, logs), false);
+});
+
+test('the telemetry junction is unlinked only when it points at this run', () => {
+  const server = tempDir('uksf-server-');
+  const mine = path.join(server, 'mine');
+  const other = path.join(server, 'other');
+  fs.mkdirSync(mine);
+  fs.mkdirSync(other);
+  const junction = path.join(server, 'uksf_telemetry');
+  fs.symlinkSync(other, junction, 'junction');
+  assert.equal(unlinkTelemetryJunction(server, mine), false);
+  assert.equal(fs.realpathSync(junction), fs.realpathSync(other));
+  fs.unlinkSync(junction);
+  fs.symlinkSync(mine, junction, 'junction');
+  assert.equal(unlinkTelemetryJunction(server, mine), true);
+  assert.equal(fs.existsSync(junction), false);
 });
