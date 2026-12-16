@@ -1,7 +1,7 @@
 const fs = require('fs'), path = require('path');
 const { execFile } = require('child_process');
 const { ownerLogs, waitOwnerEnd } = require('./lib/owner-run');
-const { summariseFile } = require('./lib/cost-compare');
+const { summariseFile, counterErrors } = require('./lib/cost-compare');
 const { sleep } = require('./lib/sleep');
 
 function owned(capture) {
@@ -68,6 +68,8 @@ async function runCost(run, ctx, timeoutMs) {
     }
     run.check(`${label} normal bypass stayed at zero`, result.modes.normal.fieldsBypass.every(count => count === 0) && result.modes.normal.extensionBypass.every(count => count === 0), JSON.stringify({ fields: result.modes.normal.fieldsBypass, extension: result.modes.normal.extensionBypass }));
     run.check(`${label} constant pose bypass ran`, result.modes.constant.fieldsBypass.every(count => count > 0) && result.modes.constant.extensionBypass.every(count => count === 0), JSON.stringify(result.modes.constant.fieldsBypass));
+    const counters = counterErrors(result.windows);
+    run.check(`${label} counters named the work`, counters.length === 0, counters.join('; ') || 'rows, calls, and bypass counts were non-empty');
     run.check(`${label} extension bypass ran and formatted bytes`, result.modes.skip.extensionBypass.every(count => count > 0) && result.modes.skip.bytes.every(count => count > 0) && result.modes.skip.fieldsBypass.every(count => count === 0), JSON.stringify({ extension: result.modes.skip.extensionBypass, bytes: result.modes.skip.bytes }));
     for (const confound of result.confounds) run.note(`${label} confound`, confound);
     run.note(`${label} whole-frame minus matched off`, JSON.stringify(Object.fromEntries(['normal', 'constant', 'skip'].map(mode => [mode, result.modes[mode].wholeMinusOff]))));
@@ -85,7 +87,7 @@ module.exports = {
   'cost-compare-smoke': {
     description: 'Short capture-cost probe: one window each of normal, constant pose, and skipped extension',
     scenario: { world: 'Altis', headlessClients: 1, player: true, ownerCapture: capture({ seconds: 8, infantry: 1, groups: 1, vehicles: 0, settle: 5, pairs: 3 }) },
-    run: (run, ctx) => runCost(run, ctx, 180e3),
+    run: (run, ctx) => runCost(run, ctx, 280e3),
   },
   'cost-compare': {
     description: 'Matched off/on capture cost of normal, constant pose fields, and skipped telemetry batch extension at 254 entities',

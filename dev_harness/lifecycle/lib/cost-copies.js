@@ -49,15 +49,29 @@ function constantFields(source = readSource('fnc_captureFields.sqf')) {
   return `#define CAPTURE_PROFILE\n${text}`;
 }
 
+const FRAME_FLUSH = '    call FUNC(captureFlush);';
+const CALL_LINE = FLUSH_BLOCK.split('\n')[0];
+const CALL_COUNTED = `${CALL_LINE}\n        ["calls"] call lc_fnc_costBypass;`;
+
 function skipFlush(source = readSource('fnc_captureFlush.sqf')) {
   return replaceOnce(absolutise(source), FLUSH_BLOCK, FLUSH_REPLACEMENT, 'telemetry batch callExtension');
+}
+
+function callFlush(source = readSource('fnc_captureFlush.sqf')) {
+  return replaceOnce(absolutise(source), CALL_LINE, CALL_COUNTED, 'telemetry batch callExtension');
+}
+
+function profiledFrame(source = readSource('fnc_captureFrame.sqf')) {
+  return `#define CAPTURE_PROFILE\n${replaceOnce(absolutise(source), FRAME_FLUSH, '    call lc_fnc_costFlush;', 'profiled flush call')}`;
 }
 
 function costCopies() {
   return {
     'profiled_captureFieldsConstant.sqf': constantFields(),
     'profiled_captureFlushSkip.sqf': skipFlush(),
+    'profiled_captureFlushCall.sqf': callFlush(),
+    'profiled_captureFrameCost.sqf': profiledFrame(),
   };
 }
 
-module.exports = { constantFields, skipFlush, costCopies, FIELD_LINES, FLUSH_BLOCK };
+module.exports = { constantFields, skipFlush, callFlush, profiledFrame, costCopies, FIELD_LINES, FLUSH_BLOCK };

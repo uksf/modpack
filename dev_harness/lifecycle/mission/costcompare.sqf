@@ -2,11 +2,14 @@
 
 lc_costFieldsNormal = uksf_telemetry_profiled_captureFields;
 lc_costFieldsConstant = compile preprocessFileLineNumbers "profiled_captureFieldsConstant.sqf";
-lc_costFlushNormal = lc_ownerProfileFlush;
+lc_costFlushNormal = compile preprocessFileLineNumbers "profiled_captureFlushCall.sqf";
 lc_costFlushSkip = compile preprocessFileLineNumbers "profiled_captureFlushSkip.sqf";
+uksf_telemetry_profiled_captureFrame = compile preprocessFileLineNumbers "profiled_captureFrameCost.sqf";
+lc_costFlush = lc_costFlushNormal;
 lc_costBypass = createHashMap;
 lc_costBypass set ["fields", 0];
 lc_costBypass set ["extension", 0];
+lc_costBypass set ["calls", 0];
 lc_costBypass set ["formattedBytes", 0];
 lc_costParts = ["handler", "world", "reads", "build", "flush"];
 lc_costHaveSnapshot = false;
@@ -23,6 +26,19 @@ lc_fnc_costBypass = {
     };
 };
 
+lc_fnc_costFlush = {
+    if (lc_ownerProfileRowsActive) then {
+        private _rows = 0;
+        {
+            {
+                if ((_x select 0) isNotEqualTo "#") then {_rows = _rows + 1};
+            } forEach _x;
+        } forEach (GVAR(captureChunks) + [GVAR(captureChunk)]);
+        lc_ownerProfileCounts set ["flushed rows", (lc_ownerProfileCounts getOrDefault ["flushed rows", 0]) + _rows];
+    };
+    call lc_costFlush;
+};
+
 lc_fnc_costModeName = {
     if (lc_ownerStage >= lc_ownerStages || {lc_ownerStage mod 2 == 0}) exitWith {"off"};
     ["normal", "constant", "skip"] select ((floor ((lc_ownerStage - 1) / 2)) mod 3)
@@ -36,9 +52,9 @@ lc_fnc_costApply = {
         uksf_telemetry_profiled_captureFields = lc_costFieldsNormal;
     };
     if (_mode isEqualTo "skip") then {
-        lc_ownerProfileFlush = lc_costFlushSkip;
+        lc_costFlush = lc_costFlushSkip;
     } else {
-        lc_ownerProfileFlush = lc_costFlushNormal;
+        lc_costFlush = lc_costFlushNormal;
     };
     _mode
 };
@@ -57,6 +73,7 @@ lc_fnc_costTake = {
     _taken set ["fields", lc_costBypass getOrDefault ["fields", 0]];
     _taken set ["extension", lc_costBypass getOrDefault ["extension", 0]];
     _taken set ["bytes", lc_costBypass getOrDefault ["formattedBytes", 0]];
+    _taken set ["calls", lc_costBypass getOrDefault ["calls", 0]];
     _taken set ["rows", lc_ownerProfileCounts getOrDefault ["flushed rows", 0]];
     _taken set ["watched", lc_ownerProfileCounts getOrDefault ["watched local", -1]];
     _taken set ["frameMs", lc_costFrameMs];
@@ -76,7 +93,7 @@ lc_fnc_costLog = {
     private _now = call lc_fnc_costTake;
     private _then = lc_costSnapshot;
     private _line = format [
-        "[LCCOST] %1 %2 %3 %4 %5 handler %6 world %7 reads %8 build %9 flush %10 whole %11 %12 rows %13 fields %14 extension %15 bytes %16 watched %17",
+        "[LCCOST] %1 %2 %3 %4 %5 handler %6 world %7 reads %8 build %9 flush %10 whole %11 %12 rows %13 fields %14 extension %15 bytes %16 calls %17 watched %18",
         lc_ownerRole,
         lc_ownerSlot,
         _then get "window",
@@ -93,6 +110,7 @@ lc_fnc_costLog = {
         (_now get "fields") - (_then get "fields"),
         (_now get "extension") - (_then get "extension"),
         (_now get "bytes") - (_then get "bytes"),
+        (_now get "calls") - (_then get "calls"),
         _then get "watched"
     ];
     INFO(_line);
