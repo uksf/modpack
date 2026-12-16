@@ -19,6 +19,7 @@ lc_costMode = "off";
 lc_costFrames = true;
 lc_costFrameMs = 0;
 lc_costFrameN = 0;
+lc_costFrameSkip = 2;
 
 lc_fnc_costBypass = {
     params ["_name", ["_bytes", 0]];

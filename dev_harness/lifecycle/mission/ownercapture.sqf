@@ -124,11 +124,17 @@ lc_ownerWindowStart = diag_tickTime;
 isNil {[lc_ownerWindowStart] call lc_fnc_ownerWindow};
 lc_ownerHandler = addMissionEventHandler ["EachFrame", {
     private _now = diag_tickTime;
+    private _turn = _now - lc_ownerWindowStart >= lc_ownerDuration;
     if (!isNil "lc_costFrames") then {
-        lc_costFrameMs = lc_costFrameMs + (diag_deltaTime * 1000);
-        lc_costFrameN = lc_costFrameN + 1;
+        if (_turn) then {lc_costFrameSkip = 2};
+        if (lc_costFrameSkip > 0) then {
+            lc_costFrameSkip = lc_costFrameSkip - 1;
+        } else {
+            lc_costFrameMs = lc_costFrameMs + (diag_deltaTime * 1000);
+            lc_costFrameN = lc_costFrameN + 1;
+        };
     };
-    if (_now - lc_ownerWindowStart >= lc_ownerDuration) then {
+    if (_turn) then {
         lc_ownerStage = lc_ownerStage + 1;
         lc_ownerWindowStart = _now;
         if (lc_ownerStage < lc_ownerStages) then {
