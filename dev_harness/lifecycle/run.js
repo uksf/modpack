@@ -138,7 +138,7 @@ function parseArgs(argv) {
     opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: commandPassword };
     if (opts.build) build(opts.apiDir, log);
     ctx.api = new Api({ apiDir: opts.apiDir, port: opts.apiPort, out, log, extraEnv: opts.apiEnv });
-    if (names.some(name => SCENARIOS[name].scenario.sealProbe || SCENARIOS[name].scenario.captureSpec || SCENARIOS[name].scenario.tokenProbe || SCENARIOS[name].scenario.ownerCapture || SCENARIOS[name].scenario.unreadableRun)) {
+    if (names.some(name => SCENARIOS[name].scenario.sealProbe || SCENARIOS[name].scenario.captureSpec || SCENARIOS[name].scenario.captureSwitch || SCENARIOS[name].scenario.tokenProbe || SCENARIOS[name].scenario.ownerCapture || SCENARIOS[name].scenario.unreadableRun)) {
       ctx.clientApiUrl = `http://127.0.0.1:${opts.apiPort}`;
       log(`player telemetry ${ctx.clientApiUrl}`);
     }

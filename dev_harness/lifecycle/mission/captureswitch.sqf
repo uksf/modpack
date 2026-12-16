@@ -1,0 +1,30 @@
+#define PREFIX lcswitch
+#define COMPONENT capture
+#include "\x\cba\addons\main\script_macros_common.hpp"
+waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
+private _group = createGroup [west, true];
+_group setVariable ["acex_headless_blacklist", true, true];
+private _unit = _group createUnit ["B_Soldier_F", [14600 + clientOwner * 2, 16700, 0], [], 0, "NONE"];
+_unit disableAI "ALL";
+if (!isServer) exitWith {};
+private _limit = diag_tickTime + 180;
+waitUntil {sleep 0.25; count (call uksf_telemetry_fnc_captureMembers) == 3 || {diag_tickTime > _limit}};
+private _ids = (call uksf_telemetry_fnc_captureMembers) apply {_x#1};
+if (count _ids != 3) exitWith {INFO_1("fail producers %1",_ids)};
+private _switch = missionNamespace getVariable ["uksf_telemetry_fnc_setArea", {false}];
+private _sample = {
+    params ["_phase"];
+    private _marker = createMarker ["lcMarker_" + _phase, [14600,16700]];
+    _marker setMarkerText _phase;
+    deleteMarker _marker;
+    private _end = diag_tickTime + 8;
+    waitUntil {sleep 0.2; diag_tickTime >= _end};
+};
+["before"] call _sample;
+private _denied = ["positions", "identity", "shots", "hits", "deaths"] findIf {[_x, false] call _switch};
+if (_denied >= 0) exitWith {INFO_1("fail core accepted %1",_denied)};
+["markers", false] call _switch;
+["during"] call _sample;
+["markers", true] call _switch;
+["after"] call _sample;
+INFO_2("done %1 %2",uksf_telemetry_runId,_ids);

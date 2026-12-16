@@ -6,6 +6,7 @@ if (missionNamespace getVariable ["lc_captureLanes", false]) then {[] spawn comp
 if (missionNamespace getVariable ["lc_captureHandoff", false]) then {[] spawn compile preprocessFileLineNumbers "capturehandoff.sqf"};
 if (missionNamespace getVariable ["lc_captureSeat", false]) then {[] spawn compile preprocessFileLineNumbers "captureseat.sqf"};
 if (missionNamespace getVariable ["lc_captureSettle", false]) then {[] spawn compile preprocessFileLineNumbers "capturesettle.sqf"};
+if (missionNamespace getVariable ["lc_captureSwitch", false]) then {[] spawn compile preprocessFileLineNumbers "captureswitch.sqf"};
 if (missionNamespace getVariable ["lc_stagingProbe", false]) then {[] spawn compile preprocessFileLineNumbers "staging.sqf"};
 if (hasInterface && {missionNamespace getVariable ["lc_tokenProbe", false]}) then {
     [] spawn {
