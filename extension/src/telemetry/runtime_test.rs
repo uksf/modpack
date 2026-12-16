@@ -33,11 +33,11 @@ pub(crate) fn runtime_lock() -> RuntimeGuard {
 
 pub(crate) fn settle() {
     for _ in 0..160 {
-        let status = telemetry_status();
-        if status.contains("sealed") || status.contains("error") || status.contains("idle") {
+        let state = field(&telemetry_status(), 0);
+        if matches!(state.as_str(), "sealed" | "error" | "idle") {
             return;
         }
-        if status.contains("\"open\"") {
+        if state == "open" {
             let _ = telemetry_seal();
         }
         std::thread::sleep(std::time::Duration::from_millis(25));
