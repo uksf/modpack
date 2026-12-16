@@ -123,10 +123,13 @@ fn the_current_writers_final_segment_jumps_the_backlog() {
     delivery::bind_runtime(runtime, "run1", "7");
     delivery::expect(runtime, SealId { run: "run1".into(), producer: "7".into(), seg_no: 4, sha: sha(final_bytes) });
     let (port, urls, alive) = serve("committed");
-    uploader(&root, port).tick(Instant::now());
+    let mut uploader = uploader(&root, port);
+    uploader.tick(Instant::now());
+    let first = urls.lock().unwrap().clone();
+    uploader.tick(Instant::now());
     alive.store(0, Ordering::Relaxed);
     let urls = urls.lock().unwrap().clone();
-    assert_eq!(urls.first().map(String::as_str), Some("/telemetry/runs/run1/producers/7/segments/4"), "{urls:?}");
-    assert_eq!(urls.len(), 6);
+    assert_eq!(first, vec!["/telemetry/runs/run1/producers/7/segments/4".to_string()], "the backlog was sent before the final receipt");
+    assert_eq!(urls.len(), 6, "{urls:?}");
     assert!(delivery::receipt_for(runtime).contains(&sha(final_bytes)));
 }
