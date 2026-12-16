@@ -145,9 +145,9 @@ class Player {
     assertRunning('launch the player client');
     const running = this.ownedClients();
     if (running.length) throw new Error(`previous player client still running: ${running.map(p => p.pid).join(', ')}`);
+    if (!this.apiUrl) throw new Error('refusing to launch the player client without the isolated API URL');
     const argv = ['-window', '-noPause', '-noSound', '-noSplash', '-skipIntro', '-world=empty', `-name=${PLAYER_PROFILE}`,
-      `-lcRun=${this.runToken}`, `-lcLaunch=${crypto.randomUUID()}`, '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`];
-    if (this.apiUrl) argv.push(`-apiUrl=${this.apiUrl}`);
+      `-lcRun=${this.runToken}`, `-lcLaunch=${crypto.randomUUID()}`, '-connect=127.0.0.1', `-port=${this.port}`, `-password=${this.password}`, `-mod=${this.mods.join(';')}`, `-apiUrl=${this.apiUrl}`];
     const launchTag = argv.find(arg => arg.startsWith('-lcLaunch='));
     this.startedAt = Date.now();
     this.rpt = null;
