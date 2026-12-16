@@ -75,7 +75,6 @@ if (isServer) then {
     if (lc_ownerCapture param [10, false]) then {
         {
             if (_x isKindOf "LandVehicle" && {_objects find _x < 0}) then {
-                diag_log text format ["[LCOWNER] DROP %1 %2", netId _x, typeOf _x];
                 deleteVehicle _x;
             };
         } forEach vehicles;
