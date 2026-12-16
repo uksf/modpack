@@ -38,6 +38,28 @@ test('normal flush copy counts the extension call and skip copy does not call it
 
 const LIVE_POSE = ['getPosASL ', 'vectorDir ', 'velocity _unit', 'currentWeapon ', 'weaponDirection ', 'animationState ', 'stance _unit', 'vectorUp '];
 
+test('constant copy counts each replaced pose read', () => {
+  const text = constantFields();
+  for (const part of ['position', 'direction', 'velocity', 'weapon', 'aim', 'animation', 'stance', 'up']) {
+    assert.equal(text.includes(`["${part}"] call lc_fnc_costBypass`), true, `${part} bypass not counted`);
+  }
+});
+
+test('comparison entry copy records a local fixture visit', () => {
+  const copies = costCopies();
+  const entry = copies['profiled_captureEntryCost.sqf'] || '';
+  assert.match(entry, /lc_costVisited set \[netId _unit, true\]/, entry ? 'entry copy does not record the visit' : 'comparison entry copy missing');
+  const frame = copies['profiled_captureFrameCost.sqf'] || '';
+  assert.match(frame, /private _sample = lc_costEntry;/, 'frame copy does not use the visit entry');
+});
+
+test('cost log separates the stop drain from periodic calls', () => {
+  const cost = fs.readFileSync(path.join(__dirname, '../mission/costcompare.sqf'), 'utf8');
+  assert.match(cost, /GVAR\(captureChunk\)/, 'cost log does not read the pending chunk');
+  assert.match(cost, /drain/, 'cost log does not record the stop drain');
+  assert.equal(cost.includes('diag_log'), false, 'cost log added a diag_log');
+});
+
 test('constant pose copy drops engine field reads and keeps the row build', () => {
   const text = constantFields();
   const live = LIVE_POSE.filter(token => text.includes(token));
