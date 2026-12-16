@@ -53,3 +53,39 @@ test('a fresh lock whose holder has exited is replaced', async () => {
   assert.match(fs.readFileSync(LOCK, 'utf8'), new RegExp(`test pid ${process.pid} `));
   release();
 });
+
+function spawnAcquirer(name) {
+  const script = `
+    const { acquire } = require(${JSON.stringify(path.join(__dirname, 'gpulock'))});
+    acquire(${JSON.stringify(name)}, { handleSignals: false }).then(release => {
+      console.log('acquired ' + Date.now());
+      setTimeout(() => { console.log('released ' + Date.now()); release(); }, 700);
+    });`;
+  const env = { ...process.env, ARMA_GPU_LOCK: LOCK };
+  delete env.VC_LOCK_HELD;
+  const child = spawn(process.execPath, ['-e', script], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+  let output = '';
+  child.stdout.on('data', chunk => { output += chunk; });
+  return new Promise((resolve, reject) => child.on('exit', code => {
+    if (code !== 0) return reject(new Error(`${name} exited with ${code}: ${output}`));
+    const times = Object.fromEntries(output.trim().split('\n').map(line => line.split(' ')).map(([event, time]) => [event, Number(time)]));
+    resolve({ name, pid: child.pid, ...times });
+  }));
+}
+
+test('two waiters on a dead lock take it one at a time', async () => {
+  const holder = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+  await new Promise(resolve => holder.on('exit', resolve));
+  fs.writeFileSync(LOCK, `other run pid ${holder.pid} ${new Date().toISOString()}\n`);
+  const seen = new Set();
+  const poll = setInterval(() => {
+    try { seen.add(fs.readFileSync(LOCK, 'utf8')); } catch {}
+  }, 2);
+  const [first, second] = (await Promise.all([spawnAcquirer('a'), spawnAcquirer('b')]))
+    .sort((left, right) => left.acquired - right.acquired);
+  clearInterval(poll);
+  assert.ok(second.acquired >= first.released, `${second.name} acquired at ${second.acquired} before ${first.name} released at ${first.released}`);
+  for (const content of seen) assert.equal(content.match(/ pid \d+ /g).length, 1, `lock named more than one pid: ${content}`);
+  assert.ok([...seen].some(content => content.includes(` pid ${first.pid} `)), `lock never named ${first.name}`);
+  assert.equal(fs.existsSync(LOCK), false);
+});
