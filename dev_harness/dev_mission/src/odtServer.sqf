@@ -62,14 +62,14 @@ odt_fnc_group = {
     publicVariable "odt_targets";
     ["unitsCreated", [_west, _east, _garrison, _returning, _driverGroup] apply {[groupId _x, units _x apply {netId _x}]}] call odt_fnc_log;
 
-    if (_hc > 0 && {odt_hcTakeover}) then {
+    if (_hc > 0) then {
         {
             ["groupOwner", [groupId _x, _hc, _x setGroupOwner _hc]] call odt_fnc_log;
         } forEach [_east, _garrison, _returning, _driverGroup];
     };
 
     sleep 120;
-    if (_hc > 0 && {odt_hcTakeover}) then {
+    if (_hc > 0) then {
         ["returningAway", [groupId _returning, _returning setGroupOwner 2]] call odt_fnc_log;
         sleep 20;
         ["returningBack", [groupId _returning, _returning setGroupOwner _hc]] call odt_fnc_log;
