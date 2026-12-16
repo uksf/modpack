@@ -83,7 +83,7 @@ module.exports = {
         const label = nested ? 'nested inventory callback' : 'outer dispatch';
         await run.relaunch(nested ? 'outer-cancelled' : 'control');
         const cancel = await run.logs.server.waitFor(/\[LCLOAD\] cancel box (\S+) pending (\d+) loaded (\S+)/, 300e3);
-        run.check(`${label}: stop arrives with cargo work queued`, !!cancel && cancel[1] !== '' && +cancel[2] > 0 && cancel[3] === 'false', cancel ? cancel[0] : 'no cancel probe');
+        run.check(`${label}: stop arrives with cargo work queued`, !!cancel && cancel[1] !== '' && cancel[2] === '1' && cancel[3] === 'false', cancel ? cancel[0] : 'no cancel probe');
         const drained = await run.logs.server.waitFor(/\[LCLOAD\] drained (\S+) pending (\d+) loaded (\S+)/, 60e3);
         run.check(`${label}: cancelled work drains without marking loaded before freeze releases`, !!drained && drained[1] === String(nested) && drained[2] === '0' && drained[3] === 'false', drained ? drained[0] : 'no drained probe');
         run.check(`${label}: server exits`, await run.waitForStop(300e3), 'server still running');
