@@ -3,7 +3,7 @@ const { afterShutdown } = require('./lib/checks');
 const { Log } = require('./lib/logs');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 const { terminalBody, terminalShape } = require('./lib/terminal-body');
-const { joinedProducersSealed } = require('./lib/joined-seals');
+const { lateOpensSealed } = require('./lib/joined-seals');
 
 const LIFECYCLE = '\\[UKSF\\] \\((?:lifecycle|telemetry)\\) (?:INFO|WARNING|ERROR): ';
 const line = text => new RegExp(LIFECYCLE + text);
@@ -63,12 +63,13 @@ const SCENARIOS = {
       const text = run.logs.server.text();
       const drains = [...text.matchAll(new RegExp(line('phase drain \\S+ (\\w+) ').source, 'g'))];
       run.check('a restart drain, then a shutdown drain after the save outcome', drains.length === 2 && drains[0][1] === 'restart' && drains[1][1] === 'shutdown' && drains[1].index > text.search(/Shutdown save outcome: delivered/), drains.map(match => match[0]).join(' | '));
+      const restartDrainAt = drains.length === 2 ? drains[0].index : -1;
       const shutdownDrainAt = drains.length === 2 ? drains[1].index : Infinity;
       const kickAt = text.search(line(`kick ${run.playerUid} `));
       const commandAt = text.search(line('command #shutdown '));
       run.check('the player is released by the shutdown drain before #shutdown', kickAt > shutdownDrainAt && commandAt > kickAt, `drain ${shutdownDrainAt}, kick ${kickAt}, command ${commandAt}`);
-      const joinedSeals = joinedProducersSealed(text, shutdownDrainAt, commandAt);
-      run.check('every producer that joined late is sealed by the shutdown drain before #shutdown', joinedSeals.ok, joinedSeals.detail);
+      const lateSeals = lateOpensSealed(text, shutdownDrainAt, commandAt, restartDrainAt);
+      run.check('a producer opens between the restart drain and the shutdown drain, and each one not departed is sealed done or departed by the shutdown drain before #shutdown', lateSeals.ok, lateSeals.detail);
       const drainReport = text.slice(shutdownDrainAt).match(line('report telemetry drain (\\w+)'));
       run.check('the shutdown drain reports every producer done', !!drainReport && drainReport[1] === 'done', drainReport ? drainReport[0] : 'no telemetry drain report');
       const serverSeal = text.slice(text.search(line('seal upload upgrade producer 1'))).match(/seal done producer 1 status sealed (\w+) [^\r\n]*final \["[^"]+","[^"]+",\d+,"[a-f0-9]{64}"\]/);
