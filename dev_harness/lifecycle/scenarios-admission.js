@@ -18,7 +18,7 @@ function savedDocument(run, ctx) {
 module.exports = {
   'join-after-stop': {
     description: 'A player connecting after shutdown starts is refused play and gets no telemetry producer',
-    scenario: { player: true, headlessClients: 1, captureHold: 55, tokenProbe: true },
+    scenario: { player: true, headlessClients: 1, captureHold: 60, tokenProbe: true },
     async run(run, ctx) {
       const first = await new Log('client', () => run.player.rpt).waitFor(/\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 90e3);
       run.check('first connection stores its producer token', !!first, first ? first[0] : 'first token not stored');
@@ -26,10 +26,13 @@ module.exports = {
       run.player.kill();
       await run.logs.server.waitFor(/\[LC\] playerDisconnected server /, 60e3);
       await run.player.launch();
-      const reconnected = await run.logs.server.waitForCount(/\[LC\] playerConnected server /, connections + 1, 180e3);
-      run.check('player connects again before stop', !!reconnected, 'no second connection');
       await run.stop();
-      const refused = await run.logs.server.waitFor(line(`play refused ${run.playerUid} `), 120e3);
+      const reconnected = await run.logs.server.waitForCount(/\[LC\] playerConnected server /, connections + 1, 120e3);
+      const serverText = run.logs.server.text();
+      const stopAt = serverText.search(line('phase admitStop '));
+      const lastConnectAt = serverText.lastIndexOf(`playerConnected server `);
+      run.check('player connects again after stop', !!reconnected && stopAt >= 0 && lastConnectAt > stopAt, `admitStop at ${stopAt}, last connection at ${lastConnectAt}`);
+      const refused = await run.logs.server.waitFor(line(`play refused ${run.playerUid} `), 60e3);
       run.check('the late connection is refused play', !!refused, 'no play refusal');
       run.check('server and HC exit after drain', await run.waitForStop(300e3), 'server or HC still running after drain');
       const sealBegin = /\[UKSF\] \(telemetry\) (?:INFO|WARNING|ERROR): seal begin/;
