@@ -105,11 +105,13 @@ fn an_upload_paused_across_a_recovery_collision_deletes_only_its_own_bytes() {
         recover(&collide);
     });
     let mut uploader = uploader(&root, server.port);
-    uploader.tick(Instant::now());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("original upload of {} was not acknowledged while recovery held uploads", path.display()))
+    });
     assert_eq!(fs::read(&path).unwrap(), bytes, "the upload deleted while recovery owned the slot");
     owner::resume_uploads();
-    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
-        (path.exists() || uploader.acknowledged() != 1).then(|| format!("recovered segment {} was not acknowledged", path.display()))
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+        (path.exists() || server.count() != 2).then(|| format!("recovered segment {} was not cleaned up and its renumbered source sent: count={}", path.display(), server.count()))
     });
     let retried = server.count() - 1;
     assert!(!path.exists(), "the acknowledged bytes were not cleaned up");
@@ -121,16 +123,17 @@ fn an_upload_paused_across_a_recovery_collision_deletes_only_its_own_bytes() {
 #[test]
 fn an_upload_keeps_a_file_whose_bytes_changed_after_it_was_read() {
     let root = temp("changed");
-    let (path, _) = published(&root);
+    let (path, original) = published(&root);
     let swap = path.clone();
     let server = serve_once(move || fs::write(&swap, b"replacement").unwrap());
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
     uploader.configure("server", &server.base());
     super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
-        (uploader.acknowledged() != 1).then(|| format!("replaced segment {} was not acknowledged", path.display()))
+        (uploader.acknowledged() != 1 || server.count() != 2).then(|| format!("replaced segment {} was not acknowledged and sent again: count={}", path.display(), server.count()))
     });
-    assert_eq!(server.count(), 1);
+    let bodies: Vec<Vec<u8>> = server.hits().into_iter().map(|hit| hit.body).collect();
+    assert_eq!(bodies, [original, b"replacement".to_vec()], "the replacement was not kept as its own upload");
     assert_eq!(fs::read(&path).unwrap(), b"replacement");
 }
 

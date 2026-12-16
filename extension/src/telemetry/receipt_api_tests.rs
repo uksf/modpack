@@ -64,7 +64,7 @@ fn structured(status: &str, sha: &str, run: &str, producer: &str, seg: u32) -> S
     format!("[\"{status}\",\"{sha}\",\"{run}\",\"{producer}\",{seg}]")
 }
 
-fn flush_of(root: &Path, place: &Slot, role: &str, base: &str, run: &str, producer: &str, seg: u32, sha: &str) -> (String, String) {
+fn flush_of(root: &Path, place: &Slot, role: &str, base: &str, run: &str, producer: &str, seg: u32, sha: &str) -> (String, String, String) {
     let _runtime = super::runtime_lock();
     let runtime = u64::MAX - 10;
     super::delivery::bind_runtime(runtime, run, producer);
@@ -85,7 +85,7 @@ fn flush_of(root: &Path, place: &Slot, role: &str, base: &str, run: &str, produc
     super::runtime_test::install(runtime, "sealed", tx);
     let flushed = super::telemetry_flush(crate::raw::Raw("5000".into()));
     super::runtime_test::uninstall();
-    (delivery, flushed)
+    (delivery, flushed, uploader.last_error().to_string())
 }
 
 fn header(request: &tiny_http::Request, name: &'static str) -> Option<String> {
@@ -163,7 +163,7 @@ fn success(api: &Api, role: &str, slot_name: &str, run: &str, base: &str, status
     let bytes = format!("segment-{role}-{run}").into_bytes();
     let path = plant(&root, &place, run, "7", "000001.seg.gz", &bytes, role == "client");
     let sha = format::hex(&format::sha256(&bytes));
-    let (delivery, label) = flush_of(&root, &place, role, base, run, "7", 1, &sha);
+    let (delivery, label, _) = flush_of(&root, &place, role, base, run, "7", 1, &sha);
     let expect = structured(status, &sha, run, "7", 1);
     assert!(api.storage.join(&sha).is_file(), "{role} test API did not store {sha}");
     assert!(!path.exists(), "{role} kept a matching spool file");
@@ -197,7 +197,7 @@ fn native_flush_uses_the_test_api_receipt() {
     let sha = format::hex(&format::sha256(bytes));
     let _ = flush_of(&root, &place, "server", &via, "run-dup", "7", 1, &sha);
     let again = plant(&root, &place, "run-dup", "7", "000001.seg.gz", bytes, false);
-    let (delivery, label) = flush_of(&root, &place, "server", &via, "run-dup", "7", 1, &sha);
+    let (delivery, label, _) = flush_of(&root, &place, "server", &via, "run-dup", "7", 1, &sha);
     let expect = structured("duplicate", &sha, "run-dup", "7", 1);
     assert!(!again.exists(), "whitespace duplicate kept the spool file");
     assert_eq!(delivery, expect);
@@ -214,7 +214,8 @@ fn native_flush_uses_the_test_api_receipt() {
         let bytes = format!("segment-{failure}").into_bytes();
         let path = plant(&root, &place, &format!("run-{index}"), "7", seg_name, &bytes, false);
         let sha = format::hex(&format::sha256(&bytes));
-        let (delivery, label) = flush_of(&root, &place, "server", &via, &format!("run-{index}"), "7", seg_no, &sha);
+        let (delivery, label, error) = flush_of(&root, &place, "server", &via, &format!("run-{index}"), "7", seg_no, &sha);
+        assert_eq!(error, "receipt mismatch", "{failure} settled with another error");
         assert!(path.exists(), "{failure} deleted the spool file");
         assert_eq!(delivery, "", "{failure} delivery");
         assert_eq!(label, "", "{failure} flush");
@@ -223,7 +224,7 @@ fn native_flush_uses_the_test_api_receipt() {
     let root = temp("empty");
     let place = slot("hc-2");
     fs::create_dir_all(super::identity::producer_dir(&root, &place, "run-empty", "7")).unwrap();
-    let (delivery, label) = flush_of(&root, &place, "hc", &api.url, "run-empty", "7", 1, "ab");
+    let (delivery, label, _) = flush_of(&root, &place, "hc", &api.url, "run-empty", "7", 1, "ab");
     assert_eq!(delivery, "");
     assert_eq!(label, "");
     stop.store(true, Ordering::Relaxed);

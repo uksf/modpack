@@ -55,6 +55,14 @@ fn upload_once(admitted: &Admitted, default: &ReceiptServer) -> Uploader {
     uploader
 }
 
+fn upload_acknowledged(admitted: &Admitted, default: &ReceiptServer) -> Uploader {
+    let mut uploader = upload_once(admitted, default);
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("credential upload for {} was not acknowledged: {}", admitted.dir.display(), uploader.last_error()))
+    });
+    uploader
+}
+
 fn credential_file(dir: &Path) -> Option<String> {
     fs::read_to_string(dir.join("upload.credential")).ok()
 }
@@ -103,10 +111,7 @@ fn a_different_second_token_keeps_the_first_issuer_and_bearer() {
     let admitted = open_client("second-token");
     let first = admit("\"first\"", &format!("\"{}/\"", issuer.base()));
     let second = admit("\"second\"", &format!("\"{}\"", default.base()));
-    let mut uploader = upload_once(&admitted, &default);
-    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
-        (uploader.acknowledged() != 1).then(|| format!("credential upload for {} was not acknowledged", admitted.dir.display()))
-    });
+    let uploader = upload_acknowledged(&admitted, &default);
     assert_eq!(default.count(), 0, "the second issuer received capture");
     assert_eq!(first, ("pending".to_string(), "stored".to_string()));
     assert_eq!(second, ("pending".to_string(), "failed".to_string()));
@@ -154,7 +159,7 @@ fn a_token_only_legacy_folder_uploads_to_the_default_api() {
     let _runtime = super::runtime_lock();
     let (other, default) = (ReceiptServer::committed(), ReceiptServer::committed());
     let admitted = legacy("token-only", None);
-    upload_once(&admitted, &default);
+    upload_acknowledged(&admitted, &default);
     only_hit(&default, "token-only");
     assert_eq!(other.count(), 0);
 }
@@ -164,7 +169,7 @@ fn a_legacy_folder_with_a_valid_url_uploads_to_that_url() {
     let _runtime = super::runtime_lock();
     let (issuer, default) = (ReceiptServer::committed(), ReceiptServer::committed());
     let admitted = legacy("legacy-url", Some(format!("{}/\n", issuer.base()).as_bytes()));
-    upload_once(&admitted, &default);
+    upload_acknowledged(&admitted, &default);
     only_hit(&issuer, "legacy-url");
     assert_eq!(default.count(), 0, "a legacy folder with its own url uploaded to the default API");
 }
@@ -189,7 +194,7 @@ fn readmitting_a_token_only_legacy_folder_binds_the_issuer() {
     let admitted = open_client("readmit");
     fs::write(admitted.dir.join("upload.token"), "old").unwrap();
     let answer = admit("\"old\"", &format!("\"{}\"", issuer.base()));
-    upload_once(&admitted, &default);
+    upload_acknowledged(&admitted, &default);
     assert_eq!(default.count(), 0, "a re-admitted legacy token still uploaded to the default API");
     assert_eq!(answer, ("pending".to_string(), "stored".to_string()));
     assert_eq!(credential_file(&admitted.dir), Some(format!("{}\nold", issuer.base())));

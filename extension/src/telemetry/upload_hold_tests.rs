@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use super::super::identity::{self, Slot};
 use super::super::receipt_server::{receipt, Hit, ReceiptServer};
 use super::super::upload_pace::{self, Pace};
-use super::super::uploader::Uploader;
+use super::super::uploader::{Tick, Uploader};
 
 fn slot() -> Slot {
     Slot { server: "srv".to_string(), slot: "dedi".to_string(), launch: "launch-a".to_string() }
@@ -98,6 +98,11 @@ fn a_superseded_file_hold_does_not_wake_the_scheduler() {
         uploader.rejection_deadline(&dir).is_none().then(|| format!("rejection of {} did not settle", dir.display()))
     });
     assert_eq!(server.count(), 2);
+    let continued = start + Duration::from_millis(40);
+    if let Some(tick) = upload_pace::service(&mut uploader, &mut pace, continued, generation) {
+        assert!(!matches!(tick, Tick::Progress), "the rejected producer in {} kept progressing", dir.display());
+    }
+    assert_eq!(server.count(), 2, "the progress continuation sent a held segment from {}", dir.display());
     assert!(upload_pace::service(&mut uploader, &mut pace, start + Duration::from_secs(2), generation).is_none(), "the scheduler woke at a file hold the producer rejection supersedes");
     let deadline = uploader.rejection_deadline(&dir).expect("producer rejection deadline missing");
     assert!(upload_pace::service(&mut uploader, &mut pace, deadline, generation).is_some(), "the producer hold end did not wake the scheduler");
