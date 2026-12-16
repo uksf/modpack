@@ -83,44 +83,24 @@ GVAR(captureAmmoTracked) = createHashMap;
 GVAR(captureLastFlush) = diag_tickTime;
 GVAR(captureLastWorld) = diag_tickTime;
 GVAR(captureActive) = true;
-call FUNC(captureRegisterEvents);
+[] call FUNC(captureRegisterEvents);
 GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
 GVAR(captureRespawnedHandler) = addMissionEventHandler ["EntityRespawned", {call FUNC(captureRespawn)}];
 {[_x, true] call FUNC(captureTrack)} forEach (allUnits + vehicles);
-GVAR(captureWorldHandlers) = [];
+GVAR(markerHandlers) = [];
+GVAR(buildingHandler) = -1;
+GVAR(captureZeusHandler) = -1;
+GVAR(optionalHandlers) = createHashMap;
 if (_role isEqualTo "server") then {
     [26, [_producerId, clientOwner, "", "__SERVER__", "server"]] call FUNC(eventEmit);
-};
-if (hasInterface) then {
-    GVAR(captureZeusHandler) = ["unit", {
-        params ["_newUnit"];
-        if (isNull _newUnit) exitWith {};
-        if (_newUnit isEqualTo player) then {
-            if (!isNil QGVAR(zeusControlledId)) then {
-                [28, [netId player, GVAR(zeusControlledId), 0]] call FUNC(eventEmit);
-                GVAR(zeusControlledId) = nil;
-            };
-        } else {
-            GVAR(zeusControlledId) = netId _newUnit;
-            [28, [netId player, GVAR(zeusControlledId), 1]] call FUNC(eventEmit);
-        };
-    }] call CBA_fnc_addPlayerEventHandler;
 };
 if (isServer) then {
     private _date = date;
     private _author = "";
     if (isText (missionConfigFile >> "author")) then {_author = getText (missionConfigFile >> "author")};
     [18, [worldName, missionName, _author, _date select 0, _date select 1, _date select 2, _date select 3, _date select 4, timeMultiplier, daytime]] call FUNC(eventEmit);
-    call FUNC(captureMarkers);
-    private _handler = addMissionEventHandler ["BuildingChanged", {
-        params ["_oldObject", "_newObject", "_isRuin"];
-        private _position = if (isNull _newObject) then {[0, 0, 0]} else {getPosASL _newObject};
-        [24, [netId _oldObject, netId _newObject, typeOf _oldObject, typeOf _newObject, [0, 1] select _isRuin] + _position] call FUNC(eventEmit);
-        [typeOf _oldObject, "CfgVehicles"] call FUNC(captureClass);
-        [typeOf _newObject, "CfgVehicles"] call FUNC(captureClass);
-    }];
-    GVAR(captureWorldHandlers) pushBack ["BuildingChanged", _handler];
 };
+[GVAR(disabledAreas), true] call FUNC(applyAreas);
 GVAR(captureEndedHandler) = addMissionEventHandler ["Ended", {
     if (isServer && {isNil QGVAR(missionEnded)}) then {
         GVAR(missionEnded) = true;

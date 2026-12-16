@@ -73,4 +73,5 @@ if (_admittedRole isEqualTo "client" && {_token isEqualTo ""}) then {
         };
     };
 };
+if (!_open) then {[GVAR(disabledAreas)] remoteExecCall [QFUNC(applyAreas), _owner]};
 [QGVAR(admit), [GVAR(runId), _producerId, _token, _uploadUrl], _owner] call CBA_fnc_ownerEvent;

@@ -32,12 +32,16 @@ _projectile addEventHandler ["SubmunitionCreated", {
     params ["_projectile", "_submunition"];
     [_submunition, _projectile getVariable [QGVAR(shotSeq), 0], typeOf _submunition] call FUNC(eventProjectile);
 }];
+if ("paths" in GVAR(disabledAreas)) exitWith {};
+COST_START
 private _tracked = GVAR(captureAmmoTracked) getOrDefault [_ammo, -1];
 if (_tracked < 0) then {
     private _simulation = getText (configFile >> "CfgAmmo" >> _ammo >> "simulation");
     _tracked = parseNumber !(_simulation in ["", "shotBullet", "shotSpread"]);
     GVAR(captureAmmoTracked) set [_ammo, _tracked];
 };
-if (_tracked isEqualTo 0) exitWith {};
-if (GVAR(captureProjectiles) isEqualTo []) then {GVAR(captureProjectilesDue) = 0};
-GVAR(captureProjectiles) pushBack [_projectile, _seq, []];
+if (_tracked != 0) then {
+    if (GVAR(captureProjectiles) isEqualTo []) then {GVAR(captureProjectilesDue) = 0};
+    GVAR(captureProjectiles) pushBack [_projectile, _seq, []];
+};
+COST_END("paths")

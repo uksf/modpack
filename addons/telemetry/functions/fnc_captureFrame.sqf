@@ -31,6 +31,7 @@ private _deltaTime = diag_deltaTime;
 } forEach _rings;
 private _projectiles = GVAR(captureProjectiles);
 if (_projectiles isNotEqualTo [] && {_now >= GVAR(captureProjectilesDue)}) then {
+    COST_START
     GVAR(captureProjectilesDue) = _now + 0.1;
     private _stamp = GVAR(captureFrameStamp);
     private _index = 0;
@@ -49,6 +50,7 @@ if (_projectiles isNotEqualTo [] && {_now >= GVAR(captureProjectilesDue)}) then 
             _index = _index + 1;
         };
     };
+    COST_END("paths")
 };
 if (_now - GVAR(captureLastFlush) >= 0.1) then {
     PROFILE_START(flush)

@@ -1,4 +1,8 @@
 GVAR(captureActive) = false;
+GVAR(areas) = ["markers", "buildings", "weather", "fps", "status", "turrets", "paths", "control", "medical", "explosives"];
+GVAR(disabledAreas) = [];
+GVAR(measuring) = false;
+GVAR(costs) = createHashMap;
 GVAR(runId) = "";
 GVAR(nextProducer) = 2;
 GVAR(admitted) = createHashMap;

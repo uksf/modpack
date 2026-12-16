@@ -5,18 +5,21 @@
     Description:
         Register the capture event handlers. Each handler checks locality when it fires, so an owner that gains the entity without a Local event still records the event.
     Parameter(s):
-        None
+        0: Event group, defaults to core <STRING> (Optional)
     Return Value:
         None
     Example:
         call uksf_telemetry_fnc_captureRegisterEvents
 */
-GVAR(captureEventHandlers) = [];
+params [["_area", "core"]];
+private _handlers = [];
+if (_area == "core") then {GVAR(captureEventHandlers) = _handlers} else {GVAR(optionalHandlers) set [_area, _handlers]};
 private _fnc_register = {
     params ["_event", "_handler"];
     private _id = [_event, _handler] call CBA_fnc_addEventHandler;
-    GVAR(captureEventHandlers) pushBack [_event, _id];
+    _handlers pushBack [_event, _id];
 };
+if (_area == "core") exitWith {
 ["ace_medical_woundReceived", {
     params ["_unit", "_damages", "_shooter", "_damageType"];
     if (!local _unit) exitWith {};
@@ -37,30 +40,43 @@ private _fnc_register = {
     private _sourceId = if (_source isEqualType objNull) then {netId _source} else {""};
     [6, [netId _unit, _hitPoint, _damage, _currentDamage, _sourceId, netId _instigator]] call FUNC(eventEmit);
 }] call _fnc_register;
+};
+if (_area == "medical") exitWith {
 ["ace_unconscious", {
+    COST_START
     params ["_unit", "_active"];
     if (local _unit) then {[7, [netId _unit, [0, 1] select _active]] call FUNC(eventEmit)};
+    COST_END("medical")
 }] call _fnc_register;
 ["ace_cardiacArrest", {
+    COST_START
     params ["_unit", "_active"];
     if (local _unit) then {[8, [netId _unit, [0, 1] select _active]] call FUNC(eventEmit)};
+    COST_END("medical")
 }] call _fnc_register;
 ["ace_coma", {
+    COST_START
     params ["_unit", "_active"];
     if (local _unit) then {[15, [netId _unit, [0, 1] select _active]] call FUNC(eventEmit)};
+    COST_END("medical")
 }] call _fnc_register;
+};
 ["ace_explosives_place", {
+    COST_START
     params ["_explosive", "_direction", "_pitch", "_unit"];
     if (local _unit) then {
         [16, [netId _unit, netId _explosive, typeOf _explosive, _direction, _pitch] + getPosASL _explosive] call FUNC(eventEmit);
         [typeOf _explosive, "CfgVehicles"] call FUNC(captureClass);
     };
+    COST_END("explosives")
 }] call _fnc_register;
 ["ace_explosives_defuse", {
+    COST_START
     params ["_explosive", "_unit"];
     if (local _unit) then {
         private _class = typeOf _explosive;
         [17, [netId _unit, netId _explosive, _class]] call FUNC(eventEmit);
         [_class, "CfgVehicles"] call FUNC(captureClass);
     };
+    COST_END("explosives")
 }] call _fnc_register;

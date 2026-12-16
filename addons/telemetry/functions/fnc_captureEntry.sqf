@@ -57,7 +57,11 @@ if (!_resting && {_now >= _identityDue}) then {
     _entry set [7, _now + 1];
     [_unit, _man, _stamp] call FUNC(captureIdentity);
     if (_mounted) then {[_unit, _stamp] call FUNC(captureSeat)};
-    if (!_man) then {[_unit, _now, _stamp] call FUNC(captureStatus)};
+    if (!_man && {!("status" in GVAR(disabledAreas))}) then {
+        COST_START
+        [_unit, _now, _stamp] call FUNC(captureStatus);
+        COST_END("status")
+    };
     PROFILE_STOP(identity)
 };
 private _changed = false;

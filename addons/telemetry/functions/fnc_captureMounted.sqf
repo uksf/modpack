@@ -25,5 +25,9 @@ if (_force) exitWith {
     false
 };
 private _changed = [_entry, _fields, _now, _stamp, _fields, 40] call FUNC(captureSample);
+if ("turrets" in GVAR(disabledAreas)) exitWith {_changed};
+COST_START
+if ((_entry select 2) < GVAR(turretsSince)) then {_entry set [8, []]};
 private _aimed = [_entry, _vehicle, _now, _stamp] call FUNC(captureTurret);
+COST_END("turrets")
 _changed || _aimed

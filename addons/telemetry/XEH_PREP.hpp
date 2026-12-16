@@ -1,4 +1,7 @@
 PREP(captureStart);
+PREP(setArea);
+PREP(applyAreas);
+PREP(areaHandlers);
 PREP(captureLimit);
 PREP(captureStop);
 PREP(captureTrack);

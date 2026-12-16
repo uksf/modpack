@@ -14,13 +14,15 @@
         [_vehicle, diag_tickTime] call uksf_telemetry_fnc_captureStatus
 */
 params ["_unit", "_now", ["_stamp", []]];
-if (_now < (_unit getVariable [QGVAR(statusDue), 0])) exitWith {};
-_unit setVariable [QGVAR(statusDue), _now + 10];
+private _lastCheck = _unit getVariable [QGVAR(statusChecked), -10];
+private _initial = _lastCheck < GVAR(statusSince);
+if (!_initial && {_now < _lastCheck + 10}) exitWith {};
+_unit setVariable [QGVAR(statusChecked), _now];
 private _fuel = fuel _unit;
 private _engine = parseNumber (isEngineOn _unit);
 private _damage = damage _unit;
 private _last = _unit getVariable [QGVAR(status), []];
-private _changed = _last isEqualTo [];
+private _changed = _initial || {_last isEqualTo []};
 if (!_changed) then {
     _changed = abs (_fuel - (_last select 0)) >= 0.005 || {_engine isNotEqualTo (_last select 1)} || {abs (_damage - (_last select 2)) >= 0.005};
 };

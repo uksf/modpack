@@ -12,18 +12,23 @@
         call uksf_telemetry_fnc_captureWorld
 */
 private _now = diag_tickTime;
-if (hasInterface && {_now >= GVAR(captureNextControl)}) then {
+if (hasInterface && {!("control" in GVAR(disabledAreas))} && {_now >= GVAR(captureNextControl)}) then {
+    COST_START
     GVAR(captureNextControl) = _now + 1;
     call FUNC(captureControl);
+    COST_END("control")
 };
 if (_now < GVAR(captureNextWorld)) exitWith {};
 GVAR(captureNextWorld) = _now + 1;
-if (_now >= GVAR(captureNextFps)) then {
+if (!("fps" in GVAR(disabledAreas)) && {_now >= GVAR(captureNextFps)}) then {
+    COST_START
     GVAR(captureNextFps) = _now + 10;
     [36, [diag_fps, diag_fpsMin], GVAR(captureFrameStamp)] call FUNC(eventEmit);
+    COST_END("fps")
 };
 if (!isServer) exitWith {};
-if (_now >= GVAR(captureNextWeather)) then {
+if (!("weather" in GVAR(disabledAreas)) && {_now >= GVAR(captureNextWeather)}) then {
+    COST_START
     GVAR(captureNextWeather) = _now + 10;
     private _weather = [overcast, rain, fog, wind select 0, wind select 1];
     private _last = GVAR(lastWeather);
@@ -37,6 +42,7 @@ if (_now >= GVAR(captureNextWeather)) then {
         GVAR(lastWeather) = _weather;
         [19, _weather, GVAR(captureFrameStamp)] call FUNC(eventEmit);
     };
+    COST_END("weather")
 };
 private _multiplier = timeMultiplier;
 private _day = daytime;

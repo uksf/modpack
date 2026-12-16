@@ -16,19 +16,13 @@ if (isServer && {isNil QGVAR(missionEnded)}) then {
     GVAR(missionEnded) = true;
     [20, []] call FUNC(eventEmit);
 };
-private _zeus = missionNamespace getVariable [QGVAR(captureZeusHandler), -1];
-if (_zeus >= 0) then {
-    ["unit", _zeus] call CBA_fnc_removePlayerEventHandler;
-};
-missionNamespace setVariable [QGVAR(captureZeusHandler), -1];
+{[_x, false] call FUNC(areaHandlers)} forEach GVAR(areas);
 removeMissionEventHandler ["EachFrame", GVAR(captureFrameHandler)];
 removeMissionEventHandler ["Ended", GVAR(captureEndedHandler)];
 removeMissionEventHandler ["EntityCreated", GVAR(captureCreatedHandler)];
 removeMissionEventHandler ["EntityRespawned", GVAR(captureRespawnedHandler)];
 {_x call CBA_fnc_removeEventHandler} forEach GVAR(captureEventHandlers);
 GVAR(captureEventHandlers) = [];
-{removeMissionEventHandler _x} forEach GVAR(captureWorldHandlers);
-GVAR(captureWorldHandlers) = [];
 {
     private _unit = GVAR(captureWatched) getOrDefault [_x, objNull];
     if (!isNull _unit) then {[_unit] call FUNC(captureUnwatch)};
