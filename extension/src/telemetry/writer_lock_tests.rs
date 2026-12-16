@@ -79,12 +79,12 @@ fn the_slot_lock_is_held_after_seal() {
     let mut status = String::new();
     for _ in 0..80 {
         status = super::telemetry_status();
-        if status.contains("sealed") || status.contains("error") {
+        if matches!(super::runtime_test::field(&status, 0).as_str(), "sealed" | "error") {
             break;
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(status.contains("sealed"), "{status}");
+    assert_eq!(super::runtime_test::field(&status, 0), "sealed", "{status}");
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .arg("the_slot_lock_is_held_after_seal")
         .env("UKSF_LOCK_AFTER_SEAL", &probe)

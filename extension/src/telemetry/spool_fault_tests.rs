@@ -190,7 +190,7 @@ fn a_losing_open_starts_no_maintenance() {
     assert_eq!(super::telemetry_seal(), "ok");
     for _ in 0..80 {
         let status = super::telemetry_status();
-        if status.contains("sealed") || status.contains("error") {
+        if matches!(super::runtime_test::field(&status, 0).as_str(), "sealed" | "error") {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(25));
