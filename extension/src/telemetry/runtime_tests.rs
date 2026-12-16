@@ -124,7 +124,9 @@ fn a_later_success_keeps_the_conflict_reason() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot("launch-a"));
     uploader.configure("server", &format!("http://127.0.0.1:{port}"));
-    uploader.tick(Instant::now());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        (uploader.acknowledged() != 1).then(|| format!("later segment in {} was not acknowledged", dir.display()))
+    });
     handle.join().unwrap();
     assert!(uploader.last_error().contains("409"), "conflict reason cleared: {}", uploader.last_error());
 }

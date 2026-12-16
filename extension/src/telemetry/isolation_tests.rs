@@ -85,7 +85,9 @@ fn a_vanishing_run_or_producer_does_not_stop_a_healthy_upload() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure("server", &format!("http://127.0.0.1:{port}"));
-    uploader.tick(Instant::now());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+        healthy.exists().then(|| format!("healthy segment {} was not delivered", healthy.display()))
+    });
     let urls = handle.join().unwrap();
     assert_eq!(urls, ["/telemetry/runs/run1/producers/7/segments/1"]);
     assert!(!healthy.exists());
@@ -99,7 +101,9 @@ fn unreadable_folder_does_not_block_capture(denied: &Path, root: &Path) {
     faults::deny(denied);
     let (port, handle) = accept(1);
     let mut uploader = client_uploader(root, port);
-    uploader.tick(Instant::now());
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+        healthy.exists().then(|| format!("healthy segment {} was not delivered", healthy.display()))
+    });
     let urls = handle.join().unwrap();
     let limits = |disk_cap| Limits { block_age: Duration::ZERO, disk_cap, ..Limits::for_role("client") };
     let mut session = Session::open(root, &identity::for_role("client").unwrap(), "current", "9", "client", limits(4000 + 1000)).unwrap();
