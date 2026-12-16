@@ -81,3 +81,35 @@ test('skip flush copy formats chunks and does not call the extension', () => {
   assert.equal(text.includes('GVAR(captureChunks) = [];'), true);
   assert.equal(text.includes('GVAR(captureChunk) = [];'), true);
 });
+
+const VISIT = 'lc_costVisited set [netId _unit, true];';
+const MOUNTED_SAMPLE = '    _changed = [_entry, _now, _stamp] call FUNC(captureMounted);\n';
+const POSE_SAMPLE = '    _changed = [_entry, _fields, _now, _stamp, _compare, 0] call PROFILED(captureSample);\n';
+
+function entryPath(mounted) {
+  const entry = costCopies()['profiled_captureEntryCost.sqf'];
+  const branch = entry.indexOf('if (_mounted) then {');
+  const otherwise = entry.indexOf('} else {', branch);
+  const common = entry.slice(0, branch);
+  const body = mounted ? entry.slice(branch, otherwise) : entry.slice(otherwise, entry.indexOf('\nif (_changed) then {', otherwise));
+  const call = mounted ? MOUNTED_SAMPLE : POSE_SAMPLE;
+  const at = body.indexOf(call);
+  assert.ok(branch > 0 && otherwise > branch && at >= 0, `entry copy lost its ${mounted ? 'mounted' : 'pose'} sample call`);
+  return { beforeSample: common + body.slice(0, at), afterSample: body.slice(at + call.length) };
+}
+
+test('entry copy does not count an unmounted fixture that stops before its pose sample', () => {
+  assert.equal(entryPath(false).beforeSample.includes('lc_costVisited'), false, 'visit recorded before the pose sample completed');
+});
+
+test('entry copy does not count a mounted driver that stops before its sample', () => {
+  assert.equal(entryPath(true).beforeSample.includes('lc_costVisited'), false, 'visit recorded before the mounted sample completed');
+});
+
+test('entry copy counts a completed unchanged pose sample', () => {
+  assert.deepEqual(entryPath(false).afterSample.split('\n').slice(0, 2).map(text => text.trim()), ['PROFILE_STOP(sample)', VISIT]);
+});
+
+test('entry copy counts a completed unchanged mounted sample', () => {
+  assert.deepEqual(entryPath(true).afterSample.split('\n').slice(0, 2).map(text => text.trim()), ['PROFILE_STOP(mounted)', VISIT]);
+});
