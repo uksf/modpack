@@ -64,10 +64,10 @@ fn refused_issuer_reaches_no_listener(name: &str, url: &str) {
     let (admitted, _stopped) = open_client(name);
     let (answer, state) = admit("\"secret\"", url);
     upload_once(&admitted, &default);
-    assert_eq!((answer.as_str(), state.as_str()), ("error: invalid upload url", "failed"), "{url}");
-    assert_eq!(credential_file(&admitted.dir), None, "{url}");
     assert_eq!(default.count(), 0, "a token with issuer {url:?} was sent to the default API");
     assert_eq!(issuer.count(), 0);
+    assert_eq!((answer.as_str(), state.as_str()), ("error: invalid upload url", "failed"), "{url}");
+    assert_eq!(credential_file(&admitted.dir), None, "{url}");
 }
 
 #[test]
@@ -89,10 +89,10 @@ fn a_failed_publication_reaches_no_listener() {
     fs::create_dir_all(admitted.dir.join("upload.url.tmp")).unwrap();
     let (answer, state) = admit("\"secret\"", &format!("\"{}\"", issuer.base()));
     upload_once(&admitted, &default);
-    assert_eq!((answer.as_str(), state.as_str()), ("pending", "failed"));
-    assert_eq!(credential_file(&admitted.dir), None);
     assert_eq!(default.count(), 0, "a failed publication sent capture to the default API");
     assert_eq!(issuer.count(), 0, "a failed publication sent capture to the issuer");
+    assert_eq!((answer.as_str(), state.as_str()), ("pending", "failed"));
+    assert_eq!(credential_file(&admitted.dir), None);
 }
 
 #[test]
@@ -103,10 +103,10 @@ fn a_different_second_token_keeps_the_first_issuer_and_bearer() {
     let first = admit("\"first\"", &format!("\"{}/\"", issuer.base()));
     let second = admit("\"second\"", &format!("\"{}\"", default.base()));
     let uploader = upload_once(&admitted, &default);
+    assert_eq!(default.count(), 0, "the second issuer received capture");
     assert_eq!(first, ("pending".to_string(), "stored".to_string()));
     assert_eq!(second, ("pending".to_string(), "failed".to_string()));
     assert_eq!(credential_file(&admitted.dir), Some(format!("{}\nfirst", issuer.base())));
-    assert_eq!(default.count(), 0, "the second issuer received capture");
     let hits = issuer.hits();
     assert_eq!(hits.len(), 1);
     assert_eq!((hits[0].url.as_str(), hits[0].auth.as_str(), hits[0].body.as_slice()), ("/telemetry/runs/second-token/producers/1/segments/99", "Bearer first", b"capture".as_slice()));
