@@ -19,10 +19,12 @@ lcOffUnit = [0] call lcOffSpawn;
     INFO_1("activity %1",_phase);
 }] call CBA_fnc_addEventHandler;
 if (!isServer) exitWith {};
+private _restarted = _startedOff && {(missionNamespace getVariable ["lc_captureStartOff", false]) isEqualTo false};
+private _members = [3, missionNamespace getVariable ["lc_offRestartMembers", 3]] select _restarted;
 private _limit = diag_tickTime + 240;
-waitUntil {sleep 0.25; count (call uksf_telemetry_fnc_captureMembers) == 3 || {diag_tickTime > _limit}};
+waitUntil {sleep 0.25; count (call uksf_telemetry_fnc_captureMembers) == _members || {diag_tickTime > _limit}};
 private _ids = (call uksf_telemetry_fnc_captureMembers) apply {_x#1};
-if (count _ids != 3) exitWith {INFO_1("fail producers %1",_ids)};
+if (count _ids != _members) exitWith {INFO_1("fail producers %1",_ids)};
 private _sample = {
     params ["_phase", "_offset"];
     private _marker = createMarker ["lcOff_" + _phase, [14600, 16700]];
