@@ -81,6 +81,18 @@ module.exports = {
       run.check('stored player record is unchanged after a stop during the countdown', !!saved && JSON.stringify(saved) === JSON.stringify(restored), `before ${JSON.stringify(saved)} after ${JSON.stringify(restored)}`);
     },
   },
+  'stop-no-start-respawn': {
+    description: 'In a mission with respawnOnStart 0 a player who never died is saved on stop',
+    scenario: { player: true, headlessClients: 0, respawnOnStart: 0 },
+    async run(run, ctx) {
+      const admitted = await run.logs.server.waitFor(line(`play admitted ${run.playerUid} `), 180e3);
+      run.check('player is admitted', !!admitted, admitted ? admitted[0] : 'no admission');
+      await run.stop();
+      const after = await afterShutdown(run, ctx, { boxes: 0 });
+      const saved = after && after.players && after.players[run.playerUid];
+      run.check('the player is saved without a respawn', !!saved && Array.isArray(saved.position), JSON.stringify(saved));
+    },
+  },
   'stop-during-load': {
     description: 'A completed load saves; a stop with cargo work still queued leaves the world unloaded and the earlier save intact',
     scenario: { objects: 5, createOnce: true, player: true, headlessClients: 0 },

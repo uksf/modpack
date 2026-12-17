@@ -75,11 +75,8 @@ if (isServer) then {
     GVAR(updateHeadlessClientPosition) = true;
     GVAR(updateHeadlessClientDelay) = 180;
 
-    [QEGVAR(lifecycle,phase), {
-        params ["_phase", "_runId", "_goal"];
-        if (_phase isEqualTo "admitStop" && {_goal isEqualTo "shutdown"}) then {
-            ["ocap_exportData", [west]] call CBA_fnc_localEvent;
-        };
+    [QEGVAR(lifecycle,shutdownStarted), {
+        ["ocap_exportData", [west]] call CBA_fnc_localEvent;
     }] call CBA_fnc_addEventHandler;
 };
 

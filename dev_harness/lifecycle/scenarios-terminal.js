@@ -74,6 +74,7 @@ const SCENARIOS = {
       const clientUpgradeAt = client.search(/seal upload upgrade producer /);
       const clientSeal = clientUpgradeAt >= 0 ? client.slice(clientUpgradeAt).match(/seal done producer \S+ status sealed (\w+)/) : null;
       run.check('the player seal is upgraded to a matching upload receipt', !!clientSeal && clientSeal[1] === 'done', clientSeal ? clientSeal[0] : `upgrade at ${clientUpgradeAt}`);
+      run.check('the player sees the shutdown notice once after the upgrade', (client.match(/shutdown notice shown/g) || []).length === 1, `${(client.match(/shutdown notice shown/g) || []).length} notices`);
       run.check('the mission is not restarted', !run.logs.server.has(RESTART_COMMAND), run.logs.server.lines(RESTART_COMMAND).join(' | '));
       run.check('one capture and one save', run.logs.server.lines(/Shutdown save capture started/).length === 1 && run.logs.server.lines(/Shutdown save outcome/).length === 1, run.logs.server.lines(/Shutdown save (?:capture started|outcome)/).join(' | '));
     },

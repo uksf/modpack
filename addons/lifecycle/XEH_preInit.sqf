@@ -67,9 +67,9 @@ if (isServer) then {
     }];
 };
 
-[QGVAR(phase), {
-    params ["_phase", "_runId", "_goal"];
-    if (!hasInterface || {_phase isNotEqualTo "admitStop"} || {_goal isNotEqualTo "shutdown"}) exitWith {};
+[QGVAR(shutdownStarted), {
+    if (!hasInterface) exitWith {};
+    INFO("shutdown notice shown");
     [QEGVAR(common,textTiles), [parseText format ["<t align = 'center' size = '1.6' color = '#00FF00'>Server Shutdown Started</t>"], [0.25, 0.5, 0.5, 0.07], [1, 1], 5]] call CBA_fnc_localEvent;
 }] call CBA_fnc_addEventHandler;
 
