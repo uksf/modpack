@@ -66,6 +66,17 @@ test('an fps row after the during-pause off is named', () => {
   assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: fps kind 36 after fps off']);
 });
 
+test('an off that arrives during the pause and is written only on resume is named', () => {
+  const records = [
+    '0\tunit', '18\tAltis', '42\tall\t0', '42\tweather\t0', '42\tfps\t0', '42\tall\t1', '21\tlcOff_back', '12\tunit', '0\tunit', '42\tall\t0',
+  ];
+  assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), [
+    '1: markers off then on during pause, got []',
+    '1: fps on then off during pause, got ["0"]',
+    '1: weather stayed off, got ["0"]',
+  ]);
+});
+
 test('weather that stays off fails when resume repeats the off row', () => {
   const records = areas.toSpliced(areas.indexOf('42\tall\t1') + 1, 0, '42\tweather\t0');
   assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: weather stayed off, got ["0","0"]']);
