@@ -111,7 +111,6 @@ private _rightSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [270, 0,
 ([_origin vectorAdd [270, 0, 0], _rightSink] call _fnc_rig) params ["_rightSource", "_rightNozzle"];
 [_leftSource, _leftSink, 1, false, _leftNozzle] call uksf_telemetry_fnc_captureRefuel;
 [_rightSource, _rightSink, 1, false, _rightNozzle] call uksf_telemetry_fnc_captureRefuel;
-sleep 1.2;
 [3] call uksf_telemetry_fnc_captureRefuelEnd;
 [_leftSource, _leftSink, 2, false, _leftNozzle] call uksf_telemetry_fnc_captureRefuel;
 [_rightSource, _rightSink, 3, false, _rightNozzle] call uksf_telemetry_fnc_captureRefuel;
