@@ -31,6 +31,7 @@ GVAR(hashBodies) = [[], objNull] call CBA_fnc_hashCreate;
 GVAR(persistenceMarkers) = [];
 GVAR(mapMarkers) = [];
 GVAR(saveObjectQueue) = [];
+GVAR(saveObjectQueueIndex) = 0;
 GVAR(disconnectedPlayerPositions) = createHashMap;
 if (isNil QGVAR(playerUids)) then {
     GVAR(playerUids) = [];
