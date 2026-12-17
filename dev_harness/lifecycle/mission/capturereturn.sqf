@@ -30,6 +30,7 @@ waitUntil {sleep 0.2; !local lc_returnUnit || {diag_tickTime >= _deadline}};
 INFO_3("[LCRETURN] moved %1 %2 %3",owner lc_returnUnit,lc_hcOwner,groupId group lc_returnUnit);
 sleep 5;
 [lc_returnUnit] joinSilent _alpha;
+_alpha setGroupOwner 2;
 _deadline = diag_tickTime + 30;
 waitUntil {sleep 0.2; (local lc_returnUnit && {(lc_returnUnit getVariable ["uksf_telemetry_captureSerial", -1]) >= 0}) || {diag_tickTime >= _deadline}};
 sleep 2;
