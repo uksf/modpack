@@ -5,13 +5,11 @@
 
     Description:
         Handles client disconnect on server. Headless clients are not players
-        and store nothing. A unit that never entered play, such as the unit a
-        player holds on the respawn screen before admission, stores nothing,
-        so it never replaces that player's stored record; in a mission that
-        does not respawn on start every admitted unit is in play. A player
-        whose UID was never admitted, such as a connection refused after a
-        terminal request, stores nothing. After capture closes nothing is
-        stored. A disconnect that stores logs its UID.
+        and store nothing. A player stores only while lifecycle answers that
+        it is in play, so a unit held on the respawn screen before admission,
+        or a connection refused after a terminal request, never replaces that
+        player's stored record. After capture closes nothing is stored. A
+        disconnect that stores logs its UID.
 
     Parameter(s):
         0: Unit <OBJECT>
@@ -35,7 +33,7 @@ if (_unit isKindOf "HeadlessClient_F") exitWith {};
 [GVAR(hashFirstRespawn), _uid, true] call CBA_fnc_hashSet;
 [GVAR(hashBodies), _uid, _unit] call CBA_fnc_hashSet;
 
-if (_uid in GVAR(admittedUids) && {[_unit] call FUNC(inPlay)} && {!(missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false])}) then {
+if ([_unit, _uid] call EFUNC(lifecycle,inPlay) && {!(missionNamespace getVariable [QEGVAR(lifecycle,captureClosed), false])}) then {
     [_unit, _uid] call FUNC(storePlayerData);
     INFO_1("disconnect stored %1",_uid);
 };

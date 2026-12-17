@@ -6,9 +6,10 @@
     Description:
         Samples the frozen members. A member is sampled only from the unit of
         its own connection while that connection is still current and only
-        once that unit has entered play, the rule the disconnect path uses; a
-        player who is not a member, a member still on the respawn screen, or a
-        replacement connection for a member's UID, is not written.
+        while lifecycle answers that it is in play, the rule the disconnect
+        path uses; a player who is not a member, a member still on the
+        respawn screen, or a replacement connection for a member's UID, is
+        not written.
 
     Parameter(s):
         0: Frozen members [[uid, owner, join id], ...] <ARRAY>
@@ -30,7 +31,7 @@ private _units = createHashMap;
 {
     _x params ["_uid", "_owner", "_join"];
     private _unit = _units getOrDefault [[_owner, _uid], objNull];
-    if (!isNull _unit && {[_unit] call FUNC(inPlay)} && {([_owner] call EFUNC(lifecycle,connection)) isEqualTo [_owner, _join]}) then {
+    if (!isNull _unit && {[_unit, _uid] call EFUNC(lifecycle,inPlay)} && {([_owner] call EFUNC(lifecycle,connection)) isEqualTo [_owner, _join]}) then {
         [_unit, _uid] call FUNC(storePlayerData);
         _count = _count + 1;
     };

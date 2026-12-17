@@ -4,15 +4,15 @@ const { refusedDisconnectStore } = require('./disconnect-store');
 
 const UID = '76561198000000001';
 const STORED = ` 12:00:01 [UKSF] (persistence) INFO: disconnect stored ${UID}`;
-const REFUSED = ` 12:00:30 [UKSF] (persistence) INFO: play refused ${UID} [5,"7"] admitStop`;
+const REFUSED = ` 12:00:30 [UKSF] (lifecycle) INFO: play refused ${UID} [5,"7"] admitStop`;
 
 test('one store from the admitted disconnect before the refusal passes', () => {
   assert.deepEqual(refusedDisconnectStore([STORED, REFUSED].join('\r\n'), UID), { ok: true, detail: 'stores at 10, refused at 84' });
 });
 
-test('a second store for the refused disconnect fails, as it would without the admittedUids gate', () => {
+test('a second store for the refused disconnect fails, as it would without the admission gate', () => {
   const text = [STORED, REFUSED, ` 12:00:40 [UKSF] (persistence) INFO: disconnect stored ${UID}`].join('\r\n');
-  assert.deepEqual(refusedDisconnectStore(text, UID), { ok: false, detail: 'stores at 10,171, refused at 84' });
+  assert.deepEqual(refusedDisconnectStore(text, UID), { ok: false, detail: 'stores at 10,169, refused at 84' });
 });
 
 test('no store from the admitted disconnect fails', () => {

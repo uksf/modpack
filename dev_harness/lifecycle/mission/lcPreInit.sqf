@@ -19,9 +19,9 @@ if (missionNamespace getVariable ["lc_holdLoad", false]) then {
         private _deadline = diag_tickTime + 180;
         waitUntil {
             sleep 0.1;
-            (allPlayers findIf {(_x getVariable ["uksf_persistence_inPlay", false]) && {alive _x}}) >= 0 || {diag_tickTime >= _deadline}
+            (allPlayers findIf {(_x getVariable ["uksf_lifecycle_inPlay", false]) && {alive _x}}) >= 0 || {diag_tickTime >= _deadline}
         };
-        private _index = allPlayers findIf {(_x getVariable ["uksf_persistence_inPlay", false]) && {alive _x}};
+        private _index = allPlayers findIf {(_x getVariable ["uksf_lifecycle_inPlay", false]) && {alive _x}};
         private _spawned = if (_index >= 0) then {getPlayerUID (allPlayers select _index)} else {"none"};
         private _loaded = missionNamespace getVariable ["uksf_persistence_loaded", false];
         INFO_2("[LCLOAD] spawned %1 loaded %2",_spawned,_loaded);

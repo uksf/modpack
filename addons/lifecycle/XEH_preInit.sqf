@@ -27,6 +27,7 @@ GVAR(captureClosed) = false;
 GVAR(commandStarted) = false;
 GVAR(endingSent) = false;
 GVAR(ended) = false;
+GVAR(admissions) = createHashMap;
 
 if (isServer) then {
     GVAR(connections) = createHashMap;
@@ -38,6 +39,14 @@ if (isServer) then {
     addMissionEventHandler ["PlayerConnected", {
         params ["", "", "", "", "_owner", "_join"];
         GVAR(connections) set [_owner, [_join, getUserInfo _join]];
+    }];
+    [QGVAR(playWait), {["decide", _this] call FUNC(admission)}] call CBA_fnc_addEventHandler;
+    addMissionEventHandler ["PlayerDisconnected", {["leave", _this] call FUNC(admission)}];
+    addMissionEventHandler ["EntityRespawned", {
+        params ["_entity"];
+        if (isPlayer _entity) then {
+            _entity setVariable [QGVAR(inPlay), true];
+        };
     }];
     [QGVAR(report), {["report", _this] call FUNC(phase)}] call CBA_fnc_addEventHandler;
     [QGVAR(sealed), {["result", _this] call FUNC(drain)}] call CBA_fnc_addEventHandler;
@@ -65,6 +74,10 @@ if (isServer) then {
         GVAR(ended) = true;
         INFO("MPEnded");
     }];
+};
+
+if (isMultiplayer && {hasInterface}) then {
+    call FUNC(holdPlay);
 };
 
 [QGVAR(shutdownStarted), {

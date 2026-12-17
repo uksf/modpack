@@ -28,7 +28,7 @@ odt_fnc_fireAt = {
 };
 
 ["playerInit", getPlayerUID player] call odt_fnc_log;
-waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_persistence_playAdmitted", false]};
+waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_lifecycle_playAdmitted", false]};
 ["playerAdmitted", clientOwner] call odt_fnc_log;
 waitUntil {sleep 0.2; alive player && {!isNull player} && {player getVariable ["odt_ready", true]}};
 sleep 3;
