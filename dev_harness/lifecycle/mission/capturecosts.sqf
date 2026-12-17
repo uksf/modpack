@@ -19,8 +19,11 @@ if (hasInterface) exitWith {
     ["denied", +lcCostIds] call _report;
     waitUntil {sleep 0.2; (missionNamespace getVariable ["lcCostPhase", ""]) isEqualTo "curator"};
     lcCostIds = [];
-    [] remoteExecCall ["uksf_telemetry_fnc_requestCosts", 2];
-    sleep 8;
+    private _requestLimit = diag_tickTime + 20;
+    while {count lcCostIds < 3 && {diag_tickTime < _requestLimit}} do {
+        [] remoteExecCall ["uksf_telemetry_fnc_requestCosts", 2];
+        sleep 5;
+    };
     ["requested", +lcCostIds] call _report;
     ["markers", false] remoteExecCall ["uksf_telemetry_fnc_setArea", 2];
     sleep 3;
