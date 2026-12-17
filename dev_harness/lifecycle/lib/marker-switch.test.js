@@ -9,7 +9,7 @@ function producer(producerId, records) {
   return { producerId, rawRows: rowsFromLines(plain, plain.length).rows };
 }
 test('all optional streams pause together and periodic samples resume', () => {
-  const kinds = { markers: [21, 22, 23], weather: [19], fps: [36], buildings: [24], status: [33], control: [28], medical: [7, 8, 15], explosives: [16, 17], paths: [32], turrets: [41], objects: [], doors: [43] };
+  const kinds = { markers: [21, 22, 23], weather: [19], fps: [36], buildings: [24], status: [33], control: [28], medical: [7, 8, 15, 44, 45], explosives: [16, 17], paths: [32], turrets: [41], objects: [], doors: [43], logistics: [46] };
   const changes = state => Object.keys(kinds).map(area => `42\t${area}\t${state}`);
   const before = ['0\tunit', '21\tlcMarker_before', '19\tweather', '36\tfps', ...changes(0)];
   const after = [...changes(1), '0\tunit', '21\tlcMarker_after', '19\tweather', '36\tfps'];

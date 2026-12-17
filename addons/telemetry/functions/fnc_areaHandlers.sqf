@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Install or remove the handlers for one optional area and reset its sample baseline.
+        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off first writes the refuels still in progress.
     Parameter(s):
         0: Area <STRING>
         1: Enabled <BOOL>
@@ -62,9 +62,12 @@ switch (_area) do {
             COST_END("control")
         }, true] call CBA_fnc_addPlayerEventHandler;
     };
+    case "logistics";
     case "medical";
     case "explosives": {
+        if (_area == "logistics" && {!isServer}) exitWith {};
         if (_enabled) exitWith {[_area] call FUNC(captureRegisterEvents)};
+        if (_area == "logistics") then {[0] call FUNC(captureRefuelEnd)};
         {_x call CBA_fnc_removeEventHandler} forEach (GVAR(optionalHandlers) getOrDefault [_area, []]);
         GVAR(optionalHandlers) deleteAt _area;
     };
