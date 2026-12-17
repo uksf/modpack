@@ -42,8 +42,6 @@ private _treat = {
         [_car, _nozzle, false] call ace_refuel_fnc_refuel;
     };
     sleep 5.5;
-    private _probe = [_nozzle getVariable ["ace_refuel_isConnected", false], _nozzle getVariable ["ace_refuel_isRefueling", false], alive _nozzle, _truck getVariable ["ace_refuel_fuelCounter", -1], _truck getVariable ["ace_refuel_currentFuelCargo", -1], lcRefuelTicks];
-    INFO_1("refuel probe %1",_probe);
     [_medic, _nozzle] call ace_refuel_fnc_turnOff;
     _nozzle setVariable ["ace_refuel_isConnected", false, true];
     sleep 1.5;
@@ -54,8 +52,6 @@ private _treat = {
     private _summary = str [netId _medic, netId _patient, netId _truck, typeOf _truck, netId _car, _litres, _arrested, _revived];
     INFO_2("phase %1 %2",_phase,_summary);
 };
-lcRefuelTicks = 0;
-["ace_refuel_tick", {lcRefuelTicks = lcRefuelTicks + 1}] call CBA_fnc_addEventHandler;
 INFO_1("run %1",uksf_telemetry_runId);
 ["before", 0] call _treat;
 {[_x, false] call uksf_telemetry_fnc_setArea} forEach ["medical", "logistics"];

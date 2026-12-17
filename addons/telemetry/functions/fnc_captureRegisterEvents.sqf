@@ -70,6 +70,11 @@ if (_area == "medical") exitWith {
 }] call _fnc_register;
 };
 if (_area == "logistics") exitWith {
+["ace_refuel_started", {
+    COST_START
+    (_this select 2) setVariable [QGVAR(refuelUser), _this select 3];
+    COST_END("logistics")
+}] call _fnc_register;
 ["ace_refuel_tick", {call FUNC(captureRefuel)}] call _fnc_register;
 };
 ["ace_explosives_place", {
