@@ -22,6 +22,7 @@ GVAR(results) = createHashMap;
 GVAR(present) = createHashMap;
 GVAR(unreleased) = createHashMap;
 GVAR(saveSkipped) = false;
+GVAR(saveSubmitted) = false;
 GVAR(captureClosed) = false;
 GVAR(commandStarted) = false;
 GVAR(endingSent) = false;
@@ -49,6 +50,7 @@ if (isServer) then {
         ["gone", [[_owner, _join]]] call FUNC(drain);
     }];
     [QGVAR(saveSubmitted), {
+        GVAR(saveSubmitted) = true;
         if (GVAR(goal) isEqualTo "shutdown") then {
             ["shutdown_delivering"] call EFUNC(api,sendEvent);
             INFO("event shutdown_delivering");

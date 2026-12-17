@@ -10,8 +10,12 @@
         command, needs no caller. Rank is end < restart < shutdown. The same
         or a lower goal is a no-op. A higher goal upgrades in place until the
         terminal command is committed, including while a save is active; it
-        reuses that capture, save and drain. After commitment a request is
-        refused. An accepted request increments the generation.
+        reuses that capture and save, and a shutdown accepted after a restart
+        drain began runs the shutdown drain before the command. An upgrade
+        during the shutdown phase reports the save stages the shutdown goal
+        missed. After commitment a request is refused, except a shutdown
+        whose #shutdown was refused, which issues #shutdown again. An
+        accepted request increments the generation.
 
     Parameter(s):
         0: Goal, "end", "restart", or "shutdown" <STRING>
@@ -37,6 +41,11 @@ if (isRemoteExecuted) then {
 };
 if !(_goal in ["end", "restart", "shutdown"]) exitWith {};
 
+if (_goal isEqualTo "shutdown" && {GVAR(goal) isEqualTo "shutdown"} && {GVAR(locked)}) exitWith {
+    WARNING("request shutdown retry after refusal");
+    ["shutdown"] call FUNC(command);
+};
+
 private _rank = ["end", "restart", "shutdown"];
 if (GVAR(goal) isNotEqualTo "" && {(_rank find GVAR(goal)) >= (_rank find _goal)}) exitWith {
     INFO_2("request ignored %1 during %2",_goal,GVAR(goal));
@@ -57,4 +66,7 @@ if (GVAR(goal) isEqualTo "shutdown" && {!GVAR(endingSent)} && {GVAR(phase) isNot
 
 if (GVAR(phase) isEqualTo "") then {
     ["admitStop"] call FUNC(phase);
+};
+if (GVAR(phase) isEqualTo "shutdown") then {
+    ["enter"] call FUNC(command);
 };

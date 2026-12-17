@@ -1,6 +1,5 @@
-const { decimate, scoreGroups } = require('./accuracy');
+const { decimate, scoreGroups, percentile } = require('./accuracy');
 
-const percentile = (values, p) => values.length ? values.slice().sort((a, b) => a - b)[Math.ceil(values.length * p) - 1] : null;
 const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1]) || 1)))) * 180 / Math.PI;
 
@@ -87,4 +86,8 @@ function analyze(machines) {
   return result;
 }
 
-module.exports = { proof, steps, phases, fpsReport, analyze };
+function unscored(scores) {
+  return scores.filter(row => !(row.count > 0) || ![row.p95, row.p99, row.max].every(Number.isFinite)).map(row => `${row.source} ${row.rate} ${row.method}`);
+}
+
+module.exports = { proof, steps, phases, fpsReport, analyze, unscored };

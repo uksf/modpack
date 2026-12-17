@@ -17,6 +17,13 @@ test('a player client is never launched while the previous one runs', { timeout:
   await assert.rejects(player.launch(), /previous player client still running: 4242/);
 });
 
+test('a player client is never launched without the isolated API URL', { timeout: 10000 }, async () => {
+  const player = fakePlayer();
+  player.ownedClients = () => [];
+  await assert.rejects(player.launch(), /refusing to launch the player client without the isolated API URL/);
+  assert.equal(player.pid, 0);
+});
+
 test('a client that never becomes ready is stopped and gone before the next attempt', { timeout: 10000 }, async () => {
   const rpt = path.join(tempDir('player-rpt-'), 'client.rpt');
   fs.writeFileSync(rpt, 'starting\n');

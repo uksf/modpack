@@ -1,14 +1,11 @@
+#define PREFIX lc
+#define COMPONENT owner
+#include "\x\cba\addons\main\script_macros_common.hpp"
 call compile preprocessFileLineNumbers "ownertruth.sqf";
 lc_ownerFps = [];
 lc_ownerTruthRows = [];
 lc_ownerFpsLast = -1;
 lc_ownerWindow = "off1";
-[] spawn {
-    while {!(missionNamespace getVariable ["lc_ownerDone", false])} do {
-        {_x allowDamage false} forEach ((allUnits + vehicles) select {local _x && {!isPlayer _x} && {isDamageAllowed _x}});
-        sleep 0.5;
-    };
-};
 private _role = if (isServer) then {"server"} else {if (hasInterface) then {"client"} else {"hc"}};
 waitUntil {sleep 1; isServer || {!isNull player}};
 private _slot = if (isServer) then {"server"} else {vehicleVarName player};
@@ -81,21 +78,17 @@ if (isServer) then {
     };
     private _settleDeadline = diag_tickTime + 120;
     waitUntil {sleep 1; diag_tickTime >= _settleDeadline || {{_x params ["_group", "_owner"]; groupOwner _group != _owner} count _groups == 0}};
-    private _unsettledGroups = _groups select {_x params ["_group", "_owner"]; groupOwner _group != _owner};
-    if (_unsettledGroups isNotEqualTo []) then {
-        diag_log text format ["[LCOWNER] SETTLE_TIMEOUT %1", _unsettledGroups apply {_x params ["_group", "_owner"]; [_owner, groupOwner _group, count units _group]}];
-    };
     {_x params ["_vehicle", "_owner"]; if (owner _vehicle != _owner) then {_vehicle setOwner _owner}} forEach _vehicleOwners;
     sleep (lc_ownerCapture select 4);
-    { _x params ["_vehicle", "_owner"]; diag_log text format ["[LCOWNER] OWNER %1 expected=%2 actual=%3", netId _vehicle, _owner, owner _vehicle] } forEach _vehicleOwners;
     missionNamespace setVariable ["lc_ownerStart", true, true];
     };
 };
 waitUntil {sleep 0.1; missionNamespace getVariable ["lc_ownerStart", false]};
+{_x allowDamage false} forEach ((missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x && {!isPlayer _x}});
 waitUntil {sleep 0.1; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
 lc_ownerCaptureArgs = [uksf_telemetry_runId, uksf_telemetry_producerId, uksf_telemetry_role];
-diag_log text format ["[LCOWNER] CAPTURE %1 %2 %3 %4", _role, _slot, uksf_telemetry_runId, uksf_telemetry_producerId];
-{diag_log text format ["[LCOWNER] LOCAL %1", str [netId _x, typeOf _x, !isNull objectParent _x]]} forEach ((missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x});
+INFO_4("[LCOWNER] CAPTURE %1 %2 %3 %4",_role,_slot,uksf_telemetry_runId,uksf_telemetry_producerId);
+{private _entry = str [netId _x, typeOf _x, !isNull objectParent _x]; INFO_1("[LCOWNER] LOCAL %1",_entry)} forEach ((missionNamespace getVariable ["lc_ownerObjects", []]) select {local _x});
 lc_ownerDuration = lc_ownerCapture select 0;
 lc_ownerRole = _role;
 lc_ownerSlot = _slot;
@@ -109,11 +102,11 @@ lc_fnc_ownerWindow = {
     private _stamp = call uksf_telemetry_fnc_captureStamp;
     if (lc_ownerStage mod 2 == 1) then {
         private _result = lc_ownerCaptureArgs call uksf_telemetry_fnc_captureStart;
-        if (_result isNotEqualTo "ok") then {diag_log text format ["[LCOWNER] RESTART %1", _result]};
+        if (_result isNotEqualTo "ok") then {INFO_1("[LCOWNER] RESTART %1",_result)};
     } else {
         call uksf_telemetry_fnc_captureStop;
     };
-    diag_log text format ["[LCOWNER] WINDOW %1 %2 %3 %4 %5", lc_ownerRole, lc_ownerSlot, lc_ownerStage, _now, _stamp];
+    INFO_5("[LCOWNER] WINDOW %1 %2 %3 %4 %5",lc_ownerRole,lc_ownerSlot,lc_ownerStage,_now,_stamp);
 };
 if (lc_ownerCapture param [8, false]) then {call compile preprocessFileLineNumbers "ownermodes.sqf"};
 if (lc_ownerCapture param [9, false]) then {call compile preprocessFileLineNumbers "ownerprofile.sqf"};
@@ -162,11 +155,11 @@ lc_ownerHandler = addMissionEventHandler ["EachFrame", {
 }];
 waitUntil {sleep 0.1; lc_ownerDone};
 private _resumed = lc_ownerCaptureArgs call uksf_telemetry_fnc_captureStart;
-diag_log text format ["[LCOWNER] RESUMED %1 %2 %3", _role, _slot, _resumed];
+INFO_3("[LCOWNER] RESUMED %1 %2 %3",_role,_slot,_resumed);
 if (lc_ownerCapture param [9, false]) then {call lc_fnc_ownerProfileReport};
-diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 fps", _role, _slot, count lc_ownerFps];
-{diag_log text format ["[LCOWNER] FPS %1", str _x]} forEach lc_ownerFps;
-diag_log text format ["[LCOWNER] END %1 %2 %3 fps", _role, _slot, count lc_ownerFps];
-diag_log text format ["[LCOWNER] BEGIN %1 %2 %3 truth", _role, _slot, count lc_ownerTruthRows];
-{diag_log text format ["[LCOWNER] TRUTH %1", str _x]} forEach lc_ownerTruthRows;
-diag_log text format ["[LCOWNER] END %1 %2 %3 truth", _role, _slot, count lc_ownerTruthRows];
+INFO_3("[LCOWNER] BEGIN %1 %2 %3 fps",_role,_slot,count lc_ownerFps);
+{INFO_1("[LCOWNER] FPS %1",str _x)} forEach lc_ownerFps;
+INFO_3("[LCOWNER] END %1 %2 %3 fps",_role,_slot,count lc_ownerFps);
+INFO_3("[LCOWNER] BEGIN %1 %2 %3 truth",_role,_slot,count lc_ownerTruthRows);
+{INFO_1("[LCOWNER] TRUTH %1",str _x)} forEach lc_ownerTruthRows;
+INFO_3("[LCOWNER] END %1 %2 %3 truth",_role,_slot,count lc_ownerTruthRows);

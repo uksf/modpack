@@ -1,5 +1,8 @@
+#define PREFIX vclient
+#define COMPONENT client
+#include "\x\cba\addons\main\script_macros_common.hpp"
 // Visual test harness. Helpers for test.sqf; see dev_harness/client/run.js.
-vc_fnc_log = { diag_log text format ["[vclient] %1", _this] };
+vc_fnc_log = { INFO_1("[vclient] %1",_this) };
 
 // [eyeASL, targetASL or object, fov(0.75)] call vc_fnc_cam. Waits for streaming and LODs to settle.
 vc_fnc_cam = {

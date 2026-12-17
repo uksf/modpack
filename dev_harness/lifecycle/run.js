@@ -13,7 +13,7 @@ const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
 const { interrupt, interrupted, runInterruptible } = require('./lib/interrupt');
 
-const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--keep-data] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
+const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
 
 Runs lifecycle scenarios against an isolated local API (devLocal) that launches a fresh
 "LifecycleTest-<run>" server record, inserted for each scenario and deleted by its id. A save proxy
@@ -28,7 +28,7 @@ function removeRunProfiles(profiles, serverName) {
 }
 
 function parseArgs(argv) {
-  const opts = { names: [], build: true, keepData: false, keepFocus: true };
+  const opts = { names: [], build: true, keepFocus: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--api') opts.apiDir = argv[++i];
@@ -36,7 +36,6 @@ function parseArgs(argv) {
     else if (a === '--mod-root') opts.modRoot = argv[++i];
     else if (a === '--out') opts.out = argv[++i];
     else if (a === '--no-build') opts.build = false;
-    else if (a === '--keep-data') opts.keepData = true;
     else if (a === '--allow-focus') opts.keepFocus = false;
     else if (a === '--api-port') opts.apiPort = Number(argv[++i]);
     else if (a === '--game-port') opts.gamePort = Number(argv[++i]);
@@ -138,10 +137,8 @@ function parseArgs(argv) {
     opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: commandPassword };
     if (opts.build) build(opts.apiDir, log);
     ctx.api = new Api({ apiDir: opts.apiDir, port: opts.apiPort, out, log, extraEnv: opts.apiEnv });
-    if (names.some(name => SCENARIOS[name].scenario.sealProbe || SCENARIOS[name].scenario.captureSpec || SCENARIOS[name].scenario.captureSwitch || SCENARIOS[name].scenario.capturePanel || SCENARIOS[name].scenario.tokenProbe || SCENARIOS[name].scenario.ownerCapture || SCENARIOS[name].scenario.unreadableRun)) {
-      ctx.clientApiUrl = `http://127.0.0.1:${opts.apiPort}`;
-      log(`player telemetry ${ctx.clientApiUrl}`);
-    }
+    ctx.clientApiUrl = `http://127.0.0.1:${opts.apiPort}`;
+    log(`player telemetry ${ctx.clientApiUrl}`);
     for (const name of names) {
       if (interrupted()) break;
       const def = SCENARIOS[name];
@@ -193,7 +190,6 @@ function parseArgs(argv) {
           ['player spools from run logs', removeRunSpools],
           [`profiles ${profiles} matching ${ctx.serverName}`, () => { if (!processesExited) throw new Error('owned processes have not exited'); removeRunProfiles(profiles, ctx.serverName); }],
           [`server record ${ctx.serverRecord?.id || '(none)'}`, () => { if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id }); }],
-          [`persistence ${key}`, () => { if (!opts.keepData) db('delete-persistence', { prefix: `uksf_persistence_key_${run.scenario.world}_${key}` }); }],
         ], log);
         if (!cleaned) run.check('cleanup completed', false, 'see cleanup errors');
       }

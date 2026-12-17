@@ -43,13 +43,18 @@ impl Numbering {
 }
 
 pub fn allocate(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
-    let next = peek(slot_dir, launch, run, producer)?;
-    write_wire(slot_dir, run, producer, next)?;
+    let ledger = read_ledger(slot_dir)?;
+    let next = next_after(&ledger, slot_dir, launch, run, producer)?;
+    write_wire(slot_dir, &ledger, run, producer, next)?;
     Ok(next)
 }
 
 pub fn peek(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
-    let marked = read_wire(slot_dir, run, producer)?;
+    next_after(&read_ledger(slot_dir)?, slot_dir, launch, run, producer)
+}
+
+fn next_after(ledger: &str, slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
+    let marked = marked(ledger, run, producer)?;
     let scanned = scan_wire(slot_dir, launch, run, producer)?;
     checked_next(marked.unwrap_or(0).max(scanned))
 }
@@ -101,15 +106,17 @@ fn scan_producer(dir: &Path) -> io::Result<u32> {
     Ok(max)
 }
 
-fn read_wire(slot_dir: &Path, run: &str, producer: &str) -> io::Result<Option<u32>> {
-    let path = slot_dir.join(WIRE);
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
+fn read_ledger(slot_dir: &Path) -> io::Result<String> {
+    match fs::read_to_string(slot_dir.join(WIRE)) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error),
+    }
+}
+
+fn marked(ledger: &str, run: &str, producer: &str) -> io::Result<Option<u32>> {
     let mut found = None;
-    for line in text.lines() {
+    for line in ledger.lines() {
         if line.is_empty() {
             continue;
         }
@@ -124,29 +131,24 @@ fn read_wire(slot_dir: &Path, run: &str, producer: &str) -> io::Result<Option<u3
     Ok(found)
 }
 
-fn write_wire(slot_dir: &Path, run: &str, producer: &str, number: u32) -> io::Result<()> {
+fn write_wire(slot_dir: &Path, ledger: &str, run: &str, producer: &str, number: u32) -> io::Result<()> {
     super::disk::ensure_dir(slot_dir)?;
     let path = slot_dir.join(WIRE);
-    let mut lines = match fs::read_to_string(&path) {
-        Ok(text) => text.lines().filter(|line| !line.is_empty()).map(str::to_string).collect::<Vec<_>>(),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(error),
-    };
     let prefix = format!("{run}\t{producer}\t");
-    lines.retain(|line| !line.starts_with(&prefix));
-    lines.push(format!("{prefix}{number}"));
-    lines.sort();
+    let mut text = String::with_capacity(ledger.len() + prefix.len() + 8);
+    for line in ledger.lines().filter(|line| !line.is_empty() && !line.starts_with(&prefix)) {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text.push_str(&format!("{prefix}{number}\n"));
     let tmp = path.with_file_name(format!("{WIRE}.tmp"));
-    write_atomic(&tmp, &path, &lines)
+    write_atomic(&tmp, &path, text.as_bytes())
 }
 
-fn write_atomic(tmp: &Path, path: &Path, lines: &[String]) -> io::Result<()> {
+fn write_atomic(tmp: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     let _ = fs::remove_file(tmp);
     let mut file = File::create(tmp)?;
-    for line in lines {
-        file.write_all(line.as_bytes())?;
-        file.write_all(b"\n")?;
-    }
+    file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
     if let Err(error) = super::publish::durable_replace(tmp, path) {
@@ -166,4 +168,17 @@ fn parse_mark(text: &str) -> io::Result<u32> {
         return Err(io::Error::other("bad segment mark"));
     }
     text.parse::<u32>().map_err(|_| io::Error::other("bad segment mark"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allocation_rewrites_only_its_own_ledger_line() {
+        let root = crate::test_dir::TestDir::new("uksf-segno-ledger");
+        fs::write(root.join(WIRE), "run0\t1\t7\nrun1\t1\t3\nrun2\t5\t9\n").unwrap();
+        assert_eq!(allocate(&root, None, "run1", "1").unwrap(), 4);
+        assert_eq!(fs::read_to_string(root.join(WIRE)).unwrap(), "run0\t1\t7\nrun2\t5\t9\nrun1\t1\t4\n");
+    }
 }

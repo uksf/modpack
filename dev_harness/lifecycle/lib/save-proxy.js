@@ -6,6 +6,9 @@ const crypto = require('crypto');
 function startSaveProxy({ listen, target, mode, receiptFile, requestFile, captureDir }) {
   let tokenHeld = mode === 'hold-token';
   let heldTokenRequests = 0;
+  let heldSaves = 0;
+  let releaseSave;
+  const saveReleased = new Promise(resolve => { releaseSave = resolve; });
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
@@ -21,6 +24,10 @@ function startSaveProxy({ listen, target, mode, receiptFile, requestFile, captur
         fs.mkdirSync(captureDir, { recursive: true });
         const hash = crypto.createHash('sha256').update(body).digest('hex');
         fs.writeFileSync(path.join(captureDir, hash), body);
+      }
+      if (mode === 'hold-save' && req.headers['x-uksf-protocol'] === '3' && body.includes('persistence_save')) {
+        heldSaves++;
+        await saveReleased;
       }
       const headers = {};
       for (const [key, value] of Object.entries(req.headers)) {
@@ -53,6 +60,8 @@ function startSaveProxy({ listen, target, mode, receiptFile, requestFile, captur
       url: `http://127.0.0.1:${server.address().port}`,
       releaseToken() { tokenHeld = false; },
       heldTokenRequests() { return heldTokenRequests; },
+      heldSaves() { return heldSaves; },
+      releaseSave() { releaseSave(); },
       stop() { server.close(); },
     }));
   });

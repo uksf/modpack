@@ -8,6 +8,8 @@ const { assertRunning } = require('./lib/interrupt');
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 
+const ORPHAN_STOP_TIMEOUT_MS = 120e3;
+
 function spawnBareServer(ctx, name, apiUrl, port) {
   assertRunning('start a bare server');
   const profiles = path.join(ctx.out, name);
@@ -90,6 +92,8 @@ const SCENARIOS = {
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
       run.check('API stored 30 boxes', doc && doc.typeCounts.Box_NATO_Ammo_F === 30, JSON.stringify(doc && doc.typeCounts));
+      const stop = await run.stop();
+      run.check('server and HC processes exit after a website stop', stop.status === 200 && await run.waitForStop(240e3), `stop ${stop.status}; running ${run.ownProcesses().map(p => p.pid).join(',')}`);
     },
   },
   restart: {
@@ -182,44 +186,37 @@ const SCENARIOS = {
     },
   },
   orphans: {
-    description: 'Nothing is killed automatically: an HC that outlives its crashed server stays tracked with a warning past 5 min, an untracked Arma process is left alone, and kill all with the exact identities removes the HC only',
+    description: 'A crashed server: the API stops and prunes its confirmed HC, and an untracked Arma process is left alone',
     scenario: { player: false, headlessClients: 1, waitForMission: false },
     async run(run, ctx) {
       let untracked = 0;
       try {
-      const spawned = spawnBareServer(ctx, 'lc_orphan_untracked', ctx.api.url, ctx.gamePort + 30);
-      untracked = spawned;
-      run.extraPids.push(untracked);
-      ctx.focusGuard.track(run.extraPids);
-      let untrackedIdentity;
-      for (let attempt = 0; attempt < 20 && !untrackedIdentity; attempt++) {
-        untrackedIdentity = armaProcesses().find(process => process.pid === untracked && process.commandLine.split(/\s+/).includes(`-uksfTelemetryLaunch=${ctx.runToken}`));
-        if (!untrackedIdentity) await sleep(500);
-      }
-      if (!untrackedIdentity) throw new Error(`untracked process ${untracked} identity was not available`);
+        untracked = spawnBareServer(ctx, 'lc_orphan_untracked', ctx.api.url, ctx.gamePort + 30);
+        run.extraPids.push(untracked);
+        ctx.focusGuard.track(run.extraPids);
+        let untrackedIdentity;
+        for (let attempt = 0; attempt < 20 && !untrackedIdentity; attempt++) {
+          untrackedIdentity = armaProcesses().find(process => process.pid === untracked && process.commandLine.split(/\s+/).includes(`-uksfTelemetryLaunch=${ctx.runToken}`));
+          if (!untrackedIdentity) await sleep(500);
+        }
+        if (!untrackedIdentity) throw new Error(`untracked process ${untracked} identity was not available`);
         const record = await ctx.api.server(ctx.serverName);
         const serverPid = record.processId;
         const hcPids = (record.headlessClients || []).map(hc => hc.processId);
         run.note('orphan setup', `server ${serverPid}, hc ${hcPids.join(',')}, untracked ${untracked}`);
-        const since = new Date().toISOString();
+        if (hcPids.length !== 1) throw new Error(`expected one tracked HC, found ${JSON.stringify(record.headlessClients)}`);
         const server = run.ownProcesses().find(process => process.pid === serverPid);
         if (!server || !killIdentity(server)) throw new Error(`refusing to kill server ${serverPid}: identity not owned or changed`);
-        await sleep(330e3);
-        run.check('dedicated server is gone', !isRunning(serverPid));
-        run.check('orphaned HC is kept past 5 min', hcPids.length === 1 && hcPids.every(isRunning), hcPids.join(','));
-        run.check('untracked process is kept past 5 min', isRunning(untracked));
-        const after = await ctx.api.server(ctx.serverName);
-        const tracked = (after.headlessClients || []).map(hc => hc.processId);
-        run.check('orphaned HC is still tracked on its row', hcPids.length > 0 && hcPids.every(pid => tracked.includes(pid)), JSON.stringify(after.headlessClients));
-        const warned = ctx.db('warnings', { since, pattern: `${ctx.serverName}|${hcPids.join('|') || 'none'}` });
-        run.check('the orphaned HC is reported with a warning', warned.length > 0, JSON.stringify(warned.slice(0, 3)));
-        const { offered, foreign, response } = await killOwnTargets(ctx.api, [serverPid, ...hcPids]);
-        const identities = offered.map(target => target.processId);
-        run.check('kill all offers exactly the orphaned HC', identities.length === hcPids.length && hcPids.every(pid => identities.includes(pid)), JSON.stringify(offered));
-        if (!response) throw new Error(`kill all not sent: offered identities not launched by this run ${JSON.stringify(foreign)}`);
-        run.check('kill all with those identities accepted', response.status === 200, `${response.status} ${response.text.slice(0, 160)}`);
-        run.check('kill all removes the orphaned HC', await run.waitForExit(60e3));
-        run.check('kill all spares the untracked process', isRunning(untracked));
+        let tracked = hcPids;
+        const deadline = Date.now() + ORPHAN_STOP_TIMEOUT_MS;
+        while (Date.now() < deadline && (hcPids.some(isRunning) || tracked.length)) {
+          await sleep(2000);
+          tracked = ((await ctx.api.server(ctx.serverName)).headlessClients || []).map(hc => hc.processId);
+        }
+        run.check('dedicated server is gone', !isRunning(serverPid), String(serverPid));
+        run.check('the API stops the HC of its crashed server', !hcPids.some(isRunning), hcPids.join(','));
+        run.check('the stopped HC is pruned from its row', tracked.length === 0, JSON.stringify(tracked));
+        run.check('untracked process is left alone', isRunning(untracked), String(untracked));
       } finally {
         const listed = armaProcesses().filter(process => process.commandLine.split(/\s+/).includes(`-uksfTelemetryLaunch=${ctx.runToken}`) && process.commandLine.includes('lc_orphan_untracked'));
         for (const process of listed) {
@@ -248,6 +245,7 @@ Object.assign(SCENARIOS, require('./scenarios-late-token'));
 Object.assign(SCENARIOS, require('./scenarios-open-stress'));
 Object.assign(SCENARIOS, require('./scenarios-handoff'));
 Object.assign(SCENARIOS, require('./scenarios-seat'));
+Object.assign(SCENARIOS, require('./scenarios-return'));
 Object.assign(SCENARIOS, require('./scenarios-settle'));
 Object.assign(SCENARIOS, require('./scenarios-switch'));
 Object.assign(SCENARIOS, require('./scenarios-panel'));

@@ -1,3 +1,6 @@
+#define PREFIX lc
+#define COMPONENT harness
+#include "\x\cba\addons\main\script_macros_common.hpp"
 call compile preprocessFileLineNumbers "settings.sqf";
 if (isServer) then {call compile preprocessFileLineNumbers "initServer.sqf"};
 if ((missionNamespace getVariable ["lc_ownerCapture", false]) isEqualType []) then {[] spawn compile preprocessFileLineNumbers "ownercapture.sqf"};
@@ -5,6 +8,8 @@ if (missionNamespace getVariable ["lc_captureSpec", false]) then {[] spawn compi
 if (missionNamespace getVariable ["lc_captureLanes", false]) then {[] spawn compile preprocessFileLineNumbers "capturelanes.sqf"};
 if (missionNamespace getVariable ["lc_captureHandoff", false]) then {[] spawn compile preprocessFileLineNumbers "capturehandoff.sqf"};
 if (missionNamespace getVariable ["lc_captureSeat", false]) then {[] spawn compile preprocessFileLineNumbers "captureseat.sqf"};
+if (missionNamespace getVariable ["lc_captureReturn", false]) then {[] spawn compile preprocessFileLineNumbers "capturereturn.sqf"};
+if (missionNamespace getVariable ["lc_captureScriptedEnd", false]) then {[] spawn compile preprocessFileLineNumbers "capturescriptedend.sqf"};
 if (missionNamespace getVariable ["lc_captureSettle", false]) then {[] spawn compile preprocessFileLineNumbers "capturesettle.sqf"};
 if (missionNamespace getVariable ["lc_captureSwitch", false]) then {[] spawn compile preprocessFileLineNumbers "captureswitch.sqf"};
 if (missionNamespace getVariable ["lc_capturePanel", false]) then {[] spawn compile preprocessFileLineNumbers "capturecosts.sqf"};
@@ -17,7 +22,9 @@ if (hasInterface && {missionNamespace getVariable ["lc_tokenProbe", false]}) the
             private _status = "uksf" callExtension "telemetryStatus";
             private _state = if ((_status select [0, 1]) isEqualTo "[") then {(parseSimpleArray _status) param [13, "none"]} else {"unavailable"};
             if (_state isNotEqualTo _previous) then {
-                diag_log text format ["[LCTOKEN] %1 %2 %3", _state, missionNamespace getVariable ["uksf_telemetry_runId", ""], missionNamespace getVariable ["uksf_telemetry_producerId", 0]];
+                private _runId = missionNamespace getVariable ["uksf_telemetry_runId", ""];
+                private _producerId = missionNamespace getVariable ["uksf_telemetry_producerId", 0];
+                INFO_3("[LCTOKEN] %1 %2 %3",_state,_runId,_producerId);
                 _previous = _state;
             };
             sleep 0.05;

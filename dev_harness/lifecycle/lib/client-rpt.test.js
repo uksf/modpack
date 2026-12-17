@@ -20,9 +20,10 @@ childProcess.spawn = spawn;
 
 test('a relaunched player selects the RPT carrying its unique launch argument', async () => {
   fs.writeFileSync(path.join(reports, 'arma3_x64_a.rpt'), '-lcRun=run -lcLaunch=previous');
-  const player = new Player({ port: 2302, password: 'p', mods: [], log() {}, runToken: 'run' });
+  const player = new Player({ port: 2302, password: 'p', mods: [], log() {}, runToken: 'run', apiUrl: 'http://127.0.0.1:5599' });
   player.ownedClients = () => [];
   await player.launch();
   assert.match(args.join(' '), /-lcLaunch=[a-f0-9-]+/);
+  assert.ok(args.includes('-apiUrl=http://127.0.0.1:5599'));
   assert.equal(player.rpt, path.join(reports, 'arma3_x64_b.rpt'));
 });

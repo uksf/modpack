@@ -23,6 +23,7 @@ pub(super) fn launch(base: String, job: &Job, payload: Payload, token: Option<St
     let (owned, sha) = (job.clone(), payload.sha.clone());
     std::thread::Builder::new().name("uksf-telemetry-put".to_string()).spawn(move || {
         let _ = sent.send(queue::deliver(&base, &owned, &payload, token.as_deref()));
+        super::super::wake::signal();
     })?;
     Ok(Flight { job: job.clone(), sha, outcome })
 }

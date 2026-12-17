@@ -11,6 +11,9 @@
         every participant has reported, or drain is settled, or the phase
         deadline has elapsed. A persistence capture that is still working
         holds the capture phase open past its deadline until it reports.
+        A shutdown accepted after a restart drain began runs the shutdown
+        drain again after the shutdown phase, reusing that capture, seal and
+        save, and the terminal command follows that drain.
         After expiry a late report of any result is history. The server owns
         the phase clock.
 
@@ -71,7 +74,11 @@ if (_mode isEqualTo "tick") exitWith {
     if (_phase isEqualTo "capture") then {
         GVAR(captureClosed) = true;
     };
-    if (_phase isEqualTo "shutdown") exitWith {
+    if (_phase isEqualTo "shutdown" && {GVAR(goal) isEqualTo "shutdown"} && {!(GVAR(drain) get "upload")}) exitWith {
+        ["drain"] call FUNC(phase);
+        true
+    };
+    if ("shutdown" in GVAR(reports)) exitWith {
         ["finish"] call FUNC(command);
         true
     };
@@ -98,6 +105,7 @@ private _hold = 0;
 
 GVAR(phase) = _mode;
 GVAR(phaseToken) = GVAR(phaseToken) + 1;
+GVAR(reports) deleteAt _mode;
 GVAR(phaseDeadlineAt) = diag_tickTime + _deadline;
 
 if (_mode isEqualTo "admitStop" && {GVAR(goal) isEqualTo "shutdown"} && {!GVAR(endingSent)}) then {

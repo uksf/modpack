@@ -89,9 +89,8 @@ pub fn deliver(base: &str, job: &Job, payload: &Payload, bearer: Option<&str>) -
     if reply.status == 409 {
         return Outcome::Conflict;
     }
-    if reply.status == 200 && receipt_matches(job, &payload.sha, &reply.body) {
-        let receipt = structured_receipt(job, &payload.sha, &reply.body);
-        if !receipt.is_empty() {
+    if reply.status == 200 {
+        if let Some(receipt) = matching_receipt(job, &payload.sha, &reply.body) {
             return Outcome::Acked { receipt };
         }
     }
@@ -116,31 +115,18 @@ fn put(url: &str, bytes: &[u8], sha: &str, bearer: Option<&str>) -> Result<Reply
     Ok(Reply { status: response.status(), body: response.into_string().unwrap_or_default() })
 }
 
-fn receipt_matches(job: &Job, sha: &str, body: &str) -> bool {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else { return false };
-    let status = value.get("status").and_then(serde_json::Value::as_str);
-    if !matches!(status, Some("committed" | "duplicate")) {
-        return false;
+fn matching_receipt(job: &Job, sha: &str, body: &str) -> Option<String> {
+    let value = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    let status = value.get("status").and_then(serde_json::Value::as_str)?;
+    let matches = matches!(status, "committed" | "duplicate")
+        && value.get("sha256").and_then(serde_json::Value::as_str) == Some(sha)
+        && value.get("run").and_then(serde_json::Value::as_str) == Some(job.run_id.as_str())
+        && producer_matches(&job.producer_id, value.get("producer"))
+        && value.get("segNo").and_then(serde_json::Value::as_i64) == Some(i64::from(job.seg_no));
+    if !matches || !sqf_token(sha) || !sqf_token(&job.run_id) || !sqf_token(&job.producer_id) {
+        return None;
     }
-    if value.get("sha256").and_then(serde_json::Value::as_str) != Some(sha) {
-        return false;
-    }
-    if value.get("run").and_then(serde_json::Value::as_str) != Some(job.run_id.as_str()) {
-        return false;
-    }
-    if !producer_matches(&job.producer_id, value.get("producer")) {
-        return false;
-    }
-    value.get("segNo").and_then(serde_json::Value::as_i64) == Some(i64::from(job.seg_no))
-}
-
-fn structured_receipt(job: &Job, sha: &str, body: &str) -> String {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else { return String::new() };
-    let Some(status) = value.get("status").and_then(serde_json::Value::as_str) else { return String::new() };
-    if !matches!(status, "committed" | "duplicate") || !sqf_token(status) || !sqf_token(sha) || !sqf_token(&job.run_id) || !sqf_token(&job.producer_id) {
-        return String::new();
-    }
-    format!("[\"{status}\",\"{sha}\",\"{}\",\"{}\",{}]", job.run_id, job.producer_id, job.seg_no)
+    Some(format!("[\"{status}\",\"{sha}\",\"{}\",\"{}\",{}]", job.run_id, job.producer_id, job.seg_no))
 }
 
 fn sqf_token(value: &str) -> bool {
@@ -176,12 +162,12 @@ mod tests {
     fn receipt_requires_a_matching_hash_and_status() {
         let sha = "ab";
         let ok = r#"{"status":"committed","sha256":"ab","run":"run1","producer":7,"segNo":1}"#;
-        assert!(receipt_matches(&job(), sha, ok));
+        assert_eq!(matching_receipt(&job(), sha, ok).as_deref(), Some(r#"["committed","ab","run1","7",1]"#));
         let dup = r#"{"status":"duplicate","sha256":"ab","run":"run1","producer":"7","segNo":1}"#;
-        assert!(receipt_matches(&job(), sha, dup));
+        assert_eq!(matching_receipt(&job(), sha, dup).as_deref(), Some(r#"["duplicate","ab","run1","7",1]"#));
         let wrong = r#"{"status":"committed","sha256":"ff","run":"run1","producer":7,"segNo":1}"#;
-        assert!(!receipt_matches(&job(), sha, wrong));
+        assert_eq!(matching_receipt(&job(), sha, wrong), None);
         let old = r#"{"receipt":"committed","sha256":"ab","runId":"run1","producerId":7,"segNo":1}"#;
-        assert!(!receipt_matches(&job(), sha, old));
+        assert_eq!(matching_receipt(&job(), sha, old), None);
     }
 }

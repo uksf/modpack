@@ -42,12 +42,12 @@ async function openLive(run, ctx, outcome) {
 const SCENARIOS = {
   'open-live': {
     description: 'Player and HC shutdown: seal on drain, one player kick, HC stays, bare 2xx is unconfirmed',
-    scenario: { objects: 5, headlessClients: 1, player: true, sealProbe: true, saveProxy: 'stub' },
+    scenario: { objects: 5, headlessClients: 1, player: true, saveProxy: 'stub' },
     run: (run, ctx) => openLive(run, ctx, 'unconfirmed'),
   },
   'open-delivered': {
     description: 'The real receipts API commits the shutdown save and the extension records delivered',
-    scenario: { objects: 5, headlessClients: 1, player: true, sealProbe: true, saveProxy: 'pass' },
+    scenario: { objects: 5, headlessClients: 1, player: true, saveProxy: 'pass' },
     run: (run, ctx) => openLive(run, ctx, 'delivered'),
   },
 };

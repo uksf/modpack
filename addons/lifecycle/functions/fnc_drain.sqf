@@ -5,8 +5,16 @@
 
     Description:
         The one drain record. Freeze indexes the frozen producers by owner and
-        the frozen player connections by identity. Begin starts the drain with
-        whether upload is required and the release threshold. A seal result
+        the frozen player connections by identity. A producer whose open is
+        confirmed after freeze joins once, while the terminal command has not
+        started and either the phase is freeze, capture or drain, or the phase
+        is shutdown after a drain that does not require upload, so a later
+        shutdown drain waits on it. Join is accepted before freeze, where
+        freeze takes the producer from the capture membership, and refused
+        otherwise. Begin starts the drain
+        with whether upload is required and the release threshold, and waits
+        again on every producer without a departed result, so a shutdown drain
+        after a restart drain asks again for upload results. A seal result
         records one terminal result per frozen producer with its final seal
         and removes it from its owner's waiting producers; a departure counts
         from freeze, any other result only during drain, and a second or late
@@ -19,13 +27,15 @@
         gone. Expire marks the remaining producers timed out.
 
     Parameter(s):
-        0: Mode, "freeze", "begin", "result", "gone", "tick" or "expire"
-           <STRING>
-        1: Begin [upload required, release seconds], result [producer id,
+        0: Mode, "freeze", "join", "begin", "result", "gone", "tick" or
+           "expire" <STRING>
+        1: Join [owner, producer id], begin [upload required, release
+           seconds], result [producer id,
            "done", "sealed", "failed" or "departed", final seal], gone
            [[owner, join id]] <ARRAY>
 
     Return Value:
+        Join: true when the producer is or will be in the drain <BOOL>
         Tick: true when drain is settled <BOOL>
         Otherwise: None
 
@@ -40,7 +50,6 @@ if (_mode isEqualTo "freeze") exitWith {
     {
         _x params ["_owner", "_producerId"];
         GVAR(producerOwners) set [_producerId, _owner];
-        (GVAR(waiting) getOrDefaultCall [_owner, {[]}, true]) pushBack _producerId;
     } forEach GVAR(producers);
     GVAR(present) = createHashMap;
     {
@@ -50,8 +59,37 @@ if (_mode isEqualTo "freeze") exitWith {
     GVAR(unreleased) = +GVAR(present);
 };
 
+if (_mode isEqualTo "join") exitWith {
+    _args params ["_owner", "_producerId"];
+    private _beforeFreeze = GVAR(phase) in ["", "admitStop"];
+    private _joins = !_beforeFreeze && {!GVAR(commandStarted)} && {
+        GVAR(phase) in ["freeze", "capture", "drain"]
+        || {GVAR(phase) isEqualTo "shutdown" && {!isNil QGVAR(drain)} && {!(GVAR(drain) get "upload")}}
+    };
+    if (_joins && {!(_producerId in GVAR(producerOwners))}) then {
+        GVAR(producers) pushBack [_owner, _producerId];
+        GVAR(producerOwners) set [_producerId, _owner];
+        if (!isNil QGVAR(drain)) then {
+            (GVAR(waiting) getOrDefaultCall [_owner, {[]}, true]) pushBack _producerId;
+        };
+        INFO_2("producer joined %1 %2",_owner,_producerId);
+    };
+    _beforeFreeze || _joins
+};
+
 if (_mode isEqualTo "begin") exitWith {
     _args params ["_upload", "_hold"];
+    {
+        if ((GVAR(results) get _x) isNotEqualTo "departed") then {
+            GVAR(results) deleteAt _x;
+        };
+    } forEach keys GVAR(results);
+    GVAR(waiting) = createHashMap;
+    {
+        if !(_x in GVAR(results)) then {
+            (GVAR(waiting) getOrDefaultCall [_y, {[]}, true]) pushBack _x;
+        };
+    } forEach GVAR(producerOwners);
     GVAR(drain) = createHashMapFromArray [
         ["upload", _upload],
         ["releaseAt", diag_tickTime + _hold]
@@ -75,8 +113,10 @@ if (_mode isEqualTo "result") exitWith {
     if (!(_producerId in GVAR(producerOwners)) || {_producerId in GVAR(results)}) exitWith {};
     GVAR(results) set [_producerId, _result];
     private _owner = GVAR(producerOwners) get _producerId;
-    private _ownerWaiting = GVAR(waiting) get _owner;
-    _ownerWaiting deleteAt (_ownerWaiting find _producerId);
+    private _ownerWaiting = GVAR(waiting) getOrDefault [_owner, []];
+    if (_producerId in _ownerWaiting) then {
+        _ownerWaiting deleteAt (_ownerWaiting find _producerId);
+    };
     if (_ownerWaiting isEqualTo []) then {
         GVAR(waiting) deleteAt _owner;
     };

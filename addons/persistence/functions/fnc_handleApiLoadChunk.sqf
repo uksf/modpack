@@ -27,7 +27,6 @@ _args params [["_id", ""], ["_index", 0], ["_total", 1], ["_data", ""], ["_error
 
 TRACE_2("Received API load chunk",_index,_total);
 
-// Error envelope from extension (total == 0)
 if (_total == 0) exitWith {
     ERROR_1("API persistence load failed: %1",_error);
     GVAR(apiLoadChunks) = nil;
@@ -35,7 +34,6 @@ if (_total == 0) exitWith {
     GVAR(apiLoadComplete) = true;
 };
 
-// Initialise buffer on first chunk
 if (isNil QGVAR(apiLoadChunks)) then {
     GVAR(apiLoadChunks) = [];
     GVAR(apiLoadChunks) resize _total;
@@ -43,27 +41,22 @@ if (isNil QGVAR(apiLoadChunks)) then {
 
 GVAR(apiLoadChunks) set [_index, _data];
 
-// Check if all chunks have arrived
 private _receivedCount = {!isNil "_x"} count GVAR(apiLoadChunks);
 if (_receivedCount < _total) exitWith {
     TRACE_2("Waiting for more chunks",_receivedCount,_total);
 };
 
-// All chunks received — reassemble
 private _fullSqf = GVAR(apiLoadChunks) joinString "";
 GVAR(apiLoadChunks) = nil;
 
 INFO_1("API persistence load: received %1 characters",count _fullSqf);
 
-// Handle empty data (no save exists)
 if (_fullSqf == "") exitWith {
     INFO("No API persistence data found");
     GVAR(apiLoadedSession) = nil;
     GVAR(apiLoadComplete) = true;
 };
 
-// API emits canonical SQF str format ([[k,v],...] for hashmaps).
-// parseSimpleArray accepts the structure; pair-lists become hashmaps via fnc_rebuildHashmaps.
 private _parsed = parseSimpleArray _fullSqf;
 if (isNil "_parsed") exitWith {
     ERROR("Failed to parseSimpleArray reassembled API persistence payload");

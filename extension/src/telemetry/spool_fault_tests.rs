@@ -105,7 +105,8 @@ fn the_cap_includes_the_header_of_a_new_segment() {
     let stamp = "[1,2,3,4]";
     let body = rows("next");
     let (decoded, _) = super::frames::groups(stamp, &body);
-    let encoded = super::format::encode_batch(&decoded[0].stamp, &decoded[0].rows);
+    let mut encoded = Vec::new();
+    super::format::encode_batch(&mut encoded, &decoded[0].stamp, &decoded[0].rows);
     let planted = dir.join("000009.seg.gz");
     fs::write(&planted, vec![3_u8; 80]).unwrap();
     let mut session = open(&root, "launch-a", 80 + encoded.len() as u64);
@@ -123,6 +124,7 @@ fn a_size_walk_of_a_file_is_an_inventory_error() {
     fs::write(&file, b"x").unwrap();
     let error = disk::tree_bytes(&file).unwrap_err();
     assert!(disk::is_inventory(&error));
+    assert_eq!(error.to_string(), format!("inventory of {} failed: not a directory", file.display()));
 }
 
 #[test]
@@ -159,7 +161,7 @@ fn an_inventory_error_does_not_drop_the_batch() {
 fn a_losing_open_starts_no_maintenance() {
     if let Ok(dir) = std::env::var("UKSF_LOSING_OPEN") {
         let result = super::open_ready("run1", "server");
-        let started = super::owner::maintenance_started();
+        let started = super::upload::workers_started();
         let _ = fs::write(std::path::Path::new(&dir).join("result"), format!("{result}\n{started}"));
         std::process::exit(0);
     }

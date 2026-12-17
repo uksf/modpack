@@ -1,6 +1,7 @@
 const { Log } = require('./lib/logs');
 const { readRunSegments } = require('./lib/captured');
 const { afterShutdown, fullKey, order } = require('./lib/checks');
+const { refusedDisconnectStore } = require('./lib/disconnect-store');
 
 const LIFECYCLE = '\\[UKSF\\] \\((?:lifecycle|api|persistence|telemetry)\\) (?:INFO|WARNING|ERROR): ';
 const line = text => new RegExp(LIFECYCLE + text);
@@ -17,8 +18,8 @@ function savedDocument(run, ctx) {
 
 module.exports = {
   'join-after-stop': {
-    description: 'A player connecting after shutdown starts is refused play and gets no telemetry producer',
-    scenario: { player: true, headlessClients: 1, captureHold: 60, tokenProbe: true },
+    description: 'A player connecting after shutdown starts is refused play, kicked before drain, stores nothing on disconnect and gets no telemetry producer',
+    scenario: { player: true, headlessClients: 1, captureHold: 60, tokenProbe: true, stagingProbe: true },
     async run(run, ctx) {
       const first = await new Log('client', () => run.player.rpt).waitFor(/\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 90e3);
       run.check('first connection stores its producer token', !!first, first ? first[0] : 'first token not stored');
@@ -47,6 +48,15 @@ module.exports = {
       run.check('only the first connection has a join row', !!first && joins.length === 1 && joins[0].fields[0] === first[2], JSON.stringify(joins.map(row => row.fields)));
       const sealLate = run.logs.server.lines(line('seal late '));
       run.check('no late seal', sealLate.length === 0, sealLate.join(' | '));
+      const finalText = run.logs.server.text();
+      const refusedAt = finalText.search(line(`play refused ${run.playerUid} `));
+      const leftAt = Math.max(-1, ...[...finalText.matchAll(new RegExp(`\\[LC\\] playerDisconnected server \\S+ ${run.playerUid} `, 'g'))].map(match => match.index));
+      const drainAt = finalText.search(line('phase drain '));
+      run.check('the refused connection is removed before drain', refusedAt >= 0 && leftAt > refusedAt && drainAt > leftAt, `refused ${refusedAt}, left ${leftAt}, drain ${drainAt}`);
+      const disconnects = run.logs.server.lines(new RegExp(`\\[LCSTAGE\\] disconnect ${run.playerUid} `));
+      run.check('the refused connection was never admitted', disconnects.length === 2 && / admitted true$/.test(disconnects[0]) && / admitted false$/.test(disconnects[1]), disconnects.join(' | '));
+      const store = refusedDisconnectStore(finalText, run.playerUid);
+      run.check('the admitted connection stores on disconnect and the refused one does not', store.ok, store.detail);
     },
   },
   'stop-before-spawn': {

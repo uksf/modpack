@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::upload::Config;
 
@@ -33,6 +33,7 @@ pub struct Uploader {
     missing: HashSet<PathBuf>,
     cleanup: HashMap<PathBuf, String>,
     eligible: Option<Instant>,
+    cursor: Option<(SystemTime, PathBuf)>,
     clock: Box<dyn Fn() -> Instant + Send>,
     flight: Option<flight::Flight>,
     final_flight: Option<flight::Flight>,
@@ -58,6 +59,7 @@ impl Uploader {
             missing: HashSet::new(),
             cleanup: HashMap::new(),
             eligible: None,
+            cursor: None,
             clock: Box::new(Instant::now),
             flight: None,
             final_flight: None,

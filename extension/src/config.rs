@@ -20,7 +20,6 @@ fn find_api_base_url() -> Option<String> {
     std::env::args().find_map(|arg| {
         let stripped = arg
             .strip_prefix("-apiUrl=")
-            .or_else(|| arg.strip_prefix("-apiUrl=\""))
             .map(|s| s.trim_matches('"').to_string())?;
         if stripped.is_empty() {
             None
@@ -44,7 +43,6 @@ pub fn find_api_port() -> Option<u16> {
     std::env::args().find_map(|arg| {
         let stripped = arg
             .strip_prefix("-apiport=")
-            .or_else(|| arg.strip_prefix("-apiport=\""))
             .map(|s| s.trim_matches('"'));
         stripped.and_then(|s| s.parse().ok())
     })

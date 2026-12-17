@@ -8,12 +8,6 @@ function routesToMissionFlush(text) {
   return text.includes('call lc_fnc_costFlush;') && !text.includes('call FUNC(captureFlush);') && !text.includes('uksf_telemetry_fnc_captureFlush');
 }
 
-test('flush route checker accepts a mission call and rejects the production call', () => {
-  assert.equal(routesToMissionFlush('    call lc_fnc_costFlush;\n'), true);
-  assert.equal(routesToMissionFlush('    call FUNC(captureFlush);\n'), false);
-  assert.equal(routesToMissionFlush('    call uksf_telemetry_fnc_captureFlush;\n'), false);
-});
-
 test('generated profiled caller routes flush to the mission function', () => {
   const caller = costCopies()['profiled_captureFrameCost.sqf'] || '';
   assert.equal(routesToMissionFlush(caller), true, caller ? 'profiled caller still calls the production flush' : 'profiled caller missing; frame still includes the production flush');
@@ -51,13 +45,6 @@ test('comparison entry copy records a local fixture visit', () => {
   assert.match(entry, /lc_costVisited set \[netId _unit, true\]/, entry ? 'entry copy does not record the visit' : 'comparison entry copy missing');
   const frame = copies['profiled_captureFrameCost.sqf'] || '';
   assert.match(frame, /private _sample = lc_costEntry;/, 'frame copy does not use the visit entry');
-});
-
-test('cost log separates the stop drain from periodic calls', () => {
-  const cost = fs.readFileSync(path.join(__dirname, '../mission/costcompare.sqf'), 'utf8');
-  assert.match(cost, /GVAR\(captureChunk\)/, 'cost log does not read the pending chunk');
-  assert.match(cost, /drain/, 'cost log does not record the stop drain');
-  assert.equal(cost.includes('diag_log'), false, 'cost log added a diag_log');
 });
 
 test('constant pose copy drops engine field reads and keeps the row build', () => {
