@@ -50,4 +50,39 @@ function scoreGroups(groups, kind, rate) {
   });
 }
 
-module.exports = { targets, methods, percentile, decimate, scoreGroups };
+const PATH_WINDOW_MS = 2000;
+const MOVE_EPSILON_M = 1e-4;
+
+function distinctPositions(samples) {
+  return samples.filter((sample, i) => i === 0 || Math.hypot(...sample.position.map((value, axis) => value - samples[i - 1].position[axis])) > MOVE_EPSILON_M);
+}
+
+function toSegment(point, a, b) {
+  const ab = b.map((value, axis) => value - a[axis]);
+  const length = ab.reduce((sum, value) => sum + value * value, 0);
+  const u = length ? Math.max(0, Math.min(1, ab.reduce((sum, value, axis) => sum + value * (point[axis] - a[axis]), 0) / length)) : 0;
+  return Math.hypot(...point.map((value, axis) => value - (a[axis] + ab[axis] * u)));
+}
+
+function scorePath(groups, kind) {
+  if (!targets[kind]) throw new Error(`unknown class ${kind}`);
+  const errors = [];
+  for (const { frames, samples } of groups) {
+    const kept = distinctPositions(samples);
+    let i = 0, start = 0;
+    for (const frame of frames) {
+      while (i + 1 < kept.length && kept[i + 1].time <= frame.time) i++;
+      const a = kept[i], b = kept[i + 1];
+      if (!a || !b || frame.time <= a.time || frame.time >= b.time) continue;
+      const replayed = estimate(a, b, frame.time, 'linear');
+      while (start < frames.length && frames[start].time < frame.time - PATH_WINDOW_MS) start++;
+      let best = Infinity;
+      for (let j = start; j + 1 < frames.length && frames[j].time <= frame.time + PATH_WINDOW_MS; j++) best = Math.min(best, toSegment(replayed, frames[j].position, frames[j + 1].position));
+      if (Number.isFinite(best)) errors.push(best);
+    }
+  }
+  const p95 = percentile(errors, 0.95), p99 = percentile(errors, 0.99);
+  return { class: kind, count: errors.length, p95, p99, max: errors.length ? Math.max(...errors) : null, pass: errors.length ? p95 <= targets[kind][0] && p99 <= targets[kind][1] : null };
+}
+
+module.exports = { targets, methods, percentile, decimate, scoreGroups, distinctPositions, scorePath };

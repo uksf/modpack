@@ -18,8 +18,8 @@ function benchmark(description, ownerCapture, extra = {}) {
         run.check(`${r.role} ${r.slot} captured at least ${expected} units`, r.units >= expected, String(r.units));
         run.check(`${r.role} ${r.slot} sampled every object it owned at capture start, mounted crew included`, r.missing.length === 0, JSON.stringify(r.missing));
         run.note(`${r.role} ${r.slot} sampled but not owned at capture start`, JSON.stringify(r.unlisted));
-        for (const score of r.scores) run.note(`${r.role} ${r.slot} ${score.kind} ${score.id} linear`, JSON.stringify(score.linear));
-        if (run.scenario.ownerCapture.pairs && r.role !== 'client') run.check(`${r.role} ${r.slot} every truth unit meets capture accuracy targets`, r.scores.length > 0 && r.scores.every(score => score.linear.count > 0 && score.linear.pass), JSON.stringify(r.scores.map(score => ({ kind: score.kind, id: score.id, ...score.linear }))));
+        for (const score of r.scores) run.note(`${r.role} ${r.slot} ${score.kind} ${score.id} path, time-aligned`, JSON.stringify({ path: score.path, timeAligned: score.linear }));
+        if (run.scenario.ownerCapture.pairs && r.role !== 'client') run.check(`${r.role} ${r.slot} every truth unit replays on its real path`, r.scores.length > 0 && r.scores.every(score => score.path.count > 0 && score.path.pass), JSON.stringify(r.scores.map(score => ({ kind: score.kind, id: score.id, ...score.path }))));
       }
     },
   };

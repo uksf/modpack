@@ -1,5 +1,5 @@
 const fs = require('fs');
-const { scoreGroups, targets, percentile } = require('./accuracy');
+const { scoreGroups, scorePath, targets, percentile } = require('./accuracy');
 
 const stampMs = stamp => Date.UTC(stamp[0], stamp[1] - 1, stamp[2]) + stamp[3] * 1000 + stamp[4];
 const OFF_WINDOW_SLACK_MS = 100;
@@ -99,7 +99,8 @@ function report(machine, samples) {
   const scores = truthIds.map(id => {
     const kind = machine.truth.find(f => f.id === id).kind;
     const groups = onStages.map(stage => ({ frames: truthOn.filter(f => f.id === id && f.stage === stage), samples: onSamples.filter(s => s.id === id && s.stage === stage) }));
-    return { id, kind, rows: groups.reduce((sum, g) => sum + g.samples.length, 0), linear: scoreGroups(groups, targets[kind] ? kind : 'infantry', 'capture').find(row => row.method === 'linear') };
+    const scored = targets[kind] ? kind : 'infantry';
+    return { id, kind, rows: groups.reduce((sum, g) => sum + g.samples.length, 0), path: scorePath(groups, scored), linear: scoreGroups(groups, scored, 'capture').find(row => row.method === 'linear') };
   });
   const sampledIds = new Set(onRows.map(s => s.id));
   return {
