@@ -4,6 +4,7 @@
         UKSF
     Description:
         Buffer a telemetry row into the current chunk. A marker opens the chunk when the stamp changes, and a new chunk starts at 50 rows or an estimated 32 KB. The estimate counts 160 bytes per row and the string length of a marker row, so it is not the serialised byte count, and one large row can exceed it. Fields are stored as given, including nested arrays.
+        While capture is paused only the recording rows are buffered: kind 18 mission header, kind 20 mission end, kind 26 producer admission and kind 42 area switch.
     Parameter(s):
         0: Event kind <NUMBER>
         1: Event fields <ARRAY>
@@ -15,6 +16,7 @@
 */
 params ["_kind", "_fields", ["_stamp", []]];
 if !(GVAR(captureActive)) exitWith {};
+if (GVAR(capturePaused) && {!(_kind in [18, 20, 26, 42])}) exitWith {};
 if (_stamp isEqualTo []) then {_stamp = call FUNC(captureStamp)};
 private _row = [_kind];
 _row append _fields;

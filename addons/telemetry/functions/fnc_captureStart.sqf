@@ -7,6 +7,7 @@
         While the writer starts, the call answers pending and a per-frame handler polls telemetryStatus every quarter second. When the writer is open, capture starts and a client or headless client reports it with an immediate hello. When it fails, the failure is logged and capture does not start.
         Start ends any cost sample left from an earlier capture, so the first cost request gets a fresh window.
         Every local entity present at start is claimed with kind 12, because another producer may have sampled it before it moved here.
+        When the telemetry capture setting is off, the recording opens paused: it writes the producer and mission rows and the kind 42 pause row, and installs no capture handler.
         A mission that ends while capture runs, through Ended or MPEnded, stops capture with its final synchronous handoff and asks the extension to seal once.
     Parameter(s):
         0: Run identifier <STRING>
@@ -87,14 +88,7 @@ GVAR(captureLastFlush) = diag_tickTime;
 GVAR(measuring) = false;
 GVAR(costSample) = GVAR(costSample) + 1;
 GVAR(captureActive) = true;
-[] call FUNC(captureRegisterEvents);
-GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
-GVAR(captureRespawnedHandler) = addMissionEventHandler ["EntityRespawned", {call FUNC(captureRespawn)}];
-{[_x, true] call FUNC(captureTrack)} forEach (allUnits + vehicles + entities [["ThingX"], [], false, true]);
-GVAR(markerHandlers) = [];
-GVAR(buildingHandler) = -1;
-GVAR(captureZeusHandler) = -1;
-GVAR(optionalHandlers) = createHashMap;
+GVAR(capturePaused) = !(missionNamespace getVariable [QGVAR(enabled), true]);
 if (_role isEqualTo "server") then {
     [26, [_producerId, clientOwner, "", "__SERVER__", "server"]] call FUNC(eventEmit);
 };
@@ -104,7 +98,6 @@ if (isServer) then {
     if (isText (missionConfigFile >> "author")) then {_author = getText (missionConfigFile >> "author")};
     [18, [worldName, missionName, _author, _date select 0, _date select 1, _date select 2, _date select 3, _date select 4, timeMultiplier, daytime]] call FUNC(eventEmit);
 };
-[GVAR(disabledAreas), GVAR(areasRevision), true] call FUNC(applyAreas);
 GVAR(captureEndHandlers) = [];
 {
     GVAR(captureEndHandlers) pushBack [_x, addMissionEventHandler [_x, {
@@ -112,10 +105,10 @@ GVAR(captureEndHandlers) = [];
         "uksf" callExtension ["telemetrySeal", []];
     }]];
 } forEach ["Ended", "MPEnded"];
-GVAR(captureFrameHandler) = addMissionEventHandler ["EachFrame", {
-    COST_START
-    call FUNC(captureFrame);
-    call FUNC(captureWorld);
-    COST_END("frame")
-}];
+if (GVAR(capturePaused)) then {
+    [42, ["all", 0]] call FUNC(eventEmit);
+    INFO_1("capture opened paused producer %1",_producerId);
+} else {
+    [true] call FUNC(captureHandlers);
+};
 "ok"

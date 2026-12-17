@@ -1,8 +1,10 @@
 GVAR(captureActive) = false;
+GVAR(capturePaused) = false;
 GVAR(areas) = ["markers", "buildings", "weather", "fps", "status", "turrets", "paths", "control", "medical", "explosives", "objects", "doors"];
 GVAR(doorSources) = createHashMap;
 GVAR(doorsGeneration) = 0;
 GVAR(disabledAreas) = [];
+GVAR(areaRecorded) = createHashMap;
 GVAR(areasRevision) = 0;
 GVAR(statusGeneration) = 0;
 GVAR(turretsGeneration) = 0;

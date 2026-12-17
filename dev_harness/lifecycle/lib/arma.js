@@ -78,6 +78,11 @@ function buildMission(missionsPath, scenario) {
       + 'class Extended_PreInit_EventHandlers {\r\n    class lc_harness {\r\n        serverInit = "call compile preprocessFileLineNumbers \'lcPreInit.sqf\'";\r\n    };\r\n'
       + (scenario.openStress ? '    class lc_openprobe { init = "call compile preprocessFileLineNumbers \'openprobe.sqf\'"; };\r\n' : '') + '};\r\n';
     files.set('description.ext', Buffer.from(description, 'latin1'));
+    if (scenario.captureStartOff) {
+      const current = files.get('cba_settings.sqf')?.toString('latin1');
+      if (current === undefined) throw new Error('template mission has no cba_settings.sqf to force capture off');
+      files.set('cba_settings.sqf', Buffer.from(`${current}\r\nforce uksf_telemetry_enabled = false;\r\n`, 'latin1'));
+    }
     const settings = Object.entries({ ...scenario, commandPassword }).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
     for (const name of fs.readdirSync(MISSION_DIR)) {

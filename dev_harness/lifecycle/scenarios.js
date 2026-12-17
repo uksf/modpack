@@ -252,6 +252,7 @@ Object.assign(SCENARIOS, require('./scenarios-seat'));
 Object.assign(SCENARIOS, require('./scenarios-return'));
 Object.assign(SCENARIOS, require('./scenarios-settle'));
 Object.assign(SCENARIOS, require('./scenarios-switch'));
+Object.assign(SCENARIOS, require('./scenarios-off'));
 Object.assign(SCENARIOS, require('./scenarios-panel'));
 Object.assign(SCENARIOS, require('./scenarios-load'));
 Object.assign(SCENARIOS, require('./scenarios-staging'));
