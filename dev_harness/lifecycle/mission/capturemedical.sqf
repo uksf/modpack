@@ -36,7 +36,7 @@ private _treat = {
     _nozzle setVariable ["ace_refuel_sink", _car, true];
     _nozzle setVariable ["ace_refuel_isConnected", true, true];
     [_medic, _nozzle] call ace_refuel_fnc_turnOn;
-    ["ace_refuel_refuel", [_car, _nozzle, false]] call CBA_fnc_serverEvent;
+    [_car, _nozzle, false] call ace_refuel_fnc_refuel;
     sleep 5.5;
     private _probe = [_nozzle getVariable ["ace_refuel_isConnected", false], _nozzle getVariable ["ace_refuel_isRefueling", false], alive _nozzle, _truck getVariable ["ace_refuel_fuelCounter", -1], _truck getVariable ["ace_refuel_currentFuelCargo", -1], lcRefuelTicks];
     INFO_1("refuel probe %1",_probe);
