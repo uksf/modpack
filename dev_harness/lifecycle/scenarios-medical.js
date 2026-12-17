@@ -5,7 +5,7 @@ const { phasesFrom, medicalFailures } = require('./lib/medical-rows');
 module.exports = {
   'capture-medical': {
     description: 'ACE treatment, CPR and refuel rows are written while their areas are on and stop while they are off',
-    scenario: { world: 'Altis', headlessClients: 0, player: false, captureMedical: true },
+    scenario: { world: 'Altis', headlessClients: 0, player: true, captureMedical: true },
     async run(run, ctx) {
       const done = await run.logs.server.waitFor(/\[LCMED\] \(capture\) INFO: done/, 300e3);
       run.check('medical and refuel sequence finished', !!done, 'no done line');
