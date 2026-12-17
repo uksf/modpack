@@ -6,7 +6,7 @@ if (hasInterface) exitWith {
     lcCostIds = [];
     ["uksf_telemetry_costReport", {
         params ["_id", "", "_frames", "_values"];
-        if (_frames > 0 && {count _values == 11}) then {lcCostIds pushBackUnique _id};
+        if (_frames > 0 && {count _values == (1 + count uksf_telemetry_areas)}) then {lcCostIds pushBackUnique _id};
     }] call CBA_fnc_addEventHandler;
     private _report = {
         params ["_phase", "_data"];

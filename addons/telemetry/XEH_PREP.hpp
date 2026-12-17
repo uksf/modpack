@@ -35,6 +35,7 @@ PREP(captureTurret);
 PREP(captureStatus);
 PREP(captureFinal);
 PREP(captureControl);
+PREP(captureDoors);
 PREP(captureMarkers);
 PREP(captureMarker);
 PREP(captureWorld);

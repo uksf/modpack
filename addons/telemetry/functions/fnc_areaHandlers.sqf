@@ -69,6 +69,12 @@ switch (_area) do {
         GVAR(optionalHandlers) deleteAt _area;
     };
     case "paths": {GVAR(captureProjectiles) = []};
+    case "doors": {GVAR(doorsGeneration) = GVAR(doorsGeneration) + 1};
+    case "objects": {
+        private _objects = vehicles select {IS_CAPTURE_OBJECT(_x)};
+        if (_enabled) exitWith {{[_x, true] call FUNC(captureTrack)} forEach _objects};
+        {[_x] call FUNC(captureUnwatch)} forEach _objects;
+    };
     case "weather": {GVAR(lastWeather) = []; GVAR(captureNextWeather) = 0};
     case "status": {GVAR(statusGeneration) = GVAR(statusGeneration) + 1};
     case "turrets": {GVAR(turretsGeneration) = GVAR(turretsGeneration) + 1};

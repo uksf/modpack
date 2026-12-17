@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Write weather, clock, frame-rate and UAV control rows on their own schedules. The weather, fps and control areas skip their rows while they are off. Rows use the sampler frame stamp.
+        Write weather, clock, frame-rate, UAV control and door rows on their own schedules. The weather, fps, control and doors areas skip their rows while they are off. Rows use the sampler frame stamp.
     Parameter(s):
         None
     Return Value:
@@ -25,6 +25,11 @@ if (!("fps" in GVAR(disabledAreas)) && {_now >= GVAR(captureNextFps)}) then {
     GVAR(captureNextFps) = _now + 10;
     [36, [diag_fps, diag_fpsMin], GVAR(captureFrameStamp)] call FUNC(eventEmit);
     COST_END("fps")
+};
+if (hasInterface && {!("doors" in GVAR(disabledAreas))}) then {
+    COST_START
+    call FUNC(captureDoors);
+    COST_END("doors")
 };
 if (!isServer) exitWith {};
 if (!("weather" in GVAR(disabledAreas)) && {_now >= GVAR(captureNextWeather)}) then {

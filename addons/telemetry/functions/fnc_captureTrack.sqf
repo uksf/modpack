@@ -5,6 +5,7 @@
     Description:
         Watch an entity on every machine and enrol it in the local sampler while it is local.
         Shot, death and seat handlers are attached when the entity is first watched and check locality when they fire, so an owner that gains the entity without a Local event still records its first shot, death or seat change.
+        Crates, caches and physics objects are watched only while the objects area is on.
         A remote entity waits on the adoption ring; a local one is enrolled at once.
         Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there.
     Parameter(s):
@@ -19,7 +20,7 @@
 params ["_unit", ["_claim", false], ["_stamp", []]];
 if (isNull _unit) exitWith {};
 private _man = _unit isKindOf "CAManBase";
-if !(_man || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"}) exitWith {};
+if !(_man || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"} || {!("objects" in GVAR(disabledAreas)) && {IS_CAPTURE_OBJECT(_unit)}}) exitWith {};
 if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     _unit setVariable [QGVAR(captureWatched), true];
     GVAR(captureWatchNext) = GVAR(captureWatchNext) + 1;

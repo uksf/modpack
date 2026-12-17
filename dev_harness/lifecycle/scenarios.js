@@ -241,6 +241,7 @@ Object.assign(SCENARIOS, require('./scenarios-frame'));
 Object.assign(SCENARIOS, require('./scenarios-cost'));
 Object.assign(SCENARIOS, require('./scenarios-unreadable'));
 Object.assign(SCENARIOS, require('./scenarios-capture-lanes'));
+Object.assign(SCENARIOS, require('./scenarios-objects'));
 Object.assign(SCENARIOS, require('./scenarios-late-token'));
 Object.assign(SCENARIOS, require('./scenarios-open-stress'));
 Object.assign(SCENARIOS, require('./scenarios-handoff'));

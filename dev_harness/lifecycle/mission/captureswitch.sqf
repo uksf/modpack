@@ -23,7 +23,7 @@ private _sample = {
 lcCostReports = [];
 private _handler = ["uksf_telemetry_costReport", {
     params ["_id", "_role", "_frames", "_values"];
-    if (_frames > 0 && {count _values == 11} && {_values select 0 > 0}) then {lcCostReports pushBackUnique _id};
+    if (_frames > 0 && {count _values == (1 + count uksf_telemetry_areas)} && {_values select 0 > 0}) then {lcCostReports pushBackUnique _id};
 }] call CBA_fnc_addEventHandler;
 [clientOwner] remoteExecCall ["uksf_telemetry_fnc_measureCosts", 0];
 ["before"] call _sample;
