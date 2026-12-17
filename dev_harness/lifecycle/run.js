@@ -139,12 +139,15 @@ function parseArgs(argv) {
     ctx.api = new Api({ apiDir: opts.apiDir, port: opts.apiPort, out, log, extraEnv: opts.apiEnv });
     ctx.clientApiUrl = `http://127.0.0.1:${opts.apiPort}`;
     log(`player telemetry ${ctx.clientApiUrl}`);
+    const repeats = {};
     for (const name of names) {
       if (interrupted()) break;
+      repeats[name] = (repeats[name] ?? 0) + 1;
+      const folder = repeats[name] > 1 ? `${name}-${repeats[name]}` : name;
       const def = SCENARIOS[name];
       ctx.serverName = `LifecycleTest-${process.pid}-${Date.now().toString(36)}`;
       const key = `lc_${name.replace(/-/g, '_')}_${Date.now().toString(36)}`;
-      const run = new Run(ctx, { name, persistenceKey: key, ...def.scenario });
+      const run = new Run(ctx, { name, folder, persistenceKey: key, ...def.scenario });
       activeRun = run;
       log(`=== ${name}: ${def.description}`);
       let proxy = null;

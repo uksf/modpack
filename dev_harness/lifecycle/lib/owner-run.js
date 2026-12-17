@@ -56,7 +56,7 @@ async function captureAfterShutdown(run, ctx, logs) {
     run.check(`${machine.role} ${machine.slot} complete truth and FPS logs`, ['fps', 'truth'].every(key => machine.complete[key]?.ended && machine.complete[key].expected === machine.complete[key].actual), JSON.stringify(machine.complete));
     return { machine, samples: samples || [], report: report(machine, samples || []) };
   });
-  fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'ownercapture.json'), JSON.stringify(reports.map(r => ({ ...r.report, fps: fpsReport(r.machine.fps).pooled })), null, 2));
+  fs.writeFileSync(path.join(ctx.out, run.scenario.folder, 'ownercapture.json'), JSON.stringify(reports.map(r => ({ ...r.report, fps: fpsReport(r.machine.fps).pooled })), null, 2));
   for (const { machine, report: r } of reports) {
     run.check(`${r.role} ${r.slot} captured rows in every on window`, r.onStages.length > 0 && r.rowsPerOnWindow.every(count => count > 0), JSON.stringify(r.rowsPerOnWindow));
     run.check(`${r.role} ${r.slot} wrote no samples after captureStop`, r.offRows === 0, String(r.offRows));

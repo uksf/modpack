@@ -21,6 +21,11 @@ test('uses the scenario world in persistence keys', () => {
   assert.throws(() => new Run({ hcNames: [] }, { headlessClients: 0, world: 'Malden' }), /world must be VR or Altis/);
 });
 
+test('a repeated scenario keeps its logs in its own folder', () => {
+  assert.equal(new Run({ hcNames: [] }, { name: 'capture-panel', headlessClients: 0 }).scenario.folder, 'capture-panel');
+  assert.equal(new Run({ hcNames: [] }, { name: 'capture-panel', folder: 'capture-panel-2', headlessClients: 0 }).scenario.folder, 'capture-panel-2');
+});
+
 test('a relaunched scenario removes the player spools of every launch and keeps an unrelated one', async () => {
   const out = tempDir('session-out-');
   const root = tempDir('session-spools-');

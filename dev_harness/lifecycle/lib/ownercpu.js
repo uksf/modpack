@@ -28,7 +28,7 @@ async function measureCpu(run, ctx) {
     }
     return { name, pid: process.pid, boundaries };
   }));
-  fs.writeFileSync(path.join(ctx.out, run.scenario.name, 'cpu.json'), JSON.stringify(output, null, 2));
+  fs.writeFileSync(path.join(ctx.out, run.scenario.folder, 'cpu.json'), JSON.stringify(output, null, 2));
   return output;
 }
 

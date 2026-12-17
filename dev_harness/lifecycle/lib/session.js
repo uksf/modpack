@@ -18,7 +18,7 @@ class Run {
     this.ctx = ctx;
     this.extraPids = [];
     this.spoolIds = new Set();
-    this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, savedHelipad: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, world: "VR", ...scenario };
+    this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, savedHelipad: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, world: "VR", folder: scenario.name, ...scenario };
     if (!Number.isInteger(this.scenario.headlessClients) || this.scenario.headlessClients < 0 || this.scenario.headlessClients > 3) throw new Error('headlessClients must be an integer from 0 to 3');
     if (!['VR', 'Altis'].includes(this.scenario.world)) throw new Error('world must be VR or Altis');
     if (ctx.hcNames.length < this.scenario.headlessClients) throw new Error(`SERVER_HEADLESS_NAMES needs ${this.scenario.headlessClients} names, found ${ctx.hcNames.length}`);
@@ -69,7 +69,7 @@ class Run {
       this.note('player started', `pid ${this.player.pid}`);
     }
     if (scenario.waitForMission === false) { this.watch(); return; }
-    const shots = path.join(ctx.out, scenario.name);
+    const shots = path.join(ctx.out, scenario.folder);
     fs.mkdirSync(shots, { recursive: true });
     let shot = 0;
     const snap = () => {
@@ -107,7 +107,7 @@ class Run {
   }
 
   archive(label) {
-    const dir = path.join(this.ctx.out, this.scenario.name, label);
+    const dir = path.join(this.ctx.out, this.scenario.folder, label);
     fs.mkdirSync(dir, { recursive: true });
     for (const log of [this.logs?.server, this.logs?.extension, ...(this.logs?.hcs ?? [])].filter(Boolean)) {
       log.text();
@@ -212,7 +212,7 @@ class Run {
     this.check('API record went offline after cleanup', offline);
     this.ctx.focusGuard.track([]);
     this.archive('.');
-    const dir = path.join(this.ctx.out, this.scenario.name);
+    const dir = path.join(this.ctx.out, this.scenario.folder);
     fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify({ scenario: this.scenario, timeline: this.timeline, checks: this.checks }, null, 1));
   }
 }
