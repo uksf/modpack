@@ -26,7 +26,7 @@ if (_turretEntry isEqualTo []) then {
     _turretEntry = [objNull, 0, -1, "", -1, [], objNull, [], "", "", ""];
     _entry set [8, _turretEntry];
 };
-_turretEntry set [2, _now];
+_turretEntry set [2, GVAR(turretsGeneration)];
 if !((_turretEntry select 6) isEqualTo _vehicle && {(_turretEntry select 7) isEqualTo _path} && {(_turretEntry select 8) isEqualTo _weapon}) then {
     private _config = [_vehicle, _path] call CBA_fnc_getTurret;
     _turretEntry set [6, _vehicle];

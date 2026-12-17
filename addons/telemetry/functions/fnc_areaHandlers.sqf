@@ -70,6 +70,6 @@ switch (_area) do {
     };
     case "paths": {GVAR(captureProjectiles) = []};
     case "weather": {GVAR(lastWeather) = []; GVAR(captureNextWeather) = 0};
-    case "status": {GVAR(statusSince) = diag_tickTime};
-    case "turrets": {GVAR(turretsSince) = diag_tickTime};
+    case "status": {GVAR(statusGeneration) = GVAR(statusGeneration) + 1};
+    case "turrets": {GVAR(turretsGeneration) = GVAR(turretsGeneration) + 1};
 };
