@@ -138,13 +138,18 @@ INFO_2("case %1 %2","disconnect",str [netId _disconnectSink]);
 
 private _deadSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [330, 0, 0], [], 0, "CAN_COLLIDE"];
 ([_origin vectorAdd [330, 0, 0], _deadSink] call _fnc_rig) params ["_deadSource", "_deadNozzle"];
+_deadNozzle setVariable ["ace_refuel_tempFuel", nil];
+_deadNozzle setVariable ["uksf_telemetry_refuelRatio", nil];
 [_deadSource, _deadSink, 2, false, _deadNozzle] call uksf_telemetry_fnc_captureRefuel;
-isNil {
-    _deadSink setDamage 1;
-    [3] call uksf_telemetry_fnc_captureRefuelEnd;
-    [_deadNozzle] call _fnc_stop;
-};
-INFO_2("case %1 %2","sink-dead",str [netId _deadSink]);
+private _deadStored = (uksf_telemetry_refuels getOrDefault [hashValue _deadNozzle, []]) param [3, -1];
+_deadNozzle setPos (_origin vectorAdd [330, 80, 0]);
+_deadSink setDamage 1;
+private _deadDeadline = diag_tickTime + 3;
+waitUntil {sleep 0.05; !alive _deadSink || {diag_tickTime >= _deadDeadline}};
+[3] call uksf_telemetry_fnc_captureRefuelEnd;
+deleteVehicle _deadNozzle;
+private _deadSummary = str [netId _deadSink, _deadStored];
+INFO_2("case %1 %2","sink-dead",_deadSummary);
 
 private _areaSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [360, 0, 0], [], 0, "CAN_COLLIDE"];
 ([_origin vectorAdd [360, 0, 0], _areaSink] call _fnc_rig) params ["_areaSource", "_areaNozzle"];
