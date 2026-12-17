@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Apply the server snapshot. An update with a revision no newer than the one already applied is ignored, so a late or repeated copy cannot undo a newer switch change or emit duplicate rows. Capture start installs the current snapshot regardless of revision. Record changed states before restarting handlers. A new producer records every existing gap. A paused producer records each changed area state and does not touch handlers. Resume installs handlers and records a disabled gap only when that state was not already recorded. When a revision was skipped, the status and turret baselines are invalidated, because the skipped change may have switched either area off and on.
+        Apply the server snapshot. An update with a revision no newer than the one already applied is ignored, so a late or repeated copy cannot undo a newer switch change or emit duplicate rows. Capture start installs the current snapshot regardless of revision. Opening paused records each initially disabled area and does not install handlers. A paused producer records each changed area state and does not touch handlers. Switching an area off finishes that area's capture before the off marker. Resume installs handlers and records a disabled gap only when that state was not already recorded. When a revision was skipped, the status and turret baselines are invalidated, because the skipped change may have switched either area off and on.
     Parameter(s):
         0: Disabled areas <ARRAY>
         1: Snapshot revision, raised by the server on each change <NUMBER>
@@ -30,16 +30,25 @@ private _recordArea = {
 if (GVAR(capturePaused)) then {
     {
         private _enabled = !(_x in _disabled);
-        if (_enabled isEqualTo (_x in _previous)) then {
-            [_x, parseNumber _enabled] call _recordArea;
+        if (_start && {!_enabled}) then {
+            [_x, 0] call _recordArea;
+        } else {
+            if (_enabled isEqualTo (_x in _previous)) then {
+                [_x, parseNumber _enabled] call _recordArea;
+            };
         };
     } forEach GVAR(areas);
 } else {
     {
         private _enabled = !(_x in _disabled);
         if (_start || {_enabled isEqualTo (_x in _previous)}) then {
-            if (!_start || {!_enabled}) then {[_x, parseNumber _enabled] call _recordArea};
-            [_x, _enabled] call FUNC(areaHandlers);
+            if (!_start && {!_enabled}) then {
+                [_x, false] call FUNC(areaHandlers);
+                [_x, 0] call _recordArea;
+            } else {
+                if (!_start || {!_enabled}) then {[_x, parseNumber _enabled] call _recordArea};
+                [_x, _enabled] call FUNC(areaHandlers);
+            };
         };
     } forEach GVAR(areas);
 };

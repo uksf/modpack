@@ -7,7 +7,7 @@
         While the writer starts, the call answers pending and a per-frame handler polls telemetryStatus every quarter second. When the writer is open, capture starts and a client or headless client reports it with an immediate hello. When it fails, the failure is logged and capture does not start.
         Start ends any cost sample left from an earlier capture, so the first cost request gets a fresh window.
         Every local entity present at start is claimed with kind 12, because another producer may have sampled it before it moved here.
-        When the telemetry capture setting is off, the recording opens paused: it writes the producer and mission rows and the kind 42 pause row, and installs no capture handler.
+        When the telemetry capture setting is off, the recording opens paused: it writes the producer and mission rows, the kind 42 pause row and one off row for each area already disabled, and installs no capture handler. Resume does not repeat those off rows.
         A mission that ends while capture runs, through Ended or MPEnded, stops capture with its final synchronous handoff and asks the extension to seal once.
     Parameter(s):
         0: Run identifier <STRING>
@@ -82,6 +82,8 @@ GVAR(captureWatched) = createHashMap;
 GVAR(capturePending) = createHashMap;
 GVAR(captureWatchNext) = 0;
 GVAR(captureProjectiles) = [];
+GVAR(captureProjectileHandlers) = [];
+GVAR(refuelNozzles) = [];
 GVAR(captureProjectilesDue) = 0;
 GVAR(captureAmmoTracked) = createHashMap;
 GVAR(captureLastFlush) = diag_tickTime;
@@ -107,6 +109,7 @@ GVAR(captureEndHandlers) = [];
 } forEach ["Ended", "MPEnded"];
 if (GVAR(capturePaused)) then {
     [42, ["all", 0]] call FUNC(eventEmit);
+    [GVAR(disabledAreas), GVAR(areasRevision), true] call FUNC(applyAreas);
     INFO_1("capture opened paused producer %1",_producerId);
 } else {
     [true] call FUNC(captureHandlers);

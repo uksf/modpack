@@ -76,6 +76,7 @@ if (_area == "logistics") exitWith {
     private _sink = _this select 1;
     _nozzle setVariable [QGVAR(refuelUser), _this select 3];
     if (!isNull _nozzle && {!isNull _sink}) then {
+        GVAR(refuelNozzles) pushBackUnique _nozzle;
         _nozzle setVariable [QGVAR(refuelRatio), fuel _sink];
         private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
         if (!isNil "_cargo") then {_nozzle setVariable [QGVAR(refuelCargo), _cargo]};
@@ -87,6 +88,7 @@ if (_area == "logistics") exitWith {
     private _sink = _this select 0;
     private _nozzle = _this select 1;
     if (!isNull _nozzle && {!isNull _sink}) then {
+        GVAR(refuelNozzles) pushBackUnique _nozzle;
         _nozzle setVariable [QGVAR(refuelRatio), fuel _sink];
         private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
         if (!isNil "_cargo") then {_nozzle setVariable [QGVAR(refuelCargo), _cargo]};

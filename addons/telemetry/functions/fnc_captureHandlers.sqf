@@ -5,7 +5,7 @@
     Description:
         Install or remove every capture handler and sampler on this producer while the writer stays open.
         Install registers the core events and entity handlers, claims every local entity with kind 12, applies the current optional area snapshot and starts the frame sampler.
-        Remove takes off the optional area handlers, the frame sampler, the entity and core event handlers, unwatches every watched entity and empties the sampler rings and projectile paths.
+        Remove takes off the optional area handlers, the frame sampler, the entity, core and projectile hit handlers, unwatches every watched entity and empties the sampler rings and projectile paths.
     Parameter(s):
         0: Install <BOOL>
     Return Value:
@@ -41,6 +41,18 @@ GVAR(captureEventHandlers) = [];
     private _unit = GVAR(captureWatched) getOrDefault [_x, objNull];
     if (!isNull _unit) then {[_unit] call FUNC(captureUnwatch)};
 } forEach (keys GVAR(captureWatched));
+{
+    if (!isNull _x) then {
+        private _ids = _x getVariable [QGVAR(projectileHandlers), []];
+        if (count _ids == 3) then {
+            _x removeEventHandler ["HitPart", _ids select 0];
+            _x removeEventHandler ["HitExplosion", _ids select 1];
+            _x removeEventHandler ["SubmunitionCreated", _ids select 2];
+        };
+        _x setVariable [QGVAR(projectileHandlers), nil];
+    };
+} forEach GVAR(captureProjectileHandlers);
+GVAR(captureProjectileHandlers) = [];
 GVAR(captureProjectiles) = [];
 GVAR(captureProjectilesDue) = 0;
 GVAR(captureAmmoTracked) = createHashMap;
