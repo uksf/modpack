@@ -3,6 +3,7 @@
 #include "\x\cba\addons\main\script_macros_common.hpp"
 waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
 if (hasInterface) exitWith {
+    player assignTeam "RED";
     private _buildings = nearestObjects [[3600, 12900, 0], ["House"], 400];
     private _source = "";
     private _index = _buildings findIf {

@@ -43,6 +43,8 @@ module.exports = {
       const client = producers.filter(producer => producer.producerId !== '1').flatMap(producer => producer.rawRows);
       const doorRows = door ? client.filter(row => row.kind === 43 && row.fields[0] === door[2] && row.fields[2] === 'door_1') : [];
       run.check('door opens then closes in kind 43', !!door && door[2] !== 'none' && doorRows.map(row => row.fields[3]).join(',') === '1,0' && doorRows[0].fields[1] === door[3] && doorRows[0].fields.length === 7, JSON.stringify({ door: door && door.slice(1), rows: doorRows.map(row => row.fields), all43: client.filter(row => row.kind === 43).length }));
+      const teams = client.filter(row => row.kind === 14 && row.fields.length === 10).map(row => row.fields.slice(8));
+      run.check('the player identity carries its leader flag and team colour', teams.some(([leader, team]) => leader === '1' && team === 'RED'), JSON.stringify(teams));
       fs.writeFileSync(path.join(ctx.out, 'capture-objects-rows.json'), JSON.stringify(producers.map(producer => ({ producerId: producer.producerId, rows: producer.rawRows.filter(row => [0, 4, 12, 13, 14, 25, 42, 43].includes(row.kind) && (row.kind === 43 || row.kind === 42 || [crate, thing].includes(row.id ?? row.fields[0]))) })), null, 2));
     },
   },

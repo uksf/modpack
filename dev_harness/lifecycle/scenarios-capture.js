@@ -174,7 +174,7 @@ module.exports = {
       run.check('class facts: weapon type, magazine rounds, ammo simulation, vehicle fuel', !!facts && facts.weapon === statics[3] && sameNum(facts.magazine, statics[5]) && num(statics[5]) > 0 && facts.ammo === statics[7] && sameNum(facts.vehicle, statics[8]) && num(statics[8]) > 0, JSON.stringify({ facts, log: statics && statics.slice(1) }));
       const shooterIdentity = statics ? of(14, clean(statics[1])) : [];
       const manIdentity = of(14, man);
-      run.check('identity carries group leader and team colour', manIdentity.length >= 1 && manIdentity[0].fields.length === 10 && manIdentity[0].fields[8] === '1' && shooterIdentity.some(row => row.fields[8] === '0' && row.fields[9] === 'RED'), JSON.stringify({ man: manIdentity.map(row => row.fields), shooter: shooterIdentity.map(row => row.fields) }));
+      run.check('identity carries the group leader flag', manIdentity.length >= 1 && manIdentity[0].fields.length === 10 && manIdentity[0].fields[8] === '1' && shooterIdentity.some(row => row.fields[8] === '0'), JSON.stringify({ man: manIdentity.map(row => row.fields), shooter: shooterIdentity.map(row => row.fields) }));
       const hcJoin = rows.find(row => row.kind === 26 && row.fields[4] === 'hc');
       const left = rows.filter(row => row.kind === 27);
       run.check('producer left', !!hcJoin && left.some(row => row.fields.length === 1 && sameNum(row.fields[0], hcJoin.fields[0])), `${JSON.stringify(left.map(row => row.fields))} ${(text.match(/\[CAPTURESPEC\] kick[^\n]*/) || [])[0] || ''}`);
