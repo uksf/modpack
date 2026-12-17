@@ -168,6 +168,13 @@ module.exports = {
       run.check('run end has no fields', ended.length === 1 && ended[0].fields.length === 0, JSON.stringify(ended.map(row => row.fields)));
       const rifleman = rows.find(row => row.kind === 25 && row.fields[0] === 'B_Soldier_F');
       run.check('class definition', !!rifleman && rifleman.fields.join('|') === 'B_Soldier_F|CfgVehicles|Rifleman|EdSubcat_Personnel|', JSON.stringify(rifleman && rifleman.fields));
+      const statics = text.match(/\[CAPTURESPEC\] statics (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) ([^\s"]+)/);
+      const fact = (root, cls) => rows.find(row => row.kind === 25 && row.fields[0] === cls && row.fields[1] === root)?.fields[4];
+      const facts = statics && { weapon: fact('CfgWeapons', statics[2]), magazine: fact('CfgMagazines', statics[4]), ammo: fact('CfgAmmo', statics[6]), vehicle: fact('CfgVehicles', 'B_MRAP_01_gmg_F') };
+      run.check('class facts: weapon type, magazine rounds, ammo simulation, vehicle fuel', !!facts && facts.weapon === statics[3] && sameNum(facts.magazine, statics[5]) && num(statics[5]) > 0 && facts.ammo === statics[7] && sameNum(facts.vehicle, statics[8]) && num(statics[8]) > 0, JSON.stringify({ facts, log: statics && statics.slice(1) }));
+      const shooterIdentity = statics ? of(14, clean(statics[1])) : [];
+      const manIdentity = of(14, man);
+      run.check('identity carries group leader and team colour', manIdentity.length >= 1 && manIdentity[0].fields.length === 10 && manIdentity[0].fields[8] === '1' && shooterIdentity.some(row => row.fields[8] === '0' && row.fields[9] === 'RED'), JSON.stringify({ man: manIdentity.map(row => row.fields), shooter: shooterIdentity.map(row => row.fields) }));
       const hcJoin = rows.find(row => row.kind === 26 && row.fields[4] === 'hc');
       const left = rows.filter(row => row.kind === 27);
       run.check('producer left', !!hcJoin && left.some(row => row.fields.length === 1 && sameNum(row.fields[0], hcJoin.fields[0])), `${JSON.stringify(left.map(row => row.fields))} ${(text.match(/\[CAPTURESPEC\] kick[^\n]*/) || [])[0] || ''}`);

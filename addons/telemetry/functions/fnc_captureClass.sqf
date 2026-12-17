@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Write a class definition once per class string for this producer. A charge class that is not a vehicle is read from CfgAmmo.
+        Write a class definition once per class string for this producer. A charge class that is not a vehicle is read from CfgAmmo. The last field holds one static class fact for its root: the round count of a magazine, the fuel capacity of a vehicle that has fuel, the weapon type of a weapon, or the simulation of an ammo class.
     Parameter(s):
         0: Class name <STRING>
         1: Config root <STRING>
@@ -24,4 +24,13 @@ if (!isClass _cfg) exitWith {};
 GVAR(captureClasses) set [_class, true];
 private _category = getText (_cfg >> "editorSubcategory");
 if (_category isEqualTo "") then {_category = getText (_cfg >> "vehicleClass")};
-[25, [_class, _root, getText (_cfg >> "displayName"), _category, ""], _stamp] call FUNC(eventEmit);
+private _fact = switch (_root) do {
+    case "CfgMagazines": {getNumber (_cfg >> "count")};
+    case "CfgWeapons": {(_class call BIS_fnc_itemType) select 1};
+    case "CfgAmmo": {getText (_cfg >> "simulation")};
+    default {
+        private _fuel = getNumber (_cfg >> "fuelCapacity");
+        [_fuel, ""] select (_fuel <= 0)
+    };
+};
+[25, [_class, _root, getText (_cfg >> "displayName"), _category, _fact], _stamp] call FUNC(eventEmit);
