@@ -4,6 +4,7 @@ GVAR(areas) = ["markers", "buildings", "weather", "fps", "status", "turrets", "p
 GVAR(doorSources) = createHashMap;
 GVAR(doorsGeneration) = 0;
 GVAR(disabledAreas) = [];
+GVAR(areaRecorded) = createHashMap;
 GVAR(areasRevision) = 0;
 GVAR(statusGeneration) = 0;
 GVAR(turretsGeneration) = 0;

@@ -39,14 +39,36 @@ private _set = {
     private _accepted = ["uksf_telemetry_enabled", _enabled, 0, "server", true] call CBA_settings_fnc_set;
     INFO_2("set %1 %2",_enabled,_accepted);
 };
+private _area = {
+    params ["_name", "_enabled"];
+    private _accepted = [_name, _enabled] call uksf_telemetry_fnc_setArea;
+    INFO_3("area %1 %2 %3",_name,_enabled,_accepted);
+};
+private _refresh = {
+    ["CBA_settings_refreshSetting", "uksf_telemetry_enabled"] call CBA_fnc_globalEvent;
+    INFO("refresh");
+};
 if (_startedOff) exitWith {
     ["started", 20] call _sample;
     INFO_2("offstart %1 %2",uksf_telemetry_runId,_ids);
 };
 ["before", 20] call _sample;
+["weather", false] call _area;
+["fps", false] call _area;
 [false] call _set;
+call _refresh;
+["markers", false] call _area;
+private _gap = createMarker ["lcOff_gap", [14600, 16700]];
+_gap setMarkerText "gap";
+deleteMarker _gap;
+["markers", true] call _area;
+["fps", true] call _area;
+["fps", false] call _area;
 ["during", 40] call _sample;
 [true] call _set;
+call _refresh;
+private _back = createMarker ["lcOff_back", [14600, 16720]];
+_back setMarkerText "back";
 ["after", 60] call _sample;
 [false] call _set;
 sleep 2;

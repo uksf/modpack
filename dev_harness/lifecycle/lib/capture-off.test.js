@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rowsFromLines } = require('./spool_lines');
-const { pauseFailures, startedOffFailures } = require('./capture-off');
+const { pauseFailures, startedOffFailures, pauseAreaFailures } = require('./capture-off');
 
 function producer(producerId, records) {
   const plain = records.map(record => `R\t${record}\n`).join('');
@@ -25,6 +25,55 @@ test('a resume without a kind 12 claim fails', () => {
 
 test('a producer without the pause rows fails', () => {
   assert.deepEqual(pauseFailures([producer('1', ['0\tunit', '12\tunit'])], ['1', '2']), ['1: expected all off then on, got off -1 on -1', '2: expected all off then on, got off -1 on -1']);
+});
+
+test('a refresh that repeats the all off row is named', () => {
+  assert.deepEqual(pauseFailures([producer('1', paused.toSpliced(2, 0, '42\tall\t0'))], ['1']), ['1: expected 2 all off rows, got 3']);
+});
+
+const areas = [
+  '0\tunit', '18\tAltis', '42\tweather\t0', '42\tfps\t0', '42\tall\t0',
+  '42\tmarkers\t0', '42\tmarkers\t1', '42\tfps\t1', '42\tfps\t0',
+  '42\tall\t1', '21\tlcOff_back', '12\tunit', '0\tunit', '42\tall\t0', '20',
+];
+
+test('area changes during a pause are recorded once and an unchanged off area is not repeated', () => {
+  const server = producer('1', areas);
+  const client = producer('2', areas.filter(record => !record.startsWith('18') && !record.startsWith('21')));
+  assert.deepEqual(pauseAreaFailures([server, client], ['1', '2']), []);
+});
+
+test('markers switched off then on during a pause fails when the on row is missing', () => {
+  const records = areas.filter(record => record !== '42\tmarkers\t0' && record !== '42\tmarkers\t1');
+  assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: markers off then on during pause, got []']);
+});
+
+test('a marker row between the off and on rows is named', () => {
+  const records = areas.toSpliced(areas.indexOf('42\tmarkers\t1'), 0, '21\tlcOff_gap');
+  assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: markers kind 21 before markers on']);
+});
+
+test('fps switched on then off during a pause fails when the on row is missing', () => {
+  const records = [
+    '0\tunit', '18\tAltis', '42\tweather\t0', '42\tfps\t0', '42\tall\t0',
+    '42\tmarkers\t0', '42\tmarkers\t1', '42\tall\t1', '42\tfps\t0', '21\tlcOff_back', '12\tunit', '0\tunit', '42\tall\t0',
+  ];
+  assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: fps on then off during pause, got ["0","0"]']);
+});
+
+test('an fps row after the during-pause off is named', () => {
+  const records = areas.toSpliced(areas.indexOf('42\tall\t1') + 1, 0, '36\t60\t50');
+  assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: fps kind 36 after fps off']);
+});
+
+test('weather that stays off fails when resume repeats the off row', () => {
+  const records = areas.toSpliced(areas.indexOf('42\tall\t1') + 1, 0, '42\tweather\t0');
+  assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: weather stayed off, got ["0","0"]']);
+});
+
+test('a weather row while weather stayed off is named', () => {
+  const records = areas.toSpliced(areas.indexOf('42\tall\t0'), 0, '19\t0.1');
+  assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: weather kind 19 while weather stayed off']);
 });
 
 test('a mission started off passes with only recording rows and fails on any capture row or resume', () => {
