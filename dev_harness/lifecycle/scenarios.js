@@ -259,5 +259,6 @@ Object.assign(SCENARIOS, require('./scenarios-load'));
 Object.assign(SCENARIOS, require('./scenarios-staging'));
 Object.assign(SCENARIOS, require('./scenarios-rejoin'));
 Object.assign(SCENARIOS, require('./scenarios-admission'));
+Object.assign(SCENARIOS, require('./scenarios-round'));
 
 module.exports = { SCENARIOS, fullKey };

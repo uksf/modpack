@@ -1,9 +1,8 @@
-const fs = require('fs');
-const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rowsFromLines } = require('./spool_lines');
 const { pauseFailures, startedOffFailures, pauseAreaFailures } = require('./capture-off');
+const { refuelIntervalFailures } = require('./capture-round');
 
 function producer(producerId, records) {
   const plain = records.map(record => `R\t${record}\n`).join('');
@@ -98,17 +97,12 @@ test('a weather row while weather stayed off is named', () => {
   assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: weather kind 19 while weather stayed off']);
 });
 
-test('pause writes the all off row, removes handlers and flushes before the pause filter', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../../../addons/telemetry/functions/fnc_captureEnable.sqf'), 'utf8');
-  const off = source.slice(source.lastIndexOf('[42, ["all", 0]]'));
-  const steps = [
-    '[42, ["all", 0]] call FUNC(eventEmit);',
-    '[false] call FUNC(captureHandlers);',
-    'call FUNC(captureFlush);',
-    'GVAR(capturePaused) = true;',
-  ];
-  const indexes = steps.map(step => off.indexOf(step));
-  assert.deepEqual(indexes.map((index, i) => index >= 0 && (i === 0 || index > indexes[i - 1]) ? 'in order' : `${index} ${steps[i]}`), steps.map(() => 'in order'));
+test('an in-progress refuel is written before the off marker in spool order', () => {
+  const rows = producer('1', ['46\tsrc\tclass\tsink\t\t4', '42\tall\t0', '42\tall\t1', '46\tsrc\tclass\tsink\t\t1']).rawRows;
+  const interval = { name: 'pause-tank', sink: 'sink', area: 'all', pre: 4, post: 1, gap: 3, handlerBefore: 2, handlerAfter: -1, handlerPost: 5 };
+  assert.deepEqual(refuelIntervalFailures(rows, interval), []);
+  const reversed = producer('1', ['42\tall\t0', '46\tsrc\tclass\tsink\t\t4', '42\tall\t1', '46\tsrc\tclass\tsink\t\t1']).rawRows;
+  assert.deepEqual(refuelIntervalFailures(reversed, interval), ['pause-tank: no all off between the refuel rows']);
 });
 
 test('a mission started off passes with only recording rows and fails on any capture row or resume', () => {
