@@ -30,6 +30,16 @@ function casesFrom(lines) {
   return cases;
 }
 
+const AREA_OF = { 7: 'medical', 8: 'medical', 15: 'medical', 44: 'medical', 45: 'medical', 46: 'logistics' };
+
+function offWindow(rows, area) {
+  const off = rows.findIndex(row => row.kind === 42 && row.fields[0] === area && row.fields[1] === '0');
+  if (off < 0) return null;
+  const on = rows.findIndex((row, index) => index > off && row.kind === 42 && row.fields[0] === area && row.fields[1] === '1');
+  if (on < 0) return null;
+  return rows.slice(off + 1, on);
+}
+
 function phaseFailures(rows, name, phase, phases) {
   const failures = [];
   const { medic, patient, truck, truckClass, car, litres } = phase;
@@ -39,7 +49,11 @@ function phaseFailures(rows, name, phase, phases) {
   if (!phase.arrested) failures.push(`${name}: setup arrested ${phase.arrested}`);
   if (name === 'during') {
     const earlier = new Set(Object.entries(phases).filter(([other]) => other !== name).flatMap(([, other]) => [other.medic, other.patient, other.truck, other.car]));
-    const leaked = mine.filter(row => row.fields.some(field => ids.includes(field) && !earlier.has(field)));
+    const leaked = mine.filter(row => {
+      const window = offWindow(rows, AREA_OF[row.kind]);
+      const whileOff = !window || window.includes(row);
+      return whileOff && row.fields.some(field => ids.includes(field) && !earlier.has(field));
+    });
     if (leaked.length) failures.push(`during: kind ${leaked[0].kind} written while off: ${leaked[0].fields.join('|')}`);
     return failures;
   }

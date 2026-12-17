@@ -41,6 +41,33 @@ test('a row for a phase unit while the areas are off fails', () => {
   assert.deepEqual(medicalFailures([...rows, row(46, '2:13', 'B_Truck_01_fuel_F', '2:14', '2:11', 3)], phases), ['during: kind 46 written while off: 2:13|B_Truck_01_fuel_F|2:14|2:11|3']);
 });
 
+test('a during-phase row after the area comes back on is not a leak, and one between the markers is', () => {
+  const wake = row(7, '2:12', 0);
+  const refuel = row(46, '2:13', 'B_Truck_01_fuel_F', '2:14', '2:11', 3);
+  const after = medicalFailures([
+    ...rows,
+    row(42, 'medical', 0), row(42, 'logistics', 0),
+    row(42, 'medical', 1), row(42, 'logistics', 1),
+    wake, refuel,
+  ], phases);
+  assert.deepEqual(after.filter(text => text.startsWith('during:')), []);
+  const between = medicalFailures([
+    ...rows,
+    row(42, 'medical', 0), wake, row(42, 'medical', 1),
+    row(42, 'logistics', 0), refuel, row(42, 'logistics', 1),
+  ], phases);
+  assert.deepEqual(between.filter(text => text.startsWith('during:')), [
+    'during: kind 7 written while off: 2:12|0',
+  ]);
+  const refuelOnly = medicalFailures([
+    ...rows,
+    row(42, 'logistics', 0), refuel, row(42, 'logistics', 1),
+  ], phases);
+  assert.deepEqual(refuelOnly.filter(text => text.startsWith('during:')), [
+    'during: kind 46 written while off: 2:13|B_Truck_01_fuel_F|2:14|2:11|3',
+  ]);
+});
+
 test('a refuel amount more than half a litre from the vehicle fuel change fails', () => {
   const wrong = rows.map(entry => entry.kind === 46 && entry.fields[0] === '2:3' ? row(46, '2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 11) : entry);
   assert.deepEqual(medicalFailures(wrong, phases), ['before: refuel litres 11 not 12.3456']);
