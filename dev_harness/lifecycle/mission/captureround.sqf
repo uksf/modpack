@@ -45,15 +45,6 @@ private _fnc_flag = {
     if (isNull _object) exitWith {0};
     parseNumber ((_object getEventHandlerInfo [_event, 0]) select 0)
 };
-private _probe = createVehicle ["Land_Can_V3_F", [14600, 16800, 0], [], 0, "CAN_COLLIDE"];
-[_probe, 1, "R_PG32V_F"] call uksf_telemetry_fnc_eventProjectile;
-private _hitBefore = [_probe, "HitPart"] call _fnc_flag;
-private _boomBefore = [_probe, "HitExplosion"] call _fnc_flag;
-private _subBefore = [_probe, "SubmunitionCreated"] call _fnc_flag;
-["paths", false] call uksf_telemetry_fnc_setArea;
-private _hitPaths = [_probe, "HitPart"] call _fnc_flag;
-private _pathsCleared = count uksf_telemetry_captureProjectiles;
-["paths", true] call uksf_telemetry_fnc_setArea;
 private _mlrs = createVehicle ["B_MBT_01_mlrs_F", [14720, 16800, 0], [], 0, "NONE"];
 createVehicleCrew _mlrs;
 _mlrs addEventHandler ["Fired", {
@@ -75,6 +66,15 @@ if (!isNull _shot) then {
         lc_roundChildren pushBack [_child, _handlers, parseNumber !isNil {_child getVariable "uksf_telemetry_shotSeq"}];
     }];
 };
+private _probe = createVehicle ["SmokeShell", [14600, 16800, 0], [], 0, "CAN_COLLIDE"];
+[_probe, 1, "SmokeShell"] call uksf_telemetry_fnc_eventProjectile;
+private _hitBefore = [_probe, "HitPart"] call _fnc_flag;
+private _boomBefore = [_probe, "HitExplosion"] call _fnc_flag;
+private _subBefore = [_probe, "SubmunitionCreated"] call _fnc_flag;
+["paths", false] call uksf_telemetry_fnc_setArea;
+private _hitPaths = [_probe, "HitPart"] call _fnc_flag;
+private _pathsCleared = count uksf_telemetry_captureProjectiles;
+["paths", true] call uksf_telemetry_fnc_setArea;
 ["uksf_telemetry_enabled", false, 0, "server", true] call CBA_settings_fnc_set;
 private _pauseDeadline = diag_tickTime + 5;
 waitUntil {sleep 0.05; uksf_telemetry_capturePaused || {diag_tickTime > _pauseDeadline}};

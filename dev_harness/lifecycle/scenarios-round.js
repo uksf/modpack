@@ -4,7 +4,7 @@ const { readRunSegments } = require('./lib/captured');
 const { refuelIntervalFailures, joinHoldFailures, joinResumeFailures } = require('./lib/capture-round');
 
 const CASE = /\[LCROUND\] \(capture\) INFO: case (\S+) (\[.*\])\s*$/;
-const PROJECTILE = /\[LCROUND\] \(capture\) INFO: projectile (\[.*\])\s*$/;
+const PROJECTILE = /\[LCROUND\] \(capture\) INFO: projectile (\[.*\])\s*$/m;
 
 function casesFrom(lines) {
   const cases = {};
