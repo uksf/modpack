@@ -60,7 +60,7 @@ waitUntil {sleep 0.25; count (call uksf_telemetry_fnc_captureMembers) == 3 || {d
 private _ids = (call uksf_telemetry_fnc_captureMembers) apply {_x#1};
 if (count _ids != 3) exitWith {INFO_1("fail producers %1",_ids)};
 private _player = (allPlayers - entities "HeadlessClient_F") param [0, objNull];
-{unassignCurator _x} forEach (allCurators select {getAssignedCuratorUnit _x isEqualTo _player});
+[objNull, objNull, _player, true] call uksf_curator_fnc_curatorUnassign;
 lcCostResults = createHashMap;
 lcCosts_fnc_result = {
     params ["_phase", "_data"];
@@ -74,6 +74,7 @@ lcCostPhase = "denied";
 publicVariable "lcCostPhase";
 _limit = diag_tickTime + 60;
 waitUntil {sleep 0.25; "denied" in lcCostResults || {diag_tickTime > _limit}};
+[objNull, objNull, _player, true] call uksf_curator_fnc_curatorUnassign;
 [_player] call uksf_curator_fnc_curatorAssign;
 _limit = diag_tickTime + 30;
 private _authorised = {owner _player >= 2 && {allCurators findIf {
