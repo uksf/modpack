@@ -38,6 +38,9 @@ const SCENARIOS = {
       run.check('saved position keeps sub-centimetre precision', Math.abs(wps[0] - 2998.1234) < 0.001 && Math.abs(wps[1] - 2991.5678) < 0.001, JSON.stringify(wps));
       const o = order(run, [/Shutdown save capture started/, /\[LC\] playerDisconnected/, /Sending mission_ended/]);
       run.check('capture starts before the player disconnects, then mission_ended', o.ok, o.at.join(','));
+      for (const marker of [/Statistics collection stopped/, /shutdown OCAP export requested/]) {
+        run.check(`server logs "${marker.source}" once`, run.logs.server.lines(marker).length === 1, run.logs.server.lines(marker).join(' | '));
+      }
     },
   },
   'late-player': {

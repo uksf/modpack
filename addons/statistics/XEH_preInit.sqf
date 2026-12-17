@@ -32,11 +32,12 @@ if (isDedicated) then {
         _this call FUNC(handleClientReport);
     }] call CBA_fnc_addEventHandler;
 
+    [QEGVAR(lifecycle,shutdownStarted), {
+        call FUNC(stopCollection);
+    }] call CBA_fnc_addEventHandler;
+
     [QEGVAR(lifecycle,phase), {
-        params ["_phase", "_runId", "_goal"];
-        if (_phase isEqualTo "admitStop" && {_goal isEqualTo "shutdown"}) then {
-            call FUNC(stopCollection);
-        };
+        params ["_phase"];
         if (_phase in ["drain", "shutdown"]) then {
             TRACE_1("Shutdown: final server sync",count GVAR(serverBuffer));
             call FUNC(serverSync);
