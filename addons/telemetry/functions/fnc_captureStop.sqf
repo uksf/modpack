@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Stop local capture and synchronously hand off buffered rows.
+        Stop local capture and synchronously hand off buffered rows. A cost sample in progress ends without a report.
     Parameter(s):
         None
     Return Value:
@@ -23,6 +23,8 @@ removeMissionEventHandler ["EntityRespawned", GVAR(captureRespawnedHandler)];
 {_x call CBA_fnc_removeEventHandler} forEach GVAR(captureEventHandlers);
 GVAR(captureEventHandlers) = [];
 {removeMissionEventHandler _x} forEach GVAR(captureEndHandlers);
+GVAR(measuring) = false;
+GVAR(costSample) = GVAR(costSample) + 1;
 GVAR(captureEndHandlers) = [];
 {
     private _unit = GVAR(captureWatched) getOrDefault [_x, objNull];

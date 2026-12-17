@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Request one capture cost sample on behalf of an assigned curator.
+        Request one capture cost sample on behalf of an assigned curator. A request from any other owner is logged and refused.
     Parameter(s):
         None
     Return Value:
@@ -16,5 +16,7 @@ private _viewer = remoteExecutedOwner;
 if (_viewer < 2 || {allCurators findIf {
     private _unit = getAssignedCuratorUnit _x;
     !isNull _unit && {owner _unit == _viewer}
-} < 0}) exitWith {};
+} < 0}) exitWith {
+    WARNING_1("cost request refused for owner %1: no assigned curator",_viewer);
+};
 [_viewer] remoteExecCall [QFUNC(measureCosts), 0];

@@ -3,17 +3,20 @@
     Author:
         UKSF
     Description:
-        Apply the server snapshot. Record changed states before restarting handlers. A new producer records every existing gap.
+        Apply the server snapshot. A snapshot older than the one already applied is ignored, so a late copy cannot undo a newer switch change. Record changed states before restarting handlers. A new producer records every existing gap.
     Parameter(s):
         0: Disabled areas <ARRAY>
-        1: Initialise capture <BOOL> (Optional)
+        1: Snapshot revision, raised by the server on each change <NUMBER>
+        2: Initialise capture <BOOL> (Optional)
     Return Value:
         None
     Example:
-        [["markers"]] call uksf_telemetry_fnc_applyAreas
+        [["markers"], 3] call uksf_telemetry_fnc_applyAreas
 */
-params ["_disabled", ["_start", false]];
+params ["_disabled", "_revision", ["_start", false]];
 if (isRemoteExecuted && {remoteExecutedOwner != 2} && {isNil "_authorisedAreaChange"}) exitWith {};
+if (_revision < GVAR(areasRevision)) exitWith {};
+GVAR(areasRevision) = _revision;
 private _previous = GVAR(disabledAreas);
 GVAR(disabledAreas) = _disabled;
 if (!GVAR(captureActive)) exitWith {};

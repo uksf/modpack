@@ -20,18 +20,12 @@ lc_fnc_ownerWindow = {
             removeMissionEventHandler ["EntityRespawned", uksf_telemetry_captureRespawnedHandler];
             {_x call CBA_fnc_removeEventHandler} forEach uksf_telemetry_captureEventHandlers;
             uksf_telemetry_captureEventHandlers = [];
-            {removeMissionEventHandler _x} forEach uksf_telemetry_captureWorldHandlers;
-            uksf_telemetry_captureWorldHandlers = [];
+            {[_x, false] call uksf_telemetry_fnc_areaHandlers} forEach uksf_telemetry_areas;
             {
                 private _unit = _y;
                 {_unit removeEventHandler _x} forEach (_unit getVariable ["uksf_telemetry_captureWatchHandlers", []]);
                 _unit setVariable ["uksf_telemetry_captureWatchHandlers", []];
             } forEach uksf_telemetry_captureWatched;
-            private _zeus = missionNamespace getVariable ["uksf_telemetry_captureZeusHandler", -1];
-            if (_zeus >= 0) then {
-                ["unit", _zeus] call CBA_fnc_removePlayerEventHandler;
-                uksf_telemetry_captureZeusHandler = -1;
-            };
         };
     };
     INFO_5("[LCOWNER] WINDOW %1 %2 %3 %4 %5",lc_ownerRole,lc_ownerSlot,lc_ownerStage,_now,_stamp);

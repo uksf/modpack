@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Change one optional area on the server. Remote requests require an assigned curator.
+        Change one optional area on the server. Remote requests require an assigned curator. Each change raises the snapshot revision and sends the new snapshot to every other machine.
     Parameter(s):
         0: Area <STRING>
         1: Enabled <BOOL>
@@ -22,6 +22,7 @@ private _disabled = +GVAR(disabledAreas);
 if ((_area in _disabled) isNotEqualTo _enabled) exitWith {true};
 if (_enabled) then {_disabled deleteAt (_disabled find _area)} else {_disabled pushBack _area};
 private _authorisedAreaChange = true;
-[_disabled] call FUNC(applyAreas);
-[_disabled] remoteExecCall [QFUNC(applyAreas), -2];
+private _revision = GVAR(areasRevision) + 1;
+[_disabled, _revision] call FUNC(applyAreas);
+[_disabled, _revision] remoteExecCall [QFUNC(applyAreas), -2];
 true

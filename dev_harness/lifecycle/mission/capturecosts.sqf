@@ -73,8 +73,14 @@ _limit = diag_tickTime + 60;
 waitUntil {sleep 0.25; "denied" in lcCostResults || {diag_tickTime > _limit}};
 [_player] call uksf_curator_fnc_curatorAssign;
 _limit = diag_tickTime + 30;
-waitUntil {sleep 0.25; !isNull getAssignedCuratorLogic _player || {diag_tickTime > _limit}};
-INFO_1("curator assigned %1",!isNull getAssignedCuratorLogic _player);
+private _authorised = {allCurators findIf {
+    private _unit = getAssignedCuratorUnit _x;
+    !isNull _unit && {owner _unit == owner _player}
+} >= 0};
+waitUntil {sleep 0.25; call _authorised || {diag_tickTime > _limit}};
+private _assigned = call _authorised;
+INFO_1("curator assigned %1",_assigned);
+if (!_assigned) exitWith {};
 lcCostPhase = "curator";
 publicVariable "lcCostPhase";
 _limit = diag_tickTime + 150;

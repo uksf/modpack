@@ -101,7 +101,7 @@ if (isServer) then {
     if (isText (missionConfigFile >> "author")) then {_author = getText (missionConfigFile >> "author")};
     [18, [worldName, missionName, _author, _date select 0, _date select 1, _date select 2, _date select 3, _date select 4, timeMultiplier, daytime]] call FUNC(eventEmit);
 };
-[GVAR(disabledAreas), true] call FUNC(applyAreas);
+[GVAR(disabledAreas), GVAR(areasRevision), true] call FUNC(applyAreas);
 GVAR(captureEndHandlers) = [];
 {
     GVAR(captureEndHandlers) pushBack [_x, addMissionEventHandler [_x, {
