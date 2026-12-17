@@ -46,7 +46,7 @@ async function connectPlayer(run, ctx, label) {
 module.exports = {
   'capture-round': {
     description: 'Refuel baselines, off-marker order, a paused join and projectile teardown',
-    scenario: { world: 'Altis', headlessClients: 0, player: false, captureRound: true },
+    scenario: { world: 'Altis', headlessClients: 1, player: false, captureRound: true },
     async run(run, ctx) {
       const ready = await run.logs.server.waitFor(/\[LCROUND\] \(capture\) INFO: await-join-1/, 300e3);
       run.check('server finished the projectile and refuel setup', !!ready, 'no await-join-1');

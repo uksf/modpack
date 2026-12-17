@@ -171,13 +171,16 @@ private _fnc_interval = {
 ["area-tank", false, false] call _fnc_interval;
 ["area-can", true, false] call _fnc_interval;
 
+private _fnc_players = {
+    (call uksf_telemetry_fnc_captureMembers) select {((uksf_telemetry_admitted getOrDefault [_x select 0, []]) param [1, ""]) isEqualTo "client"}
+};
 {[_x, false] call uksf_telemetry_fnc_setArea} forEach ["medical", "logistics"];
 missionNamespace setVariable ["lc_roundJoin", "hold", true];
 [false] call _fnc_global;
 INFO("await-join-1");
 private _joinDeadline = diag_tickTime + 180;
-waitUntil {sleep 0.5; count (call uksf_telemetry_fnc_captureMembers) >= 2 || {diag_tickTime > _joinDeadline}};
-private _holdId = ((call uksf_telemetry_fnc_captureMembers) select {(_x select 1) isNotEqualTo 1}) param [0, [-1, -1]];
+waitUntil {sleep 0.5; (call _fnc_players) isNotEqualTo [] || {diag_tickTime > _joinDeadline}};
+private _holdId = (call _fnc_players) param [0, [-1, -1]];
 ["medical", true] call uksf_telemetry_fnc_setArea;
 private _heldDeadline = diag_tickTime + 60;
 waitUntil {sleep 0.5; missionNamespace getVariable ["lc_roundHeld", false] || {diag_tickTime > _heldDeadline}};
@@ -189,10 +192,9 @@ INFO("await-join-2");
 private _secondDeadline = diag_tickTime + 180;
 waitUntil {
     sleep 0.5;
-    private _ids = (call uksf_telemetry_fnc_captureMembers) select {(_x select 1) isNotEqualTo 1} apply {_x select 1};
-    (_ids findIf {_x isNotEqualTo (_holdId select 1)}) >= 0 || {diag_tickTime > _secondDeadline}
+    ((call _fnc_players) findIf {(_x select 1) isNotEqualTo (_holdId select 1)}) >= 0 || {diag_tickTime > _secondDeadline}
 };
-private _resumeId = ((call uksf_telemetry_fnc_captureMembers) select {(_x select 1) isNotEqualTo 1 && {(_x select 1) isNotEqualTo (_holdId select 1)}}) param [0, [-1, -1]];
+private _resumeId = ((call _fnc_players) select {(_x select 1) isNotEqualTo (_holdId select 1)}) param [0, [-1, -1]];
 ["logistics", true] call uksf_telemetry_fnc_setArea;
 ["medical", true] call uksf_telemetry_fnc_setArea;
 private _resumeDeadline = diag_tickTime + 60;
