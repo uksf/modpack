@@ -1,5 +1,4 @@
 const fs = require('fs');
-const { Player } = require('./lib/arma');
 const { Log } = require('./lib/logs');
 const { readRunSegments } = require('./lib/captured');
 const { refuelIntervalFailures, joinHoldFailures, joinResumeFailures } = require('./lib/capture-round');
@@ -30,34 +29,26 @@ function projectileFailures(values) {
   return failures;
 }
 
-async function connectPlayer(run, ctx, label) {
-  if (!run.player) {
-    run.player = new Player({
-      port: ctx.gamePort, password: run.password, mods: run.mods, log: ctx.log,
-      runToken: ctx.runToken, focusGuard: ctx.focusGuard, apiUrl: ctx.clientApiUrl,
-    });
-  }
-  if (label === 'first') await run.player.launch();
-  else await run.player.relaunch();
-  const ready = await run.logs.server.waitForCount(/\[LC\] remoteReady server \S+ client /, label === 'first' ? 1 : 2, 300e3);
-  return ready;
+async function rejoinPlayer(run, readyCount) {
+  await run.player.relaunch();
+  return run.logs.server.waitForCount(/\[LC\] remoteReady server \S+ client /, readyCount, 300e3);
 }
 
 module.exports = {
   'capture-round': {
     description: 'Refuel baselines, off-marker order, a paused join and projectile teardown',
-    scenario: { world: 'Altis', headlessClients: 1, player: false, captureRound: true },
+    scenario: { world: 'Altis', headlessClients: 0, player: true, captureRound: true },
     async run(run, ctx) {
       const ready = await run.logs.server.waitFor(/\[LCROUND\] \(capture\) INFO: await-join-1/, 300e3);
       run.check('server finished the projectile and refuel setup', !!ready, 'no await-join-1');
       if (!ready) return;
       const client = new Log('round-client', () => run.player?.rpt);
-      await connectPlayer(run, ctx, 'first');
+      await rejoinPlayer(run, 2);
       const held = await client.waitFor(/\[LCROUND\] \(capture\) INFO: sealed-hold (\[.*\])/, 120e3);
       run.check('paused join sealed without handlers', !!held && JSON.parse(held[1])[2] === 0, held ? held[0] : 'no sealed-hold');
       const second = await run.logs.server.waitFor(/\[LCROUND\] \(capture\) INFO: await-join-2/, 120e3);
       run.check('server waited for the second join', !!second, 'no await-join-2');
-      await connectPlayer(run, ctx, 'second');
+      await rejoinPlayer(run, 3);
       const done = await run.logs.server.waitFor(/\[LCROUND\] \(capture\) INFO: done/, 180e3);
       run.check('resume join finished', !!done, 'no done');
       await run.stop();

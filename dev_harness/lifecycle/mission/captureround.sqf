@@ -6,11 +6,6 @@ if (hasInterface) exitWith {
     waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
     private _phase = missionNamespace getVariable ["lc_roundJoin", ""];
     private _deadline = diag_tickTime + 90;
-    waitUntil {
-        sleep 0.2;
-        _phase = missionNamespace getVariable ["lc_roundJoin", ""];
-        _phase isNotEqualTo "" || {diag_tickTime > _deadline}
-    };
     private _recorded = {
         private _areas = missionNamespace getVariable ["uksf_telemetry_areaRecorded", createHashMap];
         [(_areas getOrDefault ["medical", -1]), (_areas getOrDefault ["logistics", -1])]
@@ -171,8 +166,9 @@ private _fnc_interval = {
 ["area-tank", false, false] call _fnc_interval;
 ["area-can", true, false] call _fnc_interval;
 
+private _present = (call uksf_telemetry_fnc_captureMembers) apply {_x select 1};
 private _fnc_players = {
-    (call uksf_telemetry_fnc_captureMembers) select {((uksf_telemetry_admitted getOrDefault [_x select 0, []]) param [1, ""]) isEqualTo "client"}
+    (call uksf_telemetry_fnc_captureMembers) select {!((_x select 1) in _present)}
 };
 {[_x, false] call uksf_telemetry_fnc_setArea} forEach ["medical", "logistics"];
 missionNamespace setVariable ["lc_roundJoin", "hold", true];
