@@ -72,7 +72,25 @@ if (_area == "medical") exitWith {
 if (_area == "logistics") exitWith {
 ["ace_refuel_started", {
     COST_START
-    (_this select 2) setVariable [QGVAR(refuelUser), _this select 3];
+    private _nozzle = _this select 2;
+    private _sink = _this select 1;
+    _nozzle setVariable [QGVAR(refuelUser), _this select 3];
+    if (!isNull _nozzle && {!isNull _sink}) then {
+        _nozzle setVariable [QGVAR(refuelRatio), fuel _sink];
+        private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
+        if (!isNil "_cargo") then {_nozzle setVariable [QGVAR(refuelCargo), _cargo]};
+    };
+    COST_END("logistics")
+}] call _fnc_register;
+["ace_refuel_refuel", {
+    COST_START
+    private _sink = _this select 0;
+    private _nozzle = _this select 1;
+    if (!isNull _nozzle && {!isNull _sink}) then {
+        _nozzle setVariable [QGVAR(refuelRatio), fuel _sink];
+        private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
+        if (!isNil "_cargo") then {_nozzle setVariable [QGVAR(refuelCargo), _cargo]};
+    };
     COST_END("logistics")
 }] call _fnc_register;
 ["ace_refuel_tick", {call FUNC(captureRefuel)}] call _fnc_register;

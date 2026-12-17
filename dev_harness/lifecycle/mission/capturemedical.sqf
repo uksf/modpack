@@ -7,7 +7,7 @@ ace_medical_statemachine_AIUnconsciousness = true;
 ace_medical_treatment_cprSuccessChanceMin = 1;
 ace_medical_treatment_cprSuccessChanceMax = 1;
 private _treat = {
-    params ["_phase", "_offset"];
+    params ["_phase", "_offset", ["_mode", "partial"]];
     private _origin = [14600 + _offset, 16700, 0];
     private _medic = (createGroup [west, true]) createUnit ["B_medic_F", _origin, [], 0, "CAN_COLLIDE"];
     private _patient = (createGroup [west, true]) createUnit ["B_Soldier_F", _origin vectorAdd [2, 0, 0], [], 0, "CAN_COLLIDE"];
@@ -17,7 +17,8 @@ private _treat = {
     } forEach [_medic, _patient];
     private _truck = createVehicle ["B_Truck_01_fuel_F", _origin vectorAdd [0, 20, 0], [], 0, "CAN_COLLIDE"];
     private _car = createVehicle ["C_Offroad_01_F", _origin vectorAdd [12, 20, 0], [], 0, "CAN_COLLIDE"];
-    _car setFuel 0.05;
+    private _startFuel = [0.05, 0.8] select (_mode == "full");
+    _car setFuel _startFuel;
     sleep 3;
     [_patient, 0.3, "LeftArm", "bullet", objNull, [], true] call ace_medical_fnc_addDamageToUnit;
     sleep 1;
@@ -29,33 +30,54 @@ private _treat = {
     };
     private _arrested = _patient getVariable ["ace_medical_inCardiacArrest", false];
     sleep 1;
+    if (_mode == "failed") then {
+        ace_medical_treatment_cprSuccessChanceMin = 0;
+        ace_medical_treatment_cprSuccessChanceMax = 0;
+    };
     [[_medic, _patient, "body", "CPR", objNull, "", false]] call ace_medical_treatment_fnc_treatmentSuccess;
     private _revived = !(_patient getVariable ["ace_medical_inCardiacArrest", false]);
-    private _nozzle = createVehicle ["ace_refuel_fuelNozzle", _origin vectorAdd [8, 20, 0], [], 0, "CAN_COLLIDE"];
-    _nozzle setVariable ["ace_refuel_source", _truck, true];
-    _nozzle setVariable ["ace_refuel_sink", _car, true];
-    _nozzle setVariable ["ace_refuel_isConnected", true, true];
-    [_medic, _nozzle] call ace_refuel_fnc_turnOn;
-    if ((str ace_refuel_fnc_refuel) find "_connectToPoint" >= 0) then {
-        [_medic, _car, _nozzle] call ace_refuel_fnc_refuel;
-    } else {
-        [_car, _nozzle, false] call ace_refuel_fnc_refuel;
+    if (_mode == "failed") then {
+        ace_medical_treatment_cprSuccessChanceMin = 1;
+        ace_medical_treatment_cprSuccessChanceMax = 1;
     };
-    sleep 5.5;
-    [_medic, _nozzle] call ace_refuel_fnc_turnOff;
-    _nozzle setVariable ["ace_refuel_isConnected", false, true];
-    sleep 1.5;
-    private _capacity = getNumber (configOf _car >> "ace_refuel_fuelCapacity");
-    if (_capacity == 0) then {_capacity = getNumber (configOf _car >> "fuelCapacity")};
-    private _litres = (fuel _car - 0.05) * _capacity;
-    sleep 4;
-    private _summary = str [netId _medic, netId _patient, netId _truck, typeOf _truck, netId _car, _litres, _arrested, _revived];
+    private _litres = 0;
+    private _filled = true;
+    if (_mode != "failed") then {
+        private _nozzle = createVehicle ["ace_refuel_fuelNozzle", _origin vectorAdd [8, 20, 0], [], 0, "CAN_COLLIDE"];
+        _nozzle setVariable ["ace_refuel_source", _truck, true];
+        _nozzle setVariable ["ace_refuel_sink", _car, true];
+        _nozzle setVariable ["ace_refuel_isConnected", true, true];
+        [_medic, _nozzle] call ace_refuel_fnc_turnOn;
+        if ((str ace_refuel_fnc_refuel) find "_connectToPoint" >= 0) then {
+            [_medic, _car, _nozzle] call ace_refuel_fnc_refuel;
+        } else {
+            [_car, _nozzle, false] call ace_refuel_fnc_refuel;
+        };
+        if (_mode == "full") then {
+            private _deadline = diag_tickTime + 30;
+            waitUntil {sleep 0.25; fuel _car >= 0.99 || {diag_tickTime >= _deadline}};
+            _filled = fuel _car >= 0.99;
+        } else {
+            sleep 5.5;
+        };
+        [_medic, _nozzle] call ace_refuel_fnc_turnOff;
+        _nozzle setVariable ["ace_refuel_isConnected", false, true];
+        sleep 2;
+        private _capacity = getNumber (configOf _car >> "ace_refuel_fuelCapacity");
+        if (_capacity == 0) then {_capacity = getNumber (configOf _car >> "fuelCapacity")};
+        _litres = (fuel _car - _startFuel) * _capacity;
+    };
+    sleep 2;
+    private _summary = str [netId _medic, netId _patient, netId _truck, typeOf _truck, netId _car, _litres, _arrested, _revived, _filled];
     INFO_2("phase %1 %2",_phase,_summary);
 };
 INFO_1("run %1",uksf_telemetry_runId);
-["before", 0] call _treat;
+["before", 0, "partial"] call _treat;
+["full", 300, "full"] call _treat;
+["failed", 360, "failed"] call _treat;
 {[_x, false] call uksf_telemetry_fnc_setArea} forEach ["medical", "logistics"];
-["during", 60] call _treat;
+["during", 60, "partial"] call _treat;
 {[_x, true] call uksf_telemetry_fnc_setArea} forEach ["medical", "logistics"];
-["after", 120] call _treat;
+["after", 120, "partial"] call _treat;
+call compile preprocessFileLineNumbers "capturerefuelcases.sqf";
 INFO("done");

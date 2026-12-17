@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { phasesFrom, medicalFailures } = require('./medical-rows');
+const { phasesFrom, medicalFailures, casesFrom, caseFailures } = require('./medical-rows');
 
 const line = (name, offset) => ` 1:00:00 [LCMED] (capture) INFO: phase ${name} ["2:${offset + 1}","2:${offset + 2}","2:${offset + 3}","B_Truck_01_fuel_F","2:${offset + 4}",12.3456,true,true]`;
 const phases = phasesFrom([line('before', 0), 'noise', line('during', 10), line('after', 20)]);
@@ -44,4 +44,112 @@ test('a row for a phase unit while the areas are off fails', () => {
 test('a refuel amount more than half a litre from the vehicle fuel change fails', () => {
   const wrong = rows.map(entry => entry.kind === 46 && entry.fields[0] === '2:3' ? row(46, '2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 11) : entry);
   assert.deepEqual(medicalFailures(wrong, phases), ['before: refuel litres 11 not 12.3456']);
+});
+
+const failedPhase = { ...phases.before, revived: false };
+const failedRows = rows
+  .filter(entry => !(entry.kind === 8 && entry.fields[1] === '0' && entry.fields[0] === '2:2'))
+  .map(entry => entry.kind === 45 && entry.fields[0] === '2:1' ? row(45, '2:1', '2:2', 0) : entry);
+
+test('a CPR result pinned to 1 fails when the measured flag is 0', () => {
+  const failures = phaseFailuresFrom(rows, failedPhase);
+  assert.ok(failures.some(text => text.includes('CPR results') && text.includes('["2:1|2:2|1"]') && text.includes('["2:1|2:2|0"]')), failures.join('; '));
+});
+
+test('a CPR result that matches the measured flag passes a success and a failure', () => {
+  assert.deepEqual(phaseFailuresFrom(rows, phases.before).filter(text => text.includes('CPR')), []);
+  assert.deepEqual(phaseFailuresFrom(failedRows, failedPhase), []);
+});
+
+function phaseFailuresFrom(entries, phase) {
+  return medicalFailures(entries, { failed: phase }, ['failed']).filter(text => text.startsWith('failed: '));
+}
+
+const refuel = (sink, player, litres) => row(46, '2:9', 'B_Truck_01_fuel_F', sink, player, litres);
+const caseLine = (name, values) => ` 1:00:00 [LCMED] (capture) INFO: case ${name} ${JSON.stringify(values)}`;
+
+test('reads a refuel case line into its ids', () => {
+  assert.deepEqual(casesFrom([caseLine('server-user', ['2:50', '2:51'])])['server-user'], ['2:50', '2:51']);
+});
+
+test('a filling tick recorded as -5 fails the vehicle and the container case, and 10 passes', () => {
+  const cases = { 'vehicle-fill': ['2:40'], 'container-fill': ['2:41'] };
+  const negative = caseFailures([refuel('2:40', '', -5), refuel('2:41', '', -5)], cases);
+  assert.deepEqual(negative, ['vehicle-fill: litres -5 not 10 for 2:40', 'container-fill: litres -5 not 10 for 2:41']);
+  assert.deepEqual(caseFailures([refuel('2:40', '', 10), refuel('2:41', '', 10)], cases), []);
+});
+
+test('a partial tick that is not the tank change fails, and the tank change passes', () => {
+  const cases = { partial: ['2:42'], 'ratio-partial': ['2:43'] };
+  const wrong = caseFailures([refuel('2:42', '', 99), refuel('2:43', '', 99)], cases);
+  assert.deepEqual(wrong, ['partial: litres 99 not 4 for 2:42', 'ratio-partial: litres 99 not 4 for 2:43']);
+  assert.deepEqual(caseFailures([refuel('2:42', '', 4), refuel('2:43', '', 4)], cases), []);
+});
+
+test('the row player is the latest non-null user, and empty when none was seen', () => {
+  const cases = {
+    'server-user': ['2:50', '2:51'],
+    'started-user': ['2:52', '2:53'],
+    'later-user': ['2:54', '2:56'],
+    'no-user': ['2:57'],
+  };
+  const wrong = caseFailures([
+    refuel('2:50', '', 2),
+    refuel('2:52', '2:99', 1),
+    refuel('2:54', '2:55', 1),
+    refuel('2:57', '2:58', 1),
+  ], cases);
+  assert.deepEqual(wrong, [
+    'server-user: player  not 2:51 for 2:50',
+    'started-user: player 2:99 not 2:53 for 2:52',
+    'later-user: player 2:55 not 2:56 for 2:54',
+    'no-user: player 2:58 not  for 2:57',
+  ]);
+  assert.deepEqual(caseFailures([
+    refuel('2:50', '2:51', 2),
+    refuel('2:52', '2:53', 1),
+    refuel('2:54', '2:56', 1),
+    refuel('2:57', '', 1),
+  ], cases), []);
+});
+
+test('two nozzles due together stay one row each, and a stop writes one row and resets the handle', () => {
+  const cases = {
+    'two-nozzles': ['2:60', '2:61'],
+    disconnect: ['2:62'],
+    'sink-dead': ['2:63'],
+    'area-off': ['2:64', 4, -1],
+    'capture-stop': ['2:65', 7, -1],
+    stuck: ['2:66', -1],
+  };
+  const split = caseFailures([
+    refuel('2:60', '', 1), refuel('2:60', '', 2),
+    refuel('2:61', '', 4),
+    refuel('2:62', '', 2),
+    refuel('2:63', '', 2),
+    refuel('2:64', '', 2),
+    refuel('2:65', '', 3),
+    refuel('2:66', '', 1),
+  ], cases);
+  assert.deepEqual(split, ['two-nozzles: 2 refuel rows for 2:60 (2:9|B_Truck_01_fuel_F|2:60||1, 2:9|B_Truck_01_fuel_F|2:60||2), not 1']);
+  const stopped = { ...cases, 'area-off': ['2:64', -1, 4], 'capture-stop': ['2:65', 7, 7] };
+  const handle = caseFailures([
+    refuel('2:60', '', 3),
+    refuel('2:61', '', 4),
+    refuel('2:62', '', 2),
+    refuel('2:63', '', 2),
+    refuel('2:64', '', 2),
+    refuel('2:65', '', 3),
+    refuel('2:66', '', 1),
+  ], stopped);
+  assert.deepEqual(handle, ['area-off: handler -1 was not running', 'area-off: handler 4 not -1', 'capture-stop: handler 7 not -1']);
+  assert.deepEqual(caseFailures([
+    refuel('2:60', '', 3),
+    refuel('2:61', '', 4),
+    refuel('2:62', '', 2),
+    refuel('2:63', '', 2),
+    refuel('2:64', '', 2),
+    refuel('2:65', '', 3),
+    refuel('2:66', '', 1),
+  ], cases), []);
 });
