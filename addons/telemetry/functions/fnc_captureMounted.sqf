@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Sample a mounted man as kind 40 and the turret he occupies as kind 41. The turret is local to its gunner, so it is sampled here. Kind 41 is skipped while the turrets area is off, and its baseline is cleared when the area is turned on again.
+        Sample a mounted man as kind 40 and the turret he occupies as kind 41. The turret is local to its gunner, so it is sampled here. Kind 41 is skipped while the turrets area is off, and its baseline, with any held anchor, is cleared when the turret was last checked before the area was turned on again.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>
@@ -27,7 +27,7 @@ if (_force) exitWith {
 private _changed = [_entry, _fields, _now, _stamp, _fields, 40] call FUNC(captureSample);
 if ("turrets" in GVAR(disabledAreas)) exitWith {_changed};
 COST_START
-if ((_entry select 2) < GVAR(turretsSince)) then {_entry set [8, []]};
+if (((_entry select 8) param [2, -1]) < GVAR(turretsSince)) then {_entry set [8, []]};
 private _aimed = [_entry, _vehicle, _now, _stamp] call FUNC(captureTurret);
 COST_END("turrets")
 _changed || _aimed

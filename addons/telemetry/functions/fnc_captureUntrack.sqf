@@ -19,5 +19,5 @@ _unit setVariable [QGVAR(captureSerial), -1];
 _unit setVariable [QGVAR(identityRaw), []];
 _unit setVariable [QGVAR(seat), []];
 _unit setVariable [QGVAR(status), []];
-_unit setVariable [QGVAR(statusDue), 0];
+_unit setVariable [QGVAR(statusChecked), nil];
 [_unit] call FUNC(capturePend);
