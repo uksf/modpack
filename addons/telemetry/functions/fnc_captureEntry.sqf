@@ -9,7 +9,7 @@
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
         Samples carry the frame's UTC stamp.
         A pose is unchanged when position, direction and velocity each stay within 0.0001 of the last written fields, animation and stance match, and aim stays within one degree. Last written fields of another shape, such as a mounted pose, count as a change. The compare value is the last written fields when unchanged, otherwise the new fields.
-        Entry: unit, serial, previous sample time, last written fields, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, unused, man flag, net id.
+        Entry: unit, serial, previous sample time, last written fields, last write time, skipped sample, last change time, identity due, turret entry, rest deadline, still since, unused, man flag, net id, crate or object flag.
     Parameter(s):
         0: Sampler entry <ARRAY>
         1: Time <NUMBER>
