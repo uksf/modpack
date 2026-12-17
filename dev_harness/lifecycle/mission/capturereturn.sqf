@@ -14,6 +14,7 @@ lc_returnUnit disableAI "MOVE";
     _bravo setVariable ["acex_headless_blacklist", true, true];
     _bravo setGroupIdGlobal ["LCReturnBravo"];
     _bravo deleteGroupWhenEmpty false;
+    (_bravo createUnit ["B_Soldier_F", [3270, 3260, 0], [], 0, "NONE"]) disableAI "MOVE";
     ["lc_returnBravo", [_bravo]] call CBA_fnc_serverEvent;
 }] remoteExecCall ["call", lc_hcOwner];
 private _deadline = diag_tickTime + 60;
