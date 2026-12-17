@@ -1,6 +1,6 @@
 const areas = {
   markers: [21, 22, 23], buildings: [24], weather: [19], fps: [36], status: [33],
-  turrets: [41], paths: [32], control: [28], medical: [7, 8, 15], explosives: [16, 17], objects: [], doors: [43],
+  turrets: [41], paths: [32], control: [28], medical: [7, 8, 15, 44, 45], explosives: [16, 17], objects: [], doors: [43], logistics: [46],
 };
 
 function switchFailures(producers, expectedIds, serverId, lateId, targets = Object.keys(areas)) {

@@ -60,6 +60,40 @@ if (_area == "medical") exitWith {
     if (local _unit) then {[15, [netId _unit, [0, 1] select _active]] call FUNC(eventEmit)};
     COST_END("medical")
 }] call _fnc_register;
+["ace_treatmentSucceded", {[_this, 1] call FUNC(captureTreatment)}] call _fnc_register;
+["ace_treatmentFailed", {[_this, 0] call FUNC(captureTreatment)}] call _fnc_register;
+["ace_medical_treatment_cprLocal", {
+    COST_START
+    params ["_medic", "_patient"];
+    [45, [netId _medic, netId _patient, parseNumber !(_patient getVariable ["ace_medical_inCardiacArrest", false])]] call FUNC(eventEmit);
+    COST_END("medical")
+}] call _fnc_register;
+};
+if (_area == "logistics") exitWith {
+["ace_refuel_started", {
+    COST_START
+    private _nozzle = _this select 2;
+    private _sink = _this select 1;
+    _nozzle setVariable [QGVAR(refuelUser), _this select 3];
+    if (!isNull _nozzle && {!isNull _sink}) then {
+        _nozzle setVariable [QGVAR(refuelRatio), fuel _sink];
+        private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
+        if (!isNil "_cargo") then {_nozzle setVariable [QGVAR(refuelCargo), _cargo]};
+    };
+    COST_END("logistics")
+}] call _fnc_register;
+["ace_refuel_refuel", {
+    COST_START
+    private _sink = _this select 0;
+    private _nozzle = _this select 1;
+    if (!isNull _nozzle && {!isNull _sink}) then {
+        _nozzle setVariable [QGVAR(refuelRatio), fuel _sink];
+        private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
+        if (!isNil "_cargo") then {_nozzle setVariable [QGVAR(refuelCargo), _cargo]};
+    };
+    COST_END("logistics")
+}] call _fnc_register;
+["ace_refuel_tick", {call FUNC(captureRefuel)}] call _fnc_register;
 };
 ["ace_explosives_place", {
     COST_START
