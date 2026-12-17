@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rowsFromLines } = require('./spool_lines');
@@ -66,9 +68,18 @@ test('an fps row after the during-pause off is named', () => {
   assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: fps kind 36 after fps off']);
 });
 
+test('a weather off that arrives during the pause is kept and not repeated on resume', () => {
+  const records = [
+    '0\tunit', '18\tAltis', '42\tfps\t0', '42\tall\t0', '42\tweather\t0',
+    '42\tmarkers\t0', '42\tmarkers\t1', '42\tfps\t1', '42\tfps\t0',
+    '42\tall\t1', '21\tlcOff_back', '12\tunit', '0\tunit', '42\tall\t0',
+  ];
+  assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), []);
+});
+
 test('an off that arrives during the pause and is written only on resume is named', () => {
   const records = [
-    '0\tunit', '18\tAltis', '42\tall\t0', '42\tweather\t0', '42\tfps\t0', '42\tall\t1', '21\tlcOff_back', '12\tunit', '0\tunit', '42\tall\t0',
+    '0\tunit', '18\tAltis', '42\tall\t0', '42\tfps\t0', '42\tall\t1', '42\tweather\t0', '21\tlcOff_back', '12\tunit', '0\tunit', '42\tall\t0',
   ];
   assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), [
     '1: markers off then on during pause, got []',
@@ -85,6 +96,19 @@ test('weather that stays off fails when resume repeats the off row', () => {
 test('a weather row while weather stayed off is named', () => {
   const records = areas.toSpliced(areas.indexOf('42\tall\t0'), 0, '19\t0.1');
   assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: weather kind 19 while weather stayed off']);
+});
+
+test('pause writes the all off row, removes handlers and flushes before the pause filter', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../../addons/telemetry/functions/fnc_captureEnable.sqf'), 'utf8');
+  const off = source.slice(source.lastIndexOf('[42, ["all", 0]]'));
+  const steps = [
+    '[42, ["all", 0]] call FUNC(eventEmit);',
+    '[false] call FUNC(captureHandlers);',
+    'call FUNC(captureFlush);',
+    'GVAR(capturePaused) = true;',
+  ];
+  const indexes = steps.map(step => off.indexOf(step));
+  assert.deepEqual(indexes.map((index, i) => index >= 0 && (i === 0 || index > indexes[i - 1]) ? 'in order' : `${index} ${steps[i]}`), steps.map(() => 'in order'));
 });
 
 test('a mission started off passes with only recording rows and fails on any capture row or resume', () => {

@@ -88,7 +88,7 @@ function pauseAreaFailures(producers, ids) {
     }
     const weather = areaStates(rows, 'weather');
     const weatherOff = weather.filter(item => item.state === '0');
-    if (weather.some(item => item.state === '1') || weatherOff.length !== 1 || weatherOff[0].index >= pause) {
+    if (weather.some(item => item.state === '1') || weatherOff.length !== 1 || weatherOff[0].index >= resume) {
       failures.push(`${id}: weather stayed off, got ${JSON.stringify(weather.map(item => item.state))}`);
     } else if (server && id === server.producerId) {
       const lateWeather = rows.slice(weatherOff[0].index + 1).find(row => row.kind === 19);
