@@ -117,6 +117,10 @@ private _rightSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [270, 0,
 ([_origin vectorAdd [270, 0, 0], _rightSink] call _fnc_rig) params ["_rightSource", "_rightNozzle"];
 [_leftSource, _leftSink, 1, false, _leftNozzle] call uksf_telemetry_fnc_captureRefuel;
 [_rightSource, _rightSink, 1, false, _rightNozzle] call uksf_telemetry_fnc_captureRefuel;
+{
+    _x setVariable ["ace_refuel_isConnected", true, true];
+    _x setVariable ["ace_refuel_isRefueling", true, true];
+} forEach [_leftNozzle, _rightNozzle];
 [3] call uksf_telemetry_fnc_captureRefuelEnd;
 [_leftSource, _leftSink, 2, false, _leftNozzle] call uksf_telemetry_fnc_captureRefuel;
 [_rightSource, _rightSink, 3, false, _rightNozzle] call uksf_telemetry_fnc_captureRefuel;
@@ -175,10 +179,11 @@ deleteVehicle _stopNozzle;
 private _stuckSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [420, 0, 0], [], 0, "CAN_COLLIDE"];
 ([_origin vectorAdd [420, 0, 0], _stuckSink] call _fnc_rig) params ["_stuckSource", "_stuckNozzle"];
 [_stuckSource, _stuckSink, 1, false, _stuckNozzle] call uksf_telemetry_fnc_captureRefuel;
-sleep 3.5;
-private _stuckHandler = uksf_telemetry_refuelHandler;
 _stuckNozzle setVariable ["ace_refuel_isRefueling", false, true];
 _stuckNozzle setVariable ["ace_refuel_isConnected", false, true];
+private _stuckDeadline = diag_tickTime + 3;
+waitUntil {sleep 0.05; uksf_telemetry_refuelHandler < 0 || {diag_tickTime >= _stuckDeadline}};
+private _stuckHandler = uksf_telemetry_refuelHandler;
 deleteVehicle _stuckNozzle;
 private _stuckSummary = str [netId _stuckSink, _stuckHandler];
 INFO_2("case %1 %2","stuck",_stuckSummary);

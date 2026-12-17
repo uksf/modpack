@@ -3,9 +3,9 @@
     Author:
         UKSF
     Description:
-        Write one refuel row when its nozzle is gone, its sink is dead, or the nozzle is not connected or not refuelling, and read the player again when the nozzle still exists. A nozzle that is still connected and refuelling is left until the idle fallback, which is longer than one ACE tick, so a late tick is not split into a second row. Zero writes every open refuel: turning the area off and stopping capture both pass zero. Stops the check when no refuel is left.
+        Write one refuel row when its nozzle is gone, its sink is dead, or the nozzle is not connected or not refuelling, and read the player again when the nozzle still exists. A nozzle that is still connected and refuelling stays open, so a late tick remains in the same row. Zero writes every open refuel: turning the area off and stopping capture both pass zero. Stops the check when no refuel is left.
     Parameter(s):
-        0: Idle seconds before a still-running nozzle is written, 0 writes every refuel <NUMBER>
+        0: 0 writes every open refuel; any other value writes only a nozzle that has stopped <NUMBER>
     Return Value:
         None
     Example:
@@ -18,7 +18,7 @@ COST_START
     private _flush = _idle <= 0;
     private _gone = isNull _nozzle || {!alive _sink};
     private _running = !_gone && {_nozzle getVariable ["ace_refuel_isConnected", false]} && {_nozzle getVariable ["ace_refuel_isRefueling", false]};
-    if (_flush || {!_running} || {diag_tickTime - _last >= _idle}) then {
+    if (_flush || {!_running}) then {
         if (!isNull _nozzle) then {
             private _shared = _nozzle getVariable ["ace_refuel_user", objNull];
             if (!isNull _shared) then {
