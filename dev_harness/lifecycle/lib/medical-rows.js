@@ -30,7 +30,7 @@ function casesFrom(lines) {
   return cases;
 }
 
-function phaseFailures(rows, name, phase) {
+function phaseFailures(rows, name, phase, phases) {
   const failures = [];
   const { medic, patient, truck, truckClass, car, litres } = phase;
   const ids = [medic, patient, truck, car];
@@ -38,7 +38,9 @@ function phaseFailures(rows, name, phase) {
   const text = kind => mine.filter(row => row.kind === kind).map(row => row.fields.map(String).join('|'));
   if (!phase.arrested) failures.push(`${name}: setup arrested ${phase.arrested}`);
   if (name === 'during') {
-    if (mine.length) failures.push(`during: kind ${mine[0].kind} written while off: ${mine[0].fields.join('|')}`);
+    const earlier = new Set(Object.entries(phases).filter(([other]) => other !== name).flatMap(([, other]) => [other.medic, other.patient, other.truck, other.car]));
+    const leaked = mine.filter(row => row.fields.some(field => ids.includes(field) && !earlier.has(field)));
+    if (leaked.length) failures.push(`during: kind ${leaked[0].kind} written while off: ${leaked[0].fields.join('|')}`);
     return failures;
   }
   const expect = (label, got, wanted) => {
@@ -74,7 +76,7 @@ function medicalFailures(rows, phases, names = ['before', 'during', 'after']) {
   const failures = [];
   for (const name of names) {
     if (!phases[name]) failures.push(`${name}: phase not logged`);
-    else failures.push(...phaseFailures(rows, name, phases[name]));
+    else failures.push(...phaseFailures(rows, name, phases[name], phases));
   }
   return failures;
 }

@@ -18,6 +18,7 @@ private _fnc_stop = {
         _nozzle setVariable ["ace_refuel_isConnected", false, true];
     };
     [3] call uksf_telemetry_fnc_captureRefuelEnd;
+    deleteVehicle _nozzle;
 };
 private _fnc_unit = {
     params ["_position"];
@@ -122,6 +123,8 @@ private _rightSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [270, 0,
 _leftNozzle setVariable ["ace_refuel_isRefueling", false, true];
 _rightNozzle setVariable ["ace_refuel_isRefueling", false, true];
 [3] call uksf_telemetry_fnc_captureRefuelEnd;
+deleteVehicle _leftNozzle;
+deleteVehicle _rightNozzle;
 private _pairSummary = str [netId _leftSink, netId _rightSink];
 INFO_2("case %1 %2","two-nozzles",_pairSummary);
 
@@ -130,13 +133,17 @@ private _disconnectSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [30
 [_disconnectSource, _disconnectSink, 2, false, _disconnectNozzle] call uksf_telemetry_fnc_captureRefuel;
 _disconnectNozzle setVariable ["ace_refuel_isConnected", false, true];
 [3] call uksf_telemetry_fnc_captureRefuelEnd;
+deleteVehicle _disconnectNozzle;
 INFO_2("case %1 %2","disconnect",str [netId _disconnectSink]);
 
 private _deadSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [330, 0, 0], [], 0, "CAN_COLLIDE"];
 ([_origin vectorAdd [330, 0, 0], _deadSink] call _fnc_rig) params ["_deadSource", "_deadNozzle"];
 [_deadSource, _deadSink, 2, false, _deadNozzle] call uksf_telemetry_fnc_captureRefuel;
-_deadSink setDamage 1;
-[3] call uksf_telemetry_fnc_captureRefuelEnd;
+isNil {
+    _deadSink setDamage 1;
+    [3] call uksf_telemetry_fnc_captureRefuelEnd;
+    [_deadNozzle] call _fnc_stop;
+};
 INFO_2("case %1 %2","sink-dead",str [netId _deadSink]);
 
 private _areaSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [360, 0, 0], [], 0, "CAN_COLLIDE"];
@@ -147,6 +154,7 @@ private _areaBefore = uksf_telemetry_refuelHandler;
 private _areaAfter = uksf_telemetry_refuelHandler;
 private _areaSummary = str [netId _areaSink, _areaBefore, _areaAfter];
 INFO_2("case %1 %2","area-off",_areaSummary);
+deleteVehicle _areaNozzle;
 ["logistics", true] call uksf_telemetry_fnc_areaHandlers;
 
 private _stopSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [390, 0, 0], [], 0, "CAN_COLLIDE"];
@@ -157,11 +165,15 @@ private _stopBefore = uksf_telemetry_refuelHandler;
 private _stopAfter = uksf_telemetry_refuelHandler;
 private _stopSummary = str [netId _stopSink, _stopBefore, _stopAfter];
 INFO_2("case %1 %2","capture-stop",_stopSummary);
+deleteVehicle _stopNozzle;
 
 private _stuckSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [420, 0, 0], [], 0, "CAN_COLLIDE"];
 ([_origin vectorAdd [420, 0, 0], _stuckSink] call _fnc_rig) params ["_stuckSource", "_stuckNozzle"];
 [_stuckSource, _stuckSink, 1, false, _stuckNozzle] call uksf_telemetry_fnc_captureRefuel;
 sleep 3.5;
 private _stuckHandler = uksf_telemetry_refuelHandler;
+_stuckNozzle setVariable ["ace_refuel_isRefueling", false, true];
+_stuckNozzle setVariable ["ace_refuel_isConnected", false, true];
+deleteVehicle _stuckNozzle;
 private _stuckSummary = str [netId _stuckSink, _stuckHandler];
 INFO_2("case %1 %2","stuck",_stuckSummary);

@@ -28,8 +28,8 @@ COST_START
                 if (!isNull _started) then {_user = _started};
             };
         };
-        [46, [netId _source, typeOf _source, netId _sink, ["", netId _user] select !isNull _user, round (_litres * 100) / 100], _stamp] call FUNC(eventEmit);
         GVAR(refuels) deleteAt _x;
+        [46, [netId _source, typeOf _source, netId _sink, ["", netId _user] select !isNull _user, round (_litres * 100) / 100], _stamp] call FUNC(eventEmit);
     };
 } forEach +GVAR(refuels);
 if (count GVAR(refuels) == 0 && {GVAR(refuelHandler) >= 0}) then {

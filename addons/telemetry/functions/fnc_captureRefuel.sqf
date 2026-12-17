@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Add one ACE refuel tick to the running total for its nozzle on the machine that runs the ACE refuel loop. Litres are the fuel that fitted: the change in the vehicle tank or container since the previous tick, or the tick amount when that change is not available and the tick amount is not negative. The player is the latest non-null of the nozzle user ACE shares and the unit that started the refuel on this machine, read on every tick. The first tick starts a check that writes the total when the nozzle stops.
+        Add one ACE refuel tick to the running total for its nozzle on the machine that runs the ACE refuel loop. Litres are the fuel that fitted: the change in the vehicle tank or container since the previous tick, or the tick amount when that change is not available and the tick amount is not negative. The player is the latest non-null of the nozzle user ACE shares and the unit that started the refuel on this machine, read on every tick. The first tick of a nozzle that is connected and refuelling starts a check that writes the total when the nozzle stops. A tick after that row is written, for a nozzle that is no longer refuelling, does not open another row.
     Parameter(s):
         0: Fuel source <OBJECT>
         1: Refuelled vehicle or container <OBJECT>
@@ -19,6 +19,10 @@ params ["_source", "_sink", "_litres", "_container", "_nozzle"];
 COST_START
 private _key = hashValue _nozzle;
 private _entry = GVAR(refuels) getOrDefault [_key, []];
+private _live = !isNull _nozzle && {_nozzle getVariable ["ace_refuel_isConnected", false]} && {_nozzle getVariable ["ace_refuel_isRefueling", false]};
+if (_entry isEqualTo [] && {!_live}) exitWith {
+    COST_END("logistics")
+};
 if (_entry isEqualTo []) then {
     _entry = [_source, _sink, objNull, 0, 0, [], _nozzle, -1, -1];
     GVAR(refuels) set [_key, _entry];
