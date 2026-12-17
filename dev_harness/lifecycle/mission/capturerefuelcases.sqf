@@ -90,11 +90,16 @@ private _firstUnit = [_origin vectorAdd [180, 8, 0]] call _fnc_unit;
 private _secondUnit = [_origin vectorAdd [180, 12, 0]] call _fnc_unit;
 private _laterSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [180, 0, 0], [], 0, "CAN_COLLIDE"];
 ([_origin vectorAdd [180, 0, 0], _laterSink] call _fnc_rig) params ["_laterSource", "_laterNozzle"];
-_laterNozzle setVariable ["uksf_telemetry_refuelUser", _firstUnit];
-_laterNozzle setVariable ["ace_refuel_user", _firstUnit, true];
-[_laterSource, _laterSink, 1, false, _laterNozzle] call uksf_telemetry_fnc_captureRefuel;
-_laterNozzle setVariable ["ace_refuel_user", _secondUnit, true];
-[_laterNozzle] call _fnc_stop;
+isNil {
+    _laterNozzle setVariable ["uksf_telemetry_refuelUser", _firstUnit];
+    _laterNozzle setVariable ["ace_refuel_user", _firstUnit, true];
+    [_laterSource, _laterSink, 7, false, _laterNozzle] call uksf_telemetry_fnc_captureRefuel;
+    _laterNozzle setVariable ["ace_refuel_user", _secondUnit, true];
+    _laterNozzle setVariable ["ace_refuel_isRefueling", false, true];
+    _laterNozzle setVariable ["ace_refuel_isConnected", false, true];
+    [0] call uksf_telemetry_fnc_captureRefuelEnd;
+    deleteVehicle _laterNozzle;
+};
 private _laterSummary = str [netId _laterSink, netId _secondUnit];
 INFO_2("case %1 %2","later-user",_laterSummary);
 

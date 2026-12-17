@@ -104,7 +104,7 @@ test('the row player is the latest non-null user, and empty when none was seen',
   const wrong = caseFailures([
     refuel('2:50', '', 2),
     refuel('2:52', '2:99', 1),
-    refuel('2:54', '2:55', 1),
+    refuel('2:54', '2:55', 7),
     refuel('2:57', '2:58', 1),
   ], cases);
   assert.deepEqual(wrong, [
@@ -116,7 +116,7 @@ test('the row player is the latest non-null user, and empty when none was seen',
   assert.deepEqual(caseFailures([
     refuel('2:50', '2:51', 2),
     refuel('2:52', '2:53', 1),
-    refuel('2:54', '2:56', 1),
+    refuel('2:54', '2:56', 7),
     refuel('2:57', '', 1),
   ], cases), []);
 });

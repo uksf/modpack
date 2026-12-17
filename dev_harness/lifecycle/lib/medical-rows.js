@@ -106,7 +106,7 @@ function caseFailures(rows, cases, required = []) {
   if (value('ratio-partial')) oneRefuel(failures, 'ratio-partial', value('ratio-partial')[0], 4, '');
   if (value('server-user')) oneRefuel(failures, 'server-user', value('server-user')[0], 2, value('server-user')[1]);
   if (value('started-user')) oneRefuel(failures, 'started-user', value('started-user')[0], 1, value('started-user')[1]);
-  if (value('later-user')) oneRefuel(failures, 'later-user', value('later-user')[0], 1, value('later-user')[1]);
+  if (value('later-user')) oneRefuel(failures, 'later-user', value('later-user')[0], 7, value('later-user')[1]);
   if (value('no-user')) oneRefuel(failures, 'no-user', value('no-user')[0], 1, '');
   if (value('two-nozzles')) {
     oneRefuel(failures, 'two-nozzles', value('two-nozzles')[0], 3, '');
