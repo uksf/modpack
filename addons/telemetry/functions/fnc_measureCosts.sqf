@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Share one three-second sample between concurrent viewers. Report microseconds per rendered or simulated frame in area order. A sample with no frames is logged and not reported. Capture stop ends the sample, so a sample cut by stop or restart never reports and never ends a newer sample.
+        Share one three-second sample between concurrent viewers. Report microseconds per rendered or simulated frame in area order. A sample with no frames is logged and not reported. Capture stop and capture start end the sample, so a sample cut by stop or restart never reports, never ends a newer sample, and never takes a later viewer.
     Parameter(s):
         0: Viewer owner <NUMBER>
     Return Value:
@@ -20,7 +20,7 @@ GVAR(measuring) = true;
 GVAR(costSample) = GVAR(costSample) + 1;
 [{
     params ["_begin", "_sample"];
-    if (!GVAR(measuring) || {_sample != GVAR(costSample)}) exitWith {};
+    if (!GVAR(measuring) || {_sample != GVAR(costSample)} || {!GVAR(captureActive)}) exitWith {};
     GVAR(measuring) = false;
     private _frames = diag_frameNo - _begin;
     if (_frames <= 0) exitWith {

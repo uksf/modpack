@@ -73,10 +73,10 @@ _limit = diag_tickTime + 60;
 waitUntil {sleep 0.25; "denied" in lcCostResults || {diag_tickTime > _limit}};
 [_player] call uksf_curator_fnc_curatorAssign;
 _limit = diag_tickTime + 30;
-private _authorised = {allCurators findIf {
+private _authorised = {owner _player >= 2 && {allCurators findIf {
     private _unit = getAssignedCuratorUnit _x;
     !isNull _unit && {owner _unit == owner _player}
-} >= 0};
+} >= 0}};
 waitUntil {sleep 0.25; call _authorised || {diag_tickTime > _limit}};
 private _assigned = call _authorised;
 INFO_1("curator assigned %1",_assigned);

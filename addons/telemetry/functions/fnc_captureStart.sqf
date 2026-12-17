@@ -5,6 +5,7 @@
     Description:
         Open the local telemetry and start owner-local capture. A call while capture runs for the same run and producer answers ok without reopening. Seal refuses a new open. An unresolved client spool path does not start capture and reports why. The caller retries a busy open.
         While the writer starts, the call answers pending and a per-frame handler polls telemetryStatus every quarter second. When the writer is open, capture starts and a client or headless client reports it with an immediate hello. When it fails, the failure is logged and capture does not start.
+        Start ends any cost sample left from an earlier capture, so the first cost request gets a fresh window.
         Every local entity present at start is claimed with kind 12, because another producer may have sampled it before it moved here.
         A mission that ends while capture runs, through Ended or MPEnded, stops capture with its final synchronous handoff and asks the extension to seal once.
     Parameter(s):
@@ -83,6 +84,8 @@ GVAR(captureProjectiles) = [];
 GVAR(captureProjectilesDue) = 0;
 GVAR(captureAmmoTracked) = createHashMap;
 GVAR(captureLastFlush) = diag_tickTime;
+GVAR(measuring) = false;
+GVAR(costSample) = GVAR(costSample) + 1;
 GVAR(captureActive) = true;
 [] call FUNC(captureRegisterEvents);
 GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];

@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Request one capture cost sample on behalf of an assigned curator. A request from any other owner is logged and refused.
+        Request one capture cost sample on behalf of an assigned curator. While server capture runs, a request from any other owner is logged and refused. A request while capture is stopped is ignored.
     Parameter(s):
         None
     Return Value:

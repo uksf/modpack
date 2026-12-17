@@ -12,6 +12,8 @@
         call uksf_telemetry_fnc_captureStop
 */
 if !(missionNamespace getVariable [QGVAR(captureActive), false]) exitWith {};
+GVAR(measuring) = false;
+GVAR(costSample) = GVAR(costSample) + 1;
 if (isServer && {isNil QGVAR(missionEnded)}) then {
     GVAR(missionEnded) = true;
     [20, []] call FUNC(eventEmit);
@@ -23,8 +25,6 @@ removeMissionEventHandler ["EntityRespawned", GVAR(captureRespawnedHandler)];
 {_x call CBA_fnc_removeEventHandler} forEach GVAR(captureEventHandlers);
 GVAR(captureEventHandlers) = [];
 {removeMissionEventHandler _x} forEach GVAR(captureEndHandlers);
-GVAR(measuring) = false;
-GVAR(costSample) = GVAR(costSample) + 1;
 GVAR(captureEndHandlers) = [];
 {
     private _unit = GVAR(captureWatched) getOrDefault [_x, objNull];
