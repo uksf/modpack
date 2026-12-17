@@ -70,6 +70,7 @@ if (_mounted) then {
     _changed = [_entry, _now, _stamp] call FUNC(captureMounted);
     PROFILE_STOP(mounted)
 } else {
+    if ((_entry select 8) isNotEqualTo []) then {_entry set [8, []]};
     private _late = parseNumber (_previous >= 0 && {_now - _previous > 1.5 * _interval});
     private _fields = [_unit, _late, _man, _entry select 13] call PROFILED(captureFields);
     PROFILE_START(compare)

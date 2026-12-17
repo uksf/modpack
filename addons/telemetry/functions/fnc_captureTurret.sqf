@@ -4,7 +4,7 @@
         UKSF
     Description:
         Sample the armed turret a mounted man occupies as kind 41, from the gunBeg and gunEnd memory points, resolved every sample so a traverse is seen; their configured names are cached per vehicle, path and weapon. Aim changes of one degree are written, and a keep-alive every five seconds.
-        The turret entry lives in the man's sampler entry.
+        The turret entry lives in the man's sampler entry. It is cleared when the man has no armed turret, so a return to the same turret writes kind 41 at once.
     Parameter(s):
         0: Sampler entry of the man <ARRAY>
         1: Vehicle <OBJECT>
@@ -18,9 +18,12 @@
 params ["_entry", "_vehicle", "_now", "_stamp"];
 private _unit = _entry select 0;
 private _path = _vehicle unitTurret _unit;
-if (_path isEqualTo [] || {_path isEqualTo [-1]}) exitWith {false};
-private _weapon = _vehicle currentWeaponTurret _path;
-if (_weapon isEqualTo "") exitWith {false};
+private _weapon = "";
+if (_path isNotEqualTo [] && {_path isNotEqualTo [-1]}) then {_weapon = _vehicle currentWeaponTurret _path};
+if (_weapon isEqualTo "") exitWith {
+    if ((_entry select 8) isNotEqualTo []) then {_entry set [8, []]};
+    false
+};
 private _turretEntry = _entry select 8;
 if (_turretEntry isEqualTo []) then {
     _turretEntry = [objNull, 0, -1, "", -1, [], objNull, [], "", "", ""];
