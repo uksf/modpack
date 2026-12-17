@@ -43,7 +43,7 @@ INFO_1("run %1",_runId);
 private _fnc_flag = {
     params ["_object", "_event"];
     if (isNull _object) exitWith {0};
-    parseNumber ((_object getEventHandler [_event, 0]) isNotEqualTo "")
+    parseNumber ((_object getEventHandlerInfo [_event, 0]) select 0)
 };
 private _probe = createVehicle ["Land_Can_V3_F", [14600, 16800, 0], [], 0, "CAN_COLLIDE"];
 [_probe, 1, "R_PG32V_F"] call uksf_telemetry_fnc_eventProjectile;
@@ -67,6 +67,14 @@ private _shotDeadline = diag_tickTime + 20;
 waitUntil {sleep 0.2; !isNull (missionNamespace getVariable ["lc_roundShot", objNull]) || {diag_tickTime > _shotDeadline}};
 private _shot = missionNamespace getVariable ["lc_roundShot", objNull];
 if (!isNull _shot && {isNil {_shot getVariable "uksf_telemetry_shotSeq"}}) then {[_shot, 9, typeOf _shot] call uksf_telemetry_fnc_eventProjectile};
+lc_roundChildren = [];
+if (!isNull _shot) then {
+    _shot addEventHandler ["SubmunitionCreated", {
+        params ["", "_child"];
+        private _handlers = parseNumber ((_child getEventHandlerInfo ["HitPart", 0]) select 0) + parseNumber ((_child getEventHandlerInfo ["SubmunitionCreated", 0]) select 0);
+        lc_roundChildren pushBack [_child, _handlers, parseNumber !isNil {_child getVariable "uksf_telemetry_shotSeq"}];
+    }];
+};
 ["uksf_telemetry_enabled", false, 0, "server", true] call CBA_settings_fnc_set;
 private _pauseDeadline = diag_tickTime + 5;
 waitUntil {sleep 0.05; uksf_telemetry_capturePaused || {diag_tickTime > _pauseDeadline}};
@@ -76,18 +84,14 @@ private _subPause = [_probe, "SubmunitionCreated"] call _fnc_flag;
 private _childClass = "";
 if (!isNull _shot) then {_childClass = getText (configFile >> "CfgAmmo" >> typeOf _shot >> "submunitionAmmo")};
 private _childDeadline = diag_tickTime + 25;
-private _children = [];
-waitUntil {
-    sleep 0.25;
-    if (_childClass isNotEqualTo "") then {_children = allMissionObjects _childClass};
-    count _children > 0 || {diag_tickTime > _childDeadline}
-};
+waitUntil {sleep 0.25; lc_roundChildren isNotEqualTo [] || {diag_tickTime > _childDeadline}};
+private _children = lc_roundChildren apply {_x select 0};
 private _childHandlers = 0;
 private _childSeq = 0;
 {
-    _childHandlers = _childHandlers + ([_x, "HitPart"] call _fnc_flag) + ([_x, "SubmunitionCreated"] call _fnc_flag);
-    if (!isNil {_x getVariable "uksf_telemetry_shotSeq"}) then {_childSeq = _childSeq + 1};
-} forEach _children;
+    _childHandlers = _childHandlers + (_x select 1);
+    _childSeq = _childSeq + (_x select 2);
+} forEach lc_roundChildren;
 ["uksf_telemetry_enabled", true, 0, "server", true] call CBA_settings_fnc_set;
 private _resumeDeadline = diag_tickTime + 5;
 waitUntil {sleep 0.05; !uksf_telemetry_capturePaused || {diag_tickTime > _resumeDeadline}};
