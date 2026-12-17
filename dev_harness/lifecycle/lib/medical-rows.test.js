@@ -61,6 +61,14 @@ test('a CPR result that matches the measured flag passes a success and a failure
   assert.deepEqual(phaseFailuresFrom(failedRows, failedPhase), []);
 });
 
+test('a successful CPR that wakes the patient passes, and a failed CPR that wakes the patient fails', () => {
+  const woke = [...rows, row(7, '2:2', 0)];
+  assert.deepEqual(medicalFailures(woke, phases).filter(text => text.includes('unconscious')), []);
+  const failedWoke = [...failedRows, row(7, '2:2', 0)];
+  const failures = phaseFailuresFrom(failedWoke, failedPhase);
+  assert.ok(failures.some(text => text.includes('unconscious') && text.includes('2:2|0')), failures.join('; '));
+});
+
 function phaseFailuresFrom(entries, phase) {
   return medicalFailures(entries, { failed: phase }, ['failed']).filter(text => text.startsWith('failed: '));
 }

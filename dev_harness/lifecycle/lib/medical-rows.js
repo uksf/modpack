@@ -54,7 +54,11 @@ function phaseFailures(rows, name, phase) {
   const arrest = [`${patient}|1`];
   if (phase.revived) arrest.push(`${patient}|0`);
   expect('cardiac arrest', text(8), arrest);
-  expect('unconscious', [...new Set(text(7))], [`${patient}|1`]);
+  const unconscious = [...new Set(text(7))];
+  const woke = unconscious.filter(row => row !== `${patient}|1`);
+  if (!unconscious.includes(`${patient}|1`) || woke.some(row => !phase.revived || row !== `${patient}|0`)) {
+    failures.push(`${name}: unconscious ${JSON.stringify(unconscious)} not ["${patient}|1"]${phase.revived ? ` or ["${patient}|1","${patient}|0"]` : ''}`);
+  }
   if (name === 'full' && phase.filled === false) failures.push(`${name}: tank did not fill`);
   if (name === 'failed') return failures;
   const refuels = mine.filter(row => row.kind === 46);
