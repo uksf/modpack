@@ -6,5 +6,6 @@ ADDON = false;
 
 #include "preInit_capture.inc.sqf"
 #include "preInit_lifecycle.inc.sqf"
+#include "initSettings.inc.sqf"
 
 ADDON = true;

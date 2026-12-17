@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Apply the server snapshot. An update with a revision no newer than the one already applied is ignored, so a late or repeated copy cannot undo a newer switch change or emit duplicate rows. Capture start installs the current snapshot regardless of revision. Record changed states before restarting handlers. A new producer records every existing gap. When a revision was skipped, the status and turret baselines are invalidated, because the skipped change may have switched either area off and on.
+        Apply the server snapshot. An update with a revision no newer than the one already applied is ignored, so a late or repeated copy cannot undo a newer switch change or emit duplicate rows. Capture start installs the current snapshot regardless of revision. Record changed states before restarting handlers. A new producer records every existing gap. A paused producer only stores the snapshot, and records its gaps when capture resumes. When a revision was skipped, the status and turret baselines are invalidated, because the skipped change may have switched either area off and on.
     Parameter(s):
         0: Disabled areas <ARRAY>
         1: Snapshot revision, raised by the server on each change <NUMBER>
@@ -20,7 +20,7 @@ private _missed = !_start && {_revision > GVAR(areasRevision) + 1};
 GVAR(areasRevision) = _revision;
 private _previous = GVAR(disabledAreas);
 GVAR(disabledAreas) = _disabled;
-if (!GVAR(captureActive)) exitWith {};
+if (!GVAR(captureActive) || {GVAR(capturePaused)}) exitWith {};
 {
     private _enabled = !(_x in _disabled);
     if (_start || {_enabled isEqualTo (_x in _previous)}) then {
