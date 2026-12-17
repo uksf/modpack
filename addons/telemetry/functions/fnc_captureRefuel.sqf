@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Add one ACE refuel tick to the running total for its nozzle on the server. The first tick of a refuel starts a 1 second check that writes the total once the ticks stop.
+        Add one ACE refuel tick to the running total for its nozzle on the machine that runs the ACE refuel loop: the server in current ACE, the connecting player's machine in older ACE. The first tick of a refuel starts a 1 second check that writes the total once the ticks stop.
     Parameter(s):
         0: Fuel source <OBJECT>
         1: Refuelled vehicle or container <OBJECT>

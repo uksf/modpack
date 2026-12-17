@@ -65,7 +65,6 @@ switch (_area) do {
     case "logistics";
     case "medical";
     case "explosives": {
-        if (_area == "logistics" && {!isServer}) exitWith {};
         if (_enabled) exitWith {[_area] call FUNC(captureRegisterEvents)};
         if (_area == "logistics") then {[0] call FUNC(captureRefuelEnd)};
         {_x call CBA_fnc_removeEventHandler} forEach (GVAR(optionalHandlers) getOrDefault [_area, []]);

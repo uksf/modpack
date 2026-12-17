@@ -36,7 +36,11 @@ private _treat = {
     _nozzle setVariable ["ace_refuel_sink", _car, true];
     _nozzle setVariable ["ace_refuel_isConnected", true, true];
     [_medic, _nozzle] call ace_refuel_fnc_turnOn;
-    [_car, _nozzle, false] call ace_refuel_fnc_refuel;
+    if ((str ace_refuel_fnc_refuel) find "_connectToPoint" >= 0) then {
+        [_medic, _car, _nozzle] call ace_refuel_fnc_refuel;
+    } else {
+        [_car, _nozzle, false] call ace_refuel_fnc_refuel;
+    };
     sleep 5.5;
     private _probe = [_nozzle getVariable ["ace_refuel_isConnected", false], _nozzle getVariable ["ace_refuel_isRefueling", false], alive _nozzle, _truck getVariable ["ace_refuel_fuelCounter", -1], _truck getVariable ["ace_refuel_currentFuelCargo", -1], lcRefuelTicks];
     INFO_1("refuel probe %1",_probe);
