@@ -35,9 +35,13 @@ module.exports = {
       run.check('objects off then on', off >= 0 && on > off, JSON.stringify(switches.map(row => row.fields)));
       run.check('no crate samples while objects are off', off >= 0 && on > off && during.length === 0, JSON.stringify(during.map(({ row }) => row.pos)));
       run.check('crate sampled again after objects come back on', after.some(({ row }) => near(row, 14630)), JSON.stringify(after.map(({ row }) => row.pos)));
+      const rejoin = server.slice(on + 1).filter(row => (row.id ?? row.fields[0]) === crate && [0, 12, 14].includes(row.kind)).slice(0, 3).map(row => row.kind);
+      run.check('crate claim and identity come before its first sample after objects come back on', on >= 0 && rejoin.join() === '12,14,0', JSON.stringify(rejoin));
+      const thingDuring = server.filter((row, index) => row.kind === 0 && row.id === thing && index > off && index < on);
+      run.check('no physics object samples while objects are off', off >= 0 && thingDuring.length === 0, JSON.stringify(thingDuring.map(row => row.pos)));
       run.check('crate destruction is a death row', of(4, crate).length === 1, JSON.stringify(of(4, crate).map(r => r.fields)));
       const client = producers.filter(producer => producer.producerId !== '1').flatMap(producer => producer.rawRows);
-      const doorRows = door ? client.filter(row => row.kind === 43 && row.fields[0] === door[2] && row.fields[2].toLowerCase() === 'door_1_source') : [];
+      const doorRows = door ? client.filter(row => row.kind === 43 && row.fields[0] === door[2] && row.fields[2] === 'door_1') : [];
       run.check('door opens then closes in kind 43', !!door && door[2] !== 'none' && doorRows.map(row => row.fields[3]).join(',') === '1,0' && doorRows[0].fields[1] === door[3] && doorRows[0].fields.length === 7, JSON.stringify({ door: door && door.slice(1), rows: doorRows.map(row => row.fields), all43: client.filter(row => row.kind === 43).length }));
       fs.writeFileSync(path.join(ctx.out, 'capture-objects-rows.json'), JSON.stringify(producers.map(producer => ({ producerId: producer.producerId, rows: producer.rawRows.filter(row => [0, 4, 12, 13, 14, 25, 42, 43].includes(row.kind) && (row.kind === 43 || row.kind === 42 || [crate, thing].includes(row.id ?? row.fields[0]))) })), null, 2));
     },

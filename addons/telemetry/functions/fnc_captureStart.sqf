@@ -90,7 +90,7 @@ GVAR(captureActive) = true;
 [] call FUNC(captureRegisterEvents);
 GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
 GVAR(captureRespawnedHandler) = addMissionEventHandler ["EntityRespawned", {call FUNC(captureRespawn)}];
-{[_x, true] call FUNC(captureTrack)} forEach (allUnits + vehicles);
+{[_x, true] call FUNC(captureTrack)} forEach (allUnits + vehicles + entities [["ThingX"], [], false, true]);
 GVAR(markerHandlers) = [];
 GVAR(buildingHandler) = -1;
 GVAR(captureZeusHandler) = -1;

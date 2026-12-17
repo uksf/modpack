@@ -16,6 +16,7 @@ PREP(captureRespawn);
 PREP(captureFrame);
 PREP(captureRing);
 PREP(captureEntry);
+PREP(captureEntryCosted);
 PREP(captureStamp);
 PREP(captureAdopt);
 PREP(capturePend);

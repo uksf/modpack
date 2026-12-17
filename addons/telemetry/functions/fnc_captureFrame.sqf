@@ -24,7 +24,7 @@ private _deltaTime = diag_deltaTime;
     if ((_x select 0) isNotEqualTo []) then {
         PROFILE_START(ring)
         private _sample = PROFILED(captureEntry);
-        if (_forEachIndex isEqualTo 4) then {_sample = FUNC(captureAdopt)};
+        if (_forEachIndex isEqualTo 4) then {_sample = FUNC(captureAdopt)} else {if (GVAR(measuring)) then {_sample = FUNC(captureEntryCosted)}};
         [_rings, _forEachIndex, _now, _deltaTime, _sample] call PROFILED(captureRing);
         PROFILE_STOP(ring)
     };

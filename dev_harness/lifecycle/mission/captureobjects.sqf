@@ -4,17 +4,22 @@
 waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
 if (hasInterface) exitWith {
     private _buildings = nearestObjects [[3600, 12900, 0], ["House"], 400];
-    private _index = _buildings findIf {isClass (configOf _x >> "AnimationSources" >> "Door_1_source") && {_x animationSourcePhase "Door_1_source" < 0.5}};
-    if (_index < 0) exitWith {["lcobjects_door", [clientOwner, "none"]] call CBA_fnc_serverEvent};
+    private _source = "";
+    private _index = _buildings findIf {
+        private _building = _x;
+        _source = ["Door_1_source", "Door_1_sound_source"] param [["Door_1_source", "Door_1_sound_source"] findIf {isClass (configOf _building >> "AnimationSources" >> _x)}, ""];
+        _source != "" && {(_building animationSourcePhase _source) < 0.5}
+    };
+    if (_index < 0) exitWith {["lcobjects_door", [clientOwner, "none", count _buildings]] call CBA_fnc_serverEvent};
     private _building = _buildings select _index;
     private _spot = _building getPos [10, 0];
     _spot set [2, 0];
     player allowDamage false;
     player setPosATL _spot;
     sleep 3;
-    _building animateSource ["Door_1_source", 1, true];
+    _building animateSource [_source, 1, true];
     sleep 3;
-    _building animateSource ["Door_1_source", 0, true];
+    _building animateSource [_source, 0, true];
     sleep 3;
     ["lcobjects_door", [clientOwner, netId _building, typeOf _building]] call CBA_fnc_serverEvent;
 };

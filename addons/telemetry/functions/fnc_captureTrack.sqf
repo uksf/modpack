@@ -85,4 +85,4 @@ _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
 GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
 private _now = diag_tickTime;
 private _ring = if (!_man) then {0} else {[3, 1] select isPlayer _unit};
-((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man, netId _unit];
+((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man, netId _unit, !_man && {IS_CAPTURE_OBJECT(_unit)}];

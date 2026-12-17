@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Remove an entity's capture handlers and take it out of the sampler.
+        Remove an entity's capture handlers and take it out of the sampler. Its identity, seat and status baselines are cleared, so a later claim writes them again.
     Parameter(s):
         0: Entity <OBJECT>
     Return Value:
@@ -25,3 +25,7 @@ _unit setVariable [QGVAR(captureWatchHandlers), []];
 _unit setVariable [QGVAR(captureWatched), false];
 _unit setVariable [QGVAR(capturePendingQueued), false];
 _unit setVariable [QGVAR(captureSerial), -1];
+_unit setVariable [QGVAR(identityRaw), []];
+_unit setVariable [QGVAR(seat), []];
+_unit setVariable [QGVAR(status), []];
+_unit setVariable [QGVAR(statusChecked), nil];

@@ -133,6 +133,7 @@ sleep 0.4;
 _shooter fire _weapon;
 _shooter assignTeam "RED";
 sleep 2;
+INFO_2("[CAPTURESPEC] team %1 leader %2",assignedTeam _shooter,leader _shooter isEqualTo _shooter);
 private _magazine = currentMagazine _shooter;
 private _ammo = getText (configFile >> "CfgMagazines" >> _magazine >> "ammo");
 INFO_8("[CAPTURESPEC] statics %1 %2 %3 %4 %5 %6 %7 %8",netId _shooter,_weapon,(_weapon call BIS_fnc_itemType) select 1,_magazine,getNumber (configFile >> "CfgMagazines" >> _magazine >> "count"),_ammo,getText (configFile >> "CfgAmmo" >> _ammo >> "simulation"),getNumber (configFile >> "CfgVehicles" >> typeOf _vehicle >> "fuelCapacity"));
