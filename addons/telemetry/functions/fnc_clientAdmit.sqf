@@ -4,10 +4,10 @@
         UKSF
 
     Description:
-        Handle the server's answer to a hello. Apply the area snapshot it carries, so capture starts with the server's switches, but only when the answer matches the run and producer of the capture that is running or opening. Start local capture if it is not running, then store the token once one arrives.
+        Handle the server's answer to a hello. An answer that does not match the run and producer of the capture that is running, opening or sealed is ignored before it changes anything. Before seal, apply the area snapshot the answer carries, so capture starts with the server's switches. Start local capture if it is not running, then store the token once one arrives.
         A machine without the extension reports it and stops its hellos, as does any refused open except busy. A pending open keeps the hellos going until the writer opens, and capture start reports it open with an immediate hello; an open that answers ok is reported with an immediate hello. A headless client stops its hellos once its capture has opened.
         A player client hands the token and its upload URL to the extension, which persists both off the game thread and uploads to that URL. Each answer reads the token state from telemetryStatus: stored stops the hellos after one last hello, pending waits for the next answer, none or failed hands the token over again.
-        After seal no capture is opened, but a player client whose capture opened still takes its token, so its sealed spool can upload. An answer for another run or producer is ignored.
+        After seal no capture is opened, but a player client whose capture opened still takes its token, so its sealed spool can upload.
 
     Parameter(s):
         0: Run id <STRING>
@@ -26,9 +26,13 @@
 params [["_runId", "", [""]], ["_producerId", 0, [0]], ["_token", "", [""]], ["_uploadUrl", "", [""]], ["_disabled", [], [[]]], ["_revision", 0, [0]]];
 
 if (isServer || {_runId isEqualTo ""} || {_producerId < 2} || {GVAR(admitDone)}) exitWith {};
-private _identity = [_runId, _producerId];
-private _current = if (GVAR(captureActive)) then {[GVAR(runId), GVAR(producerId)]} else {missionNamespace getVariable [QGVAR(captureOpening), []]};
-if (_current isEqualTo [] || {_current isEqualTo _identity}) then {[_disabled, _revision] call FUNC(applyAreas)};
+private _current = if (GVAR(captureActive) || {GVAR(sealStarted)}) then {
+    [GVAR(runId), missionNamespace getVariable [QGVAR(producerId), 0]]
+} else {
+    missionNamespace getVariable [QGVAR(captureOpening), []]
+};
+if (_current isNotEqualTo [] && {_current isNotEqualTo [_runId, _producerId]}) exitWith {};
+if (!GVAR(sealStarted)) then {[_disabled, _revision] call FUNC(applyAreas)};
 
 if (!GVAR(captureActive) && {!GVAR(sealStarted)}) then {
     private _probe = "uksf" callExtension "telemetryStatus";

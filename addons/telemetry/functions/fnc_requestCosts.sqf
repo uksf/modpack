@@ -17,6 +17,7 @@ if (_viewer < 2 || {allCurators findIf {
     private _unit = getAssignedCuratorUnit _x;
     !isNull _unit && {owner _unit == _viewer}
 } < 0}) exitWith {
-    WARNING_1("cost request refused for owner %1: no assigned curator",_viewer);
+    private _curators = allCurators apply {[_x, getAssignedCuratorUnit _x, owner getAssignedCuratorUnit _x]};
+    WARNING_2("cost request refused for owner %1: no assigned curator in %2",_viewer,_curators);
 };
 [_viewer] remoteExecCall [QFUNC(measureCosts), 0];
