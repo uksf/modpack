@@ -76,7 +76,7 @@ private _fnc_weapon = {
     {
         if (_x isNotEqualTo "") then {[_x, "CfgMagazines"] call _fnc_class};
     } forEach [_parts select 4, _parts select 5];
-    while {count _parts > 1 && {(_parts select (count _parts - 1)) isEqualTo ""}} do {
+    while {count _parts > 1 && {(_parts select -1) isEqualTo ""}} do {
         _parts deleteAt (count _parts - 1);
     };
     _parts joinString "|"
@@ -97,7 +97,7 @@ private _fnc_container = {
             private _item = _x param [0, ""];
             private _count = _x param [1, 0];
             if (_item isEqualType "" && {_item isNotEqualTo ""} && {_count isEqualType 0} && {_count > 0}) then {
-                if !(_item in _order) then {_order pushBack _item};
+                _order pushBackUnique _item;
                 _counts set [_item, (_counts getOrDefault [_item, 0]) + _count];
                 private _itemRoot = "CfgWeapons";
                 if (isClass (configFile >> "CfgMagazines" >> _item)) then {_itemRoot = "CfgMagazines"};
