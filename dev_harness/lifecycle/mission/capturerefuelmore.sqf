@@ -6,7 +6,7 @@ private _origin = [15000, 17400, 0];
 private _fnc_rig = {
     params ["_position", "_sink"];
     private _source = createVehicle ["B_Truck_01_fuel_F", _position, [], 0, "CAN_COLLIDE"];
-    private _nozzle = createVehicle ["ace_refuel_fuelNozzle", _position vectorAdd [4, 0, 0], [], 0, "CAN_COLLIDE"];
+    private _nozzle = createVehicle ["Land_HelipadEmpty_F", _position vectorAdd [4, 0, 0], [], 0, "CAN_COLLIDE"];
     _nozzle setVariable ["ace_refuel_isConnected", true, true];
     _nozzle setVariable ["ace_refuel_isRefueling", true, true];
     _nozzle setVariable ["ace_refuel_sink", _sink, true];
@@ -28,7 +28,12 @@ private _delayedSink = createVehicle ["C_Offroad_01_F", _origin, [], 0, "CAN_COL
 ([_origin, _delayedSink] call _fnc_rig) params ["_delayedSource", "_delayedNozzle"];
 [_delayedSource, _delayedSink, 2, false, _delayedNozzle] call uksf_telemetry_fnc_captureRefuel;
 private _delayedDeadline = diag_tickTime + 2;
-waitUntil {sleep 0.05; diag_tickTime >= _delayedDeadline};
+waitUntil {
+    sleep 0.05;
+    _delayedNozzle setVariable ["ace_refuel_isConnected", true, true];
+    _delayedNozzle setVariable ["ace_refuel_isRefueling", true, true];
+    diag_tickTime >= _delayedDeadline
+};
 private _delayedKey = str (hashValue _delayedNozzle) + "|" + str (hashValue _delayedSink);
 private _delayedOpen = (uksf_telemetry_refuels getOrDefault [_delayedKey, []]) param [3, -1];
 [_delayedSource, _delayedSink, 3, false, _delayedNozzle] call uksf_telemetry_fnc_captureRefuel;

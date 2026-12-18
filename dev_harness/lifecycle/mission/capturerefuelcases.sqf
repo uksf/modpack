@@ -6,7 +6,7 @@ private _origin = [15000, 17000, 0];
 private _fnc_rig = {
     params ["_position", "_sink"];
     private _source = createVehicle ["B_Truck_01_fuel_F", _position, [], 0, "CAN_COLLIDE"];
-    private _nozzle = createVehicle ["ace_refuel_fuelNozzle", _position vectorAdd [4, 0, 0], [], 0, "CAN_COLLIDE"];
+    private _nozzle = createVehicle ["Land_HelipadEmpty_F", _position vectorAdd [4, 0, 0], [], 0, "CAN_COLLIDE"];
     _nozzle setVariable ["ace_refuel_isConnected", true, true];
     _nozzle setVariable ["ace_refuel_isRefueling", true, true];
     [_source, _nozzle]
