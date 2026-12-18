@@ -24,7 +24,8 @@
         elapsed, and only while that connection is still current. An HC is
         never kicked. Drain is settled when upload is not required, or every
         frozen producer has a result and every frozen player connection is
-        gone. Expire marks the remaining producers timed out.
+        gone. Expire marks the remaining producers timed out. A newly recorded
+        seal word or timeout is reported to the API.
 
     Parameter(s):
         0: Mode, "freeze", "join", "begin", "result", "gone", "tick" or
@@ -121,6 +122,9 @@ if (_mode isEqualTo "result") exitWith {
         GVAR(waiting) deleteAt _owner;
     };
     INFO_3("seal %1 %2 %3",_producerId,_result,_final);
+    if (_result in ["done", "sealed", "failed"]) then {
+        ["producer", [_producerId, "seal", _result]] call FUNC(report);
+    };
     if (GVAR(phase) isEqualTo "drain" && {count GVAR(results) isEqualTo count GVAR(producerOwners)}) then {
         private _failed = (values GVAR(results)) findIf {!(_x in ["done", "departed"])} >= 0;
         ["report", ["telemetry", "drain", ["done", "failed"] select _failed]] call FUNC(phase);
@@ -133,6 +137,7 @@ if (_mode isEqualTo "expire") exitWith {
     {
         if !(_x in GVAR(results)) then {
             GVAR(results) set [_x, "timeout"];
+            ["producer", [_x, "seal", "timeout"]] call FUNC(report);
             WARNING_1("seal %1 timeout",_x);
         };
     } forEach GVAR(producerOwners);

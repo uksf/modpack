@@ -131,6 +131,12 @@ class Api {
     if (res.status !== 200) throw new Error(`GET /gameservers returned ${res.status}`);
     return res.json.servers.find(s => s.name === name);
   }
+
+  async lifecycle(name) {
+    const res = await this.request('GET', '/gameservers/lifecycle');
+    if (res.status !== 200) throw new Error(`GET /gameservers/lifecycle returned ${res.status}: ${res.text}`);
+    return (res.json || []).find(server => server.name === name) || null;
+  }
 }
 
 module.exports = { Api, build, settingsPath, settingsEnv, binDir };

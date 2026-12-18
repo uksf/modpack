@@ -15,9 +15,9 @@
         during the shutdown phase reports the save stages the shutdown goal
         missed. After commitment a request is refused, except a shutdown
         whose #shutdown was refused, which issues #shutdown again. An
-        accepted request increments the generation. When the goal first
-        becomes shutdown, fresh or upgraded, shutdownStarted is raised on
-        every machine.
+        accepted request increments the generation and reports the goal and
+        current phase to the API. When the goal first becomes shutdown,
+        fresh or upgraded, shutdownStarted is raised on every machine.
 
     Parameter(s):
         0: Goal, "end", "restart", or "shutdown" <STRING>
@@ -58,6 +58,7 @@ if (GVAR(commandStarted)) exitWith {
 
 GVAR(generation) = GVAR(generation) + 1;
 GVAR(goal) = _goal;
+["phase"] call FUNC(report);
 INFO_2("request %1 generation %2",_goal,GVAR(generation));
 if (_goal isEqualTo "shutdown") then {
     [QGVAR(shutdownStarted), []] call CBA_fnc_globalEvent;

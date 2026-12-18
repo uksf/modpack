@@ -6,6 +6,7 @@ const { killOwnTargets } = require('./lib/kill-scope');
 const { assertRunning } = require('./lib/interrupt');
 
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
+const { readReportedLifecycle, SHUTDOWN } = require('./lib/lifecycle-report');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 
 const ORPHAN_STOP_TIMEOUT_MS = 120e3;
@@ -28,6 +29,8 @@ const SCENARIOS = {
     scenario: { objects: 50, markerProbe: true },
     async run(run, ctx) {
       await run.stop();
+      const reported = await readReportedLifecycle(ctx, SHUTDOWN, 240e3);
+      run.check('API row received the shutdown phases and sealed producers', reported.ok, reported.detail);
       const doc = await afterShutdown(run, ctx, { boxes: 50 });
       const types = (doc && doc.typeCounts) || {};
       run.check('editor object without an ID is not saved', !types.Box_NATO_Support_F, JSON.stringify(types));

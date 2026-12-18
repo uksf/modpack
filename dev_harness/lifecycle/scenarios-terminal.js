@@ -1,5 +1,6 @@
 const fs = require('fs'), path = require('path');
 const { afterShutdown } = require('./lib/checks');
+const { readReportedLifecycle, RESTART_SAVE } = require('./lib/lifecycle-report');
 const { Log } = require('./lib/logs');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 const { terminalBody, terminalShape } = require('./lib/terminal-body');
@@ -58,6 +59,8 @@ const SCENARIOS = {
       const accepted = await run.logs.server.waitFor(line('request shutdown '), 60e3);
       run.check('the shutdown upgrade is accepted while the restart save is outstanding', !!accepted, 'no shutdown request line');
       ctx.saveProxy.releaseSave();
+      const reported = await readReportedLifecycle(ctx, RESTART_SAVE, 240e3);
+      run.check('API row received the restart phases, the shutdown drain, and sealed producers', reported.ok, reported.detail);
       await afterShutdown(run, ctx, { boxes: 20 });
       const text = run.logs.server.text();
       const drains = [...text.matchAll(new RegExp(line('phase drain \\S+ (\\w+) ').source, 'g'))];

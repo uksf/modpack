@@ -4,6 +4,7 @@ const { readRunSegments } = require('./lib/captured');
 const { joinShots, chronologicalSpan, unexplainedOwnerSwitches } = require('./lib/capture_checks');
 const { sealResults } = require('./lib/open-checks');
 const { telemetryScriptErrors } = require('./lib/script-errors');
+const { readReportedLifecycle, CAPTURE } = require('./lib/lifecycle-report');
 
 function azimuth(x, y) {
   return Math.atan2(+x, +y) * 180 / Math.PI;
@@ -28,6 +29,8 @@ module.exports = {
       run.check('capture spec mission finished', !!done);
       if (!done) return;
       await run.stop();
+      const reported = await readReportedLifecycle(ctx, CAPTURE, 240e3);
+      run.check('API row received the shutdown phases, sealed server and client, and an open headless client', reported.ok, reported.detail);
       const exited = await run.waitForStop(300e3);
       const text = run.logs.server.text();
       const activeWatch = text.match(/\[CAPTURESPEC\] watch active (true|false) pending (true|false)/);
