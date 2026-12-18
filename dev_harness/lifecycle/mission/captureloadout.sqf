@@ -12,55 +12,116 @@ if (hasInterface) exitWith {
         params ["_step"];
         ["lcloadout_step", [_step, netId player, str (getUnitLoadout player)]] call CBA_fnc_serverEvent;
     };
+    private _change = {
+        params ["_step", "_code"];
+        isNil _code;
+        sleep 2;
+        [_step] call _report;
+    };
     ["spawn"] call _report;
-    private _launcher = ["launch_NLAW_F", "launch_RPG32_F"] select (secondaryWeapon player isEqualTo "launch_NLAW_F");
-    player addWeapon _launcher;
-    sleep 2;
-    ["weapon"] call _report;
-    private _magazine = (magazines player) param [0, ""];
-    ["lcloadout_note", ["magazine", _magazine]] call CBA_fnc_serverEvent;
-    if (_magazine isNotEqualTo "") then {player removeMagazines _magazine};
-    sleep 2;
-    ["magazine"] call _report;
-    private _hat = ["H_Cap_red", "H_Beret_blk"] select (headgear player isEqualTo "H_Cap_red");
-    player addHeadgear _hat;
-    sleep 2;
-    ["headgear"] call _report;
+    ["weapon", {player addWeapon (["launch_NLAW_F", "launch_RPG32_F"] select (secondaryWeapon player isEqualTo "launch_NLAW_F"))}] call _change;
+    ["magazine", {
+        private _magazine = (magazines player) param [0, ""];
+        if (_magazine isNotEqualTo "") then {player removeMagazines _magazine};
+    }] call _change;
+    lcloadout_headgear = headgear player;
+    ["headgear", {player addHeadgear (["H_Cap_red", "H_Beret_blk"] select (lcloadout_headgear isEqualTo "H_Cap_red"))}] call _change;
+    ["headgear-back", {if (lcloadout_headgear isEqualTo "") then {removeHeadgear player} else {player addHeadgear lcloadout_headgear}}] call _change;
+    ["goggles", {player addGoggles "G_Bandanna_blk"}] call _change;
+    ["backpack", {
+        removeBackpack player;
+        player addBackpack "B_AssaultPack_mcamo";
+        clearAllItemsFromBackpack player;
+        (backpackContainer player) addWeaponWithAttachmentsCargoGlobal [["hgun_P07_F", "muzzle_snds_L", "", "", ["16Rnd_9x21_Mag", 12], [], ""], 1];
+    }] call _change;
+    ["holster", {
+        private _handgun = (getUnitLoadout player) select 2;
+        player removeWeapon (handgunWeapon player);
+        (backpackContainer player) addWeaponWithAttachmentsCargoGlobal [_handgun, 1];
+    }] call _change;
+    ["unpack", {clearWeaponCargoGlobal (backpackContainer player)}] call _change;
     ["ready-off"] call _report;
     waitUntil {sleep 0.2; missionNamespace getVariable ["lcloadout_phase", ""] isEqualTo "off"};
-    private _goggles = ["G_Bandanna_blk", "G_Bandanna_oli"] select (goggles player isEqualTo "G_Bandanna_blk");
-    player addGoggles _goggles;
-    sleep 2;
-    ["off-changed"] call _report;
+    ["off-changed", {player addGoggles "G_Bandanna_oli"}] call _change;
     waitUntil {sleep 0.2; missionNamespace getVariable ["lcloadout_phase", ""] isEqualTo "on"};
-    sleep 1;
+    sleep 3;
     ["back-on"] call _report;
+    private _snapshotTime = player getVariable ["uksf_telemetry_loadoutSnapshotTime", -1];
+    uksf_telemetry_loadoutKeyframe = 5;
+    private _limit = diag_tickTime + 20;
+    waitUntil {sleep 0.1; (player getVariable ["uksf_telemetry_loadoutSnapshotTime", -1]) isNotEqualTo _snapshotTime || {diag_tickTime > _limit}};
+    uksf_telemetry_loadoutKeyframe = 600;
+    sleep 1;
+    ["keyframe"] call _report;
+    private _old = player;
+    player allowDamage true;
+    player setDamage 1;
+    _limit = diag_tickTime + 60;
+    waitUntil {sleep 0.2; (alive player && {player isNotEqualTo _old}) || {diag_tickTime > _limit}};
+    player allowDamage false;
+    sleep 4;
+    ["respawn"] call _report;
+    ["client-done"] call _report;
 };
 
 if (!isServer) exitWith {};
 
 lcloadout_ready = false;
 lcloadout_offChanged = false;
+lcloadout_clientDone = false;
 ["lcloadout_step", {
     params ["_step", "_id", "_loadout"];
     INFO_3("[LCLOADOUT] step %1 %2 %3",_step,_id,_loadout);
     if (_step isEqualTo "ready-off") then {lcloadout_ready = true};
     if (_step isEqualTo "off-changed") then {lcloadout_offChanged = true};
-}] call CBA_fnc_addEventHandler;
-["lcloadout_note", {
-    params ["_name", "_value"];
-    INFO_2("[LCLOADOUT] note %1 %2",_name,_value);
+    if (_step isEqualTo "client-done") then {lcloadout_clientDone = true};
 }] call CBA_fnc_addEventHandler;
 
-waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
+waitUntil {sleep 0.2; (missionNamespace getVariable ["uksf_telemetry_captureActive", false]) && {!isNil "lc_hcOwner"}};
 INFO_1("[LCLOADOUT] run %1",uksf_telemetry_runId);
-private _limit = diag_tickTime + 120;
+private _fnc_ai = {
+    params ["_offset"];
+    private _group = createGroup [east, true];
+    _group setVariable ["acex_headless_blacklist", true, true];
+    private _unit = _group createUnit ["O_Soldier_F", [14640 + _offset, 16820, 0], [], 0, "NONE"];
+    _unit disableAI "ALL";
+    _unit allowDamage false;
+    _unit
+};
+private _fnc_log = {
+    params ["_label", "_unit"];
+    INFO_3("[LCLOADOUT] ai %1 %2 %3",_label,netId _unit,str (getUnitLoadout _unit));
+};
+private _kept = [0] call _fnc_ai;
+private _gone = [5] call _fnc_ai;
+private _home = [10] call _fnc_ai;
+sleep 4;
+["kept-start", _kept] call _fnc_log;
+["gone-start", _gone] call _fnc_log;
+["home-start", _home] call _fnc_log;
+INFO_1("[LCLOADOUT] gone %1",netId _gone);
+deleteVehicle _gone;
+(group _home) setGroupOwner lc_hcOwner;
+private _limit = diag_tickTime + 30;
+waitUntil {sleep 0.2; !local _home || {diag_tickTime > _limit}};
+INFO_2("[LCLOADOUT] home moved %1 %2",local _home,owner _home);
+sleep 3;
+[_home, "H_Cap_red"] remoteExecCall ["addHeadgear", lc_hcOwner];
+sleep 3;
+(group _home) setGroupOwner 2;
+_limit = diag_tickTime + 30;
+waitUntil {sleep 0.2; (local _home && {(_home getVariable ["uksf_telemetry_captureSerial", -1]) >= 0}) || {diag_tickTime > _limit}};
+sleep 4;
+["home-return", _home] call _fnc_log;
+
+_limit = diag_tickTime + 120;
 waitUntil {sleep 0.25; lcloadout_ready || {diag_tickTime > _limit}};
 if (!lcloadout_ready) exitWith {INFO("[LCLOADOUT] fail ready")};
-
 ["loadouts", false] call uksf_telemetry_fnc_setArea;
 lcloadout_phase = "off";
 publicVariable "lcloadout_phase";
+_kept addHeadgear "H_Cap_red";
+private _new = [15] call _fnc_ai;
 _limit = diag_tickTime + 30;
 waitUntil {sleep 0.25; lcloadout_offChanged || {diag_tickTime > _limit}};
 if (!lcloadout_offChanged) exitWith {INFO("[LCLOADOUT] fail off")};
@@ -68,14 +129,11 @@ sleep 2;
 ["loadouts", true] call uksf_telemetry_fnc_setArea;
 lcloadout_phase = "on";
 publicVariable "lcloadout_phase";
-
-private _group = createGroup [east, true];
-_group setVariable ["acex_headless_blacklist", true, true];
-private _ai = _group createUnit ["O_Soldier_F", [14640, 16820, 0], [], 0, "NONE"];
-_ai disableAI "ALL";
-_ai allowDamage false;
+sleep 5;
+["kept-on", _kept] call _fnc_log;
+["new-on", _new] call _fnc_log;
+_kept addWeapon "hgun_P07_F";
+_limit = diag_tickTime + 120;
+waitUntil {sleep 0.25; lcloadout_clientDone || {diag_tickTime > _limit}};
 sleep 3;
-_ai addWeapon "hgun_P07_F";
-sleep 2;
-INFO_1("[LCLOADOUT] ai %1",netId _ai);
 INFO("[LCLOADOUT] done");

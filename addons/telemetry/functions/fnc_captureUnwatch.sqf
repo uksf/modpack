@@ -30,4 +30,4 @@ _unit setVariable [QGVAR(seat), []];
 _unit setVariable [QGVAR(status), []];
 _unit setVariable [QGVAR(statusChecked), nil];
 _unit setVariable [QGVAR(loadout), nil];
-_unit setVariable [QGVAR(loadoutKeyframe), nil];
+_unit setVariable [QGVAR(loadoutSnapshotTime), nil];

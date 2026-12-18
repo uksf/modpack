@@ -4,7 +4,7 @@
         UKSF
     Description:
         Sample one sampler entry and choose its next ring. Ring 0 holds vehicles at 20 Hz, ring 1 player-controlled men at 5 Hz, ring 2 entries that have not changed for five seconds at 1 Hz, and ring 3 AI men at 2.5 Hz; the first change returns an idle entry to its current active ring.
-        Identity, seat, vehicle status and a player's loadout keyframe are checked once a second while the entry lives.
+        Identity, seat, vehicle status and, while the loadouts area is on, a man's loadout snapshot are checked once a second while the entry lives.
         A dead entry keeps sampling in its own ring until it rests, when its speed stays under 0.2 m/s for one second, or fifteen seconds after death. It then writes a final pose and is untracked.
         A non-local entry writes kind 13 and is untracked. An entry whose serial no longer matches its unit's capture serial was untracked and leaves the sampler.
         Samples carry the frame's UTC stamp.
@@ -57,7 +57,7 @@ if (!_resting && {_now >= _identityDue}) then {
     _entry set [7, _now + 1];
     [_unit, _man, _stamp] call FUNC(captureIdentity);
     if (_mounted) then {[_unit, _stamp] call FUNC(captureSeat)};
-    if (_man) then {[_unit, "check", [], _stamp] call FUNC(captureLoadout)};
+    if (_man && {!("loadouts" in GVAR(disabledAreas))}) then {[_unit, "check", [], _stamp] call FUNC(captureLoadout)};
     if (!_man && {!("status" in GVAR(disabledAreas))}) then {
         COST_START
         [_unit, _now, _stamp] call FUNC(captureStatus);
