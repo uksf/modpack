@@ -45,9 +45,9 @@ module.exports = {
       const rowsOf = id => (producers.find(producer => producer.producerId === id) || { rawRows: [] }).rawRows;
       const playerRows = rowsOf(playerProducer);
       const matched = timeline(playerRows, playerId, player);
-      run.check('player rows are exactly one kind 47 or 48 per checkpoint, each delta only the changed slots, and rebuild getUnitLoadout minus ammo at every checkpoint', matched.failures.length === 0, matched.failures.join('; ') || 'ok');
+      run.check('player rows are exactly one kind 47 or 48 per checkpoint, after spawn only mod uniform and radio conversions, each delta only the changed slots, and rebuild getUnitLoadout minus ammo at every checkpoint', matched.failures.length === 0, matched.failures.join('; ') || 'ok');
       const respawned = respawnId ? timeline(playerRows, respawnId, sequence(steps, ['respawn'])) : { failures: ['no respawn checkpoint'] };
-      run.check('the respawned unit starts with one kind 47 and nothing else', respawned.failures.length === 0, respawned.failures.join('; ') || 'ok');
+      run.check('the respawned unit starts with one kind 47, then only mod uniform and radio conversions', respawned.failures.length === 0, respawned.failures.join('; ') || 'ok');
       const glasses = classRowFailures(playerRows, 'G_Bandanna_blk', 'CfgGlasses');
       run.check('G_Bandanna_blk has one kind 25 rooted in CfgGlasses', glasses.length === 0, glasses.join('; ') || 'ok');
       const homeId = ai.has('home-start') ? ai.get('home-start').id : '';
