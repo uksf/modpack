@@ -78,8 +78,11 @@ if (_area == "logistics") exitWith {
     if (!isNull _nozzle && {!isNull _sink}) then {
         GVAR(refuelNozzles) pushBackUnique _nozzle;
         private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
-        private _level = if (isNil "_cargo") then {fuel _sink} else {_cargo};
-        _nozzle setVariable [QGVAR(refuelLevel), [_sink, _level]];
+        if (!isNil "_cargo") then {
+            _sink setVariable [QGVAR(refuelCounted), _cargo];
+            GVAR(refuelSinks) pushBackUnique _sink;
+        };
+        _nozzle setVariable [QGVAR(refuelLevel), [_sink, _nozzle getVariable ["ace_refuel_tempFuel", fuel _sink]]];
     };
     COST_END("logistics")
 }] call _fnc_register;
@@ -90,8 +93,11 @@ if (_area == "logistics") exitWith {
     if (!isNull _nozzle && {!isNull _sink}) then {
         GVAR(refuelNozzles) pushBackUnique _nozzle;
         private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
-        private _level = if (isNil "_cargo") then {fuel _sink} else {_cargo};
-        _nozzle setVariable [QGVAR(refuelLevel), [_sink, _level]];
+        if (!isNil "_cargo") then {
+            _sink setVariable [QGVAR(refuelCounted), _cargo];
+            GVAR(refuelSinks) pushBackUnique _sink;
+        };
+        _nozzle setVariable [QGVAR(refuelLevel), [_sink, _nozzle getVariable ["ace_refuel_tempFuel", fuel _sink]]];
     };
     COST_END("logistics")
 }] call _fnc_register;

@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Write a kind 46 row for each open nozzle and sink when its raw litres are above 0 and any of these is true: this call is a flush (argument 0); the nozzle is gone, the sink is dead, or the nozzle is not connected or not refuelling; 30 seconds have passed since the entry's last row. The row is the litres that player moved since the previous row, rounded to 2 decimal places, including a positive amount that rounds to 0. A still-live entry is kept with its litres reset to 0. An entry that is not live, or has had no tick for 10 seconds, is deleted after its litres are written. A flush then clears every entry and the [sink, level] pair on every nozzle in the nozzle list, so fuel moved while capture is off is not counted later. Any argument other than 0 only runs the check. The check stops when no entry is left.
+        Write a kind 46 row for each open nozzle and sink when its raw litres are above 0 and any of these is true: this call is a flush (argument 0); the nozzle is gone, the sink is dead, or the nozzle is not connected or not refuelling; 30 seconds have passed since the entry's last row. The row is the litres that player moved since the previous row, rounded to 2 decimal places, including a positive amount that rounds to 0. A still-live entry is kept with its litres reset to 0. An entry that is not live, or has had no tick for 10 seconds, is deleted after its litres are written. A flush then clears every entry, the [sink, level] pair on every nozzle in the nozzle list, and the counted cargo on every sink in the sink list, so fuel moved while capture is off is not counted later. Any argument other than 0 only runs the check. The check stops when no entry is left.
     Parameter(s):
         0: 0 flushes every open refuel and clears baselines; any other value only runs the check <NUMBER>
     Return Value:
@@ -35,6 +35,10 @@ if (_flush) then {
     {
         if (!isNull _x) then {_x setVariable [QGVAR(refuelLevel), nil]};
     } forEach GVAR(refuelNozzles);
+    {
+        if (!isNull _x) then {_x setVariable [QGVAR(refuelCounted), nil]};
+    } forEach GVAR(refuelSinks);
+    GVAR(refuelSinks) = [];
 };
 if (count GVAR(refuels) == 0 && {GVAR(refuelHandler) >= 0}) then {
     [GVAR(refuelHandler)] call CBA_fnc_removePerFrameHandler;

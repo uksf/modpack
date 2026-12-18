@@ -4,6 +4,7 @@ GVAR(areas) = ["markers", "buildings", "weather", "fps", "status", "turrets", "p
 GVAR(refuels) = createHashMap;
 GVAR(refuelHandler) = -1;
 GVAR(refuelNozzles) = [];
+GVAR(refuelSinks) = [];
 GVAR(captureProjectileHandlers) = [];
 GVAR(doorSources) = createHashMap;
 GVAR(doorsGeneration) = 0;
