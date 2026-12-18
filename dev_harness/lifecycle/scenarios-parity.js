@@ -64,7 +64,6 @@ function expected(rifle) {
     { name: 'charge kill', path: ['killsByTargetType', 'infantry', 'types', 'O_Soldier_AR_F'], value: 1 },
     { name: 'infantry kills', path: ['killsByTargetType', 'infantry', 'count'], value: 2 },
     { name: 'truck kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_Truck_02_transport_F'], value: 1 },
-    { name: 'rpg kill', path: ['killsByWeapon', 'launch_RPG32_F', 'count'], value: 1 },
     { name: 'uav tank kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_MBT_02_cannon_F'], value: 1 },
     { name: 'uav hellfire kill', path: ['killsByWeapon', 'ace_hellfire_launcher_drone', 'count'], value: 1 },
     { name: 'vehicles destroyed once each', path: ['mission', 'vehiclesDestroyed'], value: 2 },

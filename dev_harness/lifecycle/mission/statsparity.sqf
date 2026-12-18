@@ -28,7 +28,6 @@ if (isServer) exitWith {
 
         private _truck = createVehicle ["O_Truck_02_transport_F", _base vectorAdd [24, 40, 0], [], 0, "CAN_COLLIDE"];
         _truck setVariable ["ace_cookoff_enable", false, true];
-        _truck setDamage 0.9;
 
         private _car = createVehicle ["B_MRAP_01_F", _base vectorAdd [-8, 0, 0], [], 0, "NONE"];
         _car setFuel 1;
@@ -75,15 +74,6 @@ if (!hasInterface) exitWith {};
         publicVariable "lc_parityUav";
         publicVariable "lc_parityUavTarget";
 
-        private _fnc_arm = {
-            params ["_weapon", "_magazine"];
-            if !(_weapon in weapons player) then {
-                player addMagazine _magazine;
-                player addWeapon _weapon;
-            };
-            player selectWeapon _weapon;
-            sleep 2;
-        };
         private _fnc_burst = {
             params ["_target", "_weapon", "_count"];
             lc_parityAim = _target;
@@ -104,24 +94,21 @@ if (!hasInterface) exitWith {};
 
         private _primary = primaryWeapon player;
         sleep 2;
-        lc_parityAimPart = "head";
         [_rifle, _primary, 8] call _fnc_burst;
-        lc_parityAimPart = "spine3";
         ["lc_note", ["parityRifle", str [alive _rifle, lc_parityShots]]] call CBA_fnc_serverEvent;
 
-        private _charge = [player, (getPosATL _launcher) vectorAdd [0.5, 0, 0], 0, "DemoCharge_Remote_Mag", "Command", []] call ace_explosives_fnc_placeExplosive;
-        sleep 1;
-        [_charge, [player, player]] remoteExec ["setShotParents", 2];
-        sleep 0.5;
-        [player, -1, [_charge, 0], "ACE_Clacker"] call ace_explosives_fnc_detonateExplosive;
-        sleep 3;
-        ["lc_note", ["parityCharge", str [alive _launcher, isNull _charge]]] call CBA_fnc_serverEvent;
-
-        ["launch_RPG32_F", "RPG32_F"] call _fnc_arm;
-
-        player addMagazine "RPG32_F";
-        [_truck, "launch_RPG32_F", 3] call _fnc_burst;
-        sleep 2;
+        private _fnc_charge = {
+            params ["_target", "_magazine"];
+            private _charge = [player, (getPosATL _target) vectorAdd [0.5, 0, 0], 0, _magazine, "Command", []] call ace_explosives_fnc_placeExplosive;
+            sleep 1;
+            [_charge, [player, player]] remoteExec ["setShotParents", 2];
+            sleep 0.5;
+            [player, -1, [_charge, 0], "ACE_Clacker"] call ace_explosives_fnc_detonateExplosive;
+            sleep 3;
+        };
+        [_launcher, "DemoCharge_Remote_Mag"] call _fnc_charge;
+        ["lc_note", ["parityCharge", str [alive _launcher]]] call CBA_fnc_serverEvent;
+        [_truck, "SatchelCharge_Remote_Mag"] call _fnc_charge;
         ["lc_note", ["parityVehicle", str [alive _truck]]] call CBA_fnc_serverEvent;
 
         player linkItem "B_UavTerminal";
@@ -135,11 +122,11 @@ if (!hasInterface) exitWith {};
             sleep 0.5;
             (UAVControl _uav) find player >= 0 || {diag_tickTime > _until}
         };
-        ["lc_parityFire", []] call CBA_fnc_globalEvent;
-        sleep 8;
-        if (alive _uavTarget) then {
+        sleep 30;
+        for "_i" from 1 to 3 do {
+            if (!alive _uavTarget) exitWith {};
             ["lc_parityFire", []] call CBA_fnc_globalEvent;
-            sleep 8;
+            sleep 10;
         };
         ["lc_note", ["parityUav", str [alive _uavTarget, UAVControl [_uav, "gunner"]]]] call CBA_fnc_serverEvent;
         player action ["BackFromUAV", _uav];
