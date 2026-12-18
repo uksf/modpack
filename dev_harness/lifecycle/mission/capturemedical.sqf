@@ -12,6 +12,7 @@ if (!isServer) exitWith {
             if (_action == "start") then {
                 if (isNull _sink || {isNull _source}) exitWith {};
                 if (_fuel >= 0) then {_sink setFuel _fuel};
+                ["lcmed_fuel", [netId _sink, fuel _sink]] call CBA_fnc_serverEvent;
                 _nozzle setVariable ["ace_refuel_source", _source, true];
                 _nozzle setVariable ["ace_refuel_sink", _sink, true];
                 _nozzle setVariable ["ace_refuel_isConnected", true, true];
@@ -74,6 +75,19 @@ private _fnc_give = {
         sleep 0.1;
         ({owner _x == _owner} count _objects) == count _objects || {diag_tickTime >= _end}
     };
+};
+private _fnc_reportedFuel = {
+    params ["_sink", "_wanted"];
+    private _id = netId _sink;
+    private _end = diag_tickTime + 8;
+    private _seen = -1;
+    waitUntil {
+        sleep 0.1;
+        private _sample = missionNamespace getVariable ["lcmed_fuel", []];
+        if ((_sample param [0, ""]) isEqualTo _id) then {_seen = _sample param [1, -1]};
+        (_seen >= 0 && {abs (_seen - _wanted) < 0.05}) || {diag_tickTime >= _end}
+    };
+    _seen
 };
 private _fnc_waitFuel = {
     params ["_sink", "_wanted"];
@@ -156,8 +170,9 @@ private _treat = {
     private _tick = [_car] call _fnc_tick;
     if (_mode != "failed") then {
         [_truck, _car, _nozzle] call _fnc_give;
+        missionNamespace setVariable ["lcmed_fuel", []];
         ["start", _nozzle, _car, _truck, _startFuel] call _fnc_send;
-        private _base = [_car, _startFuel] call _fnc_waitFuel;
+        private _base = [_car, _startFuel] call _fnc_reportedFuel;
         if (_base < 0) then {_base = _startFuel};
         if (_mode == "full") then {
             private _deadline = diag_tickTime + 40;
@@ -181,8 +196,9 @@ private _fnc_spanOpen = {
     params ["_position"];
     ([_position, 0.1, "B_Truck_01_transport_F"] call _fnc_rig) params ["_source", "_sink", "_nozzle"];
     [_source, _sink, _nozzle] call _fnc_give;
+    missionNamespace setVariable ["lcmed_fuel", []];
     ["start", _nozzle, _sink, _source, 0.1] call _fnc_send;
-    private _startFuel = [_sink, 0.1] call _fnc_waitFuel;
+    private _startFuel = [_sink, 0.1] call _fnc_reportedFuel;
     if (_startFuel < 0) then {_startFuel = 0.1};
     private _moved = diag_tickTime + 8;
     waitUntil {sleep 0.25; ([_sink] call _fnc_clientFuel) > _startFuel + 0.01 || {diag_tickTime >= _moved}};
