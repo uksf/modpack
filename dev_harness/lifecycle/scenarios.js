@@ -6,7 +6,7 @@ const { killOwnTargets } = require('./lib/kill-scope');
 const { assertRunning } = require('./lib/interrupt');
 
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
-const { readReportedLifecycle, SHUTDOWN, END, OPEN } = require('./lib/lifecycle-report');
+const { readReportedLifecycle, SHUTDOWN, END, OPEN, RESTARTED } = require('./lib/lifecycle-report');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 
 const ORPHAN_STOP_TIMEOUT_MS = 120e3;
@@ -95,7 +95,7 @@ const SCENARIOS = {
       const mp = await run.logs.server.waitFor(/\[LC\] MPEnded server /, 200e3);
       run.check('mission ended', mp, mp ? mp[0] : 'no MPEnded line');
       const reported = await readReportedLifecycle(ctx, END, 120e3);
-      run.check('API row received the end phases and sealed producers', reported.ok, reported.detail);
+      run.check('API row received the end phases with producers left open', reported.ok, reported.detail);
       const o = order(run, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded server /]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
@@ -130,7 +130,7 @@ const SCENARIOS = {
         run.check('player rejoins after restart', false, 'no second remoteReady');
         return;
       }
-      const after = await readReportedLifecycle(ctx, { ...OPEN, otherRun: before.row ? before.row.run : 'none' }, 120e3);
+      const after = await readReportedLifecycle(ctx, { ...RESTARTED, otherRun: before.row ? before.row.run : 'none' }, 120e3);
       run.check('API row moved to the restarted run with no phases from the first run', after.ok, after.detail);
       await run.stop();
       const doc = await afterShutdown(run, ctx, { boxes: 50 });

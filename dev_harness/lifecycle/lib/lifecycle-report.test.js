@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { lifecycleMatches, SHUTDOWN, END, OPEN, RESTART_SAVE, CAPTURE } = require('./lifecycle-report');
+const { lifecycleMatches, SHUTDOWN, END, RESTARTED, RESTART_SAVE, CAPTURE } = require('./lifecycle-report');
 
 function row(phases, producers, goal = 'shutdown', phase = 'shutdown', run = 'run-a') {
     return {
@@ -47,8 +47,10 @@ test('an end row needs the end goal on every phase and producers left open by th
 });
 
 test('a restarted run must differ from the first run and carry no phases', () => {
-    const restarted = row([], ['server:open', 'client:open', 'hc:open'], '', null, 'run-b');
-    assert.equal(lifecycleMatches(restarted, { ...OPEN, otherRun: 'run-a' }).ok, true);
-    assert.equal(lifecycleMatches({ ...restarted, run: 'run-a' }, { ...OPEN, otherRun: 'run-a' }).ok, false);
-    assert.equal(lifecycleMatches(row(['restart:admitStop'], ['server:open', 'client:open', 'hc:open'], 'restart', 'admitStop', 'run-b'), { ...OPEN, otherRun: 'run-a' }).ok, false);
+    const expected = { ...RESTARTED, otherRun: 'run-a' };
+    const restarted = row([], ['server:open', 'client:open'], '', null, 'run-b');
+    assert.equal(lifecycleMatches(restarted, expected).ok, true);
+    assert.equal(lifecycleMatches({ ...restarted, run: 'run-a' }, expected).ok, false);
+    assert.equal(lifecycleMatches(row([], ['client:open'], '', null, 'run-b'), expected).ok, false);
+    assert.equal(lifecycleMatches(row(['restart:admitStop'], ['server:open', 'client:open'], 'restart', 'admitStop', 'run-b'), expected).ok, false);
 });
