@@ -4,7 +4,7 @@ const AREA_KINDS = [7, 8, 15, 44, 45, 46];
 const REFUEL_CASES = [
   'vehicle-fill', 'container-fill', 'partial', 'ratio-partial', 'server-user', 'started-user',
   'later-user', 'no-user', 'two-nozzles', 'disconnect', 'sink-dead', 'area-off', 'capture-stop', 'stuck',
-  'delayed', 'same-pair', 'same-flush', 'restart', 'reuse', 'reuse-swept', 'dust', 'end-arg',
+  'delayed', 'same-pair', 'same-flush', 'tank-pair', 'tank-flush', 'restart', 'reuse', 'reuse-swept', 'dust', 'end-arg',
 ];
 
 function phasesFrom(lines) {
@@ -110,6 +110,15 @@ function sumOf(rows) {
   return rows.reduce((sum, row) => sum + Number(row.fields[4]), 0);
 }
 
+function sharedPair(failures, name, values) {
+  const check = (sink, left, right) => {
+    sumRefuel(failures, name, sink, 3, left);
+    sumRefuel(failures, name, sink, 4, right);
+  };
+  check(values[0], values[1], values[2]);
+  if (values.length >= 6) check(values[3], values[4], values[5]);
+}
+
 function sumRefuel(failures, name, sink, litres, player) {
   const all = refuelRows(failures.rows, sink);
   const mine = player === undefined ? all : all.filter(row => String(row.fields[3]) === String(player));
@@ -168,16 +177,10 @@ function caseFailures(rows, cases, required = []) {
     if (open !== 2) failures.list.push(`delayed: open litres ${open} not 2`);
     sumRefuel(failures, 'delayed', sink, 5, '');
   }
-  if (value('same-pair')) {
-    const [sink, left, right] = value('same-pair');
-    sumRefuel(failures, 'same-pair', sink, 3, left);
-    sumRefuel(failures, 'same-pair', sink, 4, right);
-  }
-  if (value('same-flush')) {
-    const [sink, left, right] = value('same-flush');
-    sumRefuel(failures, 'same-flush', sink, 3, left);
-    sumRefuel(failures, 'same-flush', sink, 4, right);
-  }
+  if (value('same-pair')) sharedPair(failures, 'same-pair', value('same-pair'));
+  if (value('same-flush')) sharedPair(failures, 'same-flush', value('same-flush'));
+  if (value('tank-pair')) sharedPair(failures, 'tank-pair', value('tank-pair'));
+  if (value('tank-flush')) sharedPair(failures, 'tank-flush', value('tank-flush'));
   if (value('restart')) {
     const [sink, first, second] = value('restart');
     sumRefuel(failures, 'restart', sink, 3, first);

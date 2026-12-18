@@ -23,6 +23,50 @@ private _fnc_stop = {
     _nozzle setVariable ["ace_refuel_isRefueling", false];
     _nozzle setVariable ["ace_refuel_isConnected", false];
 };
+private _fnc_shared = {
+    params ["_position", "_container", "_reverse", "_flush"];
+    private _sink = createVehicle [["C_Offroad_01_F", "Land_CanisterFuel_F"] select _container, _position, [], 0, "CAN_COLLIDE"];
+    private _left = [_position, _sink] call _fnc_rig;
+    private _right = [_position vectorAdd [4, 0, 0], _sink] call _fnc_rig;
+    private _leftPlayer = [_position vectorAdd [0, 12, 0]] call _fnc_unit;
+    private _rightPlayer = [_position vectorAdd [4, 12, 0]] call _fnc_unit;
+    private _leftNozzle = _left select 1;
+    private _rightNozzle = _right select 1;
+    private _source = _left select 0;
+    _leftNozzle setVariable ["ace_refuel_user", _leftPlayer];
+    _rightNozzle setVariable ["ace_refuel_user", _rightPlayer];
+    private _first = [_leftNozzle, _rightNozzle] select _reverse;
+    private _second = [_rightNozzle, _leftNozzle] select _reverse;
+    if (_container) then {
+        _sink setVariable ["ace_refuel_currentFuelCargo", 10];
+        [_source, _sink, 0, true, _leftNozzle] call uksf_telemetry_fnc_captureRefuel;
+        [_source, _sink, 0, true, _rightNozzle] call uksf_telemetry_fnc_captureRefuel;
+        _sink setVariable ["ace_refuel_currentFuelCargo", [13, 14] select _reverse];
+        [_source, _sink, 99, true, _first] call uksf_telemetry_fnc_captureRefuel;
+        _sink setVariable ["ace_refuel_currentFuelCargo", 17];
+        [_source, _sink, 99, true, _second] call uksf_telemetry_fnc_captureRefuel;
+    } else {
+        private _capacity = getNumber (configOf _sink >> "ace_refuel_fuelCapacity");
+        if (_capacity == 0) then {_capacity = getNumber (configOf _sink >> "fuelCapacity")};
+        _leftNozzle setVariable ["ace_refuel_tempFuel", 0];
+        _rightNozzle setVariable ["ace_refuel_tempFuel", 0];
+        [_source, _sink, 0, false, _leftNozzle] call uksf_telemetry_fnc_captureRefuel;
+        [_source, _sink, 0, false, _rightNozzle] call uksf_telemetry_fnc_captureRefuel;
+        _first setVariable ["ace_refuel_tempFuel", ([3, 4] select _reverse) / _capacity];
+        [_source, _sink, 99, false, _first] call uksf_telemetry_fnc_captureRefuel;
+        _second setVariable ["ace_refuel_tempFuel", ([4, 3] select _reverse) / _capacity];
+        [_source, _sink, 99, false, _second] call uksf_telemetry_fnc_captureRefuel;
+    };
+    if (_flush) then {
+        [0] call uksf_telemetry_fnc_captureRefuelEnd;
+    } else {
+        {_x call _fnc_stop} forEach [_leftNozzle, _rightNozzle];
+        [3] call uksf_telemetry_fnc_captureRefuelEnd;
+    };
+    deleteVehicle _leftNozzle;
+    deleteVehicle _rightNozzle;
+    [netId _sink, netId _leftPlayer, netId _rightPlayer]
+};
 
 private _delayedSink = createVehicle ["C_Offroad_01_F", _origin, [], 0, "CAN_COLLIDE"];
 ([_origin, _delayedSink] call _fnc_rig) params ["_delayedSource", "_delayedNozzle"];
@@ -45,38 +89,22 @@ deleteVehicle _delayedNozzle;
 private _delayedSummary = str [netId _delayedSink, _delayedOpen];
 INFO_2("case %1 %2","delayed",_delayedSummary);
 
-private _pairSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [40, 0, 0], [], 0, "CAN_COLLIDE"];
-private _pairSource = createVehicle ["B_Truck_01_fuel_F", _origin vectorAdd [40, 8, 0], [], 0, "CAN_COLLIDE"];
-private _pairLeft = [_origin vectorAdd [40, 0, 0], _pairSink] call _fnc_rig;
-private _pairRight = [_origin vectorAdd [44, 0, 0], _pairSink] call _fnc_rig;
-private _leftPlayer = [_origin vectorAdd [40, 12, 0]] call _fnc_unit;
-private _rightPlayer = [_origin vectorAdd [44, 12, 0]] call _fnc_unit;
-(_pairLeft select 1) setVariable ["ace_refuel_user", _leftPlayer, true];
-(_pairRight select 1) setVariable ["ace_refuel_user", _rightPlayer, true];
-[_pairSource, _pairSink, 3, false, _pairLeft select 1] call uksf_telemetry_fnc_captureRefuel;
-[_pairSource, _pairSink, 4, false, _pairRight select 1] call uksf_telemetry_fnc_captureRefuel;
-{_x call _fnc_stop} forEach [_pairLeft select 1, _pairRight select 1];
-[3] call uksf_telemetry_fnc_captureRefuelEnd;
-deleteVehicle (_pairLeft select 1);
-deleteVehicle (_pairRight select 1);
-private _pairSummary = str [netId _pairSink, netId _leftPlayer, netId _rightPlayer];
+private _pairForward = [_origin vectorAdd [40, 0, 0], true, false, false] call _fnc_shared;
+private _pairReverse = [_origin vectorAdd [40, 30, 0], true, true, false] call _fnc_shared;
+private _pairSummary = str (_pairForward + _pairReverse);
 INFO_2("case %1 %2","same-pair",_pairSummary);
-
-private _flushSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [80, 0, 0], [], 0, "CAN_COLLIDE"];
-private _flushSource = createVehicle ["B_Truck_01_fuel_F", _origin vectorAdd [80, 8, 0], [], 0, "CAN_COLLIDE"];
-private _flushLeft = [_origin vectorAdd [80, 0, 0], _flushSink] call _fnc_rig;
-private _flushRight = [_origin vectorAdd [84, 0, 0], _flushSink] call _fnc_rig;
-private _flushLeftPlayer = [_origin vectorAdd [80, 12, 0]] call _fnc_unit;
-private _flushRightPlayer = [_origin vectorAdd [84, 12, 0]] call _fnc_unit;
-(_flushLeft select 1) setVariable ["ace_refuel_user", _flushLeftPlayer, true];
-(_flushRight select 1) setVariable ["ace_refuel_user", _flushRightPlayer, true];
-[_flushSource, _flushSink, 3, false, _flushLeft select 1] call uksf_telemetry_fnc_captureRefuel;
-[_flushSource, _flushSink, 4, false, _flushRight select 1] call uksf_telemetry_fnc_captureRefuel;
-[0] call uksf_telemetry_fnc_captureRefuelEnd;
-deleteVehicle (_flushLeft select 1);
-deleteVehicle (_flushRight select 1);
-private _flushSummary = str [netId _flushSink, netId _flushLeftPlayer, netId _flushRightPlayer];
+private _flushForward = [_origin vectorAdd [80, 0, 0], true, false, true] call _fnc_shared;
+private _flushReverse = [_origin vectorAdd [80, 30, 0], true, true, true] call _fnc_shared;
+private _flushSummary = str (_flushForward + _flushReverse);
 INFO_2("case %1 %2","same-flush",_flushSummary);
+private _tankForward = [_origin vectorAdd [320, 0, 0], false, false, false] call _fnc_shared;
+private _tankReverse = [_origin vectorAdd [320, 30, 0], false, true, false] call _fnc_shared;
+private _tankSummary = str (_tankForward + _tankReverse);
+INFO_2("case %1 %2","tank-pair",_tankSummary);
+private _tankFlushForward = [_origin vectorAdd [360, 0, 0], false, false, true] call _fnc_shared;
+private _tankFlushReverse = [_origin vectorAdd [360, 30, 0], false, true, true] call _fnc_shared;
+private _tankFlushSummary = str (_tankFlushForward + _tankFlushReverse);
+INFO_2("case %1 %2","tank-flush",_tankFlushSummary);
 
 private _restartUnitA = [_origin vectorAdd [120, 12, 0]] call _fnc_unit;
 private _restartUnitB = [_origin vectorAdd [120, 16, 0]] call _fnc_unit;
