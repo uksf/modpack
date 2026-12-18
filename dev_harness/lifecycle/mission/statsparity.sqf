@@ -82,6 +82,7 @@ if (!hasInterface) exitWith {};
         [_truck, "SatchelCharge_Remote_Mag"] call _fnc_charge;
         ["lc_note", ["parityVehicle", str [alive _truck]]] call CBA_fnc_serverEvent;
 
+        sleep 30;
         player linkItem "B_UavTerminal";
         sleep 1;
         player connectTerminalToUAV _uav;
@@ -93,7 +94,6 @@ if (!hasInterface) exitWith {};
             sleep 0.5;
             (UAVControl _uav) find player >= 0 || {diag_tickTime > _until}
         };
-        sleep 30;
         for "_i" from 1 to 3 do {
             if (!alive _uavTarget) exitWith {};
             ["lc_parityFire", []] call CBA_fnc_globalEvent;
