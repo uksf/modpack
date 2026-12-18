@@ -80,4 +80,5 @@ INFO_1("run %1",uksf_telemetry_runId);
 {[_x, true] call uksf_telemetry_fnc_setArea} forEach ["medical", "logistics"];
 ["after", 120, "partial"] call _treat;
 call compile preprocessFileLineNumbers "capturerefuelcases.sqf";
+call compile preprocessFileLineNumbers "capturerefuelmore.sqf";
 INFO("done");

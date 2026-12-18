@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Add one ACE refuel tick to the running total for its nozzle on the machine that runs the ACE refuel loop. Litres are the fuel that fitted: the change in the vehicle tank or container since the previous tick, or the tick amount when that change is not available and the tick amount is not negative. The counted level is kept on the nozzle, so a later row starts from fuel already written. The player is the latest non-null of the nozzle user ACE shares and the unit that started the refuel on this machine, read on every tick. The first tick of a nozzle that is connected and refuelling starts a check that writes the total when the nozzle stops. A tick after that row is written, for a nozzle that is no longer refuelling, does not open another row.
+        Add one ACE refuel tick to the open total for this nozzle and sink, on the machine that runs the ACE refuel loop. The open entry is keyed by nozzle and sink. Litres this tick are the change in the sink tank ratio times its capacity, or the change in ace_refuel_currentFuelCargo for a container, against the entry's last level. Only when that baseline does not exist, the tick amount is used, and a negative amount counts as 0. The last counted level is kept on the nozzle as [sink, level], so an entry opened again for that sink continues from fuel already counted; a different sink ignores it. When the player changes while litres are open, the open litres are written for the old player before the new player continues. The first tick of a connected, refuelling nozzle starts the one-second check.
     Parameter(s):
         0: Fuel source <OBJECT>
         1: Refuelled vehicle or container <OBJECT>
@@ -17,54 +17,63 @@
 */
 params ["_source", "_sink", "_litres", "_container", "_nozzle"];
 COST_START
-private _key = hashValue _nozzle;
+private _key = str (hashValue _nozzle) + "|" + str (hashValue _sink);
 private _entry = GVAR(refuels) getOrDefault [_key, []];
 private _live = !isNull _nozzle && {_nozzle getVariable ["ace_refuel_isConnected", false]} && {_nozzle getVariable ["ace_refuel_isRefueling", false]};
 if (_entry isEqualTo [] && {!_live}) exitWith {
     COST_END("logistics")
 };
-if (_live) then {_nozzle setVariable [QGVAR(refuelClosed), false]};
 if (_entry isEqualTo []) then {
-    _entry = [_source, _sink, objNull, 0, 0, [], _nozzle, -1, -1];
+    _entry = [_source, _sink, objNull, 0, diag_tickTime, call FUNC(captureStamp), _nozzle, -1, diag_tickTime];
     GVAR(refuels) set [_key, _entry];
     if (GVAR(refuelHandler) < 0) then {
         GVAR(refuelHandler) = [{[3] call FUNC(captureRefuelEnd)}, 1] call CBA_fnc_addPerFrameHandler;
     };
 };
-private _user = _entry select 2;
+private _seen = objNull;
 if (!isNull _nozzle) then {
     private _shared = _nozzle getVariable ["ace_refuel_user", objNull];
     if (!isNull _shared) then {
-        _user = _shared;
+        _seen = _shared;
     } else {
-        private _started = _nozzle getVariable [QGVAR(refuelUser), objNull];
-        if (!isNull _started) then {_user = _started};
+        _seen = _nozzle getVariable [QGVAR(refuelUser), objNull];
     };
 };
-_entry set [2, _user];
-private _added = -1;
+if (!isNull _seen && {_seen isNotEqualTo (_entry select 2)}) then {
+    if ((_entry select 3) > 0) then {
+        private _reported = round ((_entry select 3) * 100) / 100;
+        [46, [netId _source, typeOf _source, netId _sink, ["", netId (_entry select 2)] select !isNull (_entry select 2), _reported], _entry select 5] call FUNC(eventEmit);
+        _entry set [3, 0];
+        _entry set [8, diag_tickTime];
+    };
+    _entry set [2, _seen];
+};
+private _level = -1;
 if (_container) then {
     private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
-    private _lastCargo = _entry select 8;
-    if (_lastCargo < 0 && {!isNull _nozzle}) then {_lastCargo = _nozzle getVariable [QGVAR(refuelCargo), -1]};
-    if (!isNil "_cargo" && {_lastCargo >= 0}) then {_added = _cargo - _lastCargo};
-    if (!isNil "_cargo") then {
-        _entry set [8, _cargo];
-        if (!isNull _nozzle) then {_nozzle setVariable [QGVAR(refuelCargo), _cargo]};
-    };
+    if (!isNil "_cargo") then {_level = _cargo};
 } else {
     private _ratio = _nozzle getVariable ["ace_refuel_tempFuel", nil];
-    private _lastRatio = _entry select 7;
-    if (_lastRatio < 0 && {!isNull _nozzle}) then {_lastRatio = _nozzle getVariable [QGVAR(refuelRatio), -1]};
-    if (!isNil "_ratio" && {_lastRatio >= 0}) then {
+    if (!isNil "_ratio") then {_level = _ratio};
+};
+private _last = _entry select 7;
+if (_last < 0 && {!isNull _nozzle}) then {
+    private _pair = _nozzle getVariable [QGVAR(refuelLevel), []];
+    if (_pair isEqualType [] && {count _pair >= 2} && {(_pair select 0) isEqualTo _sink}) then {_last = _pair select 1};
+};
+private _added = -1;
+if (_level >= 0 && {_last >= 0}) then {
+    if (_container) then {
+        _added = _level - _last;
+    } else {
         private _capacity = getNumber (configOf _sink >> "ace_refuel_fuelCapacity");
         if (_capacity == 0) then {_capacity = getNumber (configOf _sink >> "fuelCapacity")};
-        if (_capacity > 0) then {_added = (_ratio - _lastRatio) * _capacity};
+        if (_capacity > 0) then {_added = (_level - _last) * _capacity};
     };
-    if (!isNil "_ratio") then {
-        _entry set [7, _ratio];
-        if (!isNull _nozzle) then {_nozzle setVariable [QGVAR(refuelRatio), _ratio]};
-    };
+};
+if (_level >= 0) then {
+    _entry set [7, _level];
+    if (!isNull _nozzle) then {_nozzle setVariable [QGVAR(refuelLevel), [_sink, _level]]};
 };
 if (_added < 0) then {_added = _litres max 0} else {_added = _added max 0};
 _entry set [3, (_entry select 3) + _added];

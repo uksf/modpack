@@ -30,6 +30,17 @@ test('a refuel row after the off marker is named', () => {
   assert.deepEqual(refuelIntervalFailures(rows, interval), ['pause-tank: no all off between the refuel rows']);
 });
 
+test('an idle reattach counts only the new litres, within one tick, and a gap or a miss is named', () => {
+  const idle = { ...interval, name: 'idle-pause-tank', tick: 1 };
+  const rows = litres => producer(['46\tsrc\tclass\tsink\t\t4', '42\tall\t0', '42\tall\t1', `46\tsrc\tclass\tsink\t\t${litres}`]);
+  assert.deepEqual(refuelIntervalFailures(rows(1), idle), []);
+  assert.deepEqual(refuelIntervalFailures(rows(4), idle), [
+    'idle-pause-tank: post-on litres 4 not 1',
+    'idle-pause-tank: post-on litres 4 include the 3 gap',
+  ]);
+  assert.deepEqual(refuelIntervalFailures(rows(0), idle), ['idle-pause-tank: post-on litres 0 not 1']);
+});
+
 test('gap fuel in the post-on row is named', () => {
   const rows = producer(['46\tsrc\tclass\tsink\t\t4', '42\tlogistics\t0', '42\tlogistics\t1', '46\tsrc\tclass\tsink\t\t4']);
   assert.deepEqual(refuelIntervalFailures(rows, { ...interval, area: 'logistics', post: 1 }), [

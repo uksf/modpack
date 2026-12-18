@@ -61,13 +61,13 @@ module.exports = {
       const producers = runId ? readRunSegments(run, ctx, runId) : [];
       const server = producers.find(producer => producer.producerId === '1');
       const cases = casesFrom(run.logs.server.lines(/\[LCROUND\] \(capture\) INFO: case /));
-      const intervals = ['pause-tank', 'pause-can', 'area-tank', 'area-can'].flatMap(name => {
+      const intervals = ['pause-tank', 'pause-can', 'area-tank', 'area-can', 'idle-pause-tank', 'idle-pause-can', 'idle-area-tank', 'idle-area-can'].flatMap(name => {
         const value = cases[name];
         if (!value) return [`${name}: case not logged`];
         if (!server) return [`${name}: no server spool`];
         return refuelIntervalFailures(server.rawRows, {
           name, sink: value[0], area: value[7], pre: value[1], post: value[2], gap: value[3],
-          handlerBefore: value[4], handlerAfter: value[5], handlerPost: value[6],
+          handlerBefore: value[4], handlerAfter: value[5], handlerPost: value[6], tick: value[8],
         });
       });
       run.check('refuel baseline and off-marker order', intervals.length === 0, intervals.join('; '));

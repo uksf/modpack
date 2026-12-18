@@ -17,26 +17,23 @@ function litresOf(row) {
 function refuelIntervalFailures(rows, interval) {
   const failures = [];
   const name = interval.name;
+  const tolerance = interval.tick > 0 ? interval.tick : 0.05;
   const found = refuelRows(rows, interval.sink);
-  if (found.length !== 2) {
-    failures.push(`${name}: ${found.length} refuel rows for ${interval.sink} (${found.map(item => item.row.fields.join('|')).join(', ')}), not 2`);
+  const off = areaRows(rows, interval.area, '0').find(item => found.some(row => row.index < item.index));
+  const on = off && areaRows(rows, interval.area, '1').find(item => item.index > off.index);
+  if (!off || !on || !found.some(row => row.index > on.index)) {
+    failures.push(`${name}: no ${interval.area} off between the refuel rows`);
     return failures;
   }
-  const [before, after] = found;
-  const pre = litresOf(before.row);
-  const post = litresOf(after.row);
-  if (Math.abs(pre - interval.pre) > 0.05) failures.push(`${name}: pre-off litres ${pre} not ${interval.pre}`);
-  if (Math.abs(post - interval.post) > 0.05) failures.push(`${name}: post-on litres ${post} not ${interval.post}`);
+  const before = found.filter(item => item.index < off.index);
+  const after = found.filter(item => item.index > on.index);
+  const pre = before.reduce((sum, item) => sum + litresOf(item.row), 0);
+  const post = after.reduce((sum, item) => sum + litresOf(item.row), 0);
+  if (Math.abs(pre - interval.pre) > tolerance) failures.push(`${name}: pre-off litres ${pre} not ${interval.pre}`);
+  if (!(post > 0) || Math.abs(post - interval.post) > tolerance) failures.push(`${name}: post-on litres ${post} not ${interval.post}`);
   if (Math.abs(post - (interval.post + interval.gap)) <= 0.05) failures.push(`${name}: post-on litres ${post} include the ${interval.gap} gap`);
-  const off = areaRows(rows, interval.area, '0').find(item => item.index > before.index && item.index < after.index);
-  const on = areaRows(rows, interval.area, '1').find(item => item.index > before.index && item.index < after.index);
-  if (!off) failures.push(`${name}: no ${interval.area} off between the refuel rows`);
-  if (!on) failures.push(`${name}: no ${interval.area} on between the refuel rows`);
-  if (off && on) {
-    if (off.index > on.index) failures.push(`${name}: ${interval.area} on at ${on.index} before off at ${off.index}`);
-    const between = rows.slice(off.index + 1, on.index).filter(row => row.kind === 46 && String(row.fields[2]) === String(interval.sink));
-    if (between.length) failures.push(`${name}: kind 46 after ${interval.area} off and before on`);
-  }
+  const between = rows.slice(off.index + 1, on.index).filter(row => row.kind === 46 && String(row.fields[2]) === String(interval.sink));
+  if (between.length) failures.push(`${name}: kind 46 after ${interval.area} off and before on`);
   if (!(interval.handlerBefore >= 0)) failures.push(`${name}: refuel handler ${interval.handlerBefore} was not running`);
   if (interval.handlerAfter !== -1) failures.push(`${name}: refuel handler ${interval.handlerAfter} not removed`);
   if (interval.handlerPost === interval.handlerBefore || !(interval.handlerPost >= 0)) {

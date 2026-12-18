@@ -116,8 +116,9 @@ private _fnc_global = {
     waitUntil {sleep 0.05; uksf_telemetry_capturePaused isEqualTo (!_enabled) || {diag_tickTime > _end}};
 };
 private _fnc_interval = {
-    params ["_name", "_container", "_global"];
-    private _position = _origin vectorAdd [0, 40 * (["pause-tank", "pause-can", "area-tank", "area-can"] find _name), 0];
+    params ["_name", "_container", "_global", ["_idle", false]];
+    private _names = ["pause-tank", "pause-can", "area-tank", "area-can", "idle-pause-tank", "idle-pause-can", "idle-area-tank", "idle-area-can"];
+    private _position = _origin vectorAdd [0, 40 * (_names find _name), 0];
     private _sink = createVehicle [["C_Offroad_01_F", "Land_CanisterFuel_F"] select _container, _position, [], 0, "CAN_COLLIDE"];
     private _source = createVehicle ["B_Truck_01_fuel_F", _position vectorAdd [8, 0, 0], [], 0, "CAN_COLLIDE"];
     private _nozzle = createVehicle ["ace_refuel_fuelNozzle", _position vectorAdd [4, 0, 0], [], 0, "CAN_COLLIDE"];
@@ -140,6 +141,10 @@ private _fnc_interval = {
     };
     [_source, _sink, 0, _container, _nozzle] call uksf_telemetry_fnc_captureRefuel;
     private _handlerBefore = uksf_telemetry_refuelHandler;
+    if (_idle) then {
+        _nozzle setVariable ["ace_refuel_isRefueling", false, true];
+        _nozzle setVariable ["ace_refuel_isConnected", false, true];
+    };
     if (_global) then {[false] call _fnc_global} else {["logistics", false] call uksf_telemetry_fnc_setArea};
     private _handlerAfter = uksf_telemetry_refuelHandler;
     if (_container) then {
@@ -155,11 +160,15 @@ private _fnc_interval = {
         _nozzle setVariable ["ace_refuel_tempFuel", 8 / _capacity];
         _sink setFuel (8 / _capacity);
     };
-    [_source, _sink, 0, _container, _nozzle] call uksf_telemetry_fnc_captureRefuel;
+    if (_idle) then {
+        _nozzle setVariable ["ace_refuel_isConnected", true, true];
+        _nozzle setVariable ["ace_refuel_isRefueling", true, true];
+    };
+    [_source, _sink, [0, 1] select _idle, _container, _nozzle] call uksf_telemetry_fnc_captureRefuel;
     private _handlerPost = uksf_telemetry_refuelHandler;
     [0] call uksf_telemetry_fnc_captureRefuelEnd;
     private _area = ["logistics", "all"] select _global;
-    private _summary = str [netId _sink, 4, 1, 3, _handlerBefore, _handlerAfter, _handlerPost, _area];
+    private _summary = str [netId _sink, 4, 1, 3, _handlerBefore, _handlerAfter, _handlerPost, _area, [0, 1] select _idle];
     INFO_2("case %1 %2",_name,_summary);
     deleteVehicle _nozzle;
     deleteVehicle _sink;
@@ -169,6 +178,10 @@ private _fnc_interval = {
 ["pause-can", true, true] call _fnc_interval;
 ["area-tank", false, false] call _fnc_interval;
 ["area-can", true, false] call _fnc_interval;
+["idle-pause-tank", false, true, true] call _fnc_interval;
+["idle-pause-can", true, true, true] call _fnc_interval;
+["idle-area-tank", false, false, true] call _fnc_interval;
+["idle-area-can", true, false, true] call _fnc_interval;
 
 private _present = (call uksf_telemetry_fnc_captureMembers) apply {_x select 1};
 private _fnc_players = {

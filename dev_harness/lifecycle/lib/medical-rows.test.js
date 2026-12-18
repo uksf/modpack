@@ -121,34 +121,42 @@ test('a partial tick that is not the tank change fails, and the tank change pass
   assert.deepEqual(caseFailures([refuel('2:42', '', 4), refuel('2:43', '', 4)], cases), []);
 });
 
-test('the row player is the latest non-null user, and empty when none was seen', () => {
+test('the row player is the user who moved the litres, and empty when none was seen', () => {
   const cases = {
     'server-user': ['2:50', '2:51'],
     'started-user': ['2:52', '2:53'],
-    'later-user': ['2:54', '2:56'],
     'no-user': ['2:57'],
   };
   const wrong = caseFailures([
     refuel('2:50', '', 2),
     refuel('2:52', '2:99', 1),
-    refuel('2:54', '2:55', 7),
     refuel('2:57', '2:58', 1),
   ], cases);
   assert.deepEqual(wrong, [
     'server-user: player  not 2:51 for 2:50',
     'started-user: player 2:99 not 2:53 for 2:52',
-    'later-user: player 2:55 not 2:56 for 2:54',
     'no-user: player 2:58 not  for 2:57',
   ]);
   assert.deepEqual(caseFailures([
     refuel('2:50', '2:51', 2),
     refuel('2:52', '2:53', 1),
-    refuel('2:54', '2:56', 7),
     refuel('2:57', '', 1),
   ], cases), []);
 });
 
-test('two nozzles due together stay one row each, and a stop writes one row and resets the handle', () => {
+test('a player change keeps each player litres, and giving both to the latest player fails', () => {
+  const cases = { 'later-user': ['2:54', '2:55', '2:56'] };
+  assert.deepEqual(caseFailures([refuel('2:54', '2:56', 9)], cases), [
+    'later-user: litres 0 not 7 for 2:54',
+    'later-user: litres 9 not 2 for 2:54',
+  ]);
+  assert.deepEqual(caseFailures([
+    refuel('2:54', '2:55', 7),
+    refuel('2:54', '2:56', 2),
+  ], cases), []);
+});
+
+test('split rows for one sink sum, a doubled or dropped amount fails, and a stop resets the handle', () => {
   const cases = {
     'two-nozzles': ['2:60', '2:61'],
     disconnect: ['2:62'],
@@ -157,7 +165,7 @@ test('two nozzles due together stay one row each, and a stop writes one row and 
     'capture-stop': ['2:65', 7, -1],
     stuck: ['2:66', -1],
   };
-  const split = caseFailures([
+  const rows = [
     refuel('2:60', '', 1), refuel('2:60', '', 2),
     refuel('2:61', '', 4),
     refuel('2:62', '', 2),
@@ -165,8 +173,12 @@ test('two nozzles due together stay one row each, and a stop writes one row and 
     refuel('2:64', '', 2),
     refuel('2:65', '', 3),
     refuel('2:66', '', 1),
-  ], cases);
-  assert.deepEqual(split, ['two-nozzles: 2 refuel rows for 2:60 (2:9|B_Truck_01_fuel_F|2:60||1, 2:9|B_Truck_01_fuel_F|2:60||2), not 1']);
+  ];
+  assert.deepEqual(caseFailures(rows, cases), []);
+  const doubled = caseFailures(rows.map(entry => entry.fields[2] === '2:60' ? refuel('2:60', '', 6) : entry), cases);
+  assert.deepEqual(doubled, ['two-nozzles: litres 12 not 3 for 2:60']);
+  const dropped = caseFailures(rows.filter(entry => !(entry.fields[2] === '2:60' && entry.fields[4] === '2')), cases);
+  assert.deepEqual(dropped, ['two-nozzles: litres 1 not 3 for 2:60']);
   const stopped = { ...cases, 'area-off': ['2:64', -1, 4], 'capture-stop': ['2:65', 7, 7] };
   const handle = caseFailures([
     refuel('2:60', '', 3),
@@ -187,4 +199,49 @@ test('two nozzles due together stay one row each, and a stop writes one row and 
     refuel('2:65', '', 3),
     refuel('2:66', '', 1),
   ], cases), []);
+});
+
+test('same source and sink keeps both amounts, a carried sink drops the second, and a sub-centilitre row is required', () => {
+  const cases = {
+    'same-pair': ['2:70', '2:71', '2:72'],
+    'same-flush': ['2:73', '2:74', '2:75'],
+    restart: ['2:76', '2:77', '2:78'],
+    reuse: ['2:80', '2:81'],
+    'reuse-swept': ['2:82', '2:83'],
+    dust: ['2:84'],
+    'end-arg': ['2:85', 1],
+    delayed: ['2:86', 2],
+  };
+  assert.deepEqual(caseFailures([
+    refuel('2:70', '2:71', 3), refuel('2:70', '2:72', 4),
+    refuel('2:73', '2:74', 3), refuel('2:73', '2:75', 4),
+    refuel('2:76', '2:77', 3), refuel('2:76', '2:78', 2),
+    refuel('2:80', '', 3), refuel('2:81', '', 4),
+    refuel('2:82', '', 3), refuel('2:83', '', 4),
+    refuel('2:84', '', 0),
+    refuel('2:85', '', 1),
+    refuel('2:86', '', 5),
+  ], cases), []);
+  assert.deepEqual(caseFailures([
+    refuel('2:70', '2:71', 3),
+    refuel('2:73', '2:74', 7),
+    refuel('2:76', '2:78', 5),
+    refuel('2:80', '', 7),
+    refuel('2:82', '', 3),
+    refuel('2:85', '', 1),
+    refuel('2:86', '', 2),
+  ], { ...cases, dust: ['2:84'], 'end-arg': ['2:85', 0], delayed: ['2:86', 0] }), [
+    'delayed: open litres 0 not 2',
+    'delayed: litres 2 not 5 for 2:86',
+    'same-pair: litres 0 not 4 for 2:70',
+    'same-flush: litres 7 not 3 for 2:73',
+    'same-flush: litres 0 not 4 for 2:73',
+    'restart: litres 0 not 3 for 2:76',
+    'restart: litres 5 not 2 for 2:76',
+    'reuse: litres 7 not 3 for 2:80',
+    'reuse: litres 0 not 4 for 2:81',
+    'reuse-swept: litres 0 not 4 for 2:83',
+    'dust: no row for 2:84',
+    'end-arg: open entries 0 after a non-zero check',
+  ]);
 });

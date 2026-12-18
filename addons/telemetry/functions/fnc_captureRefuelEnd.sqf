@@ -3,9 +3,9 @@
     Author:
         UKSF
     Description:
-        Write one refuel row when its nozzle is gone, its sink is dead, or the nozzle is not connected or not refuelling, and read the player again when the nozzle still exists. A nozzle that is still connected and refuelling stays open, so a late tick remains in the same row. A second write for the same source and sink in one check is dropped, as is a row with no fuel, so fuel already counted is not written again. Zero writes every open refuel that moved fuel: turning the area off and stopping capture both pass zero. Stops the check when no refuel is left.
+        Write a kind 46 row for each open nozzle and sink when its raw litres are above 0 and any of these is true: this call is a flush (argument 0); the nozzle is gone, the sink is dead, or the nozzle is not connected or not refuelling; 30 seconds have passed since the entry's last row. The row is the litres that player moved since the previous row, rounded to 2 decimal places, including a positive amount that rounds to 0. A still-live entry is kept with its litres reset to 0. An entry that is not live, or has had no tick for 10 seconds, is deleted after its litres are written. A flush then clears every entry and the [sink, level] pair on every nozzle in the nozzle list, so fuel moved while capture is off is not counted later. Any argument other than 0 only runs the check. The check stops when no entry is left.
     Parameter(s):
-        0: 0 writes every open refuel; any other value writes only a nozzle that has stopped <NUMBER>
+        0: 0 flushes every open refuel and clears baselines; any other value only runs the check <NUMBER>
     Return Value:
         None
     Example:
@@ -13,33 +13,29 @@
 */
 params ["_idle"];
 COST_START
-private _written = createHashMap;
+private _flush = _idle isEqualTo 0;
+private _now = diag_tickTime;
 {
-    _y params ["_source", "_sink", "_user", "_litres", "_last", "_stamp", "_nozzle"];
-    private _flush = _idle <= 0;
+    _y params ["_source", "_sink", "_user", "_litres", "_lastTick", "_stamp", "_nozzle", "_level", "_lastRow"];
     private _gone = isNull _nozzle || {!alive _sink};
-    private _running = !_gone && {_nozzle getVariable ["ace_refuel_isConnected", false]} && {_nozzle getVariable ["ace_refuel_isRefueling", false]};
-    if (_flush || {!_running}) then {
-        if (!isNull _nozzle) then {
-            private _shared = _nozzle getVariable ["ace_refuel_user", objNull];
-            if (!isNull _shared) then {
-                _user = _shared;
-            } else {
-                private _started = _nozzle getVariable [QGVAR(refuelUser), objNull];
-                if (!isNull _started) then {_user = _started};
-            };
-        };
-        private _pair = (netId _source) + "|" + (netId _sink);
+    private _live = !_gone && {_nozzle getVariable ["ace_refuel_isConnected", false]} && {_nozzle getVariable ["ace_refuel_isRefueling", false]};
+    private _stale = _now - _lastTick >= 10;
+    private _due = _now - _lastRow >= 30;
+    private _drop = _flush || {!_live} || {_stale};
+    if (_litres > 0 && {_flush || {!_live} || {_due} || {_stale}}) then {
         private _reported = round (_litres * 100) / 100;
-        private _closed = !isNull _nozzle && {_nozzle getVariable [QGVAR(refuelClosed), false]};
-        GVAR(refuels) deleteAt _x;
-        if (_reported > 0 && {!(_pair in _written)} && {!_closed}) then {
-            _written set [_pair, true];
-            if (!isNull _nozzle) then {_nozzle setVariable [QGVAR(refuelClosed), true]};
-            [46, [netId _source, typeOf _source, netId _sink, ["", netId _user] select !isNull _user, _reported], _stamp] call FUNC(eventEmit);
-        };
+        [46, [netId _source, typeOf _source, netId _sink, ["", netId _user] select !isNull _user, _reported], _stamp] call FUNC(eventEmit);
+        _y set [3, 0];
+        _y set [8, _now];
     };
+    if (_drop) then {GVAR(refuels) deleteAt _x};
 } forEach +GVAR(refuels);
+if (_flush) then {
+    GVAR(refuels) = createHashMap;
+    {
+        if (!isNull _x) then {_x setVariable [QGVAR(refuelLevel), nil]};
+    } forEach GVAR(refuelNozzles);
+};
 if (count GVAR(refuels) == 0 && {GVAR(refuelHandler) >= 0}) then {
     [GVAR(refuelHandler)] call CBA_fnc_removePerFrameHandler;
     GVAR(refuelHandler) = -1;
