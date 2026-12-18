@@ -16,7 +16,7 @@ lc_fnc_parityGuide = {
             [_projectile, _dir] remoteExec ["setVectorDir", _projectile];
             [_projectile, _dir vectorMultiply 250] remoteExec ["setVelocity", _projectile];
         };
-        if (_infantry) exitWith {};
+        if (_infantry && {local _projectile}) exitWith {};
         sleep 0.1;
     };
 };
@@ -193,6 +193,7 @@ if (!hasInterface) exitWith {};
             [_car, _pos] remoteExec ["setPosATL", 2];
             [_car, 0] remoteExec ["setDir", 2];
             [_car, [0, 45, 0]] remoteExec ["setVelocity", 2];
+            [_ram, getPosATL _car] remoteExec ["setPosATL", 2];
             sleep 1.5;
         };
         ["lc_note", ["parityRam", str [alive _ram, _hit]]] call CBA_fnc_serverEvent;
@@ -245,7 +246,8 @@ if (!hasInterface) exitWith {};
         };
         ["lc_note", ["parityUav", str [alive _uavTarget, UAVControl [_uav, "gunner"]]]] call CBA_fnc_serverEvent;
         player action ["BackFromUAV", _uav];
-        sleep 1;
+        objNull remoteControl _uav;
+        if ((crew _uav) isNotEqualTo []) then {objNull remoteControl (gunner _uav)};
         player connectTerminalToUAV objNull;
         sleep 1;
 
