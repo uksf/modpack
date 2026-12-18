@@ -26,6 +26,6 @@ private _nozzles = +GVAR(refuelNozzles);
     private _cargo = _sink getVariable ["ace_refuel_currentFuelCargo", nil];
     private _level = if (isNil "_cargo") then {_x getVariable ["ace_refuel_tempFuel", fuel _sink]} else {_cargo};
     _x setVariable [QGVAR(refuelLevel), [_sink, _level]];
-    private _entry = GVAR(refuels) getOrDefault [str (hashValue _x) + "|" + str (hashValue _sink), []];
+    private _entry = GVAR(refuels) getOrDefault [(netId _x) + "|" + (netId _sink), []];
     if (_entry isNotEqualTo []) then {_entry set [7, _level]};
 } forEach _nozzles;

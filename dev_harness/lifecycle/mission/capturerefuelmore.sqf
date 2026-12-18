@@ -7,9 +7,9 @@ private _fnc_rig = {
     params ["_position", "_sink"];
     private _source = createVehicle ["B_Truck_01_fuel_F", _position, [], 0, "CAN_COLLIDE"];
     private _nozzle = createVehicle ["Land_HelipadEmpty_F", _position vectorAdd [4, 0, 0], [], 0, "CAN_COLLIDE"];
-    _nozzle setVariable ["ace_refuel_isConnected", true, true];
-    _nozzle setVariable ["ace_refuel_isRefueling", true, true];
-    _nozzle setVariable ["ace_refuel_sink", _sink, true];
+    _nozzle setVariable ["ace_refuel_isConnected", true];
+    _nozzle setVariable ["ace_refuel_isRefueling", true];
+    _nozzle setVariable ["ace_refuel_sink", _sink];
     [_source, _nozzle]
 };
 private _fnc_unit = {
@@ -20,8 +20,8 @@ private _fnc_unit = {
 };
 private _fnc_stop = {
     params ["_nozzle"];
-    _nozzle setVariable ["ace_refuel_isRefueling", false, true];
-    _nozzle setVariable ["ace_refuel_isConnected", false, true];
+    _nozzle setVariable ["ace_refuel_isRefueling", false];
+    _nozzle setVariable ["ace_refuel_isConnected", false];
 };
 
 private _delayedSink = createVehicle ["C_Offroad_01_F", _origin, [], 0, "CAN_COLLIDE"];
@@ -30,12 +30,14 @@ private _delayedSink = createVehicle ["C_Offroad_01_F", _origin, [], 0, "CAN_COL
 private _delayedDeadline = diag_tickTime + 2;
 waitUntil {
     sleep 0.05;
-    _delayedNozzle setVariable ["ace_refuel_isConnected", true, true];
-    _delayedNozzle setVariable ["ace_refuel_isRefueling", true, true];
+    _delayedNozzle setVariable ["ace_refuel_isConnected", true];
+    _delayedNozzle setVariable ["ace_refuel_isRefueling", true];
     diag_tickTime >= _delayedDeadline
 };
-private _delayedKey = str (hashValue _delayedNozzle) + "|" + str (hashValue _delayedSink);
-private _delayedOpen = (uksf_telemetry_refuels getOrDefault [_delayedKey, []]) param [3, -1];
+private _delayedOpen = -1;
+{
+    if ((_y select 6) isEqualTo _delayedNozzle && {(_y select 1) isEqualTo _delayedSink}) then {_delayedOpen = _y select 3};
+} forEach uksf_telemetry_refuels;
 [_delayedSource, _delayedSink, 3, false, _delayedNozzle] call uksf_telemetry_fnc_captureRefuel;
 [_delayedNozzle] call _fnc_stop;
 [3] call uksf_telemetry_fnc_captureRefuelEnd;

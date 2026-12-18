@@ -7,15 +7,15 @@ private _fnc_rig = {
     params ["_position", "_sink"];
     private _source = createVehicle ["B_Truck_01_fuel_F", _position, [], 0, "CAN_COLLIDE"];
     private _nozzle = createVehicle ["Land_HelipadEmpty_F", _position vectorAdd [4, 0, 0], [], 0, "CAN_COLLIDE"];
-    _nozzle setVariable ["ace_refuel_isConnected", true, true];
-    _nozzle setVariable ["ace_refuel_isRefueling", true, true];
+    _nozzle setVariable ["ace_refuel_isConnected", true];
+    _nozzle setVariable ["ace_refuel_isRefueling", true];
     [_source, _nozzle]
 };
 private _fnc_stop = {
     params ["_nozzle"];
     if (!isNull _nozzle) then {
-        _nozzle setVariable ["ace_refuel_isRefueling", false, true];
-        _nozzle setVariable ["ace_refuel_isConnected", false, true];
+        _nozzle setVariable ["ace_refuel_isRefueling", false];
+        _nozzle setVariable ["ace_refuel_isConnected", false];
     };
     [3] call uksf_telemetry_fnc_captureRefuelEnd;
     deleteVehicle _nozzle;
@@ -145,8 +145,10 @@ private _deadSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [330, 0, 
 ([_origin vectorAdd [330, 0, 0], _deadSink] call _fnc_rig) params ["_deadSource", "_deadNozzle"];
 _deadNozzle setVariable ["ace_refuel_tempFuel", nil];
 [_deadSource, _deadSink, 2, false, _deadNozzle] call uksf_telemetry_fnc_captureRefuel;
-private _deadKey = str (hashValue _deadNozzle) + "|" + str (hashValue _deadSink);
-private _deadStored = (uksf_telemetry_refuels getOrDefault [_deadKey, []]) param [3, -1];
+private _deadStored = -1;
+{
+    if ((_y select 6) isEqualTo _deadNozzle && {(_y select 1) isEqualTo _deadSink}) then {_deadStored = _y select 3};
+} forEach uksf_telemetry_refuels;
 _deadNozzle setPos (_origin vectorAdd [330, 80, 0]);
 _deadSink setDamage 1;
 private _deadDeadline = diag_tickTime + 3;
