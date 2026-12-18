@@ -1,23 +1,18 @@
 lc_fnc_parityGuide = {
     params ["_projectile", "_target"];
     if (isNull _projectile || {isNull _target}) exitWith {};
-    private _until = diag_tickTime + 2;
-    while {!isNull _projectile && {alive _target} && {diag_tickTime < _until}} do {
-        private _infantry = _target isKindOf "CAManBase";
-        private _aim = if (_infantry) then {_target modelToWorldVisualWorld (_target selectionPosition "spine3")} else {(getPosASL _target) vectorAdd [0, 0, 1.2]};
-        private _dir = vectorNormalized (_aim vectorDiff (getPosASL _projectile));
-        private _pos = _aim vectorDiff (_dir vectorMultiply ([8, 20] select _infantry));
-        if (local _projectile) then {
-            _projectile setPosASL _pos;
-            _projectile setVectorDir _dir;
-            _projectile setVelocity (_dir vectorMultiply 250);
-        } else {
-            [_projectile, _pos] remoteExec ["setPosASL", _projectile];
-            [_projectile, _dir] remoteExec ["setVectorDir", _projectile];
-            [_projectile, _dir vectorMultiply 250] remoteExec ["setVelocity", _projectile];
-        };
-        if (_infantry && {local _projectile}) exitWith {};
-        sleep 0.1;
+    private _infantry = _target isKindOf "CAManBase";
+    private _aim = if (_infantry) then {_target modelToWorldVisualWorld (_target selectionPosition "spine3")} else {(getPosASL _target) vectorAdd [0, 0, 1.2]};
+    private _dir = vectorNormalized (_aim vectorDiff (getPosASL _projectile));
+    private _pos = _aim vectorDiff (_dir vectorMultiply ([8, 20] select _infantry));
+    if (local _projectile) then {
+        _projectile setPosASL _pos;
+        _projectile setVectorDir _dir;
+        _projectile setVelocity (_dir vectorMultiply 250);
+    } else {
+        [_projectile, _pos] remoteExec ["setPosASL", _projectile];
+        [_projectile, _dir] remoteExec ["setVectorDir", _projectile];
+        [_projectile, _dir vectorMultiply 250] remoteExec ["setVelocity", _projectile];
     };
 };
 
