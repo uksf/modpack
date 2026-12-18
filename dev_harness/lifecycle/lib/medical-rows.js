@@ -1,5 +1,4 @@
 const { consumeKind46 } = require('./kind46');
-const { clientRefuelFailures } = require('./refuel-steps');
 
 const PHASE = /\[LCMED\] \(capture\) INFO: phase (\w+) (\[.*\])\s*$/;
 const CASE = /\[LCMED\] \(capture\) INFO: case (\S+) (\[.*\])\s*$/;
@@ -17,7 +16,7 @@ function phasesFrom(lines) {
     if (values.length > 8) phase.filled = filled;
     if (values.length > 9) phase.player = String(player);
     if (values.length > 10) phase.tick = Number(values[10]);
-    if (values.length > 11) phase.elapsed = Number(values[11]);
+    if (values.length > 11) phase.ack = values[11];
     phases[match[1]] = phase;
   }
   return phases;
@@ -175,5 +174,5 @@ function extraRefuelFailures(rows, phases, cases) {
 }
 
 module.exports = {
-  phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, clientRefuelFailures, REFUEL_CASES, fillLitres,
+  phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, REFUEL_CASES, fillLitres,
 };

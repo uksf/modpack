@@ -21,25 +21,6 @@ function consumeKind46(rows, specs) {
       const litres = Number(item.row.fields[4]);
       return Number.isFinite(litres) && litres > 0;
     };
-    if (spec.mode === 'sum') {
-      const count = Number.isInteger(spec.count) && spec.count > 0 ? spec.count : 1;
-      const matches = items.filter(item => eligible(item) && positive(item));
-      const listed = matches.map(item => item.row.fields.map(String).join('|')).join(', ');
-      const who = `${spec.player || 'empty'} on ${spec.sink}`;
-      if (matches.length !== count) {
-        failures.push(`${spec.name}: ${matches.length} rows not ${count} for ${who}${listed ? `: ${listed}` : ''}`);
-        matches.forEach(item => used.add(item));
-      } else {
-        const total = matches.reduce((sum, item) => sum + Number(item.row.fields[4]), 0);
-        if (Math.abs(total - Number(spec.litres)) > tolerance) {
-          failures.push(`${spec.name}: litres ${total} not ${spec.litres} for ${who}`);
-        } else {
-          consumed.add(identity);
-        }
-        matches.forEach(item => used.add(item));
-      }
-      continue;
-    }
     const match = items.find(item => eligible(item) && positive(item) && Math.abs(Number(item.row.fields[4]) - Number(spec.litres)) <= tolerance);
     if (!match) {
       const near = items.find(item => eligible(item));

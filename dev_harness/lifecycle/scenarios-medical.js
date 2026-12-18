@@ -1,6 +1,7 @@
 const { readRunSegments } = require('./lib/captured');
 const { switchFailures } = require('./lib/marker-switch');
-const { phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, clientRefuelFailures, REFUEL_CASES } = require('./lib/medical-rows');
+const { phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, REFUEL_CASES } = require('./lib/medical-rows');
+const { refuelProducerFailures } = require('./lib/refuel-steps');
 
 module.exports = {
   'capture-medical': {
@@ -25,11 +26,15 @@ module.exports = {
       const cases = casesFrom(run.logs.server.lines(/\[LCMED\] \(capture\) INFO: case /));
       const failures = [
         ...medicalFailures(server.rawRows, phases, ['before', 'full', 'failed', 'during', 'after'], { refuel: false }),
-        ...clientRefuelFailures(client.rawRows, phases, cases, server.rawRows),
+        ...refuelProducerFailures(producers, clientId, phases, cases),
         ...caseFailures(server.rawRows, cases, REFUEL_CASES),
         ...extraRefuelFailures(server.rawRows, phases, cases),
-        ...extraRefuelFailures(client.rawRows, phases, cases),
       ];
+      const fullStart = client.rawRows.findIndex(row => row.kind === 42 && row.fields[0] === 'refuel:full' && row.fields[1] === 'start');
+      const fullStop = client.rawRows.findIndex(row => row.kind === 42 && row.fields[0] === 'refuel:full' && row.fields[1] === 'stop');
+      const fullRows = client.rawRows.slice(fullStart + 1, Math.max(fullStop, 0)).filter(row => row.kind === 46).map(row => row.fields.join('|'));
+      const fillSeconds = (run.logs.server.text().match(/\[LCMED\] \(capture\) INFO: fill full (\S+)/) || [])[1];
+      run.note('full fill', `${fillSeconds} s, ${fullRows.length} kind 46 rows: ${fullRows.join(', ')}`);
       run.check('treatment, CPR flag, partial refuel and tank fill in the enabled phases, none while off, and each refuel case', failures.length === 0, failures.join('; '));
       const gaps = switchFailures([server], ['1'], '1', undefined, ['medical', 'logistics']);
       run.check('medical and logistics switch off then on once', gaps.length === 0, gaps.join('; '));
