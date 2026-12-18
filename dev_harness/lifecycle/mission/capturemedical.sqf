@@ -65,6 +65,16 @@ private _fnc_clientFuel = {
     };
     (missionNamespace getVariable ["lcmed_fuel", []]) param [1, -1]
 };
+private _fnc_give = {
+    params ["_objects"];
+    private _owner = owner _player;
+    {if (owner _x != _owner) then {_x setOwner _owner}} forEach _objects;
+    private _end = diag_tickTime + 8;
+    waitUntil {
+        sleep 0.1;
+        ({owner _x == _owner} count _objects) == count _objects || {diag_tickTime >= _end}
+    };
+};
 private _fnc_waitFuel = {
     params ["_sink", "_wanted"];
     private _end = diag_tickTime + 8;
@@ -145,6 +155,7 @@ private _treat = {
     private _filled = true;
     private _tick = [_car] call _fnc_tick;
     if (_mode != "failed") then {
+        [_truck, _car, _nozzle] call _fnc_give;
         ["start", _nozzle, _car, _truck, _startFuel] call _fnc_send;
         private _base = [_car, _startFuel] call _fnc_waitFuel;
         if (_base < 0) then {_base = _startFuel};
@@ -169,6 +180,7 @@ private _treat = {
 private _fnc_spanOpen = {
     params ["_position"];
     ([_position, 0.1, "B_Truck_01_transport_F"] call _fnc_rig) params ["_source", "_sink", "_nozzle"];
+    [_source, _sink, _nozzle] call _fnc_give;
     ["start", _nozzle, _sink, _source, 0.1] call _fnc_send;
     private _startFuel = [_sink, 0.1] call _fnc_waitFuel;
     if (_startFuel < 0) then {_startFuel = 0.1};
