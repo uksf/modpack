@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { SCENARIOS } = require('../scenarios');
+const { RESTART_SAVE } = require('./lifecycle-report');
 
 const SAMPLES = ['API persistence save: 20 objects, 1 players', '[UKSF] (lifecycle) INFO: request shutdown generation 2'];
 
@@ -16,7 +17,24 @@ test('stop after restart save requests shutdown while the restart save is held, 
     stop: async () => calls.push('stop'),
     waitForStop: async () => { throw end; },
   };
-  const ctx = { saveProxy: { heldSaves: () => held, releaseSave: () => calls.push('release') } };
+  const ctx = {
+    serverName: 'LifecycleTest',
+    api: {
+      lifecycle: async () => ({
+        goal: RESTART_SAVE.goal,
+        phase: RESTART_SAVE.phase,
+        phases: RESTART_SAVE.phases.map(item => {
+          const [goal, phase] = item.split(':');
+          return { goal, phase };
+        }),
+        reportedProducers: RESTART_SAVE.producers.map(item => {
+          const [role, seal] = item.split(':');
+          return { role, seal };
+        })
+      })
+    },
+    saveProxy: { heldSaves: () => held, releaseSave: () => calls.push('release') }
+  };
   await assert.rejects(scenario.run(run, ctx), error => error === end);
   assert.deepEqual(calls, [
     'command restart',
@@ -26,6 +44,7 @@ test('stop after restart save requests shutdown while the restart save is held, 
     'wait [UKSF] (lifecycle) INFO: request shutdown generation 2',
     'check the shutdown upgrade is accepted while the restart save is outstanding true',
     'release',
+    'check API row received the restart phases, the shutdown drain, and sealed producers true',
   ]);
   assert.equal(scenario.scenario.saveProxy, 'hold-save');
 });

@@ -34,6 +34,9 @@ function lifecycleMatches(row, expected) {
 }
 
 async function readReportedLifecycle(ctx, expected, timeoutMs) {
+    if (!ctx.api || typeof ctx.api.lifecycle !== 'function') {
+        return { ok: false, detail: 'lifecycle endpoint is not available' };
+    }
     const deadline = Date.now() + timeoutMs;
     let last = { ok: false, detail: 'no lifecycle row' };
     while (Date.now() < deadline) {
