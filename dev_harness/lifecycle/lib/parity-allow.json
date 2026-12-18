@@ -8,9 +8,14 @@
     "reason": "the statistics sampler integrates about every 10s; telemetry integrates kind 0 poses, including the ram velocity the sampler misses. Owner: statistics sampler versus telemetry pose, not the builder."
   },
   {
-    "pattern": "\\.(engagementDistanceSum|minEngagementDistance|maxEngagementDistance)$",
+    "pattern": "\\.(minEngagementDistance|maxEngagementDistance)$",
     "maxAbs": 2,
     "reason": "statistics hit distance and telemetry pose distance differ by about a metre on the same shots. Owner: measurement method, not the builder."
+  },
+  {
+    "pattern": "\\.engagementDistanceSum$",
+    "maxAbs": 25,
+    "reason": "the per-shot metre of measurement noise accumulates across the shots in the sum. Owner: measurement method, not the builder."
   },
   {
     "pattern": "^players\\.[^.]+\\.kills\\.direct$",
