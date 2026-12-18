@@ -50,7 +50,7 @@ if (isServer) exitWith {
         publicVariable "lc_parityUavTarget";
         lc_parityGo = true;
         publicVariable "lc_parityGo";
-        ["paritySpawned", str (lc_parityTargets apply {typeOf _x})] call lc_fnc_log;
+        ["paritySpawned", str [lc_parityTargets apply {typeOf _x}, _base]] call lc_fnc_log;
     }] call CBA_fnc_waitUntilAndExecute;
 };
 
@@ -78,9 +78,9 @@ if (!hasInterface) exitWith {};
             sleep 3;
         };
         [_launcher, "DemoCharge_Remote_Mag"] call _fnc_charge;
-        ["lc_note", ["parityCharge", str [alive _launcher]]] call CBA_fnc_serverEvent;
+        ["lc_note", ["parityCharge", str [alive _launcher, getPosATL player]]] call CBA_fnc_serverEvent;
         [_truck, "SatchelCharge_Remote_Mag"] call _fnc_charge;
-        ["lc_note", ["parityVehicle", str [alive _truck]]] call CBA_fnc_serverEvent;
+        ["lc_note", ["parityVehicle", str [alive _truck, getPosATL player]]] call CBA_fnc_serverEvent;
 
         sleep 30;
         player linkItem "B_UavTerminal";
@@ -99,7 +99,7 @@ if (!hasInterface) exitWith {};
             ["lc_parityFire", []] call CBA_fnc_globalEvent;
             sleep 10;
         };
-        ["lc_note", ["parityUav", str [alive _uavTarget, UAVControl [_uav, "gunner"]]]] call CBA_fnc_serverEvent;
+        ["lc_note", ["parityUav", str [alive _uavTarget, UAVControl [_uav, "gunner"], getPosATL player]]] call CBA_fnc_serverEvent;
         player action ["BackFromUAV", _uav];
         objNull remoteControl _uav;
         if ((crew _uav) isNotEqualTo []) then {objNull remoteControl (gunner _uav)};
