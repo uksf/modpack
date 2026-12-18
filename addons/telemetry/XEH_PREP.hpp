@@ -31,6 +31,7 @@ PREP(eventHit);
 PREP(aimKey);
 PREP(captureClass);
 PREP(captureIdentity);
+PREP(captureLoadout);
 PREP(captureFields);
 PREP(captureSeat);
 PREP(captureMounted);

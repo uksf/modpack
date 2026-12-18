@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place.
+        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place. The loadouts switch installs the player loadout event and snapshots men this machine has not recorded.
     Parameter(s):
         0: Area <STRING>
         1: Enabled <BOOL>
@@ -79,4 +79,20 @@ switch (_area) do {
     case "weather": {GVAR(lastWeather) = []; GVAR(captureNextWeather) = 0};
     case "status": {GVAR(statusGeneration) = GVAR(statusGeneration) + 1};
     case "turrets": {GVAR(turretsGeneration) = GVAR(turretsGeneration) + 1};
+    case "loadouts": {
+        if (_enabled) then {
+            if (hasInterface && {GVAR(loadoutHandler) < 0}) then {
+                GVAR(loadoutHandler) = ["loadout", {
+                    params ["_unit", "_loadout"];
+                    [_unit, "delta", _loadout] call FUNC(captureLoadout);
+                }] call CBA_fnc_addPlayerEventHandler;
+            };
+            {[_x, "check"] call FUNC(captureLoadout)} forEach allUnits;
+        } else {
+            if (GVAR(loadoutHandler) >= 0) then {
+                ["loadout", GVAR(loadoutHandler)] call CBA_fnc_removePlayerEventHandler;
+                GVAR(loadoutHandler) = -1;
+            };
+        };
+    };
 };

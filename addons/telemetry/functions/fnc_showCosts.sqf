@@ -30,13 +30,13 @@ private _close = ["RscButton", 0.88, 0.06, 0.07, 0.05, "X"] call _make;
 _close ctrlAddEventHandler ["ButtonClick", {(ctrlParent (_this select 0)) closeDisplay 1}];
 private _picker = ["RscCombo", 0.05, 0.13, 0.9, 0.05, ""] call _make;
 private _total = ["RscText", 0.05, 0.19, 0.9, 0.05, "Waiting for producer samples..."] call _make;
-private _labels = ["Map markers", "Building changes", "Weather", "Frame rate", "Vehicle status", "Turret direction", "Projectile paths", "Remote control", "Medical state", "Explosive events", "Crates and objects", "Doors and gates", "Refuelling"];
+private _labels = ["Map markers", "Building changes", "Weather", "Frame rate", "Vehicle status", "Turret direction", "Projectile paths", "Remote control", "Medical state", "Explosive events", "Crates and objects", "Doors and gates", "Refuelling", "Loadouts"];
 private _rows = [];
 {
-    private _yPos = 0.25 + 0.045 * _forEachIndex;
-    private _label = ["RscText", 0.05, _yPos, 0.43, 0.042, _labels select _forEachIndex] call _make;
-    private _value = ["RscText", 0.49, _yPos, 0.16, 0.042, "-"] call _make;
-    private _button = ["RscButton", 0.66, _yPos, 0.29, 0.042, ""] call _make;
+    private _yPos = 0.25 + 0.040 * _forEachIndex;
+    private _label = ["RscText", 0.05, _yPos, 0.43, 0.038, _labels select _forEachIndex] call _make;
+    private _value = ["RscText", 0.49, _yPos, 0.16, 0.038, "-"] call _make;
+    private _button = ["RscButton", 0.66, _yPos, 0.29, 0.038, ""] call _make;
     _button setVariable ["area", _x];
     _button ctrlAddEventHandler ["ButtonClick", {
         private _area = (_this select 0) getVariable "area";

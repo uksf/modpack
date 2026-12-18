@@ -7,7 +7,7 @@
         Shot, death and seat handlers are attached when the entity is first watched and check locality when they fire, so an owner that gains the entity without a Local event still records its first shot, death or seat change.
         Crates, caches and physics objects are watched only while the objects area is on.
         A remote entity waits on the adoption ring; a local one is enrolled at once.
-        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there.
+        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. A living man then gets a loadout snapshot when that area is on and this machine has not written one. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there.
     Parameter(s):
         0: Entity <OBJECT>
         1: Claim the entity <BOOL> (Optional, default false)
@@ -80,6 +80,7 @@ if (_claim) then {[12, [netId _unit], _stamp] call FUNC(eventEmit)};
 [_unit, _man, _stamp] call FUNC(captureIdentity);
 if (_man) then {[_unit, _stamp] call FUNC(captureSeat)};
 if (!alive _unit) exitWith {};
+if (_man) then {[_unit, "check", [], _stamp] call FUNC(captureLoadout)};
 GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast), 0]) + 1;
 _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
 GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
