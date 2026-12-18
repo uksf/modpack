@@ -1,39 +1,4 @@
-lc_fnc_parityGuide = {
-    params ["_projectile", "_target"];
-    if (isNull _projectile || {isNull _target}) exitWith {};
-    private _infantry = _target isKindOf "CAManBase";
-    private _aim = if (_infantry) then {_target modelToWorldVisualWorld (_target selectionPosition "spine3")} else {(getPosASL _target) vectorAdd [0, 0, 1.2]};
-    private _dir = vectorNormalized (_aim vectorDiff (getPosASL _projectile));
-    private _pos = _aim vectorDiff (_dir vectorMultiply ([8, 20] select _infantry));
-    if (local _projectile) then {
-        _projectile setPosASL _pos;
-        _projectile setVectorDir _dir;
-        _projectile setVelocity (_dir vectorMultiply 250);
-    } else {
-        [_projectile, _pos] remoteExec ["setPosASL", _projectile];
-        [_projectile, _dir] remoteExec ["setVectorDir", _projectile];
-        [_projectile, _dir vectorMultiply 250] remoteExec ["setVelocity", _projectile];
-    };
-};
-
-lc_fnc_parityArmUav = {
-    params ["_uav"];
-    _uav addEventHandler ["Fired", {
-        params ["", "", "", "", "", "", "_projectile"];
-        private _target = missionNamespace getVariable ["lc_parityUavTarget", objNull];
-        [_projectile, _target] spawn lc_fnc_parityGuide;
-    }];
-};
-
-["lc_parityFire", {
-    private _uav = missionNamespace getVariable ["lc_parityUav", objNull];
-    if (isNull _uav || {!(_uav turretLocal [0])}) exitWith {};
-    private _weapon = ((_uav weaponsTurret [0]) select {"hellfire" in toLower _x}) param [0, ""];
-    if (_weapon isEqualTo "") exitWith {if (isServer) then {["parityUavSkip", "no hellfire"] call lc_fnc_log}};
-    _uav fireAtTarget [missionNamespace getVariable ["lc_parityUavTarget", objNull], _weapon];
-}] call CBA_fnc_addEventHandler;
-
-[{!isNil "lc_parityUav"}, {[lc_parityUav] call lc_fnc_parityArmUav}] call CBA_fnc_waitUntilAndExecute;
+call compile preprocessFileLineNumbers "statsparity_guide.sqf";
 
 if (isServer) exitWith {
     addMissionEventHandler ["EntityKilled", {
@@ -160,7 +125,9 @@ if (!hasInterface) exitWith {};
         player addMagazine "16Rnd_9x21_Mag";
         player addWeapon "hgun_P07_F";
         [_rifle, "hgun_P07_F", 1] call _fnc_burst;
+        lc_parityAimPart = "head";
         [_rifle, _primary, 6] call _fnc_burst;
+        lc_parityAimPart = "spine3";
         ["lc_note", ["parityRifle", str [alive _rifle, lc_parityShots]]] call CBA_fnc_serverEvent;
 
         private _charge = [player, (getPosATL _launcher) vectorAdd [0.5, 0, 0], 0, "DemoCharge_Remote_Mag", "Command", []] call ace_explosives_fnc_placeExplosive;
@@ -182,6 +149,8 @@ if (!hasInterface) exitWith {};
         [_primary] call _fnc_arm;
         player moveInDriver _car;
         sleep 1;
+        _car engineOn true;
+        lc_parityRamTop = 0;
         private _start = (getPosATL _ram) vectorAdd [0, -35, 0.3];
         for "_pass" from 1 to 3 do {
             if (!alive _ram) exitWith {};
@@ -190,16 +159,21 @@ if (!hasInterface) exitWith {};
             _car setPosATL _start;
             sleep 1;
             private _until = diag_tickTime + 4;
+            private _push = [{
+                params ["_args", "_idPFH"];
+                _args setVelocityModelSpace [0, 25, 0];
+                lc_parityRamTop = lc_parityRamTop max speed _args;
+            }, 0, _car] call CBA_fnc_addPerFrameHandler;
             waitUntil {
-                _car setVelocityModelSpace [0, 22, 0];
-                sleep 0.05;
+                sleep 0.1;
                 !alive _ram || {diag_tickTime > _until} || {(_car distance2D _start) > 45}
             };
+            [_push] call CBA_fnc_removePerFrameHandler;
             _car setVelocity [0, 0, 0];
             sleep 2;
         };
         private _hit = !alive _ram;
-        ["lc_note", ["parityRam", str [alive _ram, _hit]]] call CBA_fnc_serverEvent;
+        ["lc_note", ["parityRam", str [alive _ram, _hit, lc_parityRamTop]]] call CBA_fnc_serverEvent;
         moveOut player;
         sleep 1;
 
