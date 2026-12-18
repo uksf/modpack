@@ -6,7 +6,7 @@ const { matchSteps, offWindowFailures, aiFailures, armed, wireLine } = require('
 
 function stepsFrom(text) {
   const steps = [];
-  const pattern = /\[LCLOADOUT\] \(capture\) INFO: step (\S+) (\S+) (\[.*\])\s*$/gm;
+  const pattern = /\[LCLOADOUT\] step (\S+) (\S+) (\[.*\])\s*$/gm;
   let match = pattern.exec(text);
   while (match) {
     if (['spawn', 'weapon', 'magazine', 'headgear'].includes(match[1])) {
@@ -22,14 +22,14 @@ module.exports = {
     description: 'Player loadout snapshots and slot deltas, and one AI snapshot, while the loadouts area is on',
     scenario: { world: 'Altis', headlessClients: 0, player: true, captureLoadout: true },
     async run(run, ctx) {
-      const done = await run.logs.server.waitFor(/\[LCLOADOUT\] \(capture\) INFO: done/, 300e3);
+      const done = await run.logs.server.waitFor(/\[LCLOADOUT\] done/, 300e3);
       run.check('loadout mission finished', !!done, done ? done[0] : 'no completion line');
       if (!done) return;
       await run.stop();
       run.check('server exits after drain', await run.waitForStop(300e3), 'server still running after drain');
       const text = run.logs.server.text();
       const runId = (text.match(/\[LCLOADOUT\] run ([a-f0-9-]+)/i) || [])[1];
-      const aiId = (text.match(/\[LCLOADOUT\] \(capture\) INFO: ai (\S+)/) || [])[1];
+      const aiId = (text.match(/\[LCLOADOUT\] ai (\S+)/) || [])[1];
       const steps = stepsFrom(text);
       const producers = runId ? readRunSegments(run, ctx, runId) : [];
       const names = steps.map(step => step.name).join(',');
