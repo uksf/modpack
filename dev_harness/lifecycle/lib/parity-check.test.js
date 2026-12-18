@@ -1,9 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { applyStatisticsMode, segmentRun, segmentsForRun, persistedVerdict } = require('./parity-check');
+const { applyStatisticsMode, segmentRun, segmentsForRun, statisticsPersisted, persistedVerdict } = require('./parity-check');
 
 const outcomes = [{ name: 'direct kills', path: ['kills', 'direct'], value: 3 }];
-const matching = { players: { P1: { kills: { direct: 3 } } } };
+const matching = { players: { P1: { kills: { direct: 3 }, distanceOnFoot: 80 } } };
 
 test('an explicit statistics mode overrides the inherited setting', () => {
   assert.equal(applyStatisticsMode({ Telemetry__Statistics: 'false' }, { telemetryStatistics: true }).Telemetry__Statistics, 'true');
@@ -19,6 +19,12 @@ test('a foreign segment in a reused folder is not a segment for this run', () =>
   ];
   assert.equal(segmentRun(folder[1].header), 'other-run');
   assert.deepEqual(segmentsForRun(folder, 'this-run').map(entry => entry.file), ['this.seg.gz']);
+});
+
+test('an fps-only player row is not persisted telemetry statistics', () => {
+  const fpsOnly = { players: { P1: { fpsMin: 9, fpsMax: 197 } }, mission: { vehiclesDestroyed: 0 } };
+  assert.equal(statisticsPersisted(fpsOnly, 'P1'), false);
+  assert.match(persistedVerdict(fpsOnly, 'P1', outcomes, matching)[0].detail, /not persisted/);
 });
 
 test('telemetry persistence disabled fails even when the offline builder returns the expected numbers', () => {

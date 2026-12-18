@@ -15,11 +15,16 @@ function segmentsForRun(entries, runId) {
   return entries.filter(entry => segmentRun(entry.header) === runId);
 }
 
+function statisticsPersisted(document, uid) {
+  const player = document?.players?.[uid];
+  return !!player && !!player.kills && typeof player.distanceOnFoot === 'number';
+}
+
 function persistedVerdict(persisted, uid, outcomes) {
-  if (!persisted?.players?.[uid]) {
+  if (!statisticsPersisted(persisted, uid)) {
     return [{ name: 'telemetry statistics were persisted for this run', passed: false, detail: 'telemetry statistics were not persisted for this run' }];
   }
   return expect(persisted, uid, outcomes);
 }
 
-module.exports = { applyStatisticsMode, segmentRun, segmentsForRun, persistedVerdict };
+module.exports = { applyStatisticsMode, segmentRun, segmentsForRun, statisticsPersisted, persistedVerdict };

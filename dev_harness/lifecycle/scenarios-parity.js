@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { afterShutdown, sleep } = require('./lib/checks');
-const { persistedVerdict, segmentsForRun } = require('./lib/parity-check');
+const { persistedVerdict, segmentsForRun, statisticsPersisted } = require('./lib/parity-check');
 
 function sessionId(run) {
   const hit = run.logs.server.text().match(/Sending mission_ended for (\S+), saved/);
@@ -71,11 +71,11 @@ const SCENARIOS = {
       if (!id) return;
       const out = path.join(ctx.out, 'parity', id);
       fs.mkdirSync(out, { recursive: true });
-      const deadline = Date.now() + 300e3;
+      const deadline = Date.now() + 360e3;
       let persisted = null;
       while (Date.now() < deadline) {
         persisted = ctx.db('statistics-documents', { sessionId: id });
-        if (persisted && persisted.players && persisted.players[run.playerUid]) break;
+        if (statisticsPersisted(persisted, run.playerUid)) break;
         await sleep(2000);
       }
       fs.writeFileSync(path.join(out, 'persisted.json'), JSON.stringify(persisted, null, 2));
