@@ -17,8 +17,10 @@
         after a restart drain asks again for upload results. A seal result
         records one terminal result per frozen producer with its final seal
         and removes it from its owner's waiting producers; a departure counts
-        from freeze, any other result only during drain, and a second or late
-        result is history. A gone connection is dropped only when it is a
+        from freeze, any other result only during drain. A confirmed seal that
+        arrives after the drain has stopped waiting is reported on this run and
+        does not move the deadline or reopen the drain. A second result, or a
+        result for another run, is history. A gone connection is dropped only when it is a
         frozen identity. The tick releases a frozen player connection by #kick
         when its owner has no waiting producer or the release threshold has
         elapsed, and only while that connection is still current. An HC is
@@ -108,10 +110,21 @@ if (_mode isEqualTo "gone") exitWith {
 if (_mode isEqualTo "result") exitWith {
     _args params ["_producerId", "_result", ["_final", []]];
     private _departed = _result isEqualTo "departed";
-    if (!_departed && {GVAR(phase) isNotEqualTo "drain" || {diag_tickTime >= GVAR(phaseDeadlineAt)}}) exitWith {
+    private _late = !_departed && {GVAR(phase) isNotEqualTo "drain" || {diag_tickTime >= GVAR(phaseDeadlineAt)}};
+    if (_late) then {
         WARNING_3("seal late %1 %2 %3",_producerId,_result,_final);
     };
-    if (!(_producerId in GVAR(producerOwners)) || {_producerId in GVAR(results)}) exitWith {};
+    if (!(_producerId in GVAR(producerOwners))) exitWith {};
+    private _known = GVAR(results) getOrDefault [_producerId, ""];
+    if (_producerId in GVAR(results) && {_known in ["done", "sealed", "failed", "departed"]}) exitWith {};
+    private _run = _final param [0, ""];
+    if (_run isNotEqualTo "" && {_run isNotEqualTo GVAR(runId)}) exitWith {};
+    if (_late) exitWith {
+        if (_result in ["done", "sealed", "failed"]) then {
+            GVAR(results) set [_producerId, _result];
+            ["producer", [["id", _producerId], ["seal", _result]]] call FUNC(report);
+        };
+    };
     GVAR(results) set [_producerId, _result];
     private _owner = GVAR(producerOwners) get _producerId;
     private _ownerWaiting = GVAR(waiting) getOrDefault [_owner, []];

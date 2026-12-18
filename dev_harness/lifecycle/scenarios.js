@@ -95,7 +95,7 @@ const SCENARIOS = {
       const mp = await run.logs.server.waitFor(/\[LC\] MPEnded server /, 200e3);
       run.check('mission ended', mp, mp ? mp[0] : 'no MPEnded line');
       const reported = await readReportedLifecycle(ctx, END, 120e3);
-      run.check('API row received the end phases with producers left open', reported.ok, reported.detail);
+      run.check('API row received the end phases and sealed producers', reported.ok, reported.detail);
       const o = order(run, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded server /]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });

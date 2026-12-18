@@ -41,9 +41,9 @@ test('capture spec expects the kicked headless client departed with its seal ope
     assert.equal(lifecycleMatches(row(CAPTURE.phases, ['server:done', 'client:done', 'hc:open']), CAPTURE).ok, false);
 });
 
-test('an end row needs the end goal on every phase and producers left open by the zero drain', () => {
-    assert.equal(lifecycleMatches(row(END.phases, ['server:open', 'client:open', 'hc:open'], 'end'), END).ok, true);
-    assert.equal(lifecycleMatches(row(SHUTDOWN.phases, ['server:open', 'client:open', 'hc:open'], 'end'), END).ok, false);
+test('an end row needs the end goal on every phase and sealed producers', () => {
+    assert.equal(lifecycleMatches(row(END.phases, ['server:done', 'client:done', 'hc:done'], 'end'), END).ok, true);
+    assert.equal(lifecycleMatches(row(END.phases, ['server:open', 'client:open', 'hc:open'], 'end'), END).ok, false);
 });
 
 test('a restarted run must differ from the first run and carry no phases', () => {
