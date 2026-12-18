@@ -123,7 +123,12 @@ test('a during-only sink after resume fails, and a real transfer allows one tick
     refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
     refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
   ], { before: { ...phase, litres: 20 } }, {});
-  assert.deepEqual(within, ['client-logistics: case not logged', 'client-pause: case not logged']);
+  assert.ok(within.some(text => text.includes('2 rows not 1') && text.includes('2:3|B_Truck_01_fuel_F|2:4|2:9|12')));
+  const both = clientRefuelFailures([
+    refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
+    refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
+  ], { before: { ...phase, litres: 24, count: 2, tick: 0.01 } }, {});
+  assert.deepEqual(both, ['client-logistics: case not logged', 'client-pause: case not logged']);
   const over = clientRefuelFailures([
     refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 40),
   ], { before: phase }, {});

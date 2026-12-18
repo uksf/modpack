@@ -1,7 +1,7 @@
 const fs = require('fs');
 const { Log } = require('./lib/logs');
 const { readRunSegments } = require('./lib/captured');
-const { refuelIntervalFailures, refuelSpoolFailures, joinHoldFailures, joinResumeFailures } = require('./lib/capture-round');
+const { refuelIntervalFailures, refuelSpoolFailures, joinHoldFailures, joinResumeFailures, roundClientRefuelFailures } = require('./lib/capture-round');
 
 const CASE = /\[LCROUND\] \(capture\) INFO: case (\S+) (\[.*\])\s*$/;
 const PROJECTILE = /\[LCROUND\] \(capture\) INFO: projectile (\[.*\])\s*$/m;
@@ -77,6 +77,7 @@ module.exports = {
         }),
         ...intervalObjects.flatMap(interval => refuelIntervalFailures(server ? server.rawRows : [], interval)),
         ...(server ? refuelSpoolFailures(server.rawRows, intervalObjects) : []),
+        ...roundClientRefuelFailures(producers),
       ];
       run.check('refuel ticks and off-marker order', intervals.length === 0, intervals.join('; '));
       const join1 = (text.match(/\[LCROUND\] \(capture\) INFO: join1 \S+ (\[.*\])/) || [])[1];

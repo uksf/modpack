@@ -105,4 +105,16 @@ function refuelSpoolFailures(rows, intervals) {
   return consumeKind46(rows, specs);
 }
 
-module.exports = { refuelIntervalFailures, refuelSpoolFailures, joinHoldFailures, joinResumeFailures };
+function roundClientRefuelFailures(producers) {
+  const failures = [];
+  for (const producer of producers || []) {
+    if (String(producer.producerId) === '1') continue;
+    for (const row of producer.rawRows || []) {
+      if (row.kind !== 46) continue;
+      failures.push(`producer ${producer.producerId}: kind 46 ${(row.fields || []).join('|')}`);
+    }
+  }
+  return failures;
+}
+
+module.exports = { refuelIntervalFailures, refuelSpoolFailures, joinHoldFailures, joinResumeFailures, roundClientRefuelFailures };
