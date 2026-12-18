@@ -10,9 +10,10 @@ const SEALED = ['client:done', 'hc:done', 'server:done'];
 const CAPTURE_SPEC_PRODUCERS = ['client:done', 'hc:open', 'server:done'];
 
 const SHUTDOWN = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: SEALED };
-const END = { goal: 'end', phase: 'shutdown', phases: END_PHASES, producers: SEALED };
+const UNSEALED = ['client:open', 'hc:open', 'server:open'];
+const END = { goal: 'end', phase: 'shutdown', phases: END_PHASES, producers: UNSEALED };
 const RESTART_SAVE = { goal: 'shutdown', phase: 'drain', phases: RESTART_THEN_SHUTDOWN, producers: SEALED };
-const OPEN = { goal: null, phase: null, phases: [], producers: ['client:open', 'hc:open', 'server:open'] };
+const OPEN = { goal: null, phase: null, phases: [], producers: UNSEALED };
 const CAPTURE = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: CAPTURE_SPEC_PRODUCERS, departed: ['hc:open'] };
 
 function phaseSequence(row) {
