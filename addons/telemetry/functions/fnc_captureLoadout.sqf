@@ -14,13 +14,14 @@
         A container slot is the container class, or class;item*count,item*count. Counts of the same entry are merged. Round counts are omitted.
         A weapon inside a container is an item written as a weapon slot that always holds at least one |, such as hgun_P07_F|*1 or hgun_P07_F|muzzle_snds_L|||16Rnd_9x21_Mag*1.
         Headgear and facewear are the class, or empty. Assigned items keep empty positions, joined by |.
-        A snapshot is written only when it differs from the last one this machine wrote for the unit. Untracking or unwatching the unit clears that, so a claim writes again.
-        Callers: enrolment at spawn, respawn and ownership claim, the CBA player loadout event, and the loadouts area switching on. Nothing polls.
+        A snapshot is written when it differs from the last one this machine wrote, or when the caller forces a fresh one. Untracking, unwatching, or switching the loadouts area off clears that baseline.
+        Callers: enrolment at spawn and respawn, ownership claim, the CBA player loadout event, and the loadouts area switching on. A claim and an area return always write. Capture resume claims every local man, so that claim is the one snapshot and the area install on resume does not write a second. Nothing polls.
 
     Parameter(s):
         0: Unit <OBJECT>
         1: Loadout from the player event, or [] to read it <ARRAY> (Optional)
         2: UTC stamp <ARRAY> (Optional)
+        3: Force a snapshot even when it matches the last one <BOOL> (Optional, default false)
 
     Return Value:
         None
@@ -29,7 +30,7 @@
         [player] call uksf_telemetry_fnc_captureLoadout
         Kind 47 fields: "2:3", "arifle_MX_F|||optic_Aco|30Rnd_65x39_caseless_mag", "", "hgun_P07_F||||16Rnd_9x21_Mag", "U_B_CombatUniform_mcam;FirstAidKit*1,30Rnd_65x39_caseless_mag*2", "V_PlateCarrier1_rgr", "B_AssaultPack_mcamo;hgun_P07_F|muzzle_snds_L|||16Rnd_9x21_Mag*1", "H_HelmetB", "G_Combat", "Binocular", "ItemMap||ItemRadio|ItemCompass|ItemWatch|"
 */
-params ["_unit", ["_loadout", []], ["_stamp", []]];
+params ["_unit", ["_loadout", []], ["_stamp", []], ["_force", false]];
 
 if (!GVAR(captureActive) || {GVAR(capturePaused)} || {"loadouts" in GVAR(disabledAreas)}) exitWith {};
 if (isNull _unit || {!local _unit} || {!alive _unit} || {(_unit getVariable [QGVAR(captureSerial), -1]) < 0} || {!(_unit isKindOf "CAManBase")} || {_unit isKindOf "HeadlessClient_F"}) exitWith {};
@@ -146,7 +147,7 @@ private _encoded = [
     _linkedText
 ];
 
-if (_encoded isNotEqualTo (_unit getVariable [QGVAR(loadout), []])) then {
+if (_force || {_encoded isNotEqualTo (_unit getVariable [QGVAR(loadout), []])}) then {
     [47, [_id] + _encoded, _stamp] call FUNC(eventEmit);
     _unit setVariable [QGVAR(loadout), _encoded];
 };

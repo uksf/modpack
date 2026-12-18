@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { stripLoadout, decodeSnapshot, armed, replay, snapshotAfter, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures } = require('./loadout-rows');
+const { stripLoadout, decodeSnapshot, armed, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, windowFailures, areaReturnFailures, claimWindowFailures, boundSteps } = require('./loadout-rows');
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const pistol = ['hgun_P07_F', '', '', '', ['16Rnd_9x21_Mag', 17], [], ''];
@@ -67,12 +67,11 @@ test('a pistol moved from the handgun slot into the backpack and then removed ro
   const holster = withSlots({ 2: '', 5: 'B_AssaultPack_mcamo;hgun_P07_F|muzzle_snds_L|||16Rnd_9x21_Mag*1,hgun_P07_F||||16Rnd_9x21_Mag*1' });
   const unpack = withSlots({ 2: '', 5: 'B_AssaultPack_mcamo' });
   assert.deepEqual(decodeSnapshot(holster)[5], ['B_AssaultPack_mcamo', [[silencedStripped, 1], [pistolStripped, 1]]]);
-  const result = replay([snapshot, holster, unpack], '2:1', [
-    { name: 'spawn', fresh: true, loadout: raw, at: 1 },
-    { name: 'holster', fresh: true, loadout: holstered, at: 2 },
-    { name: 'unpack', fresh: true, loadout: unpacked, at: 3 },
-  ]);
-  assert.deepEqual(result.failures, []);
+  assert.deepEqual(windowFailures([snapshot, holster, unpack], '2:1', [
+    { name: 'spawn', from: 0, to: 1, count: 1, loadout: raw },
+    { name: 'holster', from: 1, to: 2, count: 1, loadout: holstered },
+    { name: 'unpack', from: 2, to: 3, count: 1, loadout: unpacked },
+  ]), []);
 });
 
 test('a bare weapon inside a container keeps its separator and decodes as a weapon', () => {
@@ -90,20 +89,31 @@ const steps = [
 
 test('each checkpoint needs its own kind 47 that rebuilds the logged loadout', () => {
   const rows = [snapshot, withSlots({ 6: 'H_Cap_red' }), snapshot];
-  assert.deepEqual(replay(rows, '2:1', steps).failures, []);
-  const missing = replay(rows.slice(0, 2), '2:1', steps).failures;
-  assert.equal(missing[0], '2:1 headgear-back: no kind 47 since the last checkpoint');
-  assert.match(missing[1], /^2:1 headgear-back: rebuilt .*H_Cap_red.* != getUnitLoadout minus ammo .*H_HelmetB/);
-  assert.equal(missing.length, 2);
+  const windows = [
+    { name: 'spawn', from: 0, to: 1, count: 1, loadout: raw },
+    { name: 'headgear', from: 1, to: 2, count: 1, loadout: hatted },
+    { name: 'headgear-back', from: 2, to: 3, count: 1, loadout: raw },
+  ];
+  assert.deepEqual(windowFailures(rows, '2:1', windows), []);
+  assert.deepEqual(windowFailures(rows.slice(0, 2), '2:1', windows), ['2:1 headgear-back: expected 1 kind 47, got 0']);
 });
 
 test('a wrong spawn snapshot is named at the checkpoint and the tail after the last checkpoint is named', () => {
   const wrong = withSlots({ 6: 'H_Beret_blk' });
   const rows = [wrong, withSlots({ 6: 'H_Cap_red' }), snapshot, snapshot];
-  const failures = replay(rows, '2:1', steps).failures;
-  assert.equal(failures.length, 2, failures.join('; '));
-  assert.match(failures[0], /^2:1 spawn: rebuilt .*H_Beret_blk/);
-  assert.equal(failures[1], `2:1: unexpected tail kind 47 ${snapshot.fields.join('|')}`);
+  const failures = windowFailures(rows, '2:1', [
+    { name: 'spawn', from: 0, to: 1, count: 1, loadout: raw },
+    { name: 'headgear', from: 1, to: 2, count: 1, loadout: hatted },
+    { name: 'headgear-back', from: 2, to: 3, count: 1, loadout: raw },
+  ]);
+  assert.equal(failures.length, 1, failures.join('; '));
+  assert.match(failures[0], /H_Beret_blk/);
+  const tail = boundSteps(rows, '2:1', [
+    { name: 'spawn', at: 1, loadout: raw },
+    { name: 'headgear', at: 2, loadout: hatted },
+    { name: 'headgear-back', at: 3, loadout: raw },
+  ]);
+  assert.equal(tail[tail.length - 1], `2:1: unexpected tail kind 47 ${snapshot.fields.join('|')}`);
 });
 
 const aceUniform = 'U_B_CombatUniform_mcam;ACE_fieldDressing*1,ACE_packingBandage*1,ACE_morphine*1,ACE_tourniquet*1,30Rnd_65x39_caseless_mag*3';
@@ -113,33 +123,31 @@ test('a wrong uniform, a missing radio and a missing compass each fail on their 
   const logged = copy(raw);
   logged[3] = ['U_B_CombatUniform_mcam', [['ACE_fieldDressing', 1], ['ACE_packingBandage', 1], ['ACE_morphine', 1], ['ACE_tourniquet', 1], ['30Rnd_65x39_caseless_mag', 3]]];
   logged[9] = ['ItemMap', '', 'ItemRadioAcreFlagged', 'ItemCompass', 'ItemWatch', ''];
-  const spawn = (uniform, linked) => replay([withSlots({ 3: uniform, 9: linked })], '2:1', [{ name: 'spawn', fresh: true, loadout: logged, at: 1 }]);
-  assert.deepEqual(spawn(aceUniform, acreRadio).failures, []);
+  const spawn = (uniform, linked) => windowFailures([withSlots({ 3: uniform, 9: linked })], '2:1', [{ name: 'spawn', from: 0, to: 1, count: 1, loadout: logged }]);
+  assert.deepEqual(spawn(aceUniform, acreRadio), []);
   const wrongUniform = spawn(aceUniform.replace('mcam;', 'mcam_tshirt;'), acreRadio);
-  assert.equal(wrongUniform.failures.length, 1, wrongUniform.failures.join('; '));
-  assert.match(wrongUniform.failures[0], /U_B_CombatUniform_mcam_tshirt/);
+  assert.equal(wrongUniform.length, 1, wrongUniform.join('; '));
+  assert.match(wrongUniform[0], /U_B_CombatUniform_mcam_tshirt/);
   const missingRadio = spawn(aceUniform, 'ItemMap|||ItemCompass|ItemWatch|');
-  assert.equal(missingRadio.failures.length, 1, missingRadio.failures.join('; '));
-  assert.match(missingRadio.failures[0], /ItemRadioAcreFlagged/);
+  assert.equal(missingRadio.length, 1, missingRadio.join('; '));
+  assert.match(missingRadio[0], /ItemRadioAcreFlagged/);
   const missingCompass = spawn(aceUniform, 'ItemMap||ItemRadioAcreFlagged||ItemWatch|');
-  assert.equal(missingCompass.failures.length, 1, missingCompass.failures.join('; '));
-  assert.match(missingCompass.failures[0], /ItemCompass/);
+  assert.equal(missingCompass.length, 1, missingCompass.join('; '));
+  assert.match(missingCompass[0], /ItemCompass/);
 });
 
 test('a return snapshot before the on marker fails, and one after it does not', () => {
-  const on = row => row.kind === 42 && row.fields[0] === 'loadouts' && String(row.fields[1]) === '1';
   const early = [{ kind: 47, fields: snapshot.fields }, { kind: 42, fields: ['loadouts', '1'] }];
-  assert.deepEqual(snapshotAfter(early, '2:1', on, 'on'), ['2:1 on: no kind 47 after marker']);
+  assert.deepEqual(areaReturnFailures(early, '2:1', { name: 'on', at: early.length, loadout: raw }), ['2:1 on: expected 1 kind 47, got 0']);
   const late = [{ kind: 42, fields: ['loadouts', '0'] }, { kind: 42, fields: ['loadouts', '1'] }, { kind: 47, fields: snapshot.fields }];
-  assert.deepEqual(snapshotAfter(late, '2:1', on, 'on'), []);
+  assert.deepEqual(areaReturnFailures(late, '2:1', { name: 'on', at: late.length, loadout: raw }), []);
 });
 
 test('an owner-return snapshot before the claim fails', () => {
-  const claim = row => row.kind === 12 && row.fields[0] === '2:1';
   const early = [{ kind: 47, fields: snapshot.fields }, { kind: 12, fields: ['2:1'] }];
-  assert.deepEqual(snapshotAfter(early, '2:1', claim, 'claim'), ['2:1 claim: no kind 47 after marker']);
+  assert.deepEqual(claimWindowFailures(early, '2:1', { name: 'claim', at: early.length, loadout: raw }), ['2:1 claim: expected 1 kind 47, got 0']);
   const late = [{ kind: 12, fields: ['2:1'] }, { kind: 47, fields: snapshot.fields }];
-  assert.deepEqual(snapshotAfter(late, '2:1', claim, 'claim'), []);
+  assert.deepEqual(claimWindowFailures(late, '2:1', { name: 'claim', at: late.length, loadout: raw }), []);
 });
 
 test('a kind 47 must precede death and nothing follows it', () => {
@@ -152,7 +160,7 @@ test('rows on the wrong producer or a missing producer are named', () => {
   const producers = [{ producerId: '1', rawRows: [snapshot] }, { producerId: '4', rawRows: [] }];
   assert.deepEqual(expectProducers(producers, '2:1', ['4']), ['2:1: rows on producers ["1"], expected ["4"]']);
   assert.deepEqual(expectProducers(producers, '2:1', ['1']), []);
-  assert.deepEqual(offWindowFailures([producers[1]], ['1', '4']), ['producer 1 missing from the reader', '4: expected loadouts off then on, got []']);
+  assert.deepEqual(offWindowFailures([producers[1]], ['1', '4']), ['producer 1 missing from the reader', '4: expected a loadouts off interval, got none']);
 });
 
 test('an empty off-window reader fails', () => {

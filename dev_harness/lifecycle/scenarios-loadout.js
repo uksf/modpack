@@ -3,9 +3,10 @@ const path = require('path');
 const { parseSqf } = require('./lib/sqf');
 const { stampValue } = require('./lib/spool');
 const { readRunSegments } = require('./lib/captured');
-const { replay, snapshotAfter, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, armed, isSnapshot, cutAt } = require('./lib/loadout-rows');
+const { boundSteps, areaReturnFailures, claimWindowFailures, windowFailures, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, armed, isSnapshot, cutAt, stripLoadout } = require('./lib/loadout-rows');
 
-const PLAYER_STEPS = ['spawn', 'weapon', 'magazine', 'headgear', 'headgear-back', 'goggles', 'backpack', 'holster', 'unpack', 'back-on'];
+const PLAYER_STEPS = ['spawn', 'weapon', 'magazine', 'headgear', 'headgear-back', 'goggles', 'backpack', 'holster', 'unpack', 'back-on', 'still-on', 'revert-on'];
+const RETURNS = ['back-on', 'still-on', 'revert-on'];
 
 function checkpointsFrom(text, pattern) {
   const found = new Map();
@@ -19,13 +20,22 @@ function sequence(found, names, rows) {
   return names.map(name => found.get(name)).filter(Boolean).map(step => ({
     ...step,
     at: cutAt(rows, step.stamp),
-    fresh: true,
   }));
+}
+
+function sameKit(left, right) {
+  return !!left && !!right && JSON.stringify(left.loadout) === JSON.stringify(right.loadout);
+}
+
+function returned(failures, rows, id, found, name) {
+  const step = sequence(found, [name], rows)[0];
+  if (!step) failures.push(`missing ${name}`);
+  else failures.push(...areaReturnFailures(rows, id, step));
 }
 
 module.exports = {
   'capture-loadout': {
-    description: 'Player and AI loadouts are logged once settled and rebuilt from the rows up to that stamp. An AI killed at spawn already has its snapshot, and a spare pair of goggles in cargo is kind 25.',
+    description: 'Player and AI loadouts are full snapshots at each trigger. Area off writes none. Area return and an ownership claim each write one current snapshot, including an unchanged or restored kit.',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureLoadout: true, respawnOnStart: 1, respawnDelay: 3 },
     async run(run, ctx) {
       const done = await run.logs.server.waitFor(/\[LCLOADOUT\] done/, 420e3);
@@ -53,10 +63,14 @@ module.exports = {
       run.check('the player rows come from one client producer', !!playerProducer, `${JSON.stringify(owners)} producers ${producerSummary || 'none'} ids ${loadoutIds.join(' ') || 'none'}`);
       const rowsOf = id => (producers.find(producer => producer.producerId === id) || { rawRows: [] }).rawRows;
       const playerRows = rowsOf(playerProducer);
-      const matched = replay(playerRows, playerId, sequence(steps, PLAYER_STEPS, playerRows));
-      run.check('player rows rebuild the logged loadout at every checkpoint', matched.failures.length === 0, matched.failures.join('; ') || 'ok');
-      const respawned = respawnId ? replay(playerRows, respawnId, sequence(steps, ['respawn'], playerRows)) : { failures: ['no respawn checkpoint'] };
-      run.check('the respawned player has a kind 47 that rebuilds the logged loadout', respawned.failures.length === 0, respawned.failures.join('; ') || 'ok');
+      const playerSteps = sequence(steps, PLAYER_STEPS, playerRows);
+      const playerFailures = playerId ? boundSteps(playerRows, playerId, playerSteps) : ['no player checkpoints'];
+      for (const name of RETURNS) returned(playerFailures, playerRows, playerId, steps, name);
+      run.check('player rows have one kind 47 of the logged kit in each trigger window', playerFailures.length === 0, playerFailures.join('; ') || 'ok');
+      run.check('the player kit was unchanged across the second off', sameKit(steps.get('still-off'), steps.get('still-on')), 'still-off and still-on differ');
+      run.check('the player kit was changed and then restored across the third off', steps.has('revert-changed') && !sameKit(steps.get('revert-changed'), steps.get('revert-on')) && sameKit(steps.get('still-on'), steps.get('revert-on')), 'revert logs do not show a change and a restore');
+      const respawned = respawnId ? boundSteps(playerRows, respawnId, sequence(steps, ['respawn'], playerRows)) : ['no respawn checkpoint'];
+      run.check('the respawn window has one kind 47 of the logged kit', respawned.length === 0, respawned.join('; ') || 'ok');
       const glasses = classRowFailures(playerRows, 'G_Bandanna_blk', 'CfgGlasses');
       run.check('G_Bandanna_blk has one kind 25 rooted in CfgGlasses', glasses.length === 0, glasses.join('; ') || 'ok');
       const cargoCount = playerRows.some(row => isSnapshot(row) && row.fields.some(field => String(field).includes('G_Bandanna_khk*1')));
@@ -66,38 +80,45 @@ module.exports = {
       const homeOwners = producers.filter(producer => producer.rawRows.some(row => row.kind === 47 && row.fields[0] === homeId)).map(producer => producer.producerId);
       const hcProducer = homeOwners.find(id => id !== '1' && id !== playerProducer) || '';
       const paused = offWindowFailures(producers, ['1', playerProducer, hcProducer].filter(Boolean));
-      run.check('server, HC and client each record loadouts off then on with no kind 47 between', paused.length === 0 && !!hcProducer, paused.join('; ') || (hcProducer ? 'ok' : 'no HC producer'));
+      run.check('every off interval on server, HC and client has no kind 47', paused.length === 0 && !!hcProducer, paused.join('; ') || (hcProducer ? 'ok' : 'no HC producer'));
       const aiFailures = [];
       const serverRows = rowsOf('1');
-      const onMarker = row => row.kind === 42 && row.fields[0] === 'loadouts' && String(row.fields[1]) === '1';
-      const aiCase = (id, rows, names) => aiFailures.push(...replay(rows, id, sequence(ai, names, rows)).failures);
-      if (ai.has('kept-start')) {
-        const keptId = ai.get('kept-start').id;
-        aiFailures.push(...expectProducers(producers, keptId, ['1']));
-        aiCase(keptId, serverRows, ['kept-start', 'kept-on']);
-        aiFailures.push(...snapshotAfter(serverRows, keptId, onMarker, 'on'));
-      } else aiFailures.push('no kept AI checkpoint');
-      if (ai.has('new-on')) {
-        const newId = ai.get('new-on').id;
-        aiFailures.push(...expectProducers(producers, newId, ['1']));
-        aiCase(newId, serverRows, ['new-on']);
-        aiFailures.push(...snapshotAfter(serverRows, newId, onMarker, 'on'));
-      } else aiFailures.push('no AI created while off');
-      run.check('an AI changed while off and an AI created while off each get a current kind 47 after loadouts returns', aiFailures.length === 0, aiFailures.join('; ') || 'ok');
-      const gone = goneId ? [...expectProducers(producers, goneId, ['1']), ...replay(serverRows, goneId, sequence(ai, ['gone-start'], serverRows)).failures, ...afterDeletion(serverRows, goneId)] : ['no deleted AI'];
+      const tracked = (name, names, tail) => {
+        if (!ai.has(name)) {
+          aiFailures.push(`no ${name}`);
+          return;
+        }
+        const id = ai.get(name).id;
+        aiFailures.push(...expectProducers(producers, id, ['1']));
+        aiFailures.push(...boundSteps(serverRows, id, sequence(ai, names, serverRows), tail));
+      };
+      tracked('kept-start', ['kept-start', 'kept-on'], false);
+      returned(aiFailures, serverRows, ai.has('kept-start') ? ai.get('kept-start').id : '', ai, 'kept-on');
+      tracked('new-on', ['new-on'], false);
+      returned(aiFailures, serverRows, ai.has('new-on') ? ai.get('new-on').id : '', ai, 'new-on');
+      tracked('plain-start', ['plain-start', 'plain-on'], true);
+      returned(aiFailures, serverRows, ai.has('plain-start') ? ai.get('plain-start').id : '', ai, 'plain-on');
+      tracked('flip-start', ['flip-start', 'flip-on'], true);
+      returned(aiFailures, serverRows, ai.has('flip-start') ? ai.get('flip-start').id : '', ai, 'flip-on');
+      run.check('AI area returns write one current kind 47 and nothing while off', aiFailures.length === 0, aiFailures.join('; ') || 'ok');
+      run.check('the plain AI kit was unchanged across off', sameKit(ai.get('plain-start'), ai.get('plain-on')), 'plain-start and plain-on differ');
+      run.check('the flip AI kit was changed and then restored across off', ai.has('flip-changed') && !sameKit(ai.get('flip-changed'), ai.get('flip-on')) && sameKit(ai.get('flip-start'), ai.get('flip-on')), 'flip logs do not show a change and a restore');
+      const gone = goneId ? [...expectProducers(producers, goneId, ['1']), ...boundSteps(serverRows, goneId, sequence(ai, ['gone-start'], serverRows)), ...afterDeletion(serverRows, goneId)] : ['no deleted AI'];
       run.check('a deleted AI has its kind 47 and no row after deletion', gone.length === 0, gone.join('; ') || 'ok');
+      const hcRows = rowsOf(hcProducer);
       const home = homeId ? [
         ...expectProducers(producers, homeId, ['1', hcProducer || 'hc']),
-        ...replay(serverRows, homeId, sequence(ai, ['home-start', 'home-return'], serverRows)).failures,
-        ...replay(rowsOf(hcProducer), homeId, [{ name: 'hc-held', fresh: true, loadout: ai.get('home-start').loadout, at: rowsOf(hcProducer).length }]).failures,
-        ...snapshotAfter(serverRows, homeId, row => row.kind === 12 && row.fields[0] === homeId, 'claim'),
+        ...boundSteps(serverRows, homeId, sequence(ai, ['home-start', 'home-return'], serverRows), false),
+        ...windowFailures(hcRows, homeId, [{ name: 'hc-held', from: 0, to: hcRows.length, count: 1, loadout: ai.get('home-start').loadout }]),
+        ...claimWindowFailures(serverRows, homeId, sequence(ai, ['home-return'], serverRows)[0] || { name: 'home-return', at: 0, loadout: [] }),
       ] : ['no HC ownership AI'];
-      run.check('an AI returned from the HC to the server gets a current kind 47 after the claim', home.length === 0, home.join('; ') || 'ok');
+      run.check('an AI returned from the HC to the server gets one kind 47 after the claim', home.length === 0, home.join('; ') || 'ok');
       const flash = flashId ? deathOrder(serverRows, flashId) : ['no flash AI'];
       run.check('an AI killed at spawn has a kind 47 before its death and no loadout row after', flash.length === 0, flash.join('; ') || 'ok');
-      const weapons = armed(matched.state);
+      const last = player[player.length - 1];
+      const weapons = last ? armed(stripLoadout(last.loadout)) : {};
       const example = (playerRows.find(row => isSnapshot(row, playerId)) || { fields: [] }).fields.join('\t');
-      fs.writeFileSync(path.join(ctx.out, 'capture-loadout-rows.json'), JSON.stringify({ runId, playerId, respawnId, homeId, goneId, flashId, playerProducer, hcProducer, loadoutIds, steps: [...steps.keys()], failures: matched.failures, paused, aiFailures, gone, home, flash, example, weapons }, null, 2));
+      fs.writeFileSync(path.join(ctx.out, 'capture-loadout-rows.json'), JSON.stringify({ runId, playerId, respawnId, homeId, goneId, flashId, playerProducer, hcProducer, loadoutIds, steps: [...steps.keys()], failures: playerFailures, paused, aiFailures, gone, home, flash, example, weapons }, null, 2));
     },
   },
 };

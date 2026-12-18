@@ -47,7 +47,7 @@ if (GVAR(capturePaused)) then {
                 [_x, 0] call _recordArea;
             } else {
                 if (!_start || {!_enabled}) then {[_x, parseNumber _enabled] call _recordArea};
-                [_x, _enabled] call FUNC(areaHandlers);
+                [_x, _enabled, _start] call FUNC(areaHandlers);
             };
         };
     } forEach GVAR(areas);

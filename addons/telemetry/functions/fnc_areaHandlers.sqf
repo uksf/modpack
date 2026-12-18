@@ -3,16 +3,17 @@
     Author:
         UKSF
     Description:
-        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place. Switching loadouts on installs the player loadout event and snapshots every local sampled man whose loadout differs from its last snapshot.
+        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place. Switching loadouts off clears each tracked local man's snapshot baseline and removes the player loadout event. Switching loadouts on installs that event and writes one fresh snapshot for every local sampled man, including one whose kit is unchanged. Capture resume passes start, claims those men first, and does not write a second snapshot from this install.
     Parameter(s):
         0: Area <STRING>
         1: Enabled <BOOL>
+        2: Capture start or resume <BOOL> (Optional, default false)
     Return Value:
         None
     Example:
         ["markers", true] call uksf_telemetry_fnc_areaHandlers
 */
-params ["_area", "_enabled"];
+params ["_area", "_enabled", ["_start", false]];
 switch (_area) do {
     case "markers": {
         if (!isServer) exitWith {};
@@ -87,12 +88,21 @@ switch (_area) do {
                     [_unit, _loadout] call FUNC(captureLoadout);
                 }] call CBA_fnc_addPlayerEventHandler;
             };
-            {[_x] call FUNC(captureLoadout)} forEach allUnits;
+            if (_start) then {
+                {[_x] call FUNC(captureLoadout)} forEach allUnits;
+            } else {
+                {[_x, [], [], true] call FUNC(captureLoadout)} forEach allUnits;
+            };
         } else {
             if (GVAR(loadoutHandler) >= 0) then {
                 ["loadout", GVAR(loadoutHandler)] call CBA_fnc_removePlayerEventHandler;
                 GVAR(loadoutHandler) = -1;
             };
+            {
+                if (local _x && {(_x getVariable [QGVAR(captureSerial), -1]) >= 0}) then {
+                    _x setVariable [QGVAR(loadout), nil];
+                };
+            } forEach allUnits;
         };
     };
 };
