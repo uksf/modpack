@@ -67,7 +67,7 @@ private _fnc_clientFuel = {
     (missionNamespace getVariable ["lcmed_fuel", []]) param [1, -1]
 };
 private _fnc_give = {
-    params ["_objects"];
+    private _objects = _this;
     private _owner = owner _player;
     {if (owner _x != _owner) then {_x setOwner _owner}} forEach _objects;
     private _end = diag_tickTime + 8;
