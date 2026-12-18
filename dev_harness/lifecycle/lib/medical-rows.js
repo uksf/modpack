@@ -1,7 +1,7 @@
 const PHASE = /\[LCMED\] \(capture\) INFO: phase (\w+) (\[.*\])\s*$/;
 const CASE = /\[LCMED\] \(capture\) INFO: case (\S+) (\[.*\])\s*$/;
 const AREA_KINDS = [7, 8, 15, 44, 45, 46];
-const REFUEL_CASES = ['transfer', 'fill', 'two-nozzles', 'player-change', 'stale'];
+const REFUEL_CASES = ['transfer', 'fill', 'two-nozzles', 'player-change', 'stale', 'late-player'];
 
 function phasesFrom(lines) {
   const phases = {};
@@ -9,9 +9,10 @@ function phasesFrom(lines) {
     const match = PHASE.exec(line);
     if (!match) continue;
     const values = JSON.parse(match[2]);
-    const [medic, patient, truck, truckClass, car, litres, arrested, revived, filled] = values;
+    const [medic, patient, truck, truckClass, car, litres, arrested, revived, filled, player] = values;
     const phase = { medic, patient, truck, truckClass, car, litres, arrested, revived };
     if (values.length > 8) phase.filled = filled;
+    if (values.length > 9) phase.player = String(player);
     phases[match[1]] = phase;
   }
   return phases;
@@ -75,7 +76,7 @@ function phaseFailures(rows, name, phase, phases) {
   if (name === 'full' && phase.filled === false) failures.push(`${name}: tank did not fill`);
   if (name === 'failed') return failures;
   const refuels = mine.filter(row => row.kind === 46);
-  const wanted = [truck, truckClass, car, ''];
+  const wanted = [truck, truckClass, car, phase.player || ''];
   if (!refuels.length) {
     failures.push(`${name}: refuel rows 0 not 1`);
     failures.push(`${name}: refuel source, class, vehicle and player [] not ${JSON.stringify(wanted)}`);
@@ -180,6 +181,10 @@ function caseFailures(rows, cases, required = []) {
     if (handler !== -1) failures.list.push(`stale: handler ${handler} not -1`);
     if (!(elapsed <= 6)) failures.list.push(`stale: elapsed ${elapsed} over 6 s`);
     checkRows(failures, 'stale', sink, [{ source, sourceClass, player, litres }]);
+  }
+  if (value('late-player')) {
+    const [source, sourceClass, sink, player, litres] = value('late-player');
+    checkRows(failures, 'late-player', sink, [{ source, sourceClass, player, litres }]);
   }
   return failures.list;
 }

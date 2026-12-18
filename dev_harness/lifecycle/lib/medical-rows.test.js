@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { phasesFrom, medicalFailures } = require('./medical-rows');
 
-const line = (name, offset) => ` 1:00:00 [LCMED] (capture) INFO: phase ${name} ["2:${offset + 1}","2:${offset + 2}","2:${offset + 3}","B_Truck_01_fuel_F","2:${offset + 4}",12.3456,true,true]`;
+const line = (name, offset) => ` 1:00:00 [LCMED] (capture) INFO: phase ${name} ["2:${offset + 1}","2:${offset + 2}","2:${offset + 3}","B_Truck_01_fuel_F","2:${offset + 4}",12.3456,true,true,true,"2:${offset + 1}"]`;
 const phases = phasesFrom([line('before', 0), 'noise', line('during', 10), line('after', 20)]);
 const row = (kind, ...fields) => ({ kind, fields: fields.map(String) });
 function rowsFor(offset) {
@@ -16,13 +16,13 @@ function rowsFor(offset) {
     row(45, medic, patient, 1),
     row(8, patient, 0),
     row(7, patient, 1),
-    row(46, truck, 'B_Truck_01_fuel_F', car, '', 12.35),
+    row(46, truck, 'B_Truck_01_fuel_F', car, medic, 12.35),
   ];
 }
 const rows = [...rowsFor(0), row(0, '2:11'), ...rowsFor(20)];
 
 test('reads each phase line into its ids, expected litres and setup flags', () => {
-  assert.deepEqual(phases.during, { medic: '2:11', patient: '2:12', truck: '2:13', truckClass: 'B_Truck_01_fuel_F', car: '2:14', litres: 12.3456, arrested: true, revived: true });
+  assert.deepEqual(phases.during, { medic: '2:11', patient: '2:12', truck: '2:13', truckClass: 'B_Truck_01_fuel_F', car: '2:14', litres: 12.3456, arrested: true, revived: true, filled: true, player: '2:11' });
 });
 
 test('treatment, CPR, arrest and refuel rows in both enabled phases and none while off pass', () => {
@@ -69,7 +69,7 @@ test('a during-phase row after the area comes back on is not a leak, and one bet
 });
 
 test('a refuel amount more than half a litre from the vehicle fuel change fails', () => {
-  const wrong = rows.map(entry => entry.kind === 46 && entry.fields[0] === '2:3' ? row(46, '2:3', 'B_Truck_01_fuel_F', '2:4', '', 11) : entry);
+  const wrong = rows.map(entry => entry.kind === 46 && entry.fields[0] === '2:3' ? row(46, '2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 11) : entry);
   assert.deepEqual(medicalFailures(wrong, phases), ['before: refuel litres 11 not 12.3456']);
 });
 

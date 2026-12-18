@@ -1,8 +1,36 @@
 #define PREFIX lcmed
 #define COMPONENT capture
 #include "\x\cba\addons\main\script_macros_common.hpp"
-if (!isServer) exitWith {};
+if (!isServer) exitWith {
+    if (hasInterface) then {
+        ["lcmed_refuelStart", {
+            params ["_nozzle"];
+            if (isNull _nozzle || {isNull player}) exitWith {};
+            [player, _nozzle] call ace_refuel_fnc_turnOn;
+        }] call CBA_fnc_addEventHandler;
+    };
+};
 waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
+private _player = objNull;
+private _playerDeadline = diag_tickTime + 120;
+waitUntil {
+    sleep 0.5;
+    _player = (allPlayers select {isPlayer _x && {!(_x isKindOf "HeadlessClient_F")} && {alive _x}}) param [0, objNull];
+    !isNull _player || {diag_tickTime >= _playerDeadline}
+};
+private _fnc_startNozzle = {
+    params ["_nozzle", "_unit"];
+    if (isNull _unit || {isNull _nozzle}) exitWith {};
+    private _deadline = diag_tickTime + 8;
+    waitUntil {
+        ["lcmed_refuelStart", [_nozzle], _unit] call CBA_fnc_targetEvent;
+        sleep 0.25;
+        ((_nozzle getVariable ["uksf_telemetry_refuelUser", objNull]) isEqualTo _unit && {_nozzle getVariable ["ace_refuel_isRefueling", false]}) || {diag_tickTime >= _deadline}
+    };
+    if ((_nozzle getVariable ["uksf_telemetry_refuelUser", objNull]) isNotEqualTo _unit) then {
+        INFO_1("refuel start missed %1",netId _unit);
+    };
+};
 ace_medical_statemachine_AIUnconsciousness = true;
 ace_medical_treatment_cprSuccessChanceMin = 1;
 ace_medical_treatment_cprSuccessChanceMax = 1;
@@ -47,9 +75,9 @@ private _treat = {
         _nozzle setVariable ["ace_refuel_source", _truck, true];
         _nozzle setVariable ["ace_refuel_sink", _car, true];
         _nozzle setVariable ["ace_refuel_isConnected", true, true];
-        [_medic, _nozzle] call ace_refuel_fnc_turnOn;
+        [_nozzle, _player] call _fnc_startNozzle;
         if ((str ace_refuel_fnc_refuel) find "_connectToPoint" >= 0) then {
-            [_medic, _car, _nozzle] call ace_refuel_fnc_refuel;
+            [_player, _car, _nozzle] call ace_refuel_fnc_refuel;
         } else {
             [_car, _nozzle, false] call ace_refuel_fnc_refuel;
         };
@@ -60,7 +88,7 @@ private _treat = {
         } else {
             sleep 5.5;
         };
-        [_medic, _nozzle] call ace_refuel_fnc_turnOff;
+        [_player, _nozzle] call ace_refuel_fnc_turnOff;
         _nozzle setVariable ["ace_refuel_isConnected", false, true];
         sleep 2;
         private _capacity = getNumber (configOf _car >> "ace_refuel_fuelCapacity");
@@ -68,7 +96,7 @@ private _treat = {
         _litres = (fuel _car - _startFuel) * _capacity;
     };
     sleep 2;
-    private _summary = str [netId _medic, netId _patient, netId _truck, typeOf _truck, netId _car, _litres, _arrested, _revived, _filled];
+    private _summary = str [netId _medic, netId _patient, netId _truck, typeOf _truck, netId _car, _litres, _arrested, _revived, _filled, netId _player];
     INFO_2("phase %1 %2",_phase,_summary);
 };
 INFO_1("run %1",uksf_telemetry_runId);

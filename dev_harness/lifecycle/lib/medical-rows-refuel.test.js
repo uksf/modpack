@@ -66,7 +66,7 @@ test('a stale handler that is still running is named, and a removed one passes',
 });
 
 test('a phase refuel more than 0.01 L from the fuel change fails, and a non-finite litre is named', () => {
-  const phases = { before: { medic: '2:1', patient: '2:2', truck: '2:3', truckClass: 'B_Truck_01_fuel_F', car: '2:4', litres: 12.3456, arrested: true, revived: true } };
+  const phases = { before: { medic: '2:1', patient: '2:2', truck: '2:3', truckClass: 'B_Truck_01_fuel_F', car: '2:4', litres: 12.3456, arrested: true, revived: true, player: '2:1' } };
   const base = [
     row(44, '2:1', '2:2', 'leftarm', 'BasicBandage', 'ACE_fieldDressing', 1),
     row(44, '2:1', '2:2', 'leftleg', 'Splint', 'ACE_splint', 0),
@@ -77,10 +77,23 @@ test('a phase refuel more than 0.01 L from the fuel change fails, and a non-fini
     row(8, '2:2', 0),
     row(7, '2:2', 0),
   ];
-  const close = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 12.35)], phases, ['before']);
+  const close = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 12.35)], phases, ['before']);
   assert.deepEqual(close, []);
-  const off = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 12.36)], phases, ['before']);
+  const off = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 12.36)], phases, ['before']);
   assert.deepEqual(off, ['before: refuel litres 12.36 not 12.3456']);
-  const nan = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 'nope')], phases, ['before']);
+  const nan = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 'nope')], phases, ['before']);
   assert.ok(nan.some(text => text.includes('not finite')));
+  const empty = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 12.35)], phases, ['before']);
+  assert.ok(empty.some(text => text.includes('player') && text.includes('not 2:3|B_Truck_01_fuel_F|2:4|2:1')));
+});
+
+test('a tick before the player is known stays one row once that player is set', () => {
+  const cases = { 'late-player': ['2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 4] };
+  assert.deepEqual(caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 4)], cases), []);
+  const split = caseFailures([
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '', 1.5),
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 2.5),
+  ], cases);
+  assert.ok(split.some(text => text.includes('identity') && text.includes('2:1|B_Truck_01_fuel_F|2:2|')));
+  assert.ok(split.some(text => text.includes('litres 2.5 not 4')));
 });
