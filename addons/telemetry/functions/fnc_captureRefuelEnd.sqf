@@ -31,6 +31,7 @@ private _now = diag_tickTime;
             [46, [_sourceId, _sourceClass, _sinkId, _playerId, _reported]] call FUNC(eventEmit);
             _y set [4, _litres - _reported];
             _y set [8, _now];
+            GVAR(refuels) set [_x, _y];
         };
     };
     if (!_live || {_stale}) then {GVAR(refuels) deleteAt _x};
