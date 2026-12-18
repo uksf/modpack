@@ -16,7 +16,7 @@
         Headgear and facewear are the class, or empty. Assigned items keep empty positions, joined by |.
         Kind 48 is a player delta. Its fields are the net id, then pairs of slot index and the new slot string.
         Only slots that differ from the last written state, snapshot or delta, are included. An empty string clears that slot.
-        The first write for a unit on this machine is a snapshot, taken at enrolment for a newly spawned unit. A player also gets a snapshot when 600 seconds have passed since its last one. An identical snapshot for the same unit within one second is not written again.
+        The first write for a unit on this machine is a snapshot, taken at enrolment for a newly spawned unit. A later check writes a player delta when the live loadout differs from that state. A player also gets a snapshot when 600 seconds have passed since its last one. An identical snapshot for the same unit within one second is not written again.
         Switching the loadouts area on raises a generation: the next check of each sampled unit writes a snapshot when its loadout differs from the last written state, and nothing when it matches. AI units get no deltas.
 
     Parameter(s):
@@ -43,7 +43,6 @@ if (_mode isEqualTo "delta" && {!_player}) exitWith {};
 private _baseline = _unit getVariable QGVAR(loadout);
 private _reconcile = (_unit getVariable [QGVAR(loadoutGeneration), -1]) < GVAR(loadoutGeneration);
 private _keyframe = _mode isEqualTo "check" && {_player} && {diag_tickTime >= (_unit getVariable [QGVAR(loadoutSnapshotTime), 0]) + 600};
-if (_mode isEqualTo "check" && {!isNil {_baseline}} && {!_reconcile} && {!_keyframe}) exitWith {};
 
 COST_START
 

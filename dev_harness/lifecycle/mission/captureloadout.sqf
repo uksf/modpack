@@ -31,7 +31,7 @@ if (hasInterface) exitWith {
     private _change = {
         params ["_step", "_code"];
         isNil _code;
-        sleep 2;
+        [player] call _fnc_stable;
         [_step] call _report;
     };
     [player] call _fnc_stable;
