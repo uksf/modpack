@@ -48,6 +48,7 @@ private _fnc_shared = {
     } else {
         private _capacity = getNumber (configOf _sink >> "ace_refuel_fuelCapacity");
         if (_capacity == 0) then {_capacity = getNumber (configOf _sink >> "fuelCapacity")};
+        _sink setFuel 0;
         _leftNozzle setVariable ["ace_refuel_tempFuel", 0];
         _rightNozzle setVariable ["ace_refuel_tempFuel", 0];
         [_source, _sink, 0, false, _leftNozzle] call uksf_telemetry_fnc_captureRefuel;
