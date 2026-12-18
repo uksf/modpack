@@ -67,19 +67,6 @@ private _fnc_arm = {
     ["arm", _nozzle, _sink, objNull] call _fnc_send;
     [_sink, "arm"] call _fnc_edge;
 };
-private _fnc_trackedFuel = {
-    params ["_sink", "_nozzle"];
-    missionNamespace setVariable ["lcmed_fuel", []];
-    ["ratio", _nozzle, _sink, objNull] call _fnc_send;
-    private _id = netId _sink;
-    private _end = diag_tickTime + 8;
-    waitUntil {
-        sleep 0.1;
-        private _sample = missionNamespace getVariable ["lcmed_fuel", []];
-        (_sample param [0, ""]) isEqualTo _id || {diag_tickTime >= _end}
-    };
-    (missionNamespace getVariable ["lcmed_fuel", []]) param [1, -1]
-};
 private _fnc_give = {
     private _objects = _this;
     private _owner = owner _player;
@@ -235,7 +222,7 @@ private _fnc_spanClose = {
     private _stopAck = [_step, "stop"] call _fnc_awaitMark;
     if (_ack isEqualTo "ok") then {_ack = _stopAck};
     sleep 1;
-    private _endFuel = [_sink, _nozzle] call _fnc_trackedFuel;
+    private _endFuel = (missionNamespace getVariable ["lcmed_marked", []]) param [3, -1];
     private _summary = str [
         netId _source, typeOf _source, netId _sink, netId _player,
         [_sink, _startFuel, _preFuel] call _fnc_litres,

@@ -16,9 +16,9 @@ missionNamespace setVariable ["lcmed_fnc_report", {
     ["lcmed_edge", [netId _sink, _ratio, _edge]] call CBA_fnc_serverEvent;
 }];
 missionNamespace setVariable ["lcmed_fnc_closeStep", {
-    params ["_step", "_result"];
+    params ["_step", "_ratio", "_result"];
     if (_step isNotEqualTo "") then {[42, [_step, "stop"]] call uksf_telemetry_fnc_eventEmit};
-    ["lcmed_marked", [_step, "stop", _result]] call CBA_fnc_serverEvent;
+    ["lcmed_marked", [_step, "stop", _result, _ratio]] call CBA_fnc_serverEvent;
 }];
 missionNamespace setVariable ["lcmed_paused", false];
 missionNamespace setVariable ["lcmed_logisticsOff", false];
@@ -39,9 +39,6 @@ missionNamespace setVariable ["lcmed_logisticsOff", false];
     params ["_action", "_nozzle", "_sink", "_source", "_point", ["_fuel", -1], ["_step", ""]];
     if (_action == "sample") exitWith {
         ["lcmed_fuel", [netId _sink, fuel _sink]] call CBA_fnc_serverEvent;
-    };
-    if (_action == "ratio") exitWith {
-        ["lcmed_fuel", [netId _sink, [_sink, _nozzle] call (missionNamespace getVariable "lcmed_fnc_ratio")]] call CBA_fnc_serverEvent;
     };
     if (_action == "arm") exitWith {
         missionNamespace setVariable ["lcmed_watch", _sink];
@@ -69,13 +66,14 @@ missionNamespace setVariable ["lcmed_logisticsOff", false];
         [player, _nozzle] call ace_refuel_fnc_turnOn;
     };
     if (_action == "stop") then {
+        private _ratio = [_sink, _nozzle] call (missionNamespace getVariable "lcmed_fnc_ratio");
         [player, _nozzle] call ace_refuel_fnc_turnOff;
         [{
             !((_this select 0) in (missionNamespace getVariable ["uksf_telemetry_refuels", createHashMap]))
         }, {
-            [_this select 1, "ok"] call (missionNamespace getVariable "lcmed_fnc_closeStep")
-        }, [netId _nozzle + "|" + netId _sink, _step], 10, {
-            [_this select 1, "undrained"] call (missionNamespace getVariable "lcmed_fnc_closeStep")
+            [_this select 1, _this select 2, "ok"] call (missionNamespace getVariable "lcmed_fnc_closeStep")
+        }, [netId _nozzle + "|" + netId _sink, _step, _ratio], 10, {
+            [_this select 1, _this select 2, "undrained"] call (missionNamespace getVariable "lcmed_fnc_closeStep")
         }] call CBA_fnc_waitUntilAndExecute;
     };
 }] call CBA_fnc_addEventHandler;
