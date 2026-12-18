@@ -4,6 +4,7 @@
         UKSF
     Description:
         Sample due owner-local entities and tracked projectile paths, and flush buffered rows every tenth of a second.
+        A player who appears after the opening scan is enrolled here, so their first loadout is not missed.
         Each ring visits its due share of entries through captureRing. Samples taken this frame share one UTC stamp.
         Tracked projectiles share one due time. An expired projectile is replaced by the last entry, so a cohort of expired entries does not shift the array. A path row is written only when the position, at the four decimals the flush writes, differs from the last written position.
     Parameter(s):
@@ -18,6 +19,9 @@ private _now = diag_tickTime;
 PROFILE_START(stamp)
 GVAR(captureFrameStamp) = call FUNC(captureStamp);
 PROFILE_STOP(stamp)
+if (hasInterface && {alive player} && {local player} && {(player getVariable [QGVAR(captureSerial), -1]) < 0}) then {
+    [player] call FUNC(captureTrack);
+};
 private _rings = GVAR(captureRings);
 private _deltaTime = diag_deltaTime;
 {
