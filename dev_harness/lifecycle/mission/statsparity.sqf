@@ -59,7 +59,7 @@ if (isServer) exitWith {
         };
 
         private _rifle = ["O_Soldier_F", east, [0, 18, 0]] call _fnc_man;
-        private _launcher = ["O_Soldier_AR_F", east, [8, 28, 0]] call _fnc_man;
+        private _launcher = ["O_Soldier_AR_F", east, [-35, 45, 0]] call _fnc_man;
         private _finish = ["O_Soldier_F", east, [16, 18, 0]] call _fnc_man;
         private _civilian = ["C_man_1", civilian, [-12, 18, 0]] call _fnc_man;
         private _ram = ["O_Soldier_F", east, [40, 8, 0], false] call _fnc_man;
@@ -163,10 +163,15 @@ if (!hasInterface) exitWith {};
         [_rifle, _primary, 6] call _fnc_burst;
         ["lc_note", ["parityRifle", str [alive _rifle, lc_parityShots]]] call CBA_fnc_serverEvent;
 
+        private _charge = [player, (getPosATL _launcher) vectorAdd [0.5, 0, 0], 0, "DemoCharge_Remote_Mag", "Command", []] call ace_explosives_fnc_placeExplosive;
+        sleep 1;
+        [_charge, [player, player]] remoteExec ["setShotParents", 2];
+        sleep 0.5;
+        [player, -1, [_charge, 0], "ACE_Clacker"] call ace_explosives_fnc_detonateExplosive;
+        sleep 3;
+        ["lc_note", ["parityCharge", str [alive _launcher, isNull _charge]]] call CBA_fnc_serverEvent;
+
         ["launch_RPG32_F", "RPG32_F"] call _fnc_arm;
-        player addMagazine "RPG32_F";
-        [_launcher, "launch_RPG32_F", 2] call _fnc_burst;
-        ["lc_note", ["parityLauncher", str alive _launcher]] call CBA_fnc_serverEvent;
 
         player addMagazine "RPG32_F";
         [_truck, "launch_RPG32_F", 3] call _fnc_burst;
@@ -175,22 +180,25 @@ if (!hasInterface) exitWith {};
         ["lc_note", ["parityVehicle", str [alive _truck, alive driver _truck, alive (crew _truck param [1, objNull])]]] call CBA_fnc_serverEvent;
 
         [_primary] call _fnc_arm;
-        [_ram, _primary, 1] call _fnc_burst;
         player moveInDriver _car;
         sleep 1;
-        private _hit = false;
-        for "_i" from 1 to 6 do {
-            if (!alive _ram) exitWith {_hit = true};
-            private _pos = (getPosATL _ram) vectorAdd [0, -3, 0];
-            _car setPosATL _pos;
+        private _start = (getPosATL _ram) vectorAdd [0, -35, 0.3];
+        for "_pass" from 1 to 3 do {
+            if (!alive _ram) exitWith {};
+            _car setVelocity [0, 0, 0];
             _car setDir 0;
-            _car setVelocity [0, 45, 0];
-            [_car, _pos] remoteExec ["setPosATL", 2];
-            [_car, 0] remoteExec ["setDir", 2];
-            [_car, [0, 45, 0]] remoteExec ["setVelocity", 2];
-            [_ram, getPosATL _car] remoteExec ["setPosATL", 2];
-            sleep 1.5;
+            _car setPosATL _start;
+            sleep 1;
+            private _until = diag_tickTime + 4;
+            waitUntil {
+                _car setVelocityModelSpace [0, 22, 0];
+                sleep 0.05;
+                !alive _ram || {diag_tickTime > _until} || {(_car distance2D _start) > 45}
+            };
+            _car setVelocity [0, 0, 0];
+            sleep 2;
         };
+        private _hit = !alive _ram;
         ["lc_note", ["parityRam", str [alive _ram, _hit]]] call CBA_fnc_serverEvent;
         moveOut player;
         sleep 1;
@@ -217,10 +225,6 @@ if (!hasInterface) exitWith {};
         if (alive _civilian) then {[_civilian, 1] remoteExec ["setDamage", _civilian]};
         sleep 1;
         ["lc_note", ["parityCivilian", str alive _civilian]] call CBA_fnc_serverEvent;
-
-        private _charge = [player, (getPosATL player) vectorAdd [2, 0, 0], 0, "DemoCharge_Remote_Mag", "Command", []] call ace_explosives_fnc_placeExplosive;
-        sleep 1;
-        ["lc_note", ["parityCharge", str !isNull _charge]] call CBA_fnc_serverEvent;
 
         player linkItem "B_UavTerminal";
         sleep 1;
