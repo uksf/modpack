@@ -3,13 +3,13 @@ const { sleep } = require('./sleep');
 const SHUTDOWN_PHASES = ['shutdown:admitStop', 'shutdown:freeze', 'shutdown:capture', 'shutdown:drain', 'shutdown:shutdown'];
 const RESTART_THEN_SHUTDOWN = [
     'restart:admitStop', 'restart:freeze', 'restart:capture', 'restart:drain', 'restart:shutdown',
-    'shutdown:drain', 'shutdown:shutdown'
+    'shutdown:drain'
 ];
 const SEALED = ['client:done', 'hc:done', 'server:done'];
 const CAPTURE_SPEC_PRODUCERS = ['client:done', 'hc:open', 'server:done'];
 
 const SHUTDOWN = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: SEALED };
-const RESTART_SAVE = { goal: 'shutdown', phase: 'shutdown', phases: RESTART_THEN_SHUTDOWN, producers: SEALED };
+const RESTART_SAVE = { goal: 'shutdown', phase: 'drain', phases: RESTART_THEN_SHUTDOWN, producers: SEALED };
 const CAPTURE = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: CAPTURE_SPEC_PRODUCERS };
 
 function phaseSequence(row) {
@@ -38,20 +38,26 @@ async function readReportedLifecycle(ctx, expected, timeoutMs) {
         return { ok: false, detail: 'lifecycle endpoint is not available' };
     }
     const deadline = Date.now() + timeoutMs;
-    let last = { ok: false, detail: 'no lifecycle row' };
+    let best = { ok: false, detail: 'no lifecycle row' };
+    let bestScore = -1;
     while (Date.now() < deadline) {
         try {
             const row = await ctx.api.lifecycle(ctx.serverName);
             if (row) {
-                last = lifecycleMatches(row, expected);
-                if (last.ok) return last;
+                const match = lifecycleMatches(row, expected);
+                const scored = phaseSequence(row).length + producerStates(row).length;
+                if (scored >= bestScore) {
+                    best = match;
+                    bestScore = scored;
+                }
+                if (match.ok) return match;
             }
         } catch (error) {
-            last = { ok: false, detail: error.message };
+            if (bestScore < 0) best = { ok: false, detail: error.message };
         }
         await sleep(250);
     }
-    return last;
+    return best;
 }
 
 module.exports = { lifecycleMatches, readReportedLifecycle, SHUTDOWN, RESTART_SAVE, CAPTURE };

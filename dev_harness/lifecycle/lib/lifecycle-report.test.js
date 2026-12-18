@@ -29,9 +29,10 @@ test('an old modpack row with no lifecycle report fails the shutdown check', () 
     assert.match(match.detail, /goal null phase null phases \[\] producers \[\]/);
 });
 
-test('a restart save row keeps the second drain under shutdown', () => {
-    const seen = row(RESTART_SAVE.phases, ['client:done', 'server:done', 'hc:done']);
+test('a restart save row keeps the second drain under shutdown and stays in drain', () => {
+    const seen = row(RESTART_SAVE.phases, ['client:done', 'server:done', 'hc:done'], 'shutdown', 'drain');
     assert.equal(lifecycleMatches(seen, RESTART_SAVE).ok, true);
+    assert.equal(lifecycleMatches(seen, RESTART_SAVE).detail, 'goal shutdown phase drain phases ["restart:admitStop","restart:freeze","restart:capture","restart:drain","restart:shutdown","shutdown:drain"] producers ["client:done","hc:done","server:done"]');
     assert.equal(lifecycleMatches(row(SHUTDOWN.phases, ['client:done', 'server:done', 'hc:done']), RESTART_SAVE).ok, false);
 });
 
