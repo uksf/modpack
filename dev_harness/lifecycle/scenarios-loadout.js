@@ -47,8 +47,9 @@ module.exports = {
       const respawnId = steps.has('respawn') ? steps.get('respawn').id : '';
       run.check('the respawned player has a new net id', !!respawnId && respawnId !== playerId, `${playerId} -> ${respawnId}`);
       const owners = producers.filter(producer => producer.rawRows.some(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === playerId)).map(producer => producer.producerId);
+      const producerSummary = producers.map(producer => `${producer.producerId}:${(producer.rawRows || []).filter(row => row.kind === 47 || row.kind === 48).length}`).join(',');
       const playerProducer = owners.length === 1 && owners[0] !== '1' ? owners[0] : '';
-      run.check('the player rows come from one client producer', !!playerProducer, JSON.stringify(owners));
+      run.check('the player rows come from one client producer', !!playerProducer, `${JSON.stringify(owners)} producers ${producerSummary || 'none'}`);
       const rowsOf = id => (producers.find(producer => producer.producerId === id) || { rawRows: [] }).rawRows;
       const playerRows = rowsOf(playerProducer);
       const matched = replay(playerRows, playerId, sequence(steps, PLAYER_STEPS, playerRows));
