@@ -123,7 +123,7 @@ if (_mode isEqualTo "result") exitWith {
     };
     INFO_3("seal %1 %2 %3",_producerId,_result,_final);
     if (_result in ["done", "sealed", "failed"]) then {
-        ["producer", [_producerId, "seal", _result]] call FUNC(report);
+        ["producer", [["id", _producerId], ["seal", _result]]] call FUNC(report);
     };
     if (GVAR(phase) isEqualTo "drain" && {count GVAR(results) isEqualTo count GVAR(producerOwners)}) then {
         private _failed = (values GVAR(results)) findIf {!(_x in ["done", "departed"])} >= 0;
@@ -137,7 +137,7 @@ if (_mode isEqualTo "expire") exitWith {
     {
         if !(_x in GVAR(results)) then {
             GVAR(results) set [_x, "timeout"];
-            ["producer", [_x, "seal", "timeout"]] call FUNC(report);
+            ["producer", [["id", _x], ["seal", "timeout"]]] call FUNC(report);
             WARNING_1("seal %1 timeout",_x);
         };
     } forEach GVAR(producerOwners);

@@ -55,7 +55,7 @@ if (_state isEqualTo []) then {
 _state params ["_producerId", "_admittedRole", "_wasOpen", "_token", "", ["_uploadUrl", ""]];
 if (_held isEqualTo _producerId && {_open} && {!_wasOpen} && {["join", [_owner, _producerId]] call EFUNC(lifecycle,drain)}) then {
     _state set [2, true];
-    ["producer", [_producerId, "role", _admittedRole]] call EFUNC(lifecycle,report);
+    ["producer", [["id", _producerId], ["role", _admittedRole]]] call EFUNC(lifecycle,report);
 };
 if (_held isEqualTo _producerId && {_stored}) exitWith {};
 

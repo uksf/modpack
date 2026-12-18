@@ -1,6 +1,7 @@
 const { sleep } = require('./sleep');
 
 const SHUTDOWN_PHASES = ['shutdown:admitStop', 'shutdown:freeze', 'shutdown:capture', 'shutdown:drain', 'shutdown:shutdown'];
+const END_PHASES = ['end:admitStop', 'end:freeze', 'end:capture', 'end:drain', 'end:shutdown'];
 const RESTART_THEN_SHUTDOWN = [
     'restart:admitStop', 'restart:freeze', 'restart:capture', 'restart:drain', 'restart:shutdown',
     'shutdown:drain'
@@ -9,27 +10,41 @@ const SEALED = ['client:done', 'hc:done', 'server:done'];
 const CAPTURE_SPEC_PRODUCERS = ['client:done', 'hc:open', 'server:done'];
 
 const SHUTDOWN = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: SEALED };
+const END = { goal: 'end', phase: 'shutdown', phases: END_PHASES, producers: SEALED };
 const RESTART_SAVE = { goal: 'shutdown', phase: 'drain', phases: RESTART_THEN_SHUTDOWN, producers: SEALED };
-const CAPTURE = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: CAPTURE_SPEC_PRODUCERS };
+const OPEN = { goal: null, phase: null, phases: [], producers: ['client:open', 'hc:open', 'server:open'] };
+const CAPTURE = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: CAPTURE_SPEC_PRODUCERS, departed: ['hc:open'] };
 
 function phaseSequence(row) {
     return (row.phases || []).filter(item => item && item.phase).map(item => `${item.goal}:${item.phase}`);
 }
 
+function producerState(producer) {
+    return `${producer.role || 'unknown'}:${producer.seal || 'open'}`;
+}
+
 function producerStates(row) {
-    return (row.reportedProducers || []).map(producer => `${producer.role || 'unknown'}:${producer.seal || 'open'}`).sort();
+    return (row.reportedProducers || []).map(producerState).sort();
+}
+
+function departedStates(row) {
+    return (row.reportedProducers || []).filter(producer => producer.departed).map(producerState).sort();
 }
 
 function lifecycleMatches(row, expected) {
     const phases = phaseSequence(row || {});
     const producers = producerStates(row || {});
+    const departed = departedStates(row || {});
     const wanted = expected.producers.slice().sort();
-    const ok = !!row && row.goal === expected.goal && row.phase === expected.phase
+    const ok = !!row && (expected.run === undefined || row.run === expected.run)
+        && (expected.otherRun === undefined || (!!row.run && row.run !== expected.otherRun))
+        && (row.goal || null) === expected.goal && (row.phase || null) === expected.phase
         && JSON.stringify(phases) === JSON.stringify(expected.phases)
-        && JSON.stringify(producers) === JSON.stringify(wanted);
+        && JSON.stringify(producers) === JSON.stringify(wanted)
+        && (expected.departed || []).every(state => departed.includes(state));
     return {
         ok,
-        detail: `goal ${row && row.goal} phase ${row && row.phase} phases ${JSON.stringify(phases)} producers ${JSON.stringify(producers)}`
+        detail: `run ${row && row.run} goal ${row && row.goal} phase ${row && row.phase} phases ${JSON.stringify(phases)} producers ${JSON.stringify(producers)} departed ${JSON.stringify(departed)}`
     };
 }
 
@@ -50,7 +65,7 @@ async function readReportedLifecycle(ctx, expected, timeoutMs) {
                     best = match;
                     bestScore = scored;
                 }
-                if (match.ok) return match;
+                if (match.ok) return { ...match, row };
             }
         } catch (error) {
             if (bestScore < 0) best = { ok: false, detail: error.message };
@@ -60,4 +75,4 @@ async function readReportedLifecycle(ctx, expected, timeoutMs) {
     return best;
 }
 
-module.exports = { lifecycleMatches, readReportedLifecycle, SHUTDOWN, RESTART_SAVE, CAPTURE };
+module.exports = { lifecycleMatches, readReportedLifecycle, SHUTDOWN, END, OPEN, RESTART_SAVE, CAPTURE };

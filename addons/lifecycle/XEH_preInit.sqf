@@ -8,6 +8,7 @@ GVAR(participants) = ["persistence", "telemetry"];
 GVAR(runId) = call CBA_fnc_createUUID;
 missionNamespace setVariable [QEGVAR(api,sessionId), GVAR(runId)];
 GVAR(generation) = 0;
+GVAR(reportSequence) = 0;
 GVAR(locked) = false;
 GVAR(goal) = "";
 GVAR(phase) = "";

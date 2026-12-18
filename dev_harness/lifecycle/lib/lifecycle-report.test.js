@@ -1,9 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { lifecycleMatches, SHUTDOWN, RESTART_SAVE, CAPTURE } = require('./lifecycle-report');
+const { lifecycleMatches, SHUTDOWN, END, OPEN, RESTART_SAVE, CAPTURE } = require('./lifecycle-report');
 
-function row(phases, producers, goal = 'shutdown', phase = 'shutdown') {
+function row(phases, producers, goal = 'shutdown', phase = 'shutdown', run = 'run-a') {
     return {
+        run,
         goal,
         phase,
         phases: phases.map(item => {
@@ -11,33 +12,43 @@ function row(phases, producers, goal = 'shutdown', phase = 'shutdown') {
             return { goal: itemGoal, phase: itemPhase, at: '2026-12-18T18:00:00.000Z' };
         }),
         reportedProducers: producers.map(item => {
-            const [role, seal] = item.split(':');
-            return { id: 1, role, seal: seal === 'open' ? '' : seal };
+            const [role, seal, departed] = item.split(':');
+            return { id: 1, role, seal: seal === 'open' ? '' : seal, departed: departed === 'departed' };
         })
     };
 }
 
 test('a shutdown row matches only when every phase and seal is present', () => {
-    const seen = row(SHUTDOWN.phases, ['server:done', 'hc:done', 'client:done']);
+    const seen = row(SHUTDOWN.phases, ['server:done', 'hc:done', 'client:done:departed']);
     assert.equal(lifecycleMatches(seen, SHUTDOWN).ok, true);
-    assert.equal(lifecycleMatches(seen, SHUTDOWN).detail, 'goal shutdown phase shutdown phases ["shutdown:admitStop","shutdown:freeze","shutdown:capture","shutdown:drain","shutdown:shutdown"] producers ["client:done","hc:done","server:done"]');
+    assert.equal(lifecycleMatches(seen, SHUTDOWN).detail, 'run run-a goal shutdown phase shutdown phases ["shutdown:admitStop","shutdown:freeze","shutdown:capture","shutdown:drain","shutdown:shutdown"] producers ["client:done","hc:done","server:done"] departed ["client:done"]');
 });
 
 test('an old modpack row with no lifecycle report fails the shutdown check', () => {
-    const match = lifecycleMatches({ goal: null, phase: null, phases: [], reportedProducers: [] }, SHUTDOWN);
+    const match = lifecycleMatches({ run: null, goal: null, phase: null, phases: [], reportedProducers: [] }, SHUTDOWN);
     assert.equal(match.ok, false);
-    assert.match(match.detail, /goal null phase null phases \[\] producers \[\]/);
+    assert.equal(match.detail, 'run null goal null phase null phases [] producers [] departed []');
 });
 
 test('a restart save row keeps the second drain under shutdown and stays in drain', () => {
     const seen = row(RESTART_SAVE.phases, ['client:done', 'server:done', 'hc:done'], 'shutdown', 'drain');
     assert.equal(lifecycleMatches(seen, RESTART_SAVE).ok, true);
-    assert.equal(lifecycleMatches(seen, RESTART_SAVE).detail, 'goal shutdown phase drain phases ["restart:admitStop","restart:freeze","restart:capture","restart:drain","restart:shutdown","shutdown:drain"] producers ["client:done","hc:done","server:done"]');
     assert.equal(lifecycleMatches(row(SHUTDOWN.phases, ['client:done', 'server:done', 'hc:done']), RESTART_SAVE).ok, false);
 });
 
-test('capture spec expects the kicked headless client still open', () => {
-    const seen = row(CAPTURE.phases, ['server:done', 'client:done', 'hc:open']);
-    assert.equal(lifecycleMatches(seen, CAPTURE).ok, true);
-    assert.equal(lifecycleMatches(seen, SHUTDOWN).ok, false);
+test('capture spec expects the kicked headless client departed with its seal open', () => {
+    assert.equal(lifecycleMatches(row(CAPTURE.phases, ['server:done', 'client:done', 'hc:open:departed']), CAPTURE).ok, true);
+    assert.equal(lifecycleMatches(row(CAPTURE.phases, ['server:done', 'client:done', 'hc:open']), CAPTURE).ok, false);
+});
+
+test('an end row needs the end goal on every phase', () => {
+    assert.equal(lifecycleMatches(row(END.phases, ['server:done', 'client:done', 'hc:done'], 'end'), END).ok, true);
+    assert.equal(lifecycleMatches(row(SHUTDOWN.phases, ['server:done', 'client:done', 'hc:done'], 'end'), END).ok, false);
+});
+
+test('a restarted run must differ from the first run and carry no phases', () => {
+    const restarted = row([], ['server:open', 'client:open', 'hc:open'], '', null, 'run-b');
+    assert.equal(lifecycleMatches(restarted, { ...OPEN, otherRun: 'run-a' }).ok, true);
+    assert.equal(lifecycleMatches({ ...restarted, run: 'run-a' }, { ...OPEN, otherRun: 'run-a' }).ok, false);
+    assert.equal(lifecycleMatches(row(['restart:admitStop'], ['server:open', 'client:open', 'hc:open'], 'restart', 'admitStop', 'run-b'), { ...OPEN, otherRun: 'run-a' }).ok, false);
 });

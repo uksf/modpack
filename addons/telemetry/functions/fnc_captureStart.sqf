@@ -91,7 +91,7 @@ GVAR(measuring) = false;
 GVAR(costSample) = GVAR(costSample) + 1;
 GVAR(captureActive) = true;
 if (isServer) then {
-    ["producer", [GVAR(producerId), "role", GVAR(role)]] call EFUNC(lifecycle,report);
+    ["producer", [["id", GVAR(producerId)], ["role", GVAR(role)]]] call EFUNC(lifecycle,report);
 };
 GVAR(capturePaused) = !(missionNamespace getVariable [QGVAR(enabled), true]);
 if (_role isEqualTo "server") then {
