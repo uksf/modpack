@@ -111,27 +111,28 @@ test('a during-only sink after resume fails, and a real transfer allows one tick
     truck: '2:3', truckClass: 'B_Truck_01_fuel_F', car: '2:4', litres: 20, player: '2:9', tick: 10,
   };
   const during = { car: '2:14' };
+  const bounded = rows => [row(42, 'refuel:before', 'start'), ...rows, row(42, 'refuel:before', 'stop')];
   const rows = [
-    refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 20),
+    ...bounded([refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 20)]),
     row(42, 'logistics', 0),
     row(42, 'logistics', 1),
     refuel('2:13', 'B_Truck_01_fuel_F', '2:14', '2:9', 8),
   ];
   const failures = clientRefuelFailures(rows, { before: phase, during }, {});
   assert.ok(failures.some(text => text.includes('2:14')));
-  const within = clientRefuelFailures([
+  const within = clientRefuelFailures(bounded([
     refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
     refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
-  ], { before: { ...phase, litres: 20 } }, {});
+  ]), { before: { ...phase, litres: 20 } }, {});
   assert.ok(within.some(text => text.includes('2 rows not 1') && text.includes('2:3|B_Truck_01_fuel_F|2:4|2:9|12')));
-  const both = clientRefuelFailures([
+  const both = clientRefuelFailures(bounded([
     refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
     refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
-  ], { before: { ...phase, litres: 24, count: 2, tick: 0.01 } }, {});
+  ]), { before: { ...phase, litres: 24, elapsed: 35, tick: 0.01 } }, {});
   assert.deepEqual(both, ['client-logistics: case not logged', 'client-pause: case not logged']);
-  const over = clientRefuelFailures([
+  const over = clientRefuelFailures(bounded([
     refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 40),
-  ], { before: phase }, {});
+  ]), { before: phase }, {});
   assert.ok(over.some(text => text.includes('not 20')));
 });
 
@@ -140,10 +141,10 @@ test('client-pause litres follow the client off and on markers', () => {
   const pause = ['2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 16, 6, 8, 'all', 2];
   const before = refuel('2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 16);
   const after = refuel('2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 6);
-  const rows = [before, row(42, 'all', 0), row(42, 'all', 1), after];
+  const rows = [row(42, 'refuel:client-pause-pre', 'start'), before, row(42, 'refuel:client-pause-pre', 'stop'), row(42, 'all', 0), row(42, 'all', 1), row(42, 'refuel:client-pause-post', 'start'), after, row(42, 'refuel:client-pause-post', 'stop')];
   const failures = clientRefuelFailures(rows, {}, { 'client-pause': pause });
   assert.deepEqual(failures.filter(text => text.startsWith('client-pause')), []);
-  const windowed = [before, row(42, 'all', 0), refuel('2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 4), row(42, 'all', 1), after];
+  const windowed = [row(42, 'refuel:client-pause-pre', 'start'), before, row(42, 'refuel:client-pause-pre', 'stop'), row(42, 'all', 0), refuel('2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 4), row(42, 'all', 1), row(42, 'refuel:client-pause-post', 'start'), after, row(42, 'refuel:client-pause-post', 'stop')];
   const inWindow = clientRefuelFailures(windowed, {}, { 'client-pause': pause });
   assert.ok(inWindow.some(text => text === 'client-pause: kind 46 in the off window: 2:10|B_Truck_01_fuel_F|2:11|2:9|4'));
   const copied = clientRefuelFailures(rows, {}, { 'client-pause': pause }, [before]);

@@ -1,4 +1,5 @@
 const { consumeKind46 } = require('./kind46');
+const { clientRefuelFailures } = require('./refuel-steps');
 
 const PHASE = /\[LCMED\] \(capture\) INFO: phase (\w+) (\[.*\])\s*$/;
 const CASE = /\[LCMED\] \(capture\) INFO: case (\S+) (\[.*\])\s*$/;
@@ -16,6 +17,7 @@ function phasesFrom(lines) {
     if (values.length > 8) phase.filled = filled;
     if (values.length > 9) phase.player = String(player);
     if (values.length > 10) phase.tick = Number(values[10]);
+    if (values.length > 11) phase.elapsed = Number(values[11]);
     phases[match[1]] = phase;
   }
   return phases;
@@ -154,92 +156,6 @@ function caseFailures(rows, cases, required = []) {
     specs.push(specOf('late-player', source, sourceClass, sink, player, litres));
   }
   failures.push(...consumeKind46(rows, specs));
-  return failures;
-}
-
-function markerIndex(rows, area, state, after = -1) {
-  return rows.findIndex((row, index) => index > after && row.kind === 42 && String(row.fields[0]) === area && String(row.fields[1]) === state);
-}
-
-function lastOnBefore(rows, before) {
-  let found = -1;
-  for (let index = 0; index < before; index += 1) {
-    const row = rows[index];
-    if (row && row.kind === 42 && String(row.fields[1]) === '1') found = index;
-  }
-  return found;
-}
-
-function nextOffExcept(rows, after, area) {
-  for (let index = after + 1; index < rows.length; index += 1) {
-    const row = rows[index];
-    if (row && row.kind === 42 && String(row.fields[1]) === '0' && String(row.fields[0]) !== area) return index;
-  }
-  return rows.length;
-}
-
-function clientRefuelFailures(clientRows, phases, cases, serverRows = []) {
-  const failures = [];
-  const specs = [];
-  const sinks = new Set();
-  const end = clientRows.length;
-  const logisticsOff = markerIndex(clientRows, 'logistics', '0');
-  const logisticsOn = markerIndex(clientRows, 'logistics', '1', logisticsOff);
-  const globalOff = markerIndex(clientRows, 'all', '0');
-  const phaseEnd = logisticsOff >= 0 ? logisticsOff : end;
-  const afterStart = logisticsOn >= 0 ? logisticsOn + 1 : 0;
-  const afterEnd = globalOff > afterStart ? globalOff : end;
-  for (const name of ['before', 'full', 'after']) {
-    const phase = phases[name];
-    if (!phase || phase.player === undefined) continue;
-    sinks.add(String(phase.car));
-    specs.push({
-      name,
-      source: phase.truck,
-      sourceClass: phase.truckClass,
-      sink: phase.car,
-      player: phase.player,
-      litres: phase.litres,
-      tolerance: Number(phase.tick) > 0 ? Number(phase.tick) : 0.01,
-      from: name === 'after' ? afterStart : 0,
-      to: name === 'after' ? afterEnd : phaseEnd,
-      mode: 'sum',
-      count: Number.isInteger(phase.count) && phase.count > 0 ? phase.count : 1,
-    });
-  }
-  for (const name of ['client-logistics', 'client-pause']) {
-    const value = cases[name];
-    if (!value) {
-      failures.push(`${name}: case not logged`);
-      continue;
-    }
-    const [source, sourceClass, sink, player, pre, post, gap, area, tick] = value;
-    sinks.add(String(sink));
-    const off = markerIndex(clientRows, area, '0');
-    const on = markerIndex(clientRows, area, '1', off);
-    if (off < 0 || on < 0) {
-      failures.push(`${name}: no ${area} off between the refuel rows`);
-      continue;
-    }
-    const between = clientRows.slice(off + 1, on).filter(row => row.kind === 46 && String(row.fields[2]) === String(sink));
-    if (between.length) failures.push(`${name}: kind 46 in the off window: ${between[0].fields.join('|')}`);
-    const tolerance = Number(tick) > 0 ? Number(tick) : 0.01;
-    if (!(Number(gap) > tolerance)) failures.push(`${name}: gap ${gap} not over one tick of ${tolerance}`);
-    const started = lastOnBefore(clientRows, off);
-    specs.push({
-      name: `${name} pre`, source, sourceClass, sink, player, litres: pre, tolerance,
-      from: started < 0 ? 0 : started + 1, to: off, mode: 'sum', count: 1,
-    });
-    specs.push({
-      name: `${name} post`, source, sourceClass, sink, player, litres: post, tolerance,
-      from: on + 1, to: nextOffExcept(clientRows, on, area), mode: 'sum', count: 1,
-    });
-  }
-  if (phases.during && phases.during.car) sinks.add(String(phases.during.car));
-  failures.push(...consumeKind46(clientRows, specs));
-  for (const row of serverRows) {
-    if (row.kind === 46 && sinks.has(String(row.fields[2]))) failures.push(`server copy ${row.fields.join('|')}`);
-  }
   return failures;
 }
 
