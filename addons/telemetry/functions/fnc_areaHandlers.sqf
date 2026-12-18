@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place. Switching loadouts on installs the player loadout event and raises the loadout generation, so each sampled man's next check writes a snapshot when its loadout changed while off.
+        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place. Switching loadouts on installs the player loadout event and snapshots every local sampled man whose loadout differs from its last snapshot.
     Parameter(s):
         0: Area <STRING>
         1: Enabled <BOOL>
@@ -84,10 +84,10 @@ switch (_area) do {
             if (hasInterface && {GVAR(loadoutHandler) < 0}) then {
                 GVAR(loadoutHandler) = ["loadout", {
                     params ["_unit", "_loadout"];
-                    [_unit, "delta", _loadout] call FUNC(captureLoadout);
+                    [_unit, _loadout] call FUNC(captureLoadout);
                 }] call CBA_fnc_addPlayerEventHandler;
             };
-            GVAR(loadoutGeneration) = GVAR(loadoutGeneration) + 1;
+            {[_x] call FUNC(captureLoadout)} forEach allUnits;
         } else {
             if (GVAR(loadoutHandler) >= 0) then {
                 ["loadout", GVAR(loadoutHandler)] call CBA_fnc_removePlayerEventHandler;

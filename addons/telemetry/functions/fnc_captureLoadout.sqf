@@ -14,43 +14,31 @@
         A container slot is the container class, or class;item*count,item*count. Counts of the same entry are merged. Round counts are omitted.
         A weapon inside a container is an item written as a weapon slot that always holds at least one |, such as hgun_P07_F|*1 or hgun_P07_F|muzzle_snds_L|||16Rnd_9x21_Mag*1.
         Headgear and facewear are the class, or empty. Assigned items keep empty positions, joined by |.
-        Kind 48 is a player delta. Its fields are the net id, then pairs of slot index and the new slot string.
-        Only slots that differ from the last written state, snapshot or delta, are included. An empty string clears that slot.
-        The first write for a unit on this machine is a snapshot, taken at enrolment for a newly spawned unit. A later check writes a player delta when the live loadout differs from that state. A player also gets a snapshot when 600 seconds have passed since its last one. An identical snapshot for the same unit within one second is not written again.
-        Switching the loadouts area on raises a generation: the next check of each sampled unit writes a snapshot when its loadout differs from the last written state, and nothing when it matches. AI units get no deltas.
+        A snapshot is written only when it differs from the last one this machine wrote for the unit. Untracking or unwatching the unit clears that, so a claim writes again.
+        Callers: enrolment at spawn, respawn and ownership claim, the CBA player loadout event, and the loadouts area switching on. Nothing polls.
 
     Parameter(s):
         0: Unit <OBJECT>
-        1: Mode, "check" or "delta" <STRING> (Optional, default "check")
-        2: Loadout from the player event, or [] to read it <ARRAY> (Optional)
-        3: UTC stamp <ARRAY> (Optional)
+        1: Loadout from the player event, or [] to read it <ARRAY> (Optional)
+        2: UTC stamp <ARRAY> (Optional)
 
     Return Value:
         None
 
     Example:
-        [player, "check"] call uksf_telemetry_fnc_captureLoadout
+        [player] call uksf_telemetry_fnc_captureLoadout
         Kind 47 fields: "2:3", "arifle_MX_F|||optic_Aco|30Rnd_65x39_caseless_mag", "", "hgun_P07_F||||16Rnd_9x21_Mag", "U_B_CombatUniform_mcam;FirstAidKit*1,30Rnd_65x39_caseless_mag*2", "V_PlateCarrier1_rgr", "B_AssaultPack_mcamo;hgun_P07_F|muzzle_snds_L|||16Rnd_9x21_Mag*1", "H_HelmetB", "G_Combat", "Binocular", "ItemMap||ItemRadio|ItemCompass|ItemWatch|"
-        Kind 48 fields: "2:3", 6, "H_Cap_red"
 */
-params ["_unit", ["_mode", "check"], ["_loadout", []], ["_stamp", []]];
+params ["_unit", ["_loadout", []], ["_stamp", []]];
 
 if (!GVAR(captureActive) || {GVAR(capturePaused)} || {"loadouts" in GVAR(disabledAreas)}) exitWith {};
 if (isNull _unit || {!local _unit} || {!alive _unit} || {(_unit getVariable [QGVAR(captureSerial), -1]) < 0} || {!(_unit isKindOf "CAManBase")} || {_unit isKindOf "HeadlessClient_F"}) exitWith {};
-
-private _player = isPlayer _unit;
-if (_mode isEqualTo "delta" && {!_player}) exitWith {};
-private _baseline = _unit getVariable QGVAR(loadout);
-private _reconcile = (_unit getVariable [QGVAR(loadoutGeneration), -1]) < GVAR(loadoutGeneration);
-private _keyframe = _mode isEqualTo "check" && {_player} && {diag_tickTime >= (_unit getVariable [QGVAR(loadoutSnapshotTime), 0]) + 600};
-if (_mode isEqualTo "check" && {!_player} && {!isNil {_baseline}} && {!_reconcile}) exitWith {};
 private _id = netId _unit;
 if (_id isEqualTo "") exitWith {};
 
 COST_START
 
 if (_loadout isEqualTo []) then {_loadout = getUnitLoadout _unit};
-if !(_loadout isEqualType []) exitWith {};
 
 private _fnc_class = {
     params ["_class", "_root"];
@@ -63,12 +51,6 @@ private _fnc_itemRoot = {
     if (isClass (configFile >> "CfgMagazines" >> _class)) exitWith {"CfgMagazines"};
     if (isClass (configFile >> "CfgGlasses" >> _class)) exitWith {"CfgGlasses"};
     "CfgWeapons"
-};
-
-private _fnc_repeat = {
-    params ["_id", "_encoded"];
-    private _recent = GVAR(loadoutRecent) getOrDefault [_id, []];
-    _recent isNotEqualTo [] && {_encoded isEqualTo (_recent select 0)} && {diag_tickTime - (_recent select 1) < 1}
 };
 
 private _fnc_weapon = {
@@ -164,27 +146,9 @@ private _encoded = [
     _linkedText
 ];
 
-_unit setVariable [QGVAR(loadoutGeneration), GVAR(loadoutGeneration)];
-if (isNil {_baseline} || {_keyframe} || {_reconcile && {_encoded isNotEqualTo _baseline}}) then {
-    private _repeat = isNil {_baseline} && {[_id, _encoded] call _fnc_repeat};
-    if (_repeat isEqualTo false) then {
-        [47, [_id] + _encoded, _stamp] call FUNC(eventEmit);
-        GVAR(loadoutRecent) set [_id, [_encoded, diag_tickTime]];
-    };
+if (_encoded isNotEqualTo (_unit getVariable [QGVAR(loadout), []])) then {
+    [47, [_id] + _encoded, _stamp] call FUNC(eventEmit);
     _unit setVariable [QGVAR(loadout), _encoded];
-    _unit setVariable [QGVAR(loadoutSnapshotTime), diag_tickTime];
-} else {
-    private _fields = [_id];
-    {
-        if (_x isNotEqualTo (_baseline param [_forEachIndex, ""])) then {
-            _fields pushBack _forEachIndex;
-            _fields pushBack _x;
-        };
-    } forEach _encoded;
-    if (count _fields > 1) then {
-        [48, _fields, _stamp] call FUNC(eventEmit);
-        _unit setVariable [QGVAR(loadout), _encoded];
-    };
 };
 
 COST_END("loadouts")

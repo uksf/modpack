@@ -3,7 +3,10 @@
 #include "\x\cba\addons\main\script_macros_common.hpp"
 
 if (hasInterface) exitWith {
-    waitUntil {sleep 0.2; !isNull player && {alive player}};
+    waitUntil {sleep 0.2; !isNull player};
+    lcloadout_inPlay = false;
+    player addEventHandler ["Respawn", {lcloadout_inPlay = true}];
+    waitUntil {sleep 0.2; lcloadout_inPlay && {alive player}};
     player allowDamage false;
     player setPosATL [14600, 16700, 0];
     waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};

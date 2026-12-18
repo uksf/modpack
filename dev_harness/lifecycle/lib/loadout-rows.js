@@ -1,9 +1,7 @@
 const WEAPON_SLOTS = new Set([0, 1, 2, 8]);
 const CONTAINER_SLOTS = new Set([3, 4, 5]);
 
-function emptyLoadout() {
-  return [[], [], [], [], [], [], '', '', [], []];
-}
+const EMPTY_LOADOUT = [[], [], [], [], [], [], '', '', [], []];
 
 function decodeWeapon(text) {
   if (!text) return [];
@@ -34,17 +32,8 @@ function decodeSlot(index, text) {
   return text || '';
 }
 
-function applyLoadout(loadout, row) {
-  const next = loadout.map(slot => (Array.isArray(slot) ? JSON.parse(JSON.stringify(slot)) : slot));
-  if (row.kind === 47) {
-    for (let i = 0; i < 10; i += 1) next[i] = decodeSlot(i, row.fields[i + 1] ?? '');
-    return next;
-  }
-  for (let i = 1; i + 1 < row.fields.length; i += 2) {
-    const slot = Number(row.fields[i]);
-    next[slot] = decodeSlot(slot, row.fields[i + 1] ?? '');
-  }
-  return next;
+function decodeSnapshot(row) {
+  return Array.from({ length: 10 }, (_, slot) => decodeSlot(slot, row.fields[slot + 1] ?? ''));
 }
 
 function magClass(magazine) {
@@ -105,14 +94,12 @@ function same(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-function unitRows(rows, id) {
-  return rows.filter(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === id);
+function isSnapshot(row, id) {
+  return row.kind === 47 && (id === undefined || row.fields[0] === id);
 }
 
-const KEYFRAME_SECONDS = 600;
-
-function keyframeDue(now, snapshotAt, interval = KEYFRAME_SECONDS) {
-  return now >= snapshotAt + interval;
+function unitRows(rows, id) {
+  return rows.filter(row => isSnapshot(row, id));
 }
 
 function cutAt(rows, stamp) {
@@ -126,54 +113,42 @@ function replay(rows, id, checkpoints) {
   const failures = [];
   const unit = [];
   rows.forEach((row, index) => {
-    if ((row.kind === 47 || row.kind === 48) && row.fields[0] === id) unit.push({ row, index });
+    if (isSnapshot(row, id)) unit.push({ row, index });
   });
-  let state = emptyLoadout();
+  let state = EMPTY_LOADOUT;
   let cursor = 0;
   checkpoints.forEach(checkpoint => {
     const started = cursor;
     while (cursor < unit.length && unit[cursor].index < checkpoint.at) {
-      const row = unit[cursor].row;
-      const next = applyLoadout(state, row);
-      if (row.kind === 48 && same(next, state)) failures.push(`${id} ${checkpoint.name}: delta changes nothing ${row.fields.join('|')}`);
-      state = next;
+      state = decodeSnapshot(unit[cursor].row);
       cursor += 1;
     }
-    if (checkpoint.kind) {
-      const added = unit.slice(started, cursor);
-      const hit = added.find(item => item.row.kind === checkpoint.kind);
-      if (!hit) {
-        const shown = added.length ? added[added.length - 1].row : null;
-        failures.push(shown
-          ? `${id} ${checkpoint.name}: expected kind ${checkpoint.kind}, got kind ${shown.kind} ${shown.fields.join('|')}`
-          : `${id} ${checkpoint.name}: no row, expected kind ${checkpoint.kind}`);
-      }
-    }
+    if (checkpoint.fresh && cursor === started) failures.push(`${id} ${checkpoint.name}: no kind 47 since the last checkpoint`);
     const target = stripLoadout(checkpoint.loadout);
     if (!same(state, target)) failures.push(`${id} ${checkpoint.name}: rebuilt ${JSON.stringify(state)} != getUnitLoadout minus ammo ${JSON.stringify(target)}`);
   });
-  for (const item of unit.slice(cursor)) failures.push(`${id}: unexpected tail row kind ${item.row.kind} ${item.row.fields.join('|')}`);
+  for (const item of unit.slice(cursor)) failures.push(`${id}: unexpected tail kind 47 ${item.row.fields.join('|')}`);
   return { failures, state };
 }
 
 function snapshotAfter(rows, id, marker, label) {
   const mark = rows.findIndex(marker);
   if (mark < 0) return [`${id} ${label}: no marker`];
-  const snapshot = rows.findIndex((row, index) => index > mark && row.kind === 47 && row.fields[0] === id);
+  const snapshot = rows.findIndex((row, index) => index > mark && isSnapshot(row, id));
   if (snapshot < 0) return [`${id} ${label}: no kind 47 after marker`];
   return [];
 }
 
 function deathOrder(rows, id) {
   const failures = [];
-  const first = rows.findIndex(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === id);
+  const first = rows.findIndex(row => isSnapshot(row, id));
   const death = rows.findIndex(row => row.kind === 4 && row.fields[0] === id);
-  if (first < 0 || rows[first].kind !== 47) failures.push(`${id}: no kind 47 before death`);
+  if (first < 0) failures.push(`${id}: no kind 47 before death`);
   if (death < 0) failures.push(`${id}: no kind 4 death row`);
-  if (first >= 0 && death >= 0 && first > death) failures.push(`${id}: kind ${rows[first].kind} follows death`);
+  if (first >= 0 && death >= 0 && first > death) failures.push(`${id}: kind 47 follows death`);
   if (death >= 0) {
-    rows.slice(death + 1).filter(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === id).forEach(row => {
-      failures.push(`${id}: kind ${row.kind} after death ${row.fields.join('|')}`);
+    rows.slice(death + 1).filter(row => isSnapshot(row, id)).forEach(row => {
+      failures.push(`${id}: kind 47 after death ${row.fields.join('|')}`);
     });
   }
   return failures;
@@ -203,8 +178,8 @@ function offWindowFailures(producers, expected) {
     }
     const off = rows.indexOf(changes[0]);
     const on = rows.indexOf(changes[1]);
-    const leaked = rows.slice(off + 1, on).filter(row => row.kind === 47 || row.kind === 48);
-    if (leaked.length) failures.push(`${producer.producerId}: kind ${leaked[0].kind} for ${leaked[0].fields[0]} while loadouts off`);
+    const leaked = rows.slice(off + 1, on).filter(row => isSnapshot(row));
+    if (leaked.length) failures.push(`${producer.producerId}: kind 47 for ${leaked[0].fields[0]} while loadouts off`);
   }
   return failures;
 }
@@ -212,7 +187,7 @@ function offWindowFailures(producers, expected) {
 function afterDeletion(rows, id) {
   const deleted = rows.findIndex(row => row.kind === 29 && row.fields[0] === id);
   if (deleted < 0) return [`${id}: no kind 29 deletion row`];
-  return rows.slice(deleted + 1).filter(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === id).map(row => `${id}: kind ${row.kind} after deletion ${row.fields.join('|')}`);
+  return rows.slice(deleted + 1).filter(row => isSnapshot(row, id)).map(row => `${id}: kind 47 after deletion ${row.fields.join('|')}`);
 }
 
 function classRowFailures(rows, cls, root) {
@@ -223,19 +198,12 @@ function classRowFailures(rows, cls, root) {
   return [];
 }
 
-function wireLine(kind, fields) {
-  const line = `R\t${kind}\t${fields.map(field => (field == null ? '' : String(field))).join('\t')}\n`;
-  return { line: line.slice(0, -1), bytes: Buffer.byteLength(line) };
-}
 
 module.exports = {
-  emptyLoadout,
-  decodeSlot,
-  applyLoadout,
+  decodeSnapshot,
   stripLoadout,
   armed,
-  KEYFRAME_SECONDS,
-  keyframeDue,
+  isSnapshot,
   cutAt,
   replay,
   snapshotAfter,
@@ -244,5 +212,4 @@ module.exports = {
   offWindowFailures,
   afterDeletion,
   classRowFailures,
-  wireLine,
 };
