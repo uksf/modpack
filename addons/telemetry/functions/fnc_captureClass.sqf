@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Write a class definition once per class string for this producer. A charge class that is not a vehicle is read from CfgAmmo. The last field holds one static class fact for its root: the round count of a magazine, the ACE refuel capacity of a vehicle, empty when that capacity is 0, the weapon type of a weapon, or the simulation of an ammo class.
+        Write a class definition once per class string for this producer. A charge class that is not a vehicle is read from CfgAmmo. The last field holds one static class fact for its root: the round count of a magazine, the ACE refuel capacity of a land vehicle, aircraft or ship (0 when it has none) and empty for any other CfgVehicles class, the weapon type of a weapon, or the simulation of an ammo class.
     Parameter(s):
         0: Class name <STRING>
         1: Config root <STRING>
@@ -29,8 +29,7 @@ private _fact = switch (_root) do {
     case "CfgWeapons": {(_class call BIS_fnc_itemType) select 1};
     case "CfgAmmo": {getText (_cfg >> "simulation")};
     default {
-        private _fuel = getNumber (_cfg >> "ace_refuel_fuelCapacity");
-        [_fuel, ""] select (_fuel <= 0)
+        ["", getNumber (_cfg >> "ace_refuel_fuelCapacity")] select (_class isKindOf "LandVehicle" || {_class isKindOf "Air"} || {_class isKindOf "Ship"})
     };
 };
 [25, [_class, _root, getText (_cfg >> "displayName"), _category, _fact], _stamp] call FUNC(eventEmit);

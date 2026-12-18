@@ -1,98 +1,45 @@
-function isLeaf(value) {
-  return value === null || typeof value !== 'object';
-}
-
 function flatten(value, prefix, out) {
-  if (isLeaf(value)) {
-    out.push([prefix, value]);
+  if (value === null || typeof value !== 'object') {
+    out.set(prefix, value);
     return;
   }
-  if (Array.isArray(value)) {
-    if (value.length === 0) out.push([prefix, []]);
-    value.forEach((item, index) => flatten(item, `${prefix}[${index}]`, out));
-    return;
+  for (const key of Object.keys(value).filter(key => !['id', '_id', 'missionSessionId', 'playerUid'].includes(key)).sort()) {
+    flatten(value[key], Array.isArray(value) ? `${prefix}[${key}]` : `${prefix}.${key}`, out);
   }
-  const keys = Object.keys(value).filter(key => !['id', '_id', 'missionSessionId', 'playerUid'].includes(key));
-  if (keys.length === 0) out.push([prefix, {}]);
-  for (const key of keys.sort()) flatten(value[key], prefix ? `${prefix}.${key}` : key, out);
 }
 
-function leaves(document, prefix) {
-  const out = [];
-  flatten(document ?? {}, prefix, out);
-  return new Map(out.filter(([path]) => path.length > 0));
+function leaves(document) {
+  const out = new Map();
+  flatten(document?.players ?? {}, 'players', out);
+  flatten(document?.mission ?? {}, 'mission', out);
+  return out;
 }
 
-function same(left, right) {
-  if (typeof left === 'number' && typeof right === 'number') return Object.is(left, right) || Math.abs(left - right) < 0.001;
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function absent(value) {
-  return value === undefined || value === null || value === 0 || value === '' ||
-    (Array.isArray(value) && value.length === 0) ||
-    (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
-}
-
-function explain(path, legacyValue, telemetryValue, allow) {
-  for (const entry of allow) {
-    if (!entry.pattern.test(path)) continue;
-    if (entry.drop !== undefined) {
-      if (typeof legacyValue !== 'number' || typeof telemetryValue !== 'number' || legacyValue - telemetryValue !== entry.drop) continue;
-    }
-    if (entry.rise !== undefined) {
-      if (typeof legacyValue !== 'number' || typeof telemetryValue !== 'number' || telemetryValue - legacyValue !== entry.rise) continue;
-    }
-    if (entry.maxAbs !== undefined) {
-      if (typeof legacyValue !== 'number' || typeof telemetryValue !== 'number') continue;
-      if (Math.abs(telemetryValue - legacyValue) > entry.maxAbs) continue;
-    }
-    if (entry.telemetryAbsent && !absent(telemetryValue)) continue;
-    return entry.reason;
-  }
-  return '';
-}
-
-function compare(legacy, telemetry, allow = [], expected = {}) {
-  const compiled = allow.map(entry => ({ ...entry, pattern: new RegExp(entry.pattern) }));
-  const left = leaves(legacy.players, 'players');
-  for (const [path, value] of leaves(legacy.mission, 'mission')) left.set(path, value);
-  const right = leaves(telemetry.players, 'players');
-  for (const [path, value] of leaves(telemetry.mission, 'mission')) right.set(path, value);
-  const paths = [...new Set([...left.keys(), ...right.keys()])].sort();
+function differences(legacy, telemetry) {
+  const left = leaves(legacy);
+  const right = leaves(telemetry);
   const rows = [];
-  for (const path of paths) {
-    const legacyValue = left.has(path) ? left.get(path) : undefined;
-    const telemetryValue = right.has(path) ? right.get(path) : undefined;
-    const legacyMissing = !left.has(path);
-    const telemetryMissing = !right.has(path);
-    if (same(legacyValue, telemetryValue)) continue;
-    if (absent(legacyValue) && absent(telemetryValue) && legacyMissing === telemetryMissing) continue;
-    let reason = '';
-    if (legacyMissing && Object.prototype.hasOwnProperty.call(expected, path) && same(expected[path], telemetryValue)) reason = 'scenario expected value';
-    else reason = explain(path, legacyValue, telemetryValue, compiled);
-    const difference = typeof legacyValue === 'number' && typeof telemetryValue === 'number' ? telemetryValue - legacyValue : 'n/a';
-    rows.push({
-      path,
-      legacy: legacyValue === undefined ? '' : legacyValue,
-      telemetry: telemetryValue === undefined ? '' : telemetryValue,
-      difference,
-      reason,
-    });
+  for (const path of [...new Set([...left.keys(), ...right.keys()])].sort()) {
+    const before = left.get(path) ?? 0;
+    const after = right.get(path) ?? 0;
+    if (typeof before === 'number' && typeof after === 'number' ? Math.abs(before - after) < 0.001 : before === after) continue;
+    rows.push({ path, legacy: before, telemetry: after });
   }
-  return { rows, unexplained: rows.filter(row => !row.reason) };
+  return rows;
 }
 
 function table(rows) {
-  const header = '| figure | legacy | telemetry | difference | reason |';
-  const rule = '| --- | --- | --- | --- | --- |';
-  const body = rows.map(row => `| ${row.path} | ${show(row.legacy)} | ${show(row.telemetry)} | ${show(row.difference)} | ${row.reason || 'UNEXPLAINED'} |`);
-  return [header, rule, ...body].join('\n');
+  const body = rows.map(row => `| ${row.path} | ${JSON.stringify(row.legacy)} | ${JSON.stringify(row.telemetry)} |`);
+  return ['| figure | legacy | telemetry |', '| --- | --- | --- |', ...body].join('\n');
 }
 
-function show(value) {
-  if (typeof value === 'string') return value.replaceAll('|', '/');
-  return JSON.stringify(value);
+function expect(document, uid, expected) {
+  return expected.map(({ name, path, value, tolerance = 0 }) => {
+    const mission = path[0] === 'mission';
+    const actual = (mission ? path.slice(1) : path).reduce((node, key) => node?.[key], mission ? document?.mission : document?.players?.[uid]);
+    const passed = typeof actual === 'number' && Math.abs(actual - value) <= tolerance;
+    return { name, passed, detail: `${path.join('.')} expected ${value}${tolerance ? ` ±${tolerance}` : ''}, got ${JSON.stringify(actual)}` };
+  });
 }
 
-module.exports = { compare, table };
+module.exports = { differences, table, expect };

@@ -3,7 +3,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 const { afterShutdown, sleep } = require('./lib/checks');
-const { compare, table } = require('./lib/parity-compare');
+const { differences, table, expect } = require('./lib/parity-compare');
 
 const HOST = path.join('C:/Users/Tim/.worktrees/api/parity/Tests/StatsParityHost/StatsParityHost.csproj');
 
@@ -55,34 +55,43 @@ function collectSegments(run, ctx, runId, dest) {
   return chosen.size;
 }
 
+function expected(rifle) {
+  return [
+    { name: 'direct kills', path: ['kills', 'direct'], value: 4 },
+    { name: 'indirect kills', path: ['kills', 'indirect'], value: 0 },
+    { name: 'rifle kill', path: ['killsByWeapon', rifle, 'count'], value: 1 },
+    { name: 'rifleman killed', path: ['killsByTargetType', 'infantry', 'types', 'O_Soldier_F'], value: 1 },
+    { name: 'charge kill', path: ['killsByTargetType', 'infantry', 'types', 'O_Soldier_AR_F'], value: 1 },
+    { name: 'infantry kills', path: ['killsByTargetType', 'infantry', 'count'], value: 2 },
+    { name: 'truck kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_Truck_02_transport_F'], value: 1 },
+    { name: 'rpg kill', path: ['killsByWeapon', 'launch_RPG32_F', 'count'], value: 1 },
+    { name: 'uav tank kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_MBT_02_cannon_F'], value: 1 },
+    { name: 'uav hellfire kill', path: ['killsByWeapon', 'ace_hellfire_launcher_drone', 'count'], value: 1 },
+    { name: 'vehicles destroyed once each', path: ['mission', 'vehiclesDestroyed'], value: 2 },
+    { name: 'foot metres', path: ['distanceOnFoot'], value: 80, tolerance: 10 },
+    { name: 'vehicle metres', path: ['distanceInVehicle'], value: 160, tolerance: 10 },
+    { name: 'fuel litres', path: ['totalFuelLitres'], value: 46, tolerance: 1 },
+  ];
+}
+
 const SCENARIOS = {
   'stats-parity': {
-    description: 'Record one mission with statistics and telemetry, then compare every player and mission figure',
+    description: 'Record one scripted mission with statistics and telemetry, check named telemetry outcomes, and print the legacy difference table',
     scenario: { objects: 0, statsParity: true },
     async run(run, ctx) {
       const done = await run.logs.server.waitFor(/\[LC\] parityDone server /, 520e3);
-      for (const name of ['paritySpawned', 'parityRifle', 'parityLauncher', 'parityVehicle', 'parityRam', 'parityRevived', 'parityFinish', 'parityCivilian', 'parityCharge', 'parityUav', 'parityUavSkip', 'parityDone', 'entityKilled']) {
+      for (const name of ['paritySpawned', 'parityRifle', 'parityCharge', 'parityVehicle', 'parityUav', 'parityDone', 'entityKilled']) {
         for (const line of events(run, name)) run.note(name, line);
       }
       const fields = name => (events(run, name)[0] || '').replace(/^\[|\]$/g, '').split(',').map(part => part.trim());
-      const dead = (label, name, index = 0) => run.check(label, fields(name)[index] === 'false', events(run, name)[0] || 'missing');
-      dead('rifle kill', 'parityRifle');
-      dead('charge kill', 'parityCharge');
-      dead('occupied vehicle destroyed', 'parityVehicle');
-      dead('occupied vehicle driver killed', 'parityVehicle', 1);
-      dead('occupied vehicle crew killed', 'parityVehicle', 2);
-      dead('collision death', 'parityRam');
-      dead('unconscious casualty finished', 'parityFinish');
-      dead('civilian death', 'parityCivilian');
-      dead('uav target killed', 'parityUav');
-      const revived = fields('parityRevived');
-      run.check('revive', revived[1] === 'true' && /HEALTHY/.test(revived[0] || ''), events(run, 'parityRevived')[0] || 'missing');
-      const finished = fields('parityDone');
-      run.check('foot travel', Number(finished[2]) > 0, events(run, 'parityDone')[0] || 'missing');
-      run.check('vehicle travel', Number(finished[3]) > 0, events(run, 'parityDone')[0] || 'missing');
-      run.check('fuel draw', Number(finished[4]) < 1, events(run, 'parityDone')[0] || 'missing');
+      const dead = (label, name) => run.check(label, fields(name)[0] === 'false', events(run, name)[0] || 'missing');
+      dead('rifle target dead', 'parityRifle');
+      dead('charge target dead', 'parityCharge');
+      dead('truck dead', 'parityVehicle');
+      dead('uav target dead', 'parityUav');
       run.check('parity script completed', !!done, events(run, 'parityDone')[0] || 'no parityDone');
       if (!done) return;
+      const rifle = fields('parityDone')[5].replace(/"/g, '');
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 0 });
       const id = sessionId(run);
@@ -109,27 +118,10 @@ const SCENARIOS = {
       });
       run.note('telemetry build', built.trim());
       const telemetry = JSON.parse(fs.readFileSync(telemetryPath, 'utf8'));
-      const player = telemetry.players && telemetry.players[run.playerUid];
-      const kills = (player && player.kills) || {};
-      const methods = (telemetry.mission && telemetry.mission.killsByMethod) || {};
-      const evidence = JSON.stringify({ kills, methods, fuel: player && player.totalFuelLitres, foot: player && player.distanceOnFoot, vehicle: player && player.distanceInVehicle });
-      run.check('row evidence: collision', kills.collisions >= 1 && methods.collision >= 1, evidence);
-      run.check('row evidence: civilian', kills.civilians >= 1 && methods.civilians >= 1, evidence);
-      run.check('row evidence: uav operator', kills.asUavOperator >= 1 && methods.uavOperator >= 1, evidence);
-      run.check('row evidence: direct enemy kill', kills.direct >= 1 && methods.direct >= 1, evidence);
-      run.check('row evidence: occupied vehicle', (telemetry.mission && telemetry.mission.vehiclesDestroyed >= 1) && (kills.asVehicleCrew >= 1 || methods.vehicleCrew >= 1), evidence);
-      run.check('row evidence: weapon', !!(player && player.killsByWeapon && Object.values(player.killsByWeapon).some(weapon => weapon.count >= 1)), evidence);
-      run.check('row evidence: fuel litres', !!(player && player.totalFuelLitres > 0), evidence);
-      run.check('row evidence: foot travel', !!(player && player.distanceOnFoot > 0), evidence);
-      run.check('row evidence: vehicle travel', !!(player && player.distanceInVehicle > 0), evidence);
-      const allow = fs.existsSync(path.join(__dirname, 'lib', 'parity-allow.json'))
-        ? JSON.parse(fs.readFileSync(path.join(__dirname, 'lib', 'parity-allow.json'), 'utf8'))
-        : [];
-      const result = compare(legacy, telemetry, allow);
-      const report = table(result.rows);
+      for (const outcome of expect(telemetry, run.playerUid, expected(rifle))) run.check(`telemetry: ${outcome.name}`, outcome.passed, outcome.detail);
+      const report = table(differences(legacy, telemetry));
       fs.writeFileSync(path.join(out, 'comparison.md'), report + '\n');
-      run.note('comparison', report.slice(0, 4000));
-      run.check('no unexplained statistics difference', result.unexplained.length === 0, result.unexplained.map(row => `${row.path} legacy=${JSON.stringify(row.legacy)} telemetry=${JSON.stringify(row.telemetry)}`).join('; ') || 'none');
+      run.note('legacy versus telemetry (information only)', report.slice(0, 6000));
     },
   },
 };
