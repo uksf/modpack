@@ -2,32 +2,7 @@
 #define COMPONENT capture
 #include "\x\cba\addons\main\script_macros_common.hpp"
 if (!isServer) exitWith {
-    if (hasInterface) then {
-        ["lcmed_refuel", {
-            params ["_action", "_nozzle", "_sink", "_source", "_point", ["_fuel", -1]];
-            if (_action == "sample") exitWith {
-                ["lcmed_fuel", [netId _sink, fuel _sink]] call CBA_fnc_serverEvent;
-            };
-            if (isNull player || {isNull _nozzle}) exitWith {};
-            if (_action == "start") then {
-                if (isNull _sink || {isNull _source}) exitWith {};
-                if (_fuel >= 0) then {_sink setFuel _fuel};
-                ["lcmed_fuel", [netId _sink, fuel _sink]] call CBA_fnc_serverEvent;
-                _nozzle setVariable ["ace_refuel_source", _source, true];
-                _nozzle setVariable ["ace_refuel_sink", _sink, true];
-                _nozzle setVariable ["ace_refuel_isConnected", true, true];
-                _sink setVariable ["ace_refuel_nozzle", _nozzle, true];
-                detach _nozzle;
-                _nozzle attachTo [_sink, _point];
-                [player, _sink, _nozzle, _point] call ace_refuel_fnc_refuel;
-                [player, _nozzle] call ace_refuel_fnc_turnOn;
-            };
-            if (_action == "stop") then {
-                [player, _nozzle] call ace_refuel_fnc_turnOff;
-                _nozzle setVariable ["ace_refuel_isConnected", false, true];
-            };
-        }] call CBA_fnc_addEventHandler;
-    };
+    if (hasInterface) then {call compile preprocessFileLineNumbers "capturemedicalclient.sqf"};
 };
 waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
 private _player = objNull;
@@ -49,6 +24,7 @@ waitUntil {
 };
 INFO_1("client %1",_producer);
 ["lcmed_fuel", {missionNamespace setVariable ["lcmed_fuel", _this]}] call CBA_fnc_addEventHandler;
+["lcmed_edge", {missionNamespace setVariable ["lcmed_edge", _this]}] call CBA_fnc_addEventHandler;
 private _fnc_send = {
     params ["_action", "_nozzle", "_sink", "_source", ["_fuel", -1]];
     ["lcmed_refuel", [_action, _nozzle, _sink, _source, [0, 0, 0], _fuel], _player] call CBA_fnc_targetEvent;
@@ -58,6 +34,42 @@ private _fnc_clientFuel = {
     private _id = netId _sink;
     missionNamespace setVariable ["lcmed_fuel", []];
     ["sample", objNull, _sink, objNull] call _fnc_send;
+    private _end = diag_tickTime + 8;
+    waitUntil {
+        sleep 0.1;
+        private _sample = missionNamespace getVariable ["lcmed_fuel", []];
+        (_sample param [0, ""]) isEqualTo _id || {diag_tickTime >= _end}
+    };
+    (missionNamespace getVariable ["lcmed_fuel", []]) param [1, -1]
+};
+private _fnc_edge = {
+    params ["_sink", "_edge"];
+    private _id = netId _sink;
+    private _end = diag_tickTime + 8;
+    private _seen = false;
+    private _ratio = -1;
+    waitUntil {
+        sleep 0.05;
+        private _report = missionNamespace getVariable ["lcmed_edge", []];
+        if ((_report param [0, ""]) isEqualTo _id && {(_report param [2, ""]) isEqualTo _edge}) then {
+            _seen = true;
+            _ratio = _report param [1, -1];
+        };
+        _seen || {diag_tickTime >= _end}
+    };
+    _ratio
+};
+private _fnc_arm = {
+    params ["_sink", "_nozzle"];
+    missionNamespace setVariable ["lcmed_edge", []];
+    ["arm", _nozzle, _sink, objNull] call _fnc_send;
+    [_sink, "arm"] call _fnc_edge;
+};
+private _fnc_trackedFuel = {
+    params ["_sink", "_nozzle"];
+    missionNamespace setVariable ["lcmed_fuel", []];
+    ["ratio", _nozzle, _sink, objNull] call _fnc_send;
+    private _id = netId _sink;
     private _end = diag_tickTime + 8;
     waitUntil {
         sleep 0.1;
@@ -206,11 +218,11 @@ private _fnc_spanOpen = {
     [_source, _sink, _nozzle, _startFuel, [_sink] call _fnc_clientFuel]
 };
 private _fnc_spanClose = {
-    params ["_name", "_source", "_sink", "_nozzle", "_startFuel", "_preFuel", "_midFuel", "_area"];
+    params ["_name", "_source", "_sink", "_nozzle", "_startFuel", "_preFuel", "_midFuel", "_area", ["_tracked", false]];
     sleep 2;
     ["stop", _nozzle, _sink, _source] call _fnc_send;
     sleep 2;
-    private _endFuel = [_sink] call _fnc_clientFuel;
+    private _endFuel = if (_tracked) then {[_sink, _nozzle] call _fnc_trackedFuel} else {[_sink] call _fnc_clientFuel};
     private _summary = str [
         netId _source, typeOf _source, netId _sink, netId _player,
         [_sink, _startFuel, _preFuel] call _fnc_litres,
@@ -233,11 +245,15 @@ private _spanMid = [_spanSink] call _fnc_clientFuel;
 ["client-logistics", _spanSource, _spanSink, _spanNozzle, _spanStart, _spanPre, _spanMid, "logistics"] call _fnc_spanClose;
 ["after", 120, "partial"] call _treat;
 call compile preprocessFileLineNumbers "capturerefuelcases.sqf";
-([ [15200, 16880, 0] ] call _fnc_spanOpen) params ["_pauseSource", "_pauseSink", "_pauseNozzle", "_pauseStart", "_pausePre"];
+private _pauseOpen = [[15200, 16880, 0]] call _fnc_spanOpen;
+_pauseOpen params ["_pauseSource", "_pauseSink", "_pauseNozzle", "_pauseStart"];
+[_pauseSink, _pauseNozzle] call _fnc_arm;
 [false] call _fnc_global;
-sleep 2.5;
-private _pauseMid = [_pauseSink] call _fnc_clientFuel;
+private _pauseOff = [_pauseSink, "off"] call _fnc_edge;
+sleep 3;
 [true] call _fnc_global;
-["client-pause", _pauseSource, _pauseSink, _pauseNozzle, _pauseStart, _pausePre, _pauseMid, "all"] call _fnc_spanClose;
+private _pauseOn = [_pauseSink, "on"] call _fnc_edge;
+["client-pause", _pauseSource, _pauseSink, _pauseNozzle, _pauseStart, _pauseOff, _pauseOn, "all", true] call _fnc_spanClose;
+["arm", objNull, objNull, objNull] call _fnc_send;
 sleep 3;
 INFO("done");

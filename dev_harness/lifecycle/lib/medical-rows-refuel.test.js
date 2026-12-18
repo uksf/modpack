@@ -129,3 +129,18 @@ test('a during-only sink after resume fails, and a real transfer allows one tick
   ], { before: phase }, {});
   assert.ok(over.some(text => text.includes('not 20')));
 });
+
+test('client-pause litres follow the client off and on markers', () => {
+  const { clientRefuelFailures } = require('./medical-rows');
+  const pause = ['2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 16, 6, 8, 'all', 2];
+  const before = refuel('2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 16);
+  const after = refuel('2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 6);
+  const rows = [before, row(42, 'all', 0), row(42, 'all', 1), after];
+  const failures = clientRefuelFailures(rows, {}, { 'client-pause': pause });
+  assert.deepEqual(failures.filter(text => text.startsWith('client-pause')), []);
+  const windowed = [before, row(42, 'all', 0), refuel('2:10', 'B_Truck_01_fuel_F', '2:11', '2:9', 4), row(42, 'all', 1), after];
+  const inWindow = clientRefuelFailures(windowed, {}, { 'client-pause': pause });
+  assert.ok(inWindow.some(text => text === 'client-pause: kind 46 in the off window: 2:10|B_Truck_01_fuel_F|2:11|2:9|4'));
+  const copied = clientRefuelFailures(rows, {}, { 'client-pause': pause }, [before]);
+  assert.ok(copied.some(text => text === 'server copy 2:10|B_Truck_01_fuel_F|2:11|2:9|16'));
+});

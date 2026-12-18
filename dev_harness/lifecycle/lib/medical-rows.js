@@ -199,6 +199,8 @@ function clientRefuelFailures(clientRows, phases, cases, serverRows = []) {
       failures.push(`${name}: no ${area} off between the refuel rows`);
       continue;
     }
+    const between = clientRows.slice(off + 1, on).filter(row => row.kind === 46 && String(row.fields[2]) === String(sink));
+    if (between.length) failures.push(`${name}: kind 46 in the off window: ${between[0].fields.join('|')}`);
     const tolerance = Number(tick) > 0 ? Number(tick) : 0.01;
     if (!(Number(gap) > tolerance)) failures.push(`${name}: gap ${gap} not over one tick of ${tolerance}`);
     specs.push({ name: `${name} pre`, source, sourceClass, sink, player, litres: pre, tolerance, from: -Infinity, to: off, mode: 'sum' });
