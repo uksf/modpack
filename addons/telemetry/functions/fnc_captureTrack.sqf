@@ -7,7 +7,7 @@
         Shot, death and seat handlers are attached when the entity is first watched and check locality when they fire, so an owner that gains the entity without a Local event still records its first shot, death or seat change.
         Crates, caches and physics objects are watched only while the objects area is on.
         A remote entity waits on the adoption ring; a local one is enrolled at once.
-        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. A man's first loadout snapshot is written by its first identity check in the sampler, so a cohort enrolled together is spread over the ring. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there.
+        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. A newly spawned man's first loadout snapshot is written here when loadouts are on, so a unit killed before its first sampler check still has one. A claimed enrolment does not snapshot: bulk start and an ownership claim leave that write to the sampler, which spreads an already-live cohort over the ring. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there.
     Parameter(s):
         0: Entity <OBJECT>
         1: Claim the entity <BOOL> (Optional, default false)
@@ -86,3 +86,6 @@ GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
 private _now = diag_tickTime;
 private _ring = if (!_man) then {0} else {[3, 1] select isPlayer _unit};
 ((GVAR(captureRings) select _ring) select 0) pushBack [_unit, GVAR(captureSerialLast), -1, "", -1, [], _now, _now + 1, [], -1, -1, [], _man, netId _unit, !_man && {IS_CAPTURE_OBJECT(_unit)}];
+if (_man && {!_claim} && {!("loadouts" in GVAR(disabledAreas))}) then {
+    [_unit, "check", [], _stamp] call FUNC(captureLoadout);
+};

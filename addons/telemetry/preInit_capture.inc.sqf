@@ -3,6 +3,7 @@ GVAR(capturePaused) = false;
 GVAR(areas) = ["markers", "buildings", "weather", "fps", "status", "turrets", "paths", "control", "medical", "explosives", "objects", "doors", "logistics", "loadouts"];
 GVAR(loadoutHandler) = -1;
 GVAR(loadoutGeneration) = 0;
+GVAR(loadoutRecent) = createHashMap;
 GVAR(refuels) = createHashMap;
 GVAR(refuelHandler) = -1;
 GVAR(captureProjectileHandlers) = [];

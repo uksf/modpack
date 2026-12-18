@@ -1,6 +1,5 @@
 const WEAPON_SLOTS = new Set([0, 1, 2, 8]);
 const CONTAINER_SLOTS = new Set([3, 4, 5]);
-const ALL_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 function emptyLoadout() {
   return [[], [], [], [], [], [], '', '', [], []];
@@ -106,51 +105,78 @@ function same(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-function diffSlots(before, after) {
-  return ALL_SLOTS.filter(slot => !same(before[slot], after[slot]));
-}
-
-function slotsOf(row) {
-  if (row.kind === 47) return ALL_SLOTS;
-  const slots = [];
-  for (let i = 1; i + 1 < row.fields.length; i += 2) slots.push(Number(row.fields[i]));
-  return slots.sort((left, right) => left - right);
-}
-
 function unitRows(rows, id) {
   return rows.filter(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === id);
 }
 
-function timeline(rows, id, checkpoints) {
+const KEYFRAME_SECONDS = 600;
+
+function keyframeDue(now, snapshotAt, interval = KEYFRAME_SECONDS) {
+  return now >= snapshotAt + interval;
+}
+
+function cutAt(rows, stamp) {
+  for (let index = 0; index < rows.length; index += 1) {
+    if (typeof rows[index].stamp === 'number' && rows[index].stamp > stamp) return index;
+  }
+  return rows.length;
+}
+
+function replay(rows, id, checkpoints) {
   const failures = [];
-  const found = unitRows(rows, id);
+  const unit = [];
+  rows.forEach((row, index) => {
+    if ((row.kind === 47 || row.kind === 48) && row.fields[0] === id) unit.push({ row, index });
+  });
   let state = emptyLoadout();
-  let index = 0;
+  let cursor = 0;
   checkpoints.forEach(checkpoint => {
+    const started = cursor;
+    while (cursor < unit.length && unit[cursor].index < checkpoint.at) {
+      const row = unit[cursor].row;
+      const next = applyLoadout(state, row);
+      if (row.kind === 48 && same(next, state)) failures.push(`${id} ${checkpoint.name}: delta changes nothing ${row.fields.join('|')}`);
+      state = next;
+      cursor += 1;
+    }
+    if (checkpoint.kind) {
+      const added = unit.slice(started, cursor);
+      const hit = added.find(item => item.row.kind === checkpoint.kind);
+      if (!hit) {
+        const shown = added.length ? added[added.length - 1].row : null;
+        failures.push(shown
+          ? `${id} ${checkpoint.name}: expected kind ${checkpoint.kind}, got kind ${shown.kind} ${shown.fields.join('|')}`
+          : `${id} ${checkpoint.name}: no row, expected kind ${checkpoint.kind}`);
+      }
+    }
     const target = stripLoadout(checkpoint.loadout);
-    const row = found[index];
-    index += 1;
-    if (!row) {
-      failures.push(`${id} ${checkpoint.name}: no row, expected kind ${checkpoint.kind}`);
-      return;
-    }
-    const text = row.fields.join('|');
-    if (row.kind !== checkpoint.kind) failures.push(`${id} ${checkpoint.name}: expected kind ${checkpoint.kind}, got kind ${row.kind} ${text}`);
-    if (row.kind === 48) {
-      const expected = diffSlots(state, target);
-      const written = slotsOf(row);
-      if (!same(written, expected)) failures.push(`${id} ${checkpoint.name}: kind 48 slots ${written.join(',')}, changed slots ${expected.join(',') || 'none'} row ${text}`);
-    }
-    state = applyLoadout(state, row);
-    const settle = checkpoint.settleSlots || [];
-    while (!same(state, target) && found[index] && found[index].kind === 48 && slotsOf(found[index]).every(slot => settle.includes(slot))) {
-      state = applyLoadout(state, found[index]);
-      index += 1;
-    }
     if (!same(state, target)) failures.push(`${id} ${checkpoint.name}: rebuilt ${JSON.stringify(state)} != getUnitLoadout minus ammo ${JSON.stringify(target)}`);
   });
-  for (const row of found.slice(index)) failures.push(`${id}: unexpected tail row kind ${row.kind} ${row.fields.join('|')}`);
+  for (const item of unit.slice(cursor)) failures.push(`${id}: unexpected tail row kind ${item.row.kind} ${item.row.fields.join('|')}`);
   return { failures, state };
+}
+
+function snapshotAfter(rows, id, marker, label) {
+  const mark = rows.findIndex(marker);
+  if (mark < 0) return [`${id} ${label}: no marker`];
+  const snapshot = rows.findIndex((row, index) => index > mark && row.kind === 47 && row.fields[0] === id);
+  if (snapshot < 0) return [`${id} ${label}: no kind 47 after marker`];
+  return [];
+}
+
+function deathOrder(rows, id) {
+  const failures = [];
+  const first = rows.findIndex(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === id);
+  const death = rows.findIndex(row => row.kind === 4 && row.fields[0] === id);
+  if (first < 0 || rows[first].kind !== 47) failures.push(`${id}: no kind 47 before death`);
+  if (death < 0) failures.push(`${id}: no kind 4 death row`);
+  if (first >= 0 && death >= 0 && first > death) failures.push(`${id}: kind ${rows[first].kind} follows death`);
+  if (death >= 0) {
+    rows.slice(death + 1).filter(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === id).forEach(row => {
+      failures.push(`${id}: kind ${row.kind} after death ${row.fields.join('|')}`);
+    });
+  }
+  return failures;
 }
 
 function producersWithRows(producers, id) {
@@ -208,7 +234,12 @@ module.exports = {
   applyLoadout,
   stripLoadout,
   armed,
-  timeline,
+  KEYFRAME_SECONDS,
+  keyframeDue,
+  cutAt,
+  replay,
+  snapshotAfter,
+  deathOrder,
   expectProducers,
   offWindowFailures,
   afterDeletion,
