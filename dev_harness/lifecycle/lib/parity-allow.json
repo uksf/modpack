@@ -1,9 +1,5 @@
 [
   {
-    "pattern": "^players\\.[^.]+\\.totalFuelLitres$",
-    "reason": "kind 25 fuelCapacity is the vanilla figure (84.15 on this MRAP); the statistics addon uses ACE capacity. Owner: capture lane, not the telemetry builder."
-  },
-  {
     "pattern": "^players\\.[^.]+\\.distance(OnFoot|InVehicle)$",
     "reason": "the statistics sampler integrates about every 10s; telemetry integrates kind 0 poses, including the ram velocity the sampler misses. Owner: statistics sampler versus telemetry pose, not the builder."
   },
@@ -19,8 +15,8 @@
   },
   {
     "pattern": "^players\\.[^.]+\\.kills\\.direct$",
-    "maxAbs": 3,
-    "reason": "legacy counts a civilian, a crash victim and a vehicle kill (the empty CIV-side tank) as direct; telemetry records the civilian on kills.civilians, a crash as collision, and a vehicle only on killsByTargetType.vehicle, because kills.direct is enemy combatants (R27). Owner: statistics contract."
+    "maxAbs": 2,
+    "reason": "legacy increments direct for the civilian and for the empty CIV-side tank; telemetry records the civilian on kills.civilians and the tank only on killsByTargetType.vehicle, because kills.direct is enemy combatants (R27). A crash is not part of this bound. Owner: statistics contract."
   },
   {
     "pattern": "^players\\.[^.]+\\.killsByTargetType\\.infantry\\.count$",

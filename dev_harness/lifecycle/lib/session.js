@@ -18,7 +18,7 @@ class Run {
     this.ctx = ctx;
     this.extraPids = [];
     this.spoolIds = new Set();
-    this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, savedHelipad: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, world: "VR", folder: scenario.name, ...scenario };
+    this.scenario = { objects: 0, offset: 0, freeze: 0, serverFreeze: 0, savedHelipad: 0, vehicles: false, createOnce: false, roundTrip: false, stats: false, statsParity: false, uavStats: false, uavLaser: false, captureFreeze: 0, player: true, headlessClients: 1, world: "VR", folder: scenario.name, ...scenario };
     if (!Number.isInteger(this.scenario.headlessClients) || this.scenario.headlessClients < 0 || this.scenario.headlessClients > 3) throw new Error('headlessClients must be an integer from 0 to 3');
     if (!['VR', 'Altis'].includes(this.scenario.world)) throw new Error('world must be VR or Altis');
     if (ctx.hcNames.length < this.scenario.headlessClients) throw new Error(`SERVER_HEADLESS_NAMES needs ${this.scenario.headlessClients} names, found ${ctx.hcNames.length}`);

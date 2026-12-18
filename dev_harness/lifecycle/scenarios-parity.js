@@ -64,6 +64,23 @@ const SCENARIOS = {
       for (const name of ['paritySpawned', 'parityRifle', 'parityLauncher', 'parityVehicle', 'parityRam', 'parityRevived', 'parityFinish', 'parityCivilian', 'parityCharge', 'parityUav', 'parityUavSkip', 'parityDone', 'entityKilled']) {
         for (const line of events(run, name)) run.note(name, line);
       }
+      const fields = name => (events(run, name)[0] || '').replace(/^\[|\]$/g, '').split(',').map(part => part.trim());
+      const dead = (label, name, index = 0) => run.check(label, fields(name)[index] === 'false', events(run, name)[0] || 'missing');
+      dead('rifle kill', 'parityRifle');
+      dead('charge kill', 'parityCharge');
+      dead('occupied vehicle destroyed', 'parityVehicle');
+      dead('occupied vehicle driver killed', 'parityVehicle', 1);
+      dead('occupied vehicle crew killed', 'parityVehicle', 2);
+      dead('collision death', 'parityRam');
+      dead('unconscious casualty finished', 'parityFinish');
+      dead('civilian death', 'parityCivilian');
+      dead('uav target killed', 'parityUav');
+      const revived = fields('parityRevived');
+      run.check('revive', revived[1] === 'true' && /HEALTHY/.test(revived[0] || ''), events(run, 'parityRevived')[0] || 'missing');
+      const finished = fields('parityDone');
+      run.check('foot travel', Number(finished[2]) > 0, events(run, 'parityDone')[0] || 'missing');
+      run.check('vehicle travel', Number(finished[3]) > 0, events(run, 'parityDone')[0] || 'missing');
+      run.check('fuel draw', Number(finished[4]) < 1, events(run, 'parityDone')[0] || 'missing');
       run.check('parity script completed', !!done, events(run, 'parityDone')[0] || 'no parityDone');
       if (!done) return;
       await run.stop();
