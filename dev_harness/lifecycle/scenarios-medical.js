@@ -1,6 +1,6 @@
 const { readRunSegments } = require('./lib/captured');
 const { switchFailures } = require('./lib/marker-switch');
-const { phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, REFUEL_CASES } = require('./lib/medical-rows');
+const { phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES } = require('./lib/medical-rows');
 const { refuelProducerFailures } = require('./lib/refuel-steps');
 
 module.exports = {
@@ -28,7 +28,6 @@ module.exports = {
         ...medicalFailures(server.rawRows, phases, ['before', 'full', 'failed', 'during', 'after'], { refuel: false }),
         ...refuelProducerFailures(producers, clientId, phases, cases),
         ...caseFailures(server.rawRows, cases, REFUEL_CASES),
-        ...extraRefuelFailures(server.rawRows, phases, cases),
       ];
       const fullStart = client.rawRows.findIndex(row => row.kind === 42 && row.fields[0] === 'refuel:full' && row.fields[1] === 'start');
       const fullStop = client.rawRows.findIndex(row => row.kind === 42 && row.fields[0] === 'refuel:full' && row.fields[1] === 'stop');

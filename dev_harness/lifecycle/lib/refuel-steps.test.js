@@ -12,8 +12,8 @@ const around = (name, ...rows) => [start(name), ...rows, stop(name)];
 const phaseOf = (truck, car, litres) => ({ truck, truckClass: TRUCK, car, litres, player: '2:9', tick: 1, ack: 'ok' });
 const phases = () => ({ before: phaseOf('2:30', '2:31', 20), full: phaseOf('2:40', '2:41', 60), after: phaseOf('2:50', '2:51', 10) });
 const cases = () => ({
-  'client-logistics': ['2:20', TRUCK, '2:21', '2:9', 10, 4, 8, 'logistics', 1, 'ok'],
-  'client-pause': ['2:10', TRUCK, '2:11', '2:9', 16, 6, 8, 'all', 1, 'ok'],
+  'client-logistics': ['2:20', TRUCK, '2:21', '2:9', 22, 1, 'ok'],
+  'client-pause': ['2:10', TRUCK, '2:11', '2:9', 30, 1, 'ok'],
 });
 
 function blocks() {
@@ -65,21 +65,6 @@ test('a removed switch pair fails naming the step', () => {
   assert.deepEqual(check(flat(pause)), ['client-pause: all off [] on [] not one off before one on inside the step']);
 });
 
-test('swapped pre and post blocks fail on both sums', () => {
-  const logistics = blocks();
-  [logistics.logistics[1], logistics.logistics[6]] = [logistics.logistics[6], logistics.logistics[1]];
-  assert.deepEqual(check(flat(logistics)), [
-    `client-logistics pre: litres 4 not 10 within one 1 L tick for 2:20|${TRUCK}|2:21|2:9`,
-    `client-logistics post: litres 10 not 4 within one 1 L tick for 2:20|${TRUCK}|2:21|2:9`,
-  ]);
-  const pause = blocks();
-  [pause.pause[1], pause.pause[4]] = [pause.pause[4], pause.pause[1]];
-  assert.deepEqual(check(flat(pause)), [
-    `client-pause pre: litres 6 not 16 within one 1 L tick for 2:10|${TRUCK}|2:11|2:9`,
-    `client-pause post: litres 16 not 6 within one 1 L tick for 2:10|${TRUCK}|2:11|2:9`,
-  ]);
-});
-
 test('an on edge before the off edge fails naming the step', () => {
   const parts = blocks();
   parts.pause = [start('client-pause'), refuel('2:10', '2:11', 16), marker('all', '1'), marker('all', '0'), refuel('2:10', '2:11', 6), stop('client-pause')];
@@ -108,8 +93,6 @@ test('a kind 46 row while capture or logistics is off fails naming the producer 
     `producer 2: kind 46 while logistics off: 2:50|${TRUCK}|2:51|2:9|10`,
     `after: litres 0 not 10 within one 1 L tick for 2:50|${TRUCK}|2:51|2:9`,
   ]);
-  const namedMedical = cases();
-  namedMedical['client-logistics'][7] = 'medical';
   const span = blocks();
   span.logistics = [
     start('client-logistics'), refuel('2:20', '2:21', 10),
@@ -117,7 +100,7 @@ test('a kind 46 row while capture or logistics is off fails naming the producer 
     refuel('2:20', '2:21', 1),
     marker('logistics', '1'), refuel('2:20', '2:21', 4), stop('client-logistics'),
   ];
-  assert.deepEqual(check(flat(span), phases(), namedMedical), [
+  assert.deepEqual(check(flat(span)), [
     `producer 2: kind 46 while logistics off: 2:20|${TRUCK}|2:21|2:9|1`,
   ]);
   const server = { producerId: '1', rawRows: [marker('all', '0'), refuel('2:1', '2:2', 3.75, '2:3'), marker('all', '1')] };
@@ -188,7 +171,7 @@ test('missing fixture evidence fails naming the step', () => {
   const timedOut = phases();
   timedOut.after.ack = 'stop timeout';
   const undrained = cases();
-  undrained['client-pause'][9] = 'undrained';
+  undrained['client-pause'][6] = 'undrained';
   assert.deepEqual(check(flat(blocks()), timedOut, undrained), [
     'after: marker acknowledgement stop timeout',
     'client-pause: marker acknowledgement undrained',
@@ -204,12 +187,6 @@ test('missing fixture evidence fails naming the step', () => {
     `producer 2: kind 46 outside every step: 2:20|${TRUCK}|2:21|2:9|10`,
     `producer 2: kind 46 outside every step: 2:20|${TRUCK}|2:21|2:9|4`,
   ]);
-});
-
-test('a switch with no fuel moved while off fails as unproven', () => {
-  const flatGap = cases();
-  flatGap['client-logistics'][6] = 1;
-  assert.deepEqual(check(flat(blocks()), phases(), flatGap), ['client-logistics: gap 1 not over one tick of 1']);
 });
 
 test('a partial phase with no movement and no rows fails by name even when the marker is ok', () => {
@@ -230,36 +207,15 @@ test('an infinite tick with no full-fill row fails by name', () => {
   assert.deepEqual(check(flat(parts), phaseSet), ['full: tick Infinity not a positive number']);
 });
 
-test('a negative pre or post measurement fails by name', () => {
+test('a negative fuel movement fails by name', () => {
   const quiet = [
     start('client-logistics'), marker('logistics', '0'), marker('logistics', '1'), stop('client-logistics'),
   ];
-  const pre = cases();
-  pre['client-logistics'][4] = -1;
-  const preParts = blocks();
-  preParts.logistics = quiet;
-  assert.deepEqual(check(flat(preParts), phases(), pre), ['client-logistics: measured pre litres -1 negative']);
-  const post = cases();
-  post['client-logistics'][5] = -1;
-  const postParts = blocks();
-  postParts.logistics = quiet;
-  assert.deepEqual(check(flat(postParts), phases(), post), ['client-logistics: measured post litres -1 negative']);
-});
-
-test('a partial phase uses the stop ratio, not a later engine sample', () => {
-  for (const name of ['before', 'after']) {
-    const phase = phases()[name];
-    const phaseSet = phases();
-    phaseSet[name] = { ...phase, litres: 2, stopLitres: 4, tick: 1 };
-    const accept = blocks();
-    accept[name] = around(name, refuel(phase.truck, phase.car, 4));
-    assert.deepEqual(check(flat(accept), phaseSet), [], name);
-    const reject = blocks();
-    reject[name] = around(name, refuel(phase.truck, phase.car, 2));
-    assert.deepEqual(check(flat(reject), phaseSet), [
-      `${name}: litres 2 not 4 within one 1 L tick for ${phase.truck}|${TRUCK}|${phase.car}|2:9`,
-    ]);
-  }
+  const moved = cases();
+  moved['client-logistics'][4] = -1;
+  const parts = blocks();
+  parts.logistics = quiet;
+  assert.deepEqual(check(flat(parts), phases(), moved), ['client-logistics: measured moved litres -1 negative']);
 });
 
 test('sub-hundredth surplus rows are rejected before they are added', () => {

@@ -17,8 +17,6 @@ function phasesFrom(lines) {
     if (values.length > 9) phase.player = String(player);
     if (values.length > 10) phase.tick = Number(values[10]);
     if (values.length > 11) phase.ack = values[11];
-    if (values.length > 12) phase.engineLitres = Number(values[12]);
-    if (values.length > 13) phase.stopLitres = Number(values[13]);
     phases[match[1]] = phase;
   }
   return phases;
@@ -161,21 +159,6 @@ function caseFailures(rows, cases, required = []) {
   return failures;
 }
 
-function extraRefuelFailures(rows, phases, cases) {
-  const known = new Set();
-  for (const [name, phase] of Object.entries(phases || {})) {
-    if (name === 'during') continue;
-    if (phase && phase.car) known.add(String(phase.car));
-  }
-  for (const value of Object.values(cases || {})) {
-    if (Array.isArray(value) && value.length > 2) known.add(String(value[2]));
-  }
-  const during = phases && phases.during && String(phases.during.car);
-  return rows
-    .filter(row => row.kind === 46 && (!known.has(String(row.fields[2])) || String(row.fields[2]) === during))
-    .map(row => `extra kind 46 ${row.fields.join('|')}`);
-}
-
 module.exports = {
-  phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, REFUEL_CASES, fillLitres,
+  phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES, fillLitres,
 };

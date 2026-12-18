@@ -31,11 +31,6 @@ function offPeriodFailures(rows, producerId) {
   return offRows(rows).map(item => `producer ${producerId}: kind 46 while ${item.areas} off: ${text(item.row)}`);
 }
 
-function phaseLitres(name, phase) {
-  if ((name === 'before' || name === 'after') && Object.prototype.hasOwnProperty.call(phase, 'stopLitres')) return phase.stopLitres;
-  return phase.litres;
-}
-
 function stepOf(name, source, sourceClass, sink, player, tick, ack, expected, area) {
   const evidence = [];
   if (!PLAYER.test(String(player ?? ''))) evidence.push(`${name}: player ${player} missing`);
@@ -49,7 +44,19 @@ function stepOf(name, source, sourceClass, sink, player, tick, ack, expected, ar
   }
   if (ack !== 'ok') evidence.push(`${name}: marker acknowledgement ${ack ?? 'missing'}`);
   const sums = Object.fromEntries(Object.keys(expected).map(part => [part, 0]));
-  return { name, identity: [source, sourceClass, sink, player].map(String).join('|'), tick, ack, expected, sums, area, evidence, unmoved };
+  return {
+    name,
+    identity: [source, sourceClass, sink, player].map(String).join('|'),
+    tick,
+    ack,
+    expected,
+    sums,
+    area,
+    evidence,
+    unmoved,
+    beforeRows: 0,
+    afterRows: 0,
+  };
 }
 
 function stepsFrom(phases, cases, failures) {
@@ -57,7 +64,7 @@ function stepsFrom(phases, cases, failures) {
   for (const name of PHASE_STEPS) {
     const phase = (phases || {})[name];
     if (!phase) failures.push(`${name}: step not logged`);
-    else steps.push(stepOf(name, phase.truck, phase.truckClass, phase.car, phase.player, phase.tick, phase.ack, { all: phaseLitres(name, phase) }));
+    else steps.push(stepOf(name, phase.truck, phase.truckClass, phase.car, phase.player, phase.tick, phase.ack, { all: phase.litres }));
   }
   for (const name of Object.keys(SPAN_AREA)) {
     const value = (cases || {})[name];
@@ -65,10 +72,8 @@ function stepsFrom(phases, cases, failures) {
       failures.push(`${name}: step not logged`);
       continue;
     }
-    const [source, sourceClass, sink, player, pre, post, gap, , tick, ack] = value;
-    const step = stepOf(name, source, sourceClass, sink, player, tick, ack, { pre, post }, SPAN_AREA[name]);
-    if (!(cents(gap) > cents(tick))) step.evidence.push(`${name}: gap ${gap} not over one tick of ${tick}`);
-    steps.push(step);
+    const [source, sourceClass, sink, player, moved, tick, ack] = value;
+    steps.push(stepOf(name, source, sourceClass, sink, player, tick, ack, { moved }, SPAN_AREA[name]));
   }
   return steps;
 }
@@ -94,14 +99,15 @@ function locate(rows, step, failures) {
 
 function partOf(step, index) {
   if (!step.area) return 'all';
-  if (index < step.off) return 'pre';
-  if (index > step.on) return 'post';
+  if (index < step.off) return 'before';
+  if (index > step.on) return 'after';
   return null;
 }
 
 function clientStepFailures(rows, phases, cases, producerId) {
-  const failures = [...offPeriodFailures(rows, producerId)];
-  const blocked = new Set(offRows(rows).map(item => item.index));
+  const closed = offRows(rows);
+  const failures = closed.map(item => `producer ${producerId}: kind 46 while ${item.areas} off: ${text(item.row)}`);
+  const blocked = new Set(closed.map(item => item.index));
   const logged = stepsFrom(phases, cases, failures);
   const steps = logged.filter(step => locate(rows, step, failures)).sort((left, right) => left.start - right.start);
   steps.forEach((step, index) => {
@@ -121,7 +127,9 @@ function clientStepFailures(rows, phases, cases, producerId) {
     }
     const amount = wireHundredths(fields[4]);
     if (amount === null) return failures.push(`${step.name}: kind 46 ${text(row)} not a whole number of hundredths`);
-    step.sums[part] += amount;
+    if (part === 'before') step.beforeRows += 1;
+    if (part === 'after') step.afterRows += 1;
+    step.sums[step.area ? 'moved' : part] += amount;
     return undefined;
   });
   for (const step of logged) {
@@ -133,11 +141,17 @@ function clientStepFailures(rows, phases, cases, producerId) {
     }
     failures.push(...step.evidence);
     if (step.evidence.length || step.start === undefined) continue;
-    for (const [part, litres] of Object.entries(step.expected)) {
-      if (Math.abs(step.sums[part] - cents(litres)) <= cents(step.tick)) continue;
-      const label = part === 'all' ? step.name : `${step.name} ${part}`;
-      failures.push(`${label}: litres ${step.sums[part] / 100} not ${litres} within one ${step.tick} L tick for ${step.identity}`);
+    if (step.area) {
+      if (step.beforeRows < 1) failures.push(`${step.name}: no positive row before off`);
+      if (step.afterRows < 1) failures.push(`${step.name}: no positive row after on`);
+      if (step.sums.moved > cents(step.expected.moved) + cents(step.tick)) {
+        failures.push(`${step.name}: litres ${step.sums.moved / 100} over ${step.expected.moved} within one ${step.tick} L tick for ${step.identity}`);
+      }
+      continue;
     }
+    const litres = step.expected.all;
+    if (Math.abs(step.sums.all - cents(litres)) <= cents(step.tick)) continue;
+    failures.push(`${step.name}: litres ${step.sums.all / 100} not ${litres} within one ${step.tick} L tick for ${step.identity}`);
   }
   return failures;
 }

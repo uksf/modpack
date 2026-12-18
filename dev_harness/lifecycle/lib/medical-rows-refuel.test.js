@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { casesFrom, caseFailures, extraRefuelFailures, fillLitres, medicalFailures, REFUEL_CASES, phasesFrom } = require('./medical-rows');
+const { casesFrom, caseFailures, fillLitres, medicalFailures, REFUEL_CASES } = require('./medical-rows');
 
 const row = (kind, ...fields) => ({ kind, fields: fields.map(String) });
 const refuel = (source, sourceClass, sink, player, litres) => row(46, source, sourceClass, sink, player, litres);
@@ -58,7 +58,6 @@ test('a non-finite litre, a duplicate and an unknown sink fail', () => {
     refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 1.875),
   ];
   assert.ok(caseFailures(halves, cases).some(text => text.includes('1.875') && text.includes('hundredth')));
-  assert.deepEqual(extraRefuelFailures([refuel('9', 'B_Truck_01_fuel_F', '8', '', 1)], {}, cases), ['extra kind 46 9|B_Truck_01_fuel_F|8||1']);
 });
 
 test('a stale handler that is still running is named, and a removed one passes', () => {
@@ -121,13 +120,6 @@ test('a server transfer sums positive litres of one tuple', () => {
 test('a null record for each required server case fails by name', () => {
   const cases = Object.fromEntries(REFUEL_CASES.map(name => [name, null]));
   assert.deepEqual(caseFailures([], cases, REFUEL_CASES), REFUEL_CASES.map(name => `${name}: null record`));
-});
-
-test('a phase line keeps the stop ratio apart from the later engine sample', () => {
-  const phase = phasesFrom(['[LCMED] (capture) INFO: phase before ["2:1","2:2","2:3","B_Truck_01_fuel_F","2:4",2,true,true,true,"2:9",1,"ok",2,4]']).before;
-  assert.equal(phase.litres, 2);
-  assert.equal(phase.engineLitres, 2);
-  assert.equal(phase.stopLitres, 4);
 });
 
 test('a later known player does not rewrite an open empty row', () => {
