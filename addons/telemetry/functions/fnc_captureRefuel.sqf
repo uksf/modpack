@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Add one ACE refuel tick to the running total for its nozzle on the machine that runs the ACE refuel loop. Litres are the fuel that fitted: the change in the vehicle tank or container since the previous tick, or the tick amount when that change is not available and the tick amount is not negative. The player is the latest non-null of the nozzle user ACE shares and the unit that started the refuel on this machine, read on every tick. The first tick of a nozzle that is connected and refuelling starts a check that writes the total when the nozzle stops. A tick after that row is written, for a nozzle that is no longer refuelling, does not open another row.
+        Add one ACE refuel tick to the running total for its nozzle on the machine that runs the ACE refuel loop. Litres are the fuel that fitted: the change in the vehicle tank or container since the previous tick, or the tick amount when that change is not available and the tick amount is not negative. The counted level is kept on the nozzle, so a later row starts from fuel already written. The player is the latest non-null of the nozzle user ACE shares and the unit that started the refuel on this machine, read on every tick. The first tick of a nozzle that is connected and refuelling starts a check that writes the total when the nozzle stops. A tick after that row is written, for a nozzle that is no longer refuelling, does not open another row.
     Parameter(s):
         0: Fuel source <OBJECT>
         1: Refuelled vehicle or container <OBJECT>
@@ -23,6 +23,7 @@ private _live = !isNull _nozzle && {_nozzle getVariable ["ace_refuel_isConnected
 if (_entry isEqualTo [] && {!_live}) exitWith {
     COST_END("logistics")
 };
+if (_live) then {_nozzle setVariable [QGVAR(refuelClosed), false]};
 if (_entry isEqualTo []) then {
     _entry = [_source, _sink, objNull, 0, 0, [], _nozzle, -1, -1];
     GVAR(refuels) set [_key, _entry];
@@ -47,7 +48,10 @@ if (_container) then {
     private _lastCargo = _entry select 8;
     if (_lastCargo < 0 && {!isNull _nozzle}) then {_lastCargo = _nozzle getVariable [QGVAR(refuelCargo), -1]};
     if (!isNil "_cargo" && {_lastCargo >= 0}) then {_added = _cargo - _lastCargo};
-    if (!isNil "_cargo") then {_entry set [8, _cargo]};
+    if (!isNil "_cargo") then {
+        _entry set [8, _cargo];
+        if (!isNull _nozzle) then {_nozzle setVariable [QGVAR(refuelCargo), _cargo]};
+    };
 } else {
     private _ratio = _nozzle getVariable ["ace_refuel_tempFuel", nil];
     private _lastRatio = _entry select 7;
@@ -57,7 +61,10 @@ if (_container) then {
         if (_capacity == 0) then {_capacity = getNumber (configOf _sink >> "fuelCapacity")};
         if (_capacity > 0) then {_added = (_ratio - _lastRatio) * _capacity};
     };
-    if (!isNil "_ratio") then {_entry set [7, _ratio]};
+    if (!isNil "_ratio") then {
+        _entry set [7, _ratio];
+        if (!isNull _nozzle) then {_nozzle setVariable [QGVAR(refuelRatio), _ratio]};
+    };
 };
 if (_added < 0) then {_added = _litres max 0} else {_added = _added max 0};
 _entry set [3, (_entry select 3) + _added];
