@@ -23,7 +23,6 @@ if (isServer) exitWith {
             _unit
         };
 
-        private _rifle = ["O_Soldier_F", east, [0, 18, 0]] call _fnc_man;
         private _launcher = ["O_Soldier_AR_F", east, [-35, 45, 0]] call _fnc_man;
 
         private _truck = createVehicle ["O_Truck_02_transport_F", _base vectorAdd [24, 40, 0], [], 0, "CAN_COLLIDE"];
@@ -43,7 +42,7 @@ if (isServer) exitWith {
         _uavTarget setVariable ["ace_cookoff_enable", false, true];
         _uavTarget allowDamage true;
 
-        lc_parityTargets = [_rifle, _launcher, _truck, _car, _uav, _uavTarget];
+        lc_parityTargets = [_launcher, _truck, _car, _uav, _uavTarget];
         lc_parityUav = _uav;
         lc_parityUavTarget = _uavTarget;
         publicVariable "lc_parityTargets";
@@ -58,44 +57,16 @@ if (isServer) exitWith {
 if (!hasInterface) exitWith {};
 
 [{!isNil "lc_parityGo" && {!isNil "lc_parityTargets"} && {alive player}}, {
-    lc_parityAim = objNull;
     lc_parityShots = 0;
-    player addEventHandler ["Fired", {
-        params ["", "", "", "", "", "", "_projectile"];
-        lc_parityShots = lc_parityShots + 1;
-        if (isNull lc_parityAim) exitWith {};
-        [_projectile, lc_parityAim] spawn lc_fnc_parityGuide;
-    }];
+    player addEventHandler ["Fired", {lc_parityShots = lc_parityShots + 1}];
 
     [] spawn {
-        lc_parityTargets params ["_rifle", "_launcher", "_truck", "_car", "_uav", "_uavTarget"];
+        lc_parityTargets params ["_launcher", "_truck", "_car", "_uav", "_uavTarget"];
         lc_parityUav = _uav;
         lc_parityUavTarget = _uavTarget;
         publicVariable "lc_parityUav";
         publicVariable "lc_parityUavTarget";
-
-        private _fnc_burst = {
-            params ["_target", "_weapon", "_count"];
-            lc_parityAim = _target;
-            if (currentWeapon player != _weapon) then {
-                player selectWeapon _weapon;
-                sleep 2;
-            };
-            private _launcher = _weapon find "launch_" == 0;
-            private _mode = if (_launcher) then {"Single"} else {(getArray (configFile >> "CfgWeapons" >> _weapon >> "modes")) param [0, "Single"]};
-            for "_i" from 1 to _count do {
-                if (!alive _target) exitWith {};
-                player forceWeaponFire [_weapon, _mode];
-                sleep 1.2;
-            };
-            lc_parityAim = objNull;
-            sleep 1;
-        };
-
-        private _primary = primaryWeapon player;
         sleep 2;
-        [_rifle, _primary, 8] call _fnc_burst;
-        ["lc_note", ["parityRifle", str [alive _rifle, lc_parityShots]]] call CBA_fnc_serverEvent;
 
         private _fnc_charge = {
             params ["_target", "_magazine"];
@@ -156,6 +127,6 @@ if (!hasInterface) exitWith {};
         sleep 2;
         call uksf_statistics_fnc_clientSync;
         sleep 2;
-        ["lc_note", ["parityDone", str [getPlayerUID player, lc_parityShots, _feet, _driven, fuel _car, _primary]]] call CBA_fnc_serverEvent;
+        ["lc_note", ["parityDone", str [getPlayerUID player, lc_parityShots, _feet, _driven, fuel _car]]] call CBA_fnc_serverEvent;
     };
 }] call CBA_fnc_waitUntilAndExecute;

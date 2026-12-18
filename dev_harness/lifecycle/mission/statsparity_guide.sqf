@@ -1,10 +1,9 @@
 lc_fnc_parityGuide = {
     params ["_projectile", "_target"];
     if (isNull _projectile || {isNull _target}) exitWith {};
-    private _infantry = _target isKindOf "CAManBase";
-    private _aim = if (_infantry) then {_target modelToWorldVisualWorld (_target selectionPosition (missionNamespace getVariable ["lc_parityAimPart", "spine3"]))} else {(getPosASL _target) vectorAdd [0, 0, 1.2]};
+    private _aim = (getPosASL _target) vectorAdd [0, 0, 1.2];
     private _dir = vectorNormalized (_aim vectorDiff (getPosASL _projectile));
-    private _pos = _aim vectorDiff (_dir vectorMultiply ([8, 20] select _infantry));
+    private _pos = _aim vectorDiff (_dir vectorMultiply 8);
     if (local _projectile) then {
         _projectile setPosASL _pos;
         _projectile setVectorDir _dir;

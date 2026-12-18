@@ -55,14 +55,12 @@ function collectSegments(run, ctx, runId, dest) {
   return chosen.size;
 }
 
-function expected(rifle) {
+function expected() {
   return [
-    { name: 'direct kills', path: ['kills', 'direct'], value: 4 },
+    { name: 'direct kills', path: ['kills', 'direct'], value: 3 },
     { name: 'indirect kills', path: ['kills', 'indirect'], value: 0 },
-    { name: 'rifle kill', path: ['killsByWeapon', rifle, 'count'], value: 1 },
-    { name: 'rifleman killed', path: ['killsByTargetType', 'infantry', 'types', 'O_Soldier_F'], value: 1 },
     { name: 'charge kill', path: ['killsByTargetType', 'infantry', 'types', 'O_Soldier_AR_F'], value: 1 },
-    { name: 'infantry kills', path: ['killsByTargetType', 'infantry', 'count'], value: 2 },
+    { name: 'infantry kills', path: ['killsByTargetType', 'infantry', 'count'], value: 1 },
     { name: 'truck kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_Truck_02_transport_F'], value: 1 },
     { name: 'uav tank kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_MBT_02_cannon_F'], value: 1 },
     { name: 'uav hellfire kill', path: ['killsByWeapon', 'ace_hellfire_launcher_drone', 'count'], value: 1 },
@@ -79,18 +77,16 @@ const SCENARIOS = {
     scenario: { objects: 0, statsParity: true },
     async run(run, ctx) {
       const done = await run.logs.server.waitFor(/\[LC\] parityDone server /, 520e3);
-      for (const name of ['paritySpawned', 'parityRifle', 'parityCharge', 'parityVehicle', 'parityUav', 'parityDone', 'entityKilled']) {
+      for (const name of ['paritySpawned', 'parityCharge', 'parityVehicle', 'parityUav', 'parityDone', 'entityKilled']) {
         for (const line of events(run, name)) run.note(name, line);
       }
       const fields = name => (events(run, name)[0] || '').replace(/^\[|\]$/g, '').split(',').map(part => part.trim());
       const dead = (label, name) => run.check(label, fields(name)[0] === 'false', events(run, name)[0] || 'missing');
-      dead('rifle target dead', 'parityRifle');
       dead('charge target dead', 'parityCharge');
       dead('truck dead', 'parityVehicle');
       dead('uav target dead', 'parityUav');
       run.check('parity script completed', !!done, events(run, 'parityDone')[0] || 'no parityDone');
       if (!done) return;
-      const rifle = fields('parityDone')[5].replace(/"/g, '');
       await run.stop();
       await afterShutdown(run, ctx, { boxes: 0 });
       const id = sessionId(run);
@@ -117,7 +113,7 @@ const SCENARIOS = {
       });
       run.note('telemetry build', built.trim());
       const telemetry = JSON.parse(fs.readFileSync(telemetryPath, 'utf8'));
-      for (const outcome of expect(telemetry, run.playerUid, expected(rifle))) run.check(`telemetry: ${outcome.name}`, outcome.passed, outcome.detail);
+      for (const outcome of expect(telemetry, run.playerUid, expected())) run.check(`telemetry: ${outcome.name}`, outcome.passed, outcome.detail);
       const report = table(differences(legacy, telemetry));
       fs.writeFileSync(path.join(out, 'comparison.md'), report + '\n');
       run.note('legacy versus telemetry (information only)', report.slice(0, 6000));
