@@ -1,11 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { execFileSync } = require('child_process');
 const { afterShutdown, sleep } = require('./lib/checks');
-const { differences, table, expect } = require('./lib/parity-compare');
-
-const HOST = path.join('C:/Users/Tim/.worktrees/api/parity/Tests/StatsParityHost/StatsParityHost.csproj');
+const { persistedVerdict, segmentsForRun } = require('./lib/parity-check');
 
 function sessionId(run) {
   const hit = run.logs.server.text().match(/Sending mission_ended for (\S+), saved/);
@@ -17,42 +14,22 @@ function events(run, name) {
   return probes(run.logs.server).filter(probe => probe.event === name).map(probe => probe.data);
 }
 
-function headerKey(file) {
-  const header = zlib.gunzipSync(fs.readFileSync(file)).toString('utf8').split(/\r?\n/, 1)[0].split('\t');
-  return `${header[2]}/${header[4]}`;
-}
-
-function collectSegments(run, ctx, runId, dest) {
+function archivedSegments(run, ctx, runId, dest) {
   fs.mkdirSync(dest, { recursive: true });
-  const roots = [
-    path.join(ctx.vars.SERVER_PATH_DEV, 'uksf_telemetry', runId),
-    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry', runId) : '',
-  ].filter(Boolean);
-  const files = [];
-  const walk = dir => {
-    if (!dir || !fs.existsSync(dir)) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith('.seg.gz')) files.push(full);
-    }
-  };
-  for (const root of roots) walk(root);
   const store = ctx.api && ctx.api.extraEnv.Telemetry__StorageRoot;
+  const entries = [];
   for (const entry of ctx.db('telemetry-segments', { runId })) {
     const sha = String(entry.sha256 || '');
-    const archived = store && path.join(store, sha);
-    if (archived && fs.existsSync(archived)) files.push(archived);
+    const file = store && path.join(store, sha);
+    if (!file || !fs.existsSync(file)) continue;
+    let header = '';
+    try { header = zlib.gunzipSync(fs.readFileSync(file)).toString('utf8').split(/\r?\n/, 1)[0]; }
+    catch (error) { run.note('segment header', `${file}: ${error.message}`); continue; }
+    entries.push({ file, header, sha });
   }
-  const chosen = new Map();
-  for (const file of files) {
-    let key;
-    try { key = headerKey(file); } catch (error) { run.note('segment header', `${file}: ${error.message}`); continue; }
-    const current = chosen.get(key);
-    if (!current || fs.statSync(file).size > fs.statSync(current).size) chosen.set(key, file);
-  }
-  for (const [key, file] of chosen) fs.copyFileSync(file, path.join(dest, `${key.replace(/[^\w.-]+/g, '_')}.seg.gz`));
-  return chosen.size;
+  const selected = segmentsForRun(entries, runId);
+  for (const entry of selected) fs.copyFileSync(entry.file, path.join(dest, `${entry.sha}.seg.gz`));
+  return { selected: selected.length, foreign: entries.length - selected.length };
 }
 
 function expected() {
@@ -74,10 +51,10 @@ function expected() {
 const SCENARIOS = {
   'stats-parity': {
     description: 'Record one scripted mission with statistics and telemetry, check named telemetry outcomes, and print the legacy difference table',
-    scenario: { objects: 0, statsParity: true },
+    scenario: { objects: 0, statsParity: true, telemetryStatistics: true },
     async run(run, ctx) {
       const done = await run.logs.server.waitFor(/\[LC\] parityDone server /, 520e3);
-      for (const name of ['paritySpawned', 'parityCharge', 'parityVehicle', 'parityUav', 'parityDone', 'entityKilled']) {
+      for (const name of ['paritySpawned', 'parityCharge', 'parityVehicle', 'parityUav', 'parityUavBefore', 'parityRelease', 'parityReturn', 'parityBoard', 'parityBoarded', 'parityDismount', 'parityDone', 'entityKilled']) {
         for (const line of events(run, name)) run.note(name, line);
       }
       const fields = name => (events(run, name)[0] || '').replace(/^\[|\]$/g, '').split(',').map(part => part.trim());
@@ -92,31 +69,19 @@ const SCENARIOS = {
       const id = sessionId(run);
       run.check('session id is known', !!id, 'no mission_ended session');
       if (!id) return;
-      const deadline = Date.now() + 60e3;
-      let legacy = null;
-      while (Date.now() < deadline) {
-        legacy = ctx.db('statistics-documents', { sessionId: id });
-        if (legacy && legacy.players && legacy.players[run.playerUid]) break;
-        await sleep(500);
-      }
-      const out = path.join(ctx.out, 'parity');
+      const out = path.join(ctx.out, 'parity', id);
       fs.mkdirSync(out, { recursive: true });
-      fs.writeFileSync(path.join(out, 'legacy.json'), JSON.stringify(legacy, null, 2));
-      const segments = collectSegments(run, ctx, id, path.join(out, 'segments'));
-      run.check('telemetry segments were archived', segments > 0, String(segments));
-      if (!segments) return;
-      const telemetryPath = path.join(out, 'telemetry.json');
-      const built = execFileSync('dotnet', ['run', '--project', HOST, '-c', 'Debug', '--', path.join(out, 'segments'), telemetryPath], {
-        encoding: 'utf8',
-        timeout: 300000,
-        cwd: 'C:/Users/Tim/.worktrees/api/parity',
-      });
-      run.note('telemetry build', built.trim());
-      const telemetry = JSON.parse(fs.readFileSync(telemetryPath, 'utf8'));
-      for (const outcome of expect(telemetry, run.playerUid, expected())) run.check(`telemetry: ${outcome.name}`, outcome.passed, outcome.detail);
-      const report = table(differences(legacy, telemetry));
-      fs.writeFileSync(path.join(out, 'comparison.md'), report + '\n');
-      run.note('legacy versus telemetry (information only)', report.slice(0, 6000));
+      const deadline = Date.now() + 300e3;
+      let persisted = null;
+      while (Date.now() < deadline) {
+        persisted = ctx.db('statistics-documents', { sessionId: id });
+        if (persisted && persisted.players && persisted.players[run.playerUid]) break;
+        await sleep(2000);
+      }
+      fs.writeFileSync(path.join(out, 'persisted.json'), JSON.stringify(persisted, null, 2));
+      const segments = archivedSegments(run, ctx, id, path.join(out, 'segments'));
+      run.check('archived segments are only this run', segments.foreign === 0, `foreign ${segments.foreign} selected ${segments.selected}`);
+      for (const outcome of persistedVerdict(persisted, run.playerUid, expected())) run.check(`telemetry: ${outcome.name}`, outcome.passed, outcome.detail);
     },
   },
 };

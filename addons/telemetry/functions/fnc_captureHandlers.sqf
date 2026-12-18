@@ -4,8 +4,8 @@
         UKSF
     Description:
         Install or remove every capture handler and sampler on this producer while the writer stays open.
-        Install registers the core events and entity handlers, claims every local entity with kind 12, applies the current optional area snapshot and starts the frame sampler.
-        Remove takes off the optional area handlers, the frame sampler, the entity, core and projectile hit handlers, unwatches every watched entity and empties the sampler rings and projectile paths.
+        Install registers the core events and entity handlers, claims every local entity with kind 12, claims a destroyed building on EntityKilled, applies the current optional area snapshot and starts the frame sampler.
+        Remove takes off the building kill handler, the optional area handlers, the frame sampler, the entity, core and projectile hit handlers, unwatches every watched entity and empties the sampler rings and projectile paths.
     Parameter(s):
         0: Install <BOOL>
     Return Value:
@@ -17,6 +17,15 @@ params ["_install"];
 if (_install) exitWith {
     [] call FUNC(captureRegisterEvents);
     GVAR(captureCreatedHandler) = addMissionEventHandler ["EntityCreated", {params ["_unit"]; [_unit] call FUNC(captureTrack)}];
+    GVAR(captureStructureHandler) = addMissionEventHandler ["EntityKilled", {
+        params ["_unit", "_killer", "_instigator"];
+        if !(_unit isKindOf "Building") exitWith {};
+        if ([_unit] call FUNC(captureOwn)) then {
+            private _aceInstigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
+            private _aceSource = _unit getVariable ["ace_medical_lastDamageSource", objNull];
+            [4, [netId _unit, netId _killer, netId _instigator, ["", netId _aceInstigator] select (!isNull _aceInstigator), ["", netId _aceSource] select (!isNull _aceSource)]] call FUNC(eventEmit);
+        };
+    }];
     GVAR(captureRespawnedHandler) = addMissionEventHandler ["EntityRespawned", {call FUNC(captureRespawn)}];
     {[_x, true] call FUNC(captureTrack)} forEach (allUnits + vehicles + entities [["ThingX"], [], false, true]);
     GVAR(markerHandlers) = [];
@@ -35,6 +44,8 @@ if (_install) exitWith {
 removeMissionEventHandler ["EachFrame", GVAR(captureFrameHandler)];
 removeMissionEventHandler ["EntityCreated", GVAR(captureCreatedHandler)];
 removeMissionEventHandler ["EntityRespawned", GVAR(captureRespawnedHandler)];
+private _structure = missionNamespace getVariable [QGVAR(captureStructureHandler), -1];
+if (_structure >= 0) then {removeMissionEventHandler ["EntityKilled", _structure]};
 {_x call CBA_fnc_removeEventHandler} forEach GVAR(captureEventHandlers);
 GVAR(captureEventHandlers) = [];
 {
