@@ -43,6 +43,9 @@ if (_mode isEqualTo "delta" && {!_player}) exitWith {};
 private _baseline = _unit getVariable QGVAR(loadout);
 private _reconcile = (_unit getVariable [QGVAR(loadoutGeneration), -1]) < GVAR(loadoutGeneration);
 private _keyframe = _mode isEqualTo "check" && {_player} && {diag_tickTime >= (_unit getVariable [QGVAR(loadoutSnapshotTime), 0]) + 600};
+if (_mode isEqualTo "check" && {!_player} && {!isNil {_baseline}} && {!_reconcile}) exitWith {};
+private _id = netId _unit;
+if (_id isEqualTo "") exitWith {};
 
 COST_START
 
@@ -162,7 +165,6 @@ private _encoded = [
 ];
 
 _unit setVariable [QGVAR(loadoutGeneration), GVAR(loadoutGeneration)];
-private _id = netId _unit;
 if (isNil {_baseline} || {_keyframe} || {_reconcile && {_encoded isNotEqualTo _baseline}}) then {
     private _repeat = isNil {_baseline} && {[_id, _encoded] call _fnc_repeat};
     if (_repeat isEqualTo false) then {

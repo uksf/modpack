@@ -47,9 +47,10 @@ module.exports = {
       const respawnId = steps.has('respawn') ? steps.get('respawn').id : '';
       run.check('the respawned player has a new net id', !!respawnId && respawnId !== playerId, `${playerId} -> ${respawnId}`);
       const owners = producers.filter(producer => producer.rawRows.some(row => (row.kind === 47 || row.kind === 48) && row.fields[0] === playerId)).map(producer => producer.producerId);
+      const loadoutIds = [...new Set(producers.flatMap(producer => (producer.rawRows || []).filter(row => row.kind === 47 || row.kind === 48).map(row => `${producer.producerId}:${JSON.stringify(row.fields[0])}`)))].slice(0, 24);
       const producerSummary = producers.map(producer => `${producer.producerId}:${(producer.rawRows || []).filter(row => row.kind === 47 || row.kind === 48).length}`).join(',');
       const playerProducer = owners.length === 1 && owners[0] !== '1' ? owners[0] : '';
-      run.check('the player rows come from one client producer', !!playerProducer, `${JSON.stringify(owners)} producers ${producerSummary || 'none'}`);
+      run.check('the player rows come from one client producer', !!playerProducer, `${JSON.stringify(owners)} producers ${producerSummary || 'none'} ids ${loadoutIds.join(' ') || 'none'}`);
       const rowsOf = id => (producers.find(producer => producer.producerId === id) || { rawRows: [] }).rawRows;
       const playerRows = rowsOf(playerProducer);
       const matched = replay(playerRows, playerId, sequence(steps, PLAYER_STEPS, playerRows));
@@ -98,7 +99,7 @@ module.exports = {
       const sample47 = playerRows.find(row => row.kind === 47 && row.fields[0] === playerId) || { fields: [] };
       const sample48 = playerRows.find(row => row.kind === 48 && row.fields[0] === playerId) || { fields: [] };
       const examples = { kind47: wireLine(47, sample47.fields), kind48: wireLine(48, sample48.fields) };
-      fs.writeFileSync(path.join(ctx.out, 'capture-loadout-rows.json'), JSON.stringify({ runId, playerId, respawnId, homeId, goneId, flashId, playerProducer, hcProducer, steps: [...steps.keys()], failures: matched.failures, paused, aiFailures, gone, home, flash, examples, weapons }, null, 2));
+      fs.writeFileSync(path.join(ctx.out, 'capture-loadout-rows.json'), JSON.stringify({ runId, playerId, respawnId, homeId, goneId, flashId, playerProducer, hcProducer, loadoutIds, steps: [...steps.keys()], failures: matched.failures, paused, aiFailures, gone, home, flash, examples, weapons }, null, 2));
     },
   },
 };
