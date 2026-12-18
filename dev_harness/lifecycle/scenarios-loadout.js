@@ -6,6 +6,7 @@ const { timeline, expectProducers, offWindowFailures, afterDeletion, classRowFai
 
 const PLAYER_STEPS = ['spawn', 'weapon', 'magazine', 'headgear', 'headgear-back', 'goggles', 'backpack', 'holster', 'unpack', 'back-on', 'keyframe'];
 const SNAPSHOT_STEPS = new Set(['spawn', 'back-on', 'keyframe', 'respawn']);
+const MOD_SPAWN_SLOTS = { spawn: [3, 9], respawn: [3, 9] };
 
 function checkpointsFrom(text, pattern) {
   const found = new Map();
@@ -14,7 +15,7 @@ function checkpointsFrom(text, pattern) {
 }
 
 function sequence(found, names) {
-  return names.map(name => found.get(name)).filter(Boolean).map(step => ({ ...step, kind: SNAPSHOT_STEPS.has(step.name) || step.name.endsWith('-start') || step.name.endsWith('-on') || step.name.endsWith('-return') ? 47 : 48 }));
+  return names.map(name => found.get(name)).filter(Boolean).map(step => ({ ...step, kind: SNAPSHOT_STEPS.has(step.name) || step.name.endsWith('-start') || step.name.endsWith('-on') || step.name.endsWith('-return') ? 47 : 48, settleSlots: MOD_SPAWN_SLOTS[step.name] || [] }));
 }
 
 module.exports = {

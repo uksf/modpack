@@ -19,7 +19,7 @@ if (hasInterface) exitWith {
         [_step] call _report;
     };
     ["spawn"] call _report;
-    ["weapon", {player addWeapon (["launch_NLAW_F", "launch_RPG32_F"] select (secondaryWeapon player isEqualTo "launch_NLAW_F"))}] call _change;
+    ["weapon", {player addWeapon "launch_RPG32_F"}] call _change;
     ["magazine", {
         private _magazine = (magazines player) param [0, ""];
         if (_magazine isNotEqualTo "") then {player removeMagazines _magazine};

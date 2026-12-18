@@ -100,6 +100,19 @@ test('a wrong spawn snapshot repaired by a later delta is named at spawn and at 
   assert.match(failures[0], /^2:1 spawn: rebuilt /);
 });
 
+test('a spawn checkpoint accepts mod conversions only on its settle slots', () => {
+  const settled = copy(raw);
+  settled[3] = ['U_B_CombatUniform_mcam', [['ACE_fieldDressing', 1], ['30Rnd_65x39_caseless_mag', 3]]];
+  const convert = { kind: 48, fields: ['2:1', '3', 'U_B_CombatUniform_mcam;ACE_fieldDressing*1,30Rnd_65x39_caseless_mag*3'] };
+  const spawn = [{ name: 'spawn', kind: 47, loadout: settled, settleSlots: [3, 9] }];
+  assert.deepEqual(timeline([snapshot, convert], '2:1', spawn).failures, []);
+  const wrong = copy(snapshot);
+  wrong.fields[7] = 'H_Beret_blk';
+  const failures = timeline([wrong, convert, { kind: 48, fields: ['2:1', '6', 'H_HelmetB'] }], '2:1', spawn).failures;
+  assert.match(failures[0], /^2:1 spawn: rebuilt .*"H_Beret_blk"/);
+  assert.equal(failures[1], '2:1: unexpected tail row kind 48 2:1|6|H_HelmetB');
+});
+
 test('a duplicate delta and an unexpected tail row are named', () => {
   const duplicate = [snapshot, { kind: 48, fields: ['2:1', '6', 'H_Cap_red'] }, { kind: 48, fields: ['2:1', '6', 'H_Cap_red'] }, { kind: 48, fields: ['2:1', '6', 'H_HelmetB'] }];
   const failures = timeline(duplicate, '2:1', steps).failures;

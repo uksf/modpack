@@ -125,9 +125,11 @@ function timeline(rows, id, checkpoints) {
   const failures = [];
   const found = unitRows(rows, id);
   let state = emptyLoadout();
-  checkpoints.forEach((checkpoint, index) => {
+  let index = 0;
+  checkpoints.forEach(checkpoint => {
     const target = stripLoadout(checkpoint.loadout);
     const row = found[index];
+    index += 1;
     if (!row) {
       failures.push(`${id} ${checkpoint.name}: no row, expected kind ${checkpoint.kind}`);
       return;
@@ -140,9 +142,14 @@ function timeline(rows, id, checkpoints) {
       if (!same(written, expected)) failures.push(`${id} ${checkpoint.name}: kind 48 slots ${written.join(',')}, changed slots ${expected.join(',') || 'none'} row ${text}`);
     }
     state = applyLoadout(state, row);
+    const settle = checkpoint.settleSlots || [];
+    while (!same(state, target) && found[index] && found[index].kind === 48 && slotsOf(found[index]).every(slot => settle.includes(slot))) {
+      state = applyLoadout(state, found[index]);
+      index += 1;
+    }
     if (!same(state, target)) failures.push(`${id} ${checkpoint.name}: rebuilt ${JSON.stringify(state)} != getUnitLoadout minus ammo ${JSON.stringify(target)}`);
   });
-  for (const row of found.slice(checkpoints.length)) failures.push(`${id}: unexpected tail row kind ${row.kind} ${row.fields.join('|')}`);
+  for (const row of found.slice(index)) failures.push(`${id}: unexpected tail row kind ${row.kind} ${row.fields.join('|')}`);
   return { failures, state };
 }
 
