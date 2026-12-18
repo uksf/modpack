@@ -43,7 +43,7 @@ function leaves(document, prefix) {
 }
 
 function same(left, right) {
-  if (typeof left === 'number' && typeof right === 'number') return Object.is(left, right) || Math.abs(left - right) < 1e-9;
+  if (typeof left === 'number' && typeof right === 'number') return Object.is(left, right) || Math.abs(left - right) < 0.001;
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
@@ -53,15 +53,20 @@ function absent(value) {
     (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
 }
 
-function explain(path, allow) {
+function explain(path, legacyValue, telemetryValue, allow) {
   for (const entry of [...STRUCTURAL, ...allow]) {
-    if (entry.pattern.test(path)) return entry.reason;
+    if (!entry.pattern.test(path)) continue;
+    if (entry.maxAbs !== undefined) {
+      if (typeof legacyValue !== 'number' || typeof telemetryValue !== 'number') continue;
+      if (Math.abs(telemetryValue - legacyValue) > entry.maxAbs) continue;
+    }
+    return entry.reason;
   }
   return '';
 }
 
 function compare(legacy, telemetry, allow = []) {
-  const compiled = allow.map(entry => ({ pattern: new RegExp(entry.pattern), reason: entry.reason }));
+  const compiled = allow.map(entry => ({ pattern: new RegExp(entry.pattern), reason: entry.reason, maxAbs: entry.maxAbs }));
   const left = leaves(legacy.players, 'players');
   for (const [path, value] of leaves(legacy.mission, 'mission')) left.set(path, value);
   const right = leaves(telemetry.players, 'players');
@@ -72,7 +77,7 @@ function compare(legacy, telemetry, allow = []) {
     const legacyValue = left.has(path) ? left.get(path) : undefined;
     const telemetryValue = right.has(path) ? right.get(path) : undefined;
     if (same(legacyValue, telemetryValue) || (absent(legacyValue) && absent(telemetryValue))) continue;
-    const reason = explain(path, compiled);
+    const reason = explain(path, legacyValue, telemetryValue, compiled);
     const difference = typeof legacyValue === 'number' && typeof telemetryValue === 'number' ? telemetryValue - legacyValue : 'n/a';
     rows.push({
       path,

@@ -1,15 +1,32 @@
+lc_fnc_parityGuide = {
+    params ["_projectile", "_target"];
+    if (isNull _projectile || {isNull _target}) exitWith {};
+    private _until = diag_tickTime + 2;
+    while {!isNull _projectile && {alive _target} && {diag_tickTime < _until}} do {
+        private _infantry = _target isKindOf "CAManBase";
+        private _aim = if (_infantry) then {_target modelToWorldVisualWorld (_target selectionPosition "spine3")} else {(getPosASL _target) vectorAdd [0, 0, 1.2]};
+        private _dir = vectorNormalized (_aim vectorDiff (getPosASL _projectile));
+        private _pos = _aim vectorDiff (_dir vectorMultiply ([8, 20] select _infantry));
+        if (local _projectile) then {
+            _projectile setPosASL _pos;
+            _projectile setVectorDir _dir;
+            _projectile setVelocity (_dir vectorMultiply 250);
+        } else {
+            [_projectile, _pos] remoteExec ["setPosASL", _projectile];
+            [_projectile, _dir] remoteExec ["setVectorDir", _projectile];
+            [_projectile, _dir vectorMultiply 250] remoteExec ["setVelocity", _projectile];
+        };
+        if (_infantry) exitWith {};
+        sleep 0.1;
+    };
+};
+
 lc_fnc_parityArmUav = {
     params ["_uav"];
     _uav addEventHandler ["Fired", {
         params ["", "", "", "", "", "", "_projectile"];
-        if (!local _projectile) exitWith {};
         private _target = missionNamespace getVariable ["lc_parityUavTarget", objNull];
-        if (isNull _target) exitWith {};
-        private _aim = (getPosASL _target) vectorAdd [0, 0, 1.2];
-        private _dir = vectorNormalized (_aim vectorDiff getPosASL _projectile);
-        _projectile setPosASL (_aim vectorDiff (_dir vectorMultiply 35));
-        _projectile setVectorDir _dir;
-        _projectile setVelocity (_dir vectorMultiply 280);
+        [_projectile, _target] spawn lc_fnc_parityGuide;
     }];
 };
 
@@ -60,6 +77,10 @@ if (isServer) exitWith {
         _crewGroup setVariable ["acex_headless_blacklist", true, true];
         private _driver = _crewGroup createUnit ["O_Soldier_F", _base vectorAdd [24, 36, 0], [], 0, "CAN_COLLIDE"];
         private _cargo = _crewGroup createUnit ["O_Soldier_F", _base vectorAdd [26, 36, 0], [], 0, "CAN_COLLIDE"];
+        removeAllWeapons _driver;
+        removeAllWeapons _cargo;
+        _driver disableAI "ALL";
+        _cargo disableAI "ALL";
         _driver assignAsDriver _truck;
         _driver moveInDriver _truck;
         _cargo assignAsCargo _truck;
@@ -99,14 +120,8 @@ if (!hasInterface) exitWith {};
     player addEventHandler ["Fired", {
         params ["", "", "", "", "", "", "_projectile"];
         lc_parityShots = lc_parityShots + 1;
-        if (isNull lc_parityAim || {!local _projectile}) exitWith {};
-        private _target = lc_parityAim;
-        private _infantry = _target isKindOf "CAManBase";
-        private _aim = if (_infantry) then {_target modelToWorldVisualWorld (_target selectionPosition "spine3")} else {(getPosASL _target) vectorAdd [0, 0, 1.2]};
-        private _dir = vectorNormalized (_aim vectorDiff (getPosASL _projectile));
-        _projectile setPosASL (_aim vectorDiff (_dir vectorMultiply ([8, 30] select _infantry)));
-        _projectile setVectorDir _dir;
-        _projectile setVelocity (_dir vectorMultiply 220);
+        if (isNull lc_parityAim) exitWith {};
+        [_projectile, lc_parityAim] spawn lc_fnc_parityGuide;
     }];
 
     [] spawn {
@@ -132,10 +147,12 @@ if (!hasInterface) exitWith {};
                 player selectWeapon _weapon;
                 sleep 2;
             };
-            private _mode = (getArray (configFile >> "CfgWeapons" >> _weapon >> "modes")) param [0, "Single"];
+            private _launcher = _weapon find "launch_" == 0;
+            private _mode = if (_launcher) then {"Single"} else {(getArray (configFile >> "CfgWeapons" >> _weapon >> "modes")) param [0, "Single"]};
+            private _muzzle = if (_launcher) then {_weapon} else {_weapon};
             for "_i" from 1 to _count do {
                 if (!alive _target) exitWith {};
-                player forceWeaponFire [_weapon, _mode];
+                player forceWeaponFire [_muzzle, _mode];
                 sleep 1.2;
             };
             lc_parityAim = objNull;
@@ -167,12 +184,16 @@ if (!hasInterface) exitWith {};
         player moveInDriver _car;
         sleep 1;
         private _hit = false;
-        for "_i" from 1 to 4 do {
+        for "_i" from 1 to 6 do {
             if (!alive _ram) exitWith {_hit = true};
-            _car setPosATL ((getPosATL _ram) vectorAdd [0, -6, 0]);
+            private _pos = (getPosATL _ram) vectorAdd [0, -3, 0];
+            _car setPosATL _pos;
             _car setDir 0;
-            _car setVelocity [0, 55, 1];
-            sleep 2;
+            _car setVelocity [0, 45, 0];
+            [_car, _pos] remoteExec ["setPosATL", 2];
+            [_car, 0] remoteExec ["setDir", 2];
+            [_car, [0, 45, 0]] remoteExec ["setVelocity", 2];
+            sleep 1.5;
         };
         ["lc_note", ["parityRam", str [alive _ram, _hit]]] call CBA_fnc_serverEvent;
         moveOut player;
@@ -206,13 +227,22 @@ if (!hasInterface) exitWith {};
         ["lc_note", ["parityCharge", str !isNull _charge]] call CBA_fnc_serverEvent;
 
         player linkItem "B_UavTerminal";
-        sleep 2;
-        player connectTerminalToUAV _uav;
         sleep 1;
+        player connectTerminalToUAV _uav;
+        player remoteControl _uav;
+        if ((crew _uav) isNotEqualTo []) then {player remoteControl (gunner _uav)};
         player action ["SwitchToUAVGunner", _uav];
-        sleep 6;
+        private _until = diag_tickTime + 12;
+        waitUntil {
+            sleep 0.5;
+            (UAVControl _uav) find player >= 0 || {diag_tickTime > _until}
+        };
         ["lc_parityFire", []] call CBA_fnc_globalEvent;
-        sleep 12;
+        sleep 8;
+        if (alive _uavTarget) then {
+            ["lc_parityFire", []] call CBA_fnc_globalEvent;
+            sleep 8;
+        };
         ["lc_note", ["parityUav", str [alive _uavTarget, UAVControl [_uav, "gunner"]]]] call CBA_fnc_serverEvent;
         player action ["BackFromUAV", _uav];
         sleep 1;

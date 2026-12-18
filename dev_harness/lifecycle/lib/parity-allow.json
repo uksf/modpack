@@ -1,0 +1,48 @@
+[
+  {
+    "pattern": "^players\\.[^.]+\\.totalFuelLitres$",
+    "reason": "kind 25 fuelCapacity is the vanilla figure (84.15 on this MRAP); the statistics addon uses ACE capacity. Owner: capture lane, not the telemetry builder."
+  },
+  {
+    "pattern": "^players\\.[^.]+\\.distance(OnFoot|InVehicle)$",
+    "reason": "the statistics sampler integrates about every 10s; telemetry integrates kind 0 poses, including the ram velocity the sampler misses. Owner: statistics sampler versus telemetry pose, not the builder."
+  },
+  {
+    "pattern": "\\.(engagementDistanceSum|minEngagementDistance|maxEngagementDistance)$",
+    "maxAbs": 2,
+    "reason": "statistics hit distance and telemetry pose distance differ by about a metre on the same shots. Owner: measurement method, not the builder."
+  },
+  {
+    "pattern": "^players\\.[^.]+\\.kills\\.direct$",
+    "maxAbs": 2,
+    "reason": "legacy counts a civilian as direct and may count a crash victim as direct for the driver; telemetry records the civilian on kills.civilians and a crash as collision (R27). Owner: statistics contract."
+  },
+  {
+    "pattern": "^players\\.[^.]+\\.killsByTargetType\\.infantry\\.count$",
+    "maxAbs": 2,
+    "reason": "legacy counts a civilian as an infantry kill; telemetry does not, because a civilian is not a headline kill (R27). Owner: statistics contract."
+  },
+  {
+    "pattern": "^players\\.[^.]+\\.killsByTargetType\\.infantry\\.types\\.C_man_1$",
+    "reason": "legacy records the civilian class on the infantry kill bucket; telemetry does not (R27). Owner: statistics contract."
+  },
+  {
+    "pattern": "^players\\.[^.]+\\.killsByWeapon\\.[^.]+\\.(count|ammo\\.[^.]+)$",
+    "maxAbs": 2,
+    "reason": "legacy includes the civilian, and may reuse the last hit weapon for a crash, in the weapon bucket; telemetry does not (R27). Owner: statistics contract."
+  },
+  {
+    "pattern": "^players\\.[^.]+\\.damageDealtByAmmo\\.collision$",
+    "reason": "telemetry records collision damage from kind 6; the statistics addon emitted no collision damage event. Owner: statistics addon event filter."
+  },
+  {
+    "pattern": "^players\\.[^.]+\\.totalDamageDealt$",
+    "maxAbs": 5,
+    "reason": "the difference is collision damage telemetry records from kind 6 and the statistics addon does not emit. Owner: statistics addon event filter."
+  },
+  {
+    "pattern": "^mission\\.vehiclesDestroyed$",
+    "maxAbs": 1,
+    "reason": "a vehicle death whose engine killer is an AI occupant is a telemetry death row; the statistics addon emits no vehicle kill event for it. Owner: statistics addon kill emission versus telemetry kind 4."
+  }
+]

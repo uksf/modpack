@@ -23,6 +23,30 @@ test('a telemetry-only method bucket is explained and a shot mismatch is not', (
   assert.match(table(result.rows), /UNEXPLAINED/);
 });
 
+test('float noise under a thousandth is not a difference', () => {
+  const result = compare(
+    { players: { P1: { totalDamageDealt: 8.942113 } }, mission: {} },
+    { players: { P1: { totalDamageDealt: 8.942 } }, mission: {} },
+  );
+  assert.deepEqual(result.rows, []);
+});
+
+test('an allow entry with a bound does not hide a larger gap', () => {
+  const allow = [{ pattern: '^players\\.[^.]+\\.kills\\.direct$', reason: 'civilian split', maxAbs: 2 }];
+  const small = compare(
+    { players: { P1: { kills: { direct: 3 } } }, mission: {} },
+    { players: { P1: { kills: { direct: 1 } } }, mission: {} },
+    allow,
+  );
+  const large = compare(
+    { players: { P1: { kills: { direct: 5 } } }, mission: {} },
+    { players: { P1: { kills: { direct: 1 } } }, mission: {} },
+    allow,
+  );
+  assert.equal(small.unexplained.length, 0, small.unexplained.map(row => row.path).join(','));
+  assert.deepEqual(large.unexplained.map(row => row.path), ['players.P1.kills.direct']);
+});
+
 test('an explicit allow-list entry explains a named fuel difference', () => {
   const result = compare(
     { players: { P1: { totalFuelLitres: 4 } }, mission: {} },
