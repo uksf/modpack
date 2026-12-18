@@ -7,17 +7,28 @@ missionNamespace setVariable ["lcmed_fnc_ratio", {
     };
     _ratio
 }];
-missionNamespace setVariable ["lcmed_paused", false];
-[{
-    params ["_args", "_idPFH"];
-    private _paused = missionNamespace getVariable ["uksf_telemetry_capturePaused", false];
-    if (_paused isEqualTo (missionNamespace getVariable ["lcmed_paused", false])) exitWith {};
-    missionNamespace setVariable ["lcmed_paused", _paused];
+missionNamespace setVariable ["lcmed_fnc_report", {
+    params ["_edge"];
     private _sink = missionNamespace getVariable ["lcmed_watch", objNull];
     if (isNull _sink) exitWith {};
     private _nozzle = missionNamespace getVariable ["lcmed_watchNozzle", objNull];
     private _ratio = [_sink, _nozzle] call (missionNamespace getVariable "lcmed_fnc_ratio");
-    ["lcmed_edge", [netId _sink, _ratio, ["on", "off"] select _paused]] call CBA_fnc_serverEvent;
+    ["lcmed_edge", [netId _sink, _ratio, _edge]] call CBA_fnc_serverEvent;
+}];
+missionNamespace setVariable ["lcmed_paused", false];
+missionNamespace setVariable ["lcmed_logisticsOff", false];
+[{
+    params ["_args", "_idPFH"];
+    private _paused = missionNamespace getVariable ["uksf_telemetry_capturePaused", false];
+    if (_paused isNotEqualTo (missionNamespace getVariable ["lcmed_paused", false])) then {
+        missionNamespace setVariable ["lcmed_paused", _paused];
+        [["on", "off"] select _paused] call (missionNamespace getVariable "lcmed_fnc_report");
+    };
+    private _logisticsOff = "logistics" in (missionNamespace getVariable ["uksf_telemetry_disabledAreas", []]);
+    if (_logisticsOff isNotEqualTo (missionNamespace getVariable ["lcmed_logisticsOff", false])) then {
+        missionNamespace setVariable ["lcmed_logisticsOff", _logisticsOff];
+        [["logistics-on", "logistics-off"] select _logisticsOff] call (missionNamespace getVariable "lcmed_fnc_report");
+    };
 }, 0, []] call CBA_fnc_addPerFrameHandler;
 ["lcmed_refuel", {
     params ["_action", "_nozzle", "_sink", "_source", "_point", ["_fuel", -1]];
@@ -31,6 +42,7 @@ missionNamespace setVariable ["lcmed_paused", false];
         missionNamespace setVariable ["lcmed_watch", _sink];
         missionNamespace setVariable ["lcmed_watchNozzle", _nozzle];
         missionNamespace setVariable ["lcmed_paused", missionNamespace getVariable ["uksf_telemetry_capturePaused", false]];
+        missionNamespace setVariable ["lcmed_logisticsOff", "logistics" in (missionNamespace getVariable ["uksf_telemetry_disabledAreas", []])];
         ["lcmed_edge", [netId _sink, -1, "arm"]] call CBA_fnc_serverEvent;
     };
     if (isNull player || {isNull _nozzle}) exitWith {};
