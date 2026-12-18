@@ -152,7 +152,7 @@ if (!hasInterface) exitWith {};
         _car engineOn true;
         lc_parityRamTop = 0;
         private _start = (getPosATL _ram) vectorAdd [0, -35, 0.3];
-        for "_pass" from 1 to 3 do {
+        for "_pass" from 1 to 5 do {
             if (!alive _ram) exitWith {};
             _car setVelocity [0, 0, 0];
             _car setDir 0;
@@ -161,7 +161,7 @@ if (!hasInterface) exitWith {};
             private _until = diag_tickTime + 4;
             private _push = [{
                 params ["_args", "_idPFH"];
-                _args setVelocityModelSpace [0, 25, 0];
+                _args setVelocityModelSpace [0, 40, 0];
                 lc_parityRamTop = lc_parityRamTop max speed _args;
             }, 0, _car] call CBA_fnc_addPerFrameHandler;
             waitUntil {
