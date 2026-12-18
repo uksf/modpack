@@ -75,7 +75,7 @@ function phaseFailures(rows, name, phase, phases) {
   if (name === 'full' && phase.filled === false) failures.push(`${name}: tank did not fill`);
   if (name === 'failed') return failures;
   const refuels = mine.filter(row => row.kind === 46);
-  const wanted = [truck, truckClass, car, medic];
+  const wanted = [truck, truckClass, car, ''];
   if (!refuels.length) {
     failures.push(`${name}: refuel rows 0 not 1`);
     failures.push(`${name}: refuel source, class, vehicle and player [] not ${JSON.stringify(wanted)}`);

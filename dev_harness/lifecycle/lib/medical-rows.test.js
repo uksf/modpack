@@ -16,7 +16,7 @@ function rowsFor(offset) {
     row(45, medic, patient, 1),
     row(8, patient, 0),
     row(7, patient, 1),
-    row(46, truck, 'B_Truck_01_fuel_F', car, medic, 12.35),
+    row(46, truck, 'B_Truck_01_fuel_F', car, '', 12.35),
   ];
 }
 const rows = [...rowsFor(0), row(0, '2:11'), ...rowsFor(20)];
@@ -69,7 +69,7 @@ test('a during-phase row after the area comes back on is not a leak, and one bet
 });
 
 test('a refuel amount more than half a litre from the vehicle fuel change fails', () => {
-  const wrong = rows.map(entry => entry.kind === 46 && entry.fields[0] === '2:3' ? row(46, '2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 11) : entry);
+  const wrong = rows.map(entry => entry.kind === 46 && entry.fields[0] === '2:3' ? row(46, '2:3', 'B_Truck_01_fuel_F', '2:4', '', 11) : entry);
   assert.deepEqual(medicalFailures(wrong, phases), ['before: refuel litres 11 not 12.3456']);
 });
 

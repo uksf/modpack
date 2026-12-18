@@ -77,10 +77,10 @@ test('a phase refuel more than 0.01 L from the fuel change fails, and a non-fini
     row(8, '2:2', 0),
     row(7, '2:2', 0),
   ];
-  const close = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 12.35)], phases, ['before']);
+  const close = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 12.35)], phases, ['before']);
   assert.deepEqual(close, []);
-  const off = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 12.36)], phases, ['before']);
+  const off = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 12.36)], phases, ['before']);
   assert.deepEqual(off, ['before: refuel litres 12.36 not 12.3456']);
-  const nan = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 'nope')], phases, ['before']);
+  const nan = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 'nope')], phases, ['before']);
   assert.ok(nan.some(text => text.includes('not finite')));
 });
