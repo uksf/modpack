@@ -1,6 +1,6 @@
 const { readRunSegments } = require('./lib/captured');
 const { switchFailures } = require('./lib/marker-switch');
-const { phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, REFUEL_CASES } = require('./lib/medical-rows');
+const { phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, clientRefuelFailures, REFUEL_CASES } = require('./lib/medical-rows');
 
 module.exports = {
   'capture-medical': {
@@ -14,15 +14,21 @@ module.exports = {
       const runId = (run.logs.server.text().match(/\[LCMED\] \(capture\) INFO: run (\S+)/) || [])[1];
       run.check('capture run id logged', !!runId, 'no run line');
       if (!runId) return;
-      const server = readRunSegments(run, ctx, runId).find(producer => producer.producerId === '1');
+      const clientId = (run.logs.server.text().match(/\[LCMED\] \(capture\) INFO: client (\d+)/) || [])[1];
+      const producers = readRunSegments(run, ctx, runId);
+      const server = producers.find(producer => producer.producerId === '1');
+      const client = producers.find(producer => producer.producerId === clientId);
       run.check('server producer captured', !!server, 'no producer 1 segments');
-      if (!server) return;
+      run.check('client producer captured', !!client, `no producer ${clientId || 'missing'}`);
+      if (!server || !client) return;
       const phases = phasesFrom(run.logs.server.lines(/\[LCMED\] \(capture\) INFO: phase /));
       const cases = casesFrom(run.logs.server.lines(/\[LCMED\] \(capture\) INFO: case /));
       const failures = [
-        ...medicalFailures(server.rawRows, phases, ['before', 'full', 'failed', 'during', 'after']),
+        ...medicalFailures(server.rawRows, phases, ['before', 'full', 'failed', 'during', 'after'], { refuel: false }),
+        ...clientRefuelFailures(client.rawRows, phases, cases, server.rawRows),
         ...caseFailures(server.rawRows, cases, REFUEL_CASES),
         ...extraRefuelFailures(server.rawRows, phases, cases),
+        ...extraRefuelFailures(client.rawRows, phases, cases),
       ];
       run.check('treatment, CPR flag, partial refuel and tank fill in the enabled phases, none while off, and each refuel case', failures.length === 0, failures.join('; '));
       const gaps = switchFailures([server], ['1'], '1', undefined, ['medical', 'logistics']);

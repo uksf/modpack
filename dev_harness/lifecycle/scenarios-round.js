@@ -1,7 +1,7 @@
 const fs = require('fs');
 const { Log } = require('./lib/logs');
 const { readRunSegments } = require('./lib/captured');
-const { refuelIntervalFailures, joinHoldFailures, joinResumeFailures } = require('./lib/capture-round');
+const { refuelIntervalFailures, refuelSpoolFailures, joinHoldFailures, joinResumeFailures } = require('./lib/capture-round');
 
 const CASE = /\[LCROUND\] \(capture\) INFO: case (\S+) (\[.*\])\s*$/;
 const PROJECTILE = /\[LCROUND\] \(capture\) INFO: projectile (\[.*\])\s*$/m;
@@ -61,15 +61,23 @@ module.exports = {
       const producers = runId ? readRunSegments(run, ctx, runId) : [];
       const server = producers.find(producer => producer.producerId === '1');
       const cases = casesFrom(run.logs.server.lines(/\[LCROUND\] \(capture\) INFO: case /));
-      const intervals = ['pause-all', 'pause-logistics'].flatMap(name => {
+      const intervalObjects = ['pause-all', 'pause-logistics'].flatMap(name => {
         const value = cases[name];
-        if (!value) return [`${name}: case not logged`];
-        if (!server) return [`${name}: no server spool`];
-        return refuelIntervalFailures(server.rawRows, {
+        if (!value || !server) return [];
+        return [{
           name, source: value[0], sourceClass: value[1], sink: value[2], player: value[3],
           pre: value[4], post: value[5], gap: value[6], area: value[7],
-        });
+        }];
       });
+      const intervals = [
+        ...['pause-all', 'pause-logistics'].flatMap(name => {
+          if (!cases[name]) return [`${name}: case not logged`];
+          if (!server) return [`${name}: no server spool`];
+          return [];
+        }),
+        ...intervalObjects.flatMap(interval => refuelIntervalFailures(server ? server.rawRows : [], interval)),
+        ...(server ? refuelSpoolFailures(server.rawRows, intervalObjects) : []),
+      ];
       run.check('refuel ticks and off-marker order', intervals.length === 0, intervals.join('; '));
       const join1 = (text.match(/\[LCROUND\] \(capture\) INFO: join1 \S+ (\[.*\])/) || [])[1];
       const join2 = (text.match(/\[LCROUND\] \(capture\) INFO: join2 \S+ (\[.*\])/) || [])[1];

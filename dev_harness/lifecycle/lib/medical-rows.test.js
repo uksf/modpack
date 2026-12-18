@@ -70,7 +70,10 @@ test('a during-phase row after the area comes back on is not a leak, and one bet
 
 test('a refuel amount more than half a litre from the vehicle fuel change fails', () => {
   const wrong = rows.map(entry => entry.kind === 46 && entry.fields[0] === '2:3' ? row(46, '2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 11) : entry);
-  assert.deepEqual(medicalFailures(wrong, phases), ['before: refuel litres 11 not 12.3456']);
+  assert.deepEqual(medicalFailures(wrong, phases), [
+    'before: litres 11 not 12.3456 for 2:1 on 2:4',
+    'extra kind 46 identity 2:3|B_Truck_01_fuel_F|2:4|2:1|11',
+  ]);
 });
 
 const failedPhase = { ...phases.before, revived: false };
@@ -99,4 +102,3 @@ test('a successful CPR that wakes the patient passes, and a failed CPR that wake
 function phaseFailuresFrom(entries, phase) {
   return medicalFailures(entries, { failed: phase }, ['failed']).filter(text => text.startsWith('failed: '));
 }
-

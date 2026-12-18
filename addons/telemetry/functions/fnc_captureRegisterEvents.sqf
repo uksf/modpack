@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Register the capture event handlers. Each handler checks locality when it fires, so an owner that gains the entity without a Local event still records the event. The logistics start handler, on the machine where the unit is local, publishes that unit on the nozzle as uksf_telemetry_refuelUser.
+        Register the capture event handlers. A handler that records an entity checks that the entity is local when it fires, so an owner that gains the entity without a Local event still records the event. The refuel tick handler records the tick on the machine where ACE raises it.
     Parameter(s):
         0: Event group, defaults to core <STRING> (Optional)
     Return Value:
@@ -70,11 +70,6 @@ if (_area == "medical") exitWith {
 }] call _fnc_register;
 };
 if (_area == "logistics") exitWith {
-["ace_refuel_started", {
-    private _nozzle = _this select 2;
-    private _unit = _this select 3;
-    if (!isNull _nozzle && {local _unit}) then {_nozzle setVariable [QGVAR(refuelUser), _unit, true]};
-}] call _fnc_register;
 ["ace_refuel_tick", {call FUNC(captureRefuel)}] call _fnc_register;
 };
 ["ace_explosives_place", {

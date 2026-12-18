@@ -47,10 +47,15 @@ test('a non-finite litre, a duplicate and an unknown sink fail', () => {
   const cases = { transfer: ['2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 3.75] };
   assert.ok(caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 'nope')], cases).some(text => text.includes('not finite')));
   const duplicated = [
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 3.75),
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 3.75),
+  ];
+  assert.ok(caseFailures(duplicated, cases).some(text => text.includes('duplicated')));
+  const halves = [
     refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 1.875),
     refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 1.875),
   ];
-  assert.ok(caseFailures(duplicated, cases).some(text => text.includes('duplicated')));
+  assert.ok(caseFailures(halves, cases).some(text => text.includes('not 3.75')));
   assert.deepEqual(extraRefuelFailures([refuel('9', 'B_Truck_01_fuel_F', '8', '', 1)], {}, cases), ['extra kind 46 9|B_Truck_01_fuel_F|8||1']);
 });
 
@@ -80,20 +85,47 @@ test('a phase refuel more than 0.01 L from the fuel change fails, and a non-fini
   const close = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 12.35)], phases, ['before']);
   assert.deepEqual(close, []);
   const off = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 12.36)], phases, ['before']);
-  assert.deepEqual(off, ['before: refuel litres 12.36 not 12.3456']);
+  assert.deepEqual(off, [
+    'before: litres 12.36 not 12.3456 for 2:1 on 2:4',
+    'extra kind 46 identity 2:3|B_Truck_01_fuel_F|2:4|2:1|12.36',
+  ]);
   const nan = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:1', 'nope')], phases, ['before']);
   assert.ok(nan.some(text => text.includes('not finite')));
   const empty = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 12.35)], phases, ['before']);
-  assert.ok(empty.some(text => text.includes('player') && text.includes('not 2:3|B_Truck_01_fuel_F|2:4|2:1')));
+  assert.ok(empty.some(text => text.includes('identity') && text.includes('2:3|B_Truck_01_fuel_F|2:4||12.35')));
+  assert.ok(empty.some(text => text.includes('for 2:1 on 2:4')));
 });
 
-test('a tick before the player is known stays one row once that player is set', () => {
-  const cases = { 'late-player': ['2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 4] };
-  assert.deepEqual(caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 4)], cases), []);
-  const split = caseFailures([
-    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '', 1.5),
-    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 2.5),
-  ], cases);
-  assert.ok(split.some(text => text.includes('identity') && text.includes('2:1|B_Truck_01_fuel_F|2:2|')));
-  assert.ok(split.some(text => text.includes('litres 2.5 not 4')));
+test('a later known player does not rewrite an open empty row', () => {
+  const cases = { 'late-player': ['2:1', 'B_Truck_01_fuel_F', '2:2', '', 4] };
+  assert.deepEqual(caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '', 4)], cases), []);
+  const adopted = caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 4)], cases);
+  assert.ok(adopted.some(text => text.includes('identity') && text.includes('2:3')));
+  const zero = caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '', 0)], cases);
+  assert.ok(zero.some(text => text.includes('zero')));
+});
+
+test('a during-only sink after resume fails, and a real transfer allows one tick', () => {
+  const { clientRefuelFailures } = require('./medical-rows');
+  const phase = {
+    truck: '2:3', truckClass: 'B_Truck_01_fuel_F', car: '2:4', litres: 20, player: '2:9', tick: 10,
+  };
+  const during = { car: '2:14' };
+  const rows = [
+    refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 20),
+    row(42, 'logistics', 0),
+    row(42, 'logistics', 1),
+    refuel('2:13', 'B_Truck_01_fuel_F', '2:14', '2:9', 8),
+  ];
+  const failures = clientRefuelFailures(rows, { before: phase, during }, {});
+  assert.ok(failures.some(text => text.includes('2:14')));
+  const within = clientRefuelFailures([
+    refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
+    refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 12),
+  ], { before: { ...phase, litres: 20 } }, {});
+  assert.deepEqual(within, ['client-logistics: case not logged', 'client-pause: case not logged']);
+  const over = clientRefuelFailures([
+    refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '2:9', 40),
+  ], { before: phase }, {});
+  assert.ok(over.some(text => text.includes('not 20')));
 });

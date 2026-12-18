@@ -100,9 +100,9 @@ private _lateSink = createVehicle ["C_Offroad_01_F", _origin vectorAdd [200, 0, 
 private _latePlayer = [_origin vectorAdd [200, 8, 0]] call _fnc_unit;
 ([_origin vectorAdd [200, 0, 0], _lateSink, objNull] call _fnc_rig) params ["_lateSource", "_lateNozzle"];
 [_lateSource, _lateSink, 1.5, false, _lateNozzle] call _fnc_tick;
-_lateNozzle setVariable ["uksf_telemetry_refuelUser", _latePlayer, true];
+_lateNozzle setVariable ["ace_refuel_user", _latePlayer, true];
 [_lateSource, _lateSink, 2.5, false, _lateNozzle] call _fnc_tick;
 [_lateNozzle] call _fnc_close;
-private _lateSummary = str [netId _lateSource, typeOf _lateSource, netId _lateSink, netId _latePlayer, 4];
+private _lateSummary = str [netId _lateSource, typeOf _lateSource, netId _lateSink, "", 4];
 INFO_2("case %1 %2","late-player",_lateSummary);
 deleteVehicle _lateNozzle;

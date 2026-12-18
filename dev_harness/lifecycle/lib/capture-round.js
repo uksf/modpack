@@ -1,3 +1,5 @@
+const { consumeKind46 } = require('./kind46');
+
 function areaRows(rows, area, state) {
   return rows
     .map((row, index) => ({ row, index }))
@@ -24,32 +26,25 @@ function refuelIntervalFailures(rows, interval) {
     failures.push(`${name}: no ${interval.area} off between the refuel rows`);
     return failures;
   }
-  const identity = [interval.source, interval.sourceClass, interval.sink, interval.player].map(String).join('|');
-  const seen = new Set();
-  for (const item of found) {
-    const fields = item.row.fields.map(String);
-    const key = fields.join('|');
-    if (fields.length < 5) failures.push(`${name}: row ${key} has ${fields.length} fields not 5`);
-    if (!Number.isFinite(Number(fields[4]))) failures.push(`${name}: litres ${fields[4]} not finite`);
-    if (seen.has(key)) failures.push(`${name}: duplicated ${key}`);
-    seen.add(key);
-    if (fields.slice(0, 4).join('|') !== identity) failures.push(`${name}: identity ${fields.slice(0, 4).join('|')} not ${identity}`);
-  }
-  const before = found.filter(item => item.index < off.index);
-  const after = found.filter(item => item.index > on.index);
-  const pre = before.reduce((sum, item) => sum + litresOf(item.row), 0);
-  const post = after.reduce((sum, item) => sum + litresOf(item.row), 0);
-  if (!before.length || !Number.isFinite(pre) || Math.abs(pre - interval.pre) > 0.01) {
-    failures.push(`${name}: pre-off litres ${before.length && Number.isFinite(pre) ? pre : 'none'} not ${interval.pre}`);
-  }
-  if (!after.length || !Number.isFinite(post) || Math.abs(post - interval.post) > 0.01) {
-    failures.push(`${name}: post-on litres ${after.length && Number.isFinite(post) ? post : 'none'} not ${interval.post}`);
-  }
+  const between = rows.slice(off.index + 1, on.index).filter(row => row.kind === 46 && String(row.fields[2]) === String(interval.sink));
+  if (between.length) failures.push(`${name}: kind 46 after ${interval.area} off and before on: ${between[0].fields.join('|')}`);
+  const common = {
+    source: interval.source,
+    sourceClass: interval.sourceClass,
+    sink: interval.sink,
+    player: interval.player,
+    tolerance: 0.01,
+    mode: 'row',
+  };
+  const own = rows.map(row => row.kind === 46 && String(row.fields[2]) !== String(interval.sink) ? { kind: 0, fields: [] } : row);
+  failures.push(...consumeKind46(own, [
+    { ...common, name: `${name} pre`, litres: interval.pre, to: off.index },
+    { ...common, name: `${name} post`, litres: interval.post, from: on.index + 1 },
+  ]));
+  const post = found.filter(item => item.index > on.index).reduce((sum, item) => sum + litresOf(item.row), 0);
   if (Number.isFinite(post) && Math.abs(post - (interval.post + interval.gap)) <= 0.01) {
     failures.push(`${name}: post-on litres ${post} include the ${interval.gap} gap`);
   }
-  const between = rows.slice(off.index + 1, on.index).filter(row => row.kind === 46 && String(row.fields[2]) === String(interval.sink));
-  if (between.length) failures.push(`${name}: kind 46 after ${interval.area} off and before on: ${between[0].fields.join('|')}`);
   return failures;
 }
 
@@ -90,4 +85,24 @@ function joinResumeFailures(rows) {
   return failures;
 }
 
-module.exports = { refuelIntervalFailures, joinHoldFailures, joinResumeFailures };
+function refuelSpoolFailures(rows, intervals) {
+  const specs = [];
+  for (const interval of intervals) {
+    const off = areaRows(rows, interval.area, '0').find(item => refuelRows(rows, interval.sink).some(row => row.index < item.index));
+    const on = off && areaRows(rows, interval.area, '1').find(item => item.index > off.index);
+    if (!off || !on) continue;
+    const common = {
+      source: interval.source,
+      sourceClass: interval.sourceClass,
+      sink: interval.sink,
+      player: interval.player,
+      tolerance: 0.01,
+      mode: 'row',
+    };
+    specs.push({ ...common, name: `${interval.name} pre`, litres: interval.pre, from: -Infinity, to: off.index });
+    specs.push({ ...common, name: `${interval.name} post`, litres: interval.post, from: on.index + 1, to: Infinity });
+  }
+  return consumeKind46(rows, specs);
+}
+
+module.exports = { refuelIntervalFailures, refuelSpoolFailures, joinHoldFailures, joinResumeFailures };
