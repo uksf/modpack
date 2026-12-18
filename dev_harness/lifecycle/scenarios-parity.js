@@ -109,6 +109,19 @@ const SCENARIOS = {
       });
       run.note('telemetry build', built.trim());
       const telemetry = JSON.parse(fs.readFileSync(telemetryPath, 'utf8'));
+      const player = telemetry.players && telemetry.players[run.playerUid];
+      const kills = (player && player.kills) || {};
+      const methods = (telemetry.mission && telemetry.mission.killsByMethod) || {};
+      const evidence = JSON.stringify({ kills, methods, fuel: player && player.totalFuelLitres, foot: player && player.distanceOnFoot, vehicle: player && player.distanceInVehicle });
+      run.check('row evidence: collision', kills.collisions >= 1 && methods.collision >= 1, evidence);
+      run.check('row evidence: civilian', kills.civilians >= 1 && methods.civilians >= 1, evidence);
+      run.check('row evidence: uav operator', kills.asUavOperator >= 1 && methods.uavOperator >= 1, evidence);
+      run.check('row evidence: direct enemy kill', kills.direct >= 1 && methods.direct >= 1, evidence);
+      run.check('row evidence: occupied vehicle', (telemetry.mission && telemetry.mission.vehiclesDestroyed >= 1) && (kills.asVehicleCrew >= 1 || methods.vehicleCrew >= 1), evidence);
+      run.check('row evidence: weapon', !!(player && player.killsByWeapon && Object.values(player.killsByWeapon).some(weapon => weapon.count >= 1)), evidence);
+      run.check('row evidence: fuel litres', !!(player && player.totalFuelLitres > 0), evidence);
+      run.check('row evidence: foot travel', !!(player && player.distanceOnFoot > 0), evidence);
+      run.check('row evidence: vehicle travel', !!(player && player.distanceInVehicle > 0), evidence);
       const allow = fs.existsSync(path.join(__dirname, 'lib', 'parity-allow.json'))
         ? JSON.parse(fs.readFileSync(path.join(__dirname, 'lib', 'parity-allow.json'), 'utf8'))
         : [];

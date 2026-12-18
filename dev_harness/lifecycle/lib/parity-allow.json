@@ -1,58 +1,26 @@
 [
   {
-    "pattern": "^players\\.[^.]+\\.distance(OnFoot|InVehicle)$",
-    "reason": "the statistics sampler integrates about every 10s; telemetry integrates kind 0 poses, including the ram velocity the sampler misses. Owner: statistics sampler versus telemetry pose, not the builder."
-  },
-  {
-    "pattern": "\\.(minEngagementDistance|maxEngagementDistance)$",
-    "maxAbs": 2,
-    "reason": "statistics hit distance and telemetry pose distance differ by about a metre on the same shots. Owner: measurement method, not the builder."
-  },
-  {
-    "pattern": "\\.engagementDistanceSum$",
-    "maxAbs": 25,
-    "reason": "the per-shot metre of measurement noise accumulates across the shots in the sum. Owner: measurement method, not the builder."
-  },
-  {
     "pattern": "^players\\.[^.]+\\.kills\\.direct$",
-    "maxAbs": 2,
-    "reason": "legacy increments direct for the civilian and for the empty CIV-side tank; telemetry records the civilian on kills.civilians and the tank only on killsByTargetType.vehicle, because kills.direct is enemy combatants (R27). A crash is not part of this bound. Owner: statistics contract."
+    "drop": 2,
+    "reason": "legacy increments direct for the civilian and for the empty CIV-side tank; telemetry records the civilian on kills.civilians and the tank only on killsByTargetType.vehicle, because kills.direct is enemy combatants (R27). Owner: statistics contract."
   },
   {
     "pattern": "^players\\.[^.]+\\.killsByTargetType\\.infantry\\.count$",
-    "maxAbs": 2,
-    "reason": "legacy counts a civilian as an infantry kill; telemetry does not, because a civilian is not a headline kill (R27). Owner: statistics contract."
+    "drop": 1,
+    "reason": "legacy counts the civilian as an infantry kill; telemetry does not, because a civilian is not a headline kill (R27). Owner: statistics contract."
   },
   {
     "pattern": "^players\\.[^.]+\\.killsByTargetType\\.infantry\\.types\\.C_man_1$",
+    "telemetryAbsent": true,
     "reason": "legacy records the civilian class on the infantry kill bucket; telemetry does not (R27). Owner: statistics contract."
   },
   {
-    "pattern": "^players\\.[^.]+\\.killsByWeapon\\.[^.]+\\.(count|ammo\\.[^.]+)$",
-    "maxAbs": 2,
-    "reason": "legacy includes the civilian, and may reuse the last hit weapon for a crash, in the weapon bucket; telemetry does not (R27). Owner: statistics contract."
-  },
-  {
-    "pattern": "^players\\.[^.]+\\.damageDealtByAmmo\\.collision$",
-    "reason": "telemetry records collision damage from kind 6; the statistics addon emitted no collision damage event. Owner: statistics addon event filter."
-  },
-  {
-    "pattern": "^players\\.[^.]+\\.totalDamageDealt$",
-    "maxAbs": 5,
-    "reason": "the difference is collision damage telemetry records from kind 6 and the statistics addon does not emit. Owner: statistics addon event filter."
-  },
-  {
     "pattern": "^players\\.[^.]+\\.damageDealtByAmmo\\.DemoCharge_Remote_Ammo$",
-    "reason": "a detonated ACE charge raises ace_medical_woundReceived with a null source and the player only as instigator (kind 5 row source empty, instigator the player); the statistics addon credits the event source, so it records no damage, while telemetry credits the instigator. Owner: statistics addon damage provider."
-  },
-  {
-    "pattern": "^players\\.[^.]+\\.totalDamageDealt$",
-    "maxAbs": 360,
-    "reason": "the sum carries the placed-charge damage (one ACE explosive wound of about 337) that the statistics addon does not credit, plus the collision damage it does not emit; both lines are listed above. Owner: statistics addon damage provider."
+    "reason": "a detonated ACE charge raises ace_medical_woundReceived with a null source and the player only as instigator; the statistics addon credits the event source, so it records no damage, while telemetry credits the instigator. Owner: statistics addon damage provider."
   },
   {
     "pattern": "^mission\\.vehiclesDestroyed$",
-    "maxAbs": 1,
-    "reason": "a vehicle death whose engine killer is an AI occupant is a telemetry death row; the statistics addon emits no vehicle kill event for it. Owner: statistics addon kill emission versus telemetry kind 4."
+    "rise": 1,
+    "reason": "one script-destroyed truck whose engine killer is an AI occupant is a telemetry death row and not a statistics addon vehicle kill. A missing player vehicle kill is not covered. Owner: statistics addon kill emission versus telemetry kind 4."
   }
 ]

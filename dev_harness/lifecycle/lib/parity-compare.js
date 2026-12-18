@@ -1,22 +1,3 @@
-const STRUCTURAL = [
-  {
-    pattern: /^mission\.(killsByMethod|casualtiesBySide|gaps)(\.|$)/,
-    reason: 'legacy missionStats only increments vehiclesDestroyed; method, casualty and gap figures are telemetry-only',
-  },
-  {
-    pattern: /^players\.[^.]+\.kills\.(asUavOperator|asVehicleCrew|friendlyFire|civilians|captives|collisions)$/,
-    reason: 'legacy kill processor only increments direct and indirect; the split lines are telemetry contract figures',
-  },
-  {
-    pattern: /^players\.[^.]+\.killsByWeaponType(\.|$)/,
-    reason: 'legacy kill processor does not write kills by weapon type',
-  },
-  {
-    pattern: /^players\.[^.]+\.(fpsMin|fpsMax|fpsAverage|fpsP1)$/,
-    reason: 'this mission does not record performance samples',
-  },
-];
-
 function isLeaf(value) {
   return value === null || typeof value !== 'object';
 }
@@ -54,19 +35,26 @@ function absent(value) {
 }
 
 function explain(path, legacyValue, telemetryValue, allow) {
-  for (const entry of [...STRUCTURAL, ...allow]) {
+  for (const entry of allow) {
     if (!entry.pattern.test(path)) continue;
+    if (entry.drop !== undefined) {
+      if (typeof legacyValue !== 'number' || typeof telemetryValue !== 'number' || legacyValue - telemetryValue !== entry.drop) continue;
+    }
+    if (entry.rise !== undefined) {
+      if (typeof legacyValue !== 'number' || typeof telemetryValue !== 'number' || telemetryValue - legacyValue !== entry.rise) continue;
+    }
     if (entry.maxAbs !== undefined) {
       if (typeof legacyValue !== 'number' || typeof telemetryValue !== 'number') continue;
       if (Math.abs(telemetryValue - legacyValue) > entry.maxAbs) continue;
     }
+    if (entry.telemetryAbsent && !absent(telemetryValue)) continue;
     return entry.reason;
   }
   return '';
 }
 
-function compare(legacy, telemetry, allow = []) {
-  const compiled = allow.map(entry => ({ pattern: new RegExp(entry.pattern), reason: entry.reason, maxAbs: entry.maxAbs }));
+function compare(legacy, telemetry, allow = [], expected = {}) {
+  const compiled = allow.map(entry => ({ ...entry, pattern: new RegExp(entry.pattern) }));
   const left = leaves(legacy.players, 'players');
   for (const [path, value] of leaves(legacy.mission, 'mission')) left.set(path, value);
   const right = leaves(telemetry.players, 'players');
@@ -76,8 +64,13 @@ function compare(legacy, telemetry, allow = []) {
   for (const path of paths) {
     const legacyValue = left.has(path) ? left.get(path) : undefined;
     const telemetryValue = right.has(path) ? right.get(path) : undefined;
-    if (same(legacyValue, telemetryValue) || (absent(legacyValue) && absent(telemetryValue))) continue;
-    const reason = explain(path, legacyValue, telemetryValue, compiled);
+    const legacyMissing = !left.has(path);
+    const telemetryMissing = !right.has(path);
+    if (same(legacyValue, telemetryValue)) continue;
+    if (absent(legacyValue) && absent(telemetryValue) && legacyMissing === telemetryMissing) continue;
+    let reason = '';
+    if (legacyMissing && Object.prototype.hasOwnProperty.call(expected, path) && same(expected[path], telemetryValue)) reason = 'scenario expected value';
+    else reason = explain(path, legacyValue, telemetryValue, compiled);
     const difference = typeof legacyValue === 'number' && typeof telemetryValue === 'number' ? telemetryValue - legacyValue : 'n/a';
     rows.push({
       path,
@@ -102,4 +95,4 @@ function show(value) {
   return JSON.stringify(value);
 }
 
-module.exports = { compare, table, STRUCTURAL };
+module.exports = { compare, table };
