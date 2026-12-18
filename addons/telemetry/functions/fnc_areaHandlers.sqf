@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres and clears every fuel baseline. Switching it on takes a fresh baseline for each nozzle that is still refuelling. The paths switch clears path samples and leaves hit handlers in place.
+        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place.
     Parameter(s):
         0: Area <STRING>
         1: Enabled <BOOL>
@@ -65,10 +65,7 @@ switch (_area) do {
     case "logistics";
     case "medical";
     case "explosives": {
-        if (_enabled) exitWith {
-            [_area] call FUNC(captureRegisterEvents);
-            if (_area == "logistics") then {call FUNC(captureRefuelSnapshot)};
-        };
+        if (_enabled) exitWith {[_area] call FUNC(captureRegisterEvents)};
         if (_area == "logistics") then {[0] call FUNC(captureRefuelEnd)};
         {_x call CBA_fnc_removeEventHandler} forEach (GVAR(optionalHandlers) getOrDefault [_area, []]);
         GVAR(optionalHandlers) deleteAt _area;

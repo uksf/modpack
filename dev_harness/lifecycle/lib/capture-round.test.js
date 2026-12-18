@@ -9,43 +9,41 @@ function producer(records) {
 }
 
 const interval = {
-  name: 'pause-tank',
+  name: 'pause-all',
+  source: 'src',
+  sourceClass: 'class',
   sink: 'sink',
+  player: 'player',
   area: 'all',
   pre: 4,
   post: 1,
   gap: 3,
-  handlerBefore: 4,
-  handlerAfter: -1,
-  handlerPost: 9,
 };
 
-test('a refuel flushed before the off marker and resumed from a fresh baseline passes', () => {
-  const rows = producer(['46\tsrc\tclass\tsink\t\t4', '42\tall\t0', '42\tall\t1', '46\tsrc\tclass\tsink\t\t1']);
+const refuel = (litres, player = 'player') => `46\tsrc\tclass\tsink\t${player}\t${litres}`;
+
+test('ticks before an off marker and ticks after it pass', () => {
+  const rows = producer([refuel(4), '42\tall\t0', '42\tall\t1', refuel(1)]);
   assert.deepEqual(refuelIntervalFailures(rows, interval), []);
 });
 
 test('a refuel row after the off marker is named', () => {
-  const rows = producer(['42\tall\t0', '46\tsrc\tclass\tsink\t\t4', '42\tall\t1', '46\tsrc\tclass\tsink\t\t1']);
-  assert.deepEqual(refuelIntervalFailures(rows, interval), ['pause-tank: no all off between the refuel rows']);
+  const rows = producer(['42\tall\t0', refuel(4), '42\tall\t1', refuel(1)]);
+  assert.deepEqual(refuelIntervalFailures(rows, interval), ['pause-all: no all off between the refuel rows']);
 });
 
-test('an idle reattach counts only the new litres, within one tick, and a gap or a miss is named', () => {
-  const idle = { ...interval, name: 'idle-pause-tank', tick: 1 };
-  const rows = litres => producer(['46\tsrc\tclass\tsink\t\t4', '42\tall\t0', '42\tall\t1', `46\tsrc\tclass\tsink\t\t${litres}`]);
-  assert.deepEqual(refuelIntervalFailures(rows(1), idle), []);
-  assert.deepEqual(refuelIntervalFailures(rows(4), idle), [
-    'idle-pause-tank: post-on litres 4 not 1',
-    'idle-pause-tank: post-on litres 4 include the 3 gap',
-  ]);
-  assert.deepEqual(refuelIntervalFailures(rows(0), idle), ['idle-pause-tank: post-on litres 0 not 1']);
-});
-
-test('gap fuel in the post-on row is named', () => {
-  const rows = producer(['46\tsrc\tclass\tsink\t\t4', '42\tlogistics\t0', '42\tlogistics\t1', '46\tsrc\tclass\tsink\t\t4']);
-  assert.deepEqual(refuelIntervalFailures(rows, { ...interval, area: 'logistics', post: 1 }), [
-    'pause-tank: post-on litres 4 not 1',
-    'pause-tank: post-on litres 4 include the 3 gap',
+test('a wrong identity, a non-finite litre, a duplicate and a gap are named', () => {
+  const wrong = producer([refuel(4, 'other'), '42\tall\t0', '42\tall\t1', refuel(1)]);
+  assert.ok(refuelIntervalFailures(wrong, interval).some(text => text.includes('identity') && text.includes('other')));
+  const nan = producer([refuel('nope'), '42\tall\t0', '42\tall\t1', refuel(1)]);
+  assert.ok(refuelIntervalFailures(nan, interval).some(text => text.includes('not finite')));
+  const duplicated = producer([refuel(2), refuel(2), '42\tall\t0', '42\tall\t1', refuel(1)]);
+  assert.ok(refuelIntervalFailures(duplicated, interval).some(text => text.includes('duplicated')));
+  const gap = producer([refuel(4), '42\tlogistics\t0', '42\tlogistics\t1', refuel(4)]);
+  assert.deepEqual(refuelIntervalFailures(gap, { ...interval, area: 'logistics' }), [
+    'pause-all: duplicated src|class|sink|player|4',
+    'pause-all: post-on litres 4 not 1',
+    'pause-all: post-on litres 4 include the 3 gap',
   ]);
 });
 

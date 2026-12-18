@@ -1,6 +1,6 @@
 const { readRunSegments } = require('./lib/captured');
 const { switchFailures } = require('./lib/marker-switch');
-const { phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES } = require('./lib/medical-rows');
+const { phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, REFUEL_CASES } = require('./lib/medical-rows');
 
 module.exports = {
   'capture-medical': {
@@ -22,6 +22,7 @@ module.exports = {
       const failures = [
         ...medicalFailures(server.rawRows, phases, ['before', 'full', 'failed', 'during', 'after']),
         ...caseFailures(server.rawRows, cases, REFUEL_CASES),
+        ...extraRefuelFailures(server.rawRows, phases, cases),
       ];
       run.check('treatment, CPR flag, partial refuel and tank fill in the enabled phases, none while off, and each refuel case', failures.length === 0, failures.join('; '));
       const gaps = switchFailures([server], ['1'], '1', undefined, ['medical', 'logistics']);

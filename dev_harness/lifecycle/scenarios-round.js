@@ -36,7 +36,7 @@ async function rejoinPlayer(run, readyCount) {
 
 module.exports = {
   'capture-round': {
-    description: 'Refuel baselines, off-marker order, a paused join and projectile teardown',
+    description: 'Refuel ticks, off-marker order, a paused join and projectile teardown',
     scenario: { world: 'Altis', headlessClients: 0, player: true, captureRound: true },
     async run(run, ctx) {
       const ready = await run.logs.server.waitFor(/\[LCROUND\] \(capture\) INFO: await-join-1/, 300e3);
@@ -61,16 +61,16 @@ module.exports = {
       const producers = runId ? readRunSegments(run, ctx, runId) : [];
       const server = producers.find(producer => producer.producerId === '1');
       const cases = casesFrom(run.logs.server.lines(/\[LCROUND\] \(capture\) INFO: case /));
-      const intervals = ['pause-tank', 'pause-can', 'area-tank', 'area-can', 'idle-pause-tank', 'idle-pause-can', 'idle-area-tank', 'idle-area-can'].flatMap(name => {
+      const intervals = ['pause-all', 'pause-logistics'].flatMap(name => {
         const value = cases[name];
         if (!value) return [`${name}: case not logged`];
         if (!server) return [`${name}: no server spool`];
         return refuelIntervalFailures(server.rawRows, {
-          name, sink: value[0], area: value[7], pre: value[1], post: value[2], gap: value[3],
-          handlerBefore: value[4], handlerAfter: value[5], handlerPost: value[6], tick: value[8],
+          name, source: value[0], sourceClass: value[1], sink: value[2], player: value[3],
+          pre: value[4], post: value[5], gap: value[6], area: value[7],
         });
       });
-      run.check('refuel baseline and off-marker order', intervals.length === 0, intervals.join('; '));
+      run.check('refuel ticks and off-marker order', intervals.length === 0, intervals.join('; '));
       const join1 = (text.match(/\[LCROUND\] \(capture\) INFO: join1 \S+ (\[.*\])/) || [])[1];
       const join2 = (text.match(/\[LCROUND\] \(capture\) INFO: join2 \S+ (\[.*\])/) || [])[1];
       const holdId = join1 ? String(JSON.parse(join1)[0]) : '';

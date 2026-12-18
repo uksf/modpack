@@ -99,7 +99,7 @@ test('a weather row while weather stayed off is named', () => {
 
 test('an in-progress refuel is written before the off marker in spool order', () => {
   const rows = producer('1', ['46\tsrc\tclass\tsink\t\t4', '42\tall\t0', '42\tall\t1', '46\tsrc\tclass\tsink\t\t1']).rawRows;
-  const interval = { name: 'pause-tank', sink: 'sink', area: 'all', pre: 4, post: 1, gap: 3, handlerBefore: 2, handlerAfter: -1, handlerPost: 5 };
+  const interval = { name: 'pause-tank', source: 'src', sourceClass: 'class', sink: 'sink', player: '', area: 'all', pre: 4, post: 1, gap: 3 };
   assert.deepEqual(refuelIntervalFailures(rows, interval), []);
   const reversed = producer('1', ['42\tall\t0', '46\tsrc\tclass\tsink\t\t4', '42\tall\t1', '46\tsrc\tclass\tsink\t\t1']).rawRows;
   assert.deepEqual(refuelIntervalFailures(reversed, interval), ['pause-tank: no all off between the refuel rows']);

@@ -41,7 +41,6 @@ PREP(captureControl);
 PREP(captureDoors);
 PREP(captureTreatment);
 PREP(captureRefuel);
-PREP(captureRefuelSnapshot);
 PREP(captureRefuelEnd);
 PREP(captureMarkers);
 PREP(captureMarker);

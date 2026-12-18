@@ -1,11 +1,7 @@
 const PHASE = /\[LCMED\] \(capture\) INFO: phase (\w+) (\[.*\])\s*$/;
 const CASE = /\[LCMED\] \(capture\) INFO: case (\S+) (\[.*\])\s*$/;
 const AREA_KINDS = [7, 8, 15, 44, 45, 46];
-const REFUEL_CASES = [
-  'vehicle-fill', 'container-fill', 'partial', 'ratio-partial', 'server-user', 'started-user',
-  'later-user', 'no-user', 'two-nozzles', 'disconnect', 'sink-dead', 'area-off', 'capture-stop', 'stuck',
-  'delayed', 'same-pair', 'same-flush', 'tank-pair', 'tank-flush', 'restart', 'reuse', 'reuse-swept', 'dust', 'end-arg',
-];
+const REFUEL_CASES = ['transfer', 'fill', 'two-nozzles', 'player-change', 'stale'];
 
 function phasesFrom(lines) {
   const phases = {};
@@ -86,10 +82,20 @@ function phaseFailures(rows, name, phase, phases) {
     failures.push(`${name}: refuel litres undefined not ${litres}`);
     return failures;
   }
-  const bad = refuels.find(row => row.fields.slice(0, 4).join('|') !== wanted.join('|'));
-  if (bad) failures.push(`${name}: refuel source, class, vehicle and player ${bad.fields.slice(0, 4).join('|')} not ${wanted.join('|')}`);
+  const seen = new Set();
+  for (const row of refuels) {
+    const fields = row.fields.map(String);
+    const key = fields.join('|');
+    if (fields.length < 5) failures.push(`${name}: refuel row ${key} has ${fields.length} fields not 5`);
+    if (!Number.isFinite(Number(fields[4]))) failures.push(`${name}: refuel litres ${fields[4]} not finite`);
+    if (seen.has(key)) failures.push(`${name}: duplicated ${key}`);
+    seen.add(key);
+    if (fields.slice(0, 4).join('|') !== wanted.join('|')) {
+      failures.push(`${name}: refuel source, class, vehicle and player ${fields.slice(0, 4).join('|')} not ${wanted.join('|')}`);
+    }
+  }
   const moved = refuels.reduce((sum, row) => sum + Number(row.fields[4]), 0);
-  if (!(moved > 0 && Math.abs(moved - litres) <= 0.5)) failures.push(`${name}: refuel litres ${moved} not ${litres}`);
+  if (!(Number.isFinite(moved) && moved > 0 && Math.abs(moved - litres) <= 0.01)) failures.push(`${name}: refuel litres ${moved} not ${litres}`);
   return failures;
 }
 
@@ -106,29 +112,37 @@ function refuelRows(rows, sink) {
   return rows.filter(row => row.kind === 46 && String(row.fields[2]) === String(sink));
 }
 
-function sumOf(rows) {
-  return rows.reduce((sum, row) => sum + Number(row.fields[4]), 0);
+function fillLitres(flow, aceRate, cargoRate, container, added) {
+  const rate = container ? Number(cargoRate) : (Number(flow) >= 0 ? Number(flow) * Number(aceRate) : Number(aceRate));
+  return Math.max(0, rate + Number(added));
 }
 
-function sharedPair(failures, name, values) {
-  const check = (sink, left, right) => {
-    sumRefuel(failures, name, sink, 3, left);
-    sumRefuel(failures, name, sink, 4, right);
-  };
-  check(values[0], values[1], values[2]);
-  if (values.length >= 6) check(values[3], values[4], values[5]);
+function identityOf(item, sink) {
+  return [item.source, item.sourceClass, sink, item.player].map(String).join('|');
 }
 
-function sumRefuel(failures, name, sink, litres, player) {
+function checkRows(failures, name, sink, expected) {
   const all = refuelRows(failures.rows, sink);
-  const mine = player === undefined ? all : all.filter(row => String(row.fields[3]) === String(player));
-  const total = sumOf(mine);
-  const allTotal = sumOf(all);
-  if (player !== undefined && all.length && Math.abs(total - litres) > 0.001 && Math.abs(allTotal - litres) <= 0.001) {
-    failures.list.push(`${name}: player ${all.map(row => row.fields[3]).join(',')} not ${player} for ${sink}`);
-    return;
+  const wanted = expected.map(item => identityOf(item, sink));
+  const seen = new Set();
+  for (const row of all) {
+    const fields = row.fields.map(String);
+    const key = fields.join('|');
+    if (fields.length < 5) failures.list.push(`${name}: row ${key} has ${fields.length} fields not 5`);
+    if (!Number.isFinite(Number(fields[4]))) failures.list.push(`${name}: litres ${fields[4]} not finite`);
+    if (seen.has(key)) failures.list.push(`${name}: duplicated ${key}`);
+    seen.add(key);
+    const identity = fields.slice(0, 4).join('|');
+    if (!wanted.includes(identity)) failures.list.push(`${name}: identity ${identity} not ${wanted.join(' or ')}`);
   }
-  if (Math.abs(total - litres) > 0.001) failures.list.push(`${name}: litres ${total} not ${litres} for ${sink}`);
+  for (const item of expected) {
+    const identity = identityOf(item, sink);
+    const mine = all.filter(row => row.fields.slice(0, 4).map(String).join('|') === identity);
+    const total = mine.reduce((sum, row) => sum + Number(row.fields[4]), 0);
+    if (!mine.length || !Number.isFinite(total) || Math.abs(total - Number(item.litres)) > 0.01) {
+      failures.list.push(`${name}: litres ${mine.length && Number.isFinite(total) ? total : 'none'} not ${item.litres} for ${item.player || 'empty'} on ${sink}`);
+    }
+  }
 }
 
 function caseFailures(rows, cases, required = []) {
@@ -137,76 +151,50 @@ function caseFailures(rows, cases, required = []) {
     if (!Object.prototype.hasOwnProperty.call(cases, name)) failures.list.push(`${name}: case not logged`);
   }
   const value = name => cases[name];
-  if (value('vehicle-fill')) sumRefuel(failures, 'vehicle-fill', value('vehicle-fill')[0], 10, '');
-  if (value('container-fill')) sumRefuel(failures, 'container-fill', value('container-fill')[0], 10, '');
-  if (value('partial')) sumRefuel(failures, 'partial', value('partial')[0], 4, '');
-  if (value('ratio-partial')) sumRefuel(failures, 'ratio-partial', value('ratio-partial')[0], 4, '');
-  if (value('server-user')) sumRefuel(failures, 'server-user', value('server-user')[0], 2, value('server-user')[1]);
-  if (value('started-user')) sumRefuel(failures, 'started-user', value('started-user')[0], 1, value('started-user')[1]);
-  if (value('later-user')) {
-    const [sink, first, second] = value('later-user');
-    sumRefuel(failures, 'later-user', sink, 7, first);
-    sumRefuel(failures, 'later-user', sink, 2, second);
+  if (value('transfer')) {
+    const [source, sourceClass, sink, player, litres] = value('transfer');
+    checkRows(failures, 'transfer', sink, [{ source, sourceClass, player, litres }]);
   }
-  if (value('no-user')) sumRefuel(failures, 'no-user', value('no-user')[0], 1, '');
+  if (value('fill')) {
+    const [source, sourceClass, sink, player, flow, aceRate, cargoRate, container, added] = value('fill');
+    checkRows(failures, 'fill', sink, [{
+      source, sourceClass, player, litres: fillLitres(flow, aceRate, cargoRate, container, added),
+    }]);
+  }
   if (value('two-nozzles')) {
-    sumRefuel(failures, 'two-nozzles', value('two-nozzles')[0], 3, '');
-    sumRefuel(failures, 'two-nozzles', value('two-nozzles')[1], 4, '');
+    const [leftSource, leftClass, sink, leftPlayer, leftLitres, rightSource, rightClass, rightPlayer, rightLitres] = value('two-nozzles');
+    checkRows(failures, 'two-nozzles', sink, [
+      { source: leftSource, sourceClass: leftClass, player: leftPlayer, litres: leftLitres },
+      { source: rightSource, sourceClass: rightClass, player: rightPlayer, litres: rightLitres },
+    ]);
   }
-  if (value('disconnect')) sumRefuel(failures, 'disconnect', value('disconnect')[0], 2, '');
-  if (value('sink-dead')) sumRefuel(failures, 'sink-dead', value('sink-dead')[0], 2, '');
-  if (value('area-off')) {
-    const [sink, before, after] = value('area-off');
-    if (!(before >= 0)) failures.list.push(`area-off: handler ${before} was not running`);
-    if (after !== -1) failures.list.push(`area-off: handler ${after} not -1`);
-    sumRefuel(failures, 'area-off', sink, 2, '');
+  if (value('player-change')) {
+    const [source, sourceClass, sink, first, firstLitres, second, secondLitres] = value('player-change');
+    checkRows(failures, 'player-change', sink, [
+      { source, sourceClass, player: first, litres: firstLitres },
+      { source, sourceClass, player: second, litres: secondLitres },
+    ]);
   }
-  if (value('capture-stop')) {
-    const [sink, before, after] = value('capture-stop');
-    if (!(before >= 0)) failures.list.push(`capture-stop: handler ${before} was not running`);
-    if (after !== -1) failures.list.push(`capture-stop: handler ${after} not -1`);
-    sumRefuel(failures, 'capture-stop', sink, 3, '');
-  }
-  if (value('stuck')) {
-    const [sink, handler] = value('stuck');
-    if (handler !== -1) failures.list.push(`stuck: handler ${handler} not -1`);
-    sumRefuel(failures, 'stuck', sink, 1, '');
-  }
-  if (value('delayed')) {
-    const [sink, open] = value('delayed');
-    if (open !== 2) failures.list.push(`delayed: open litres ${open} not 2`);
-    sumRefuel(failures, 'delayed', sink, 5, '');
-  }
-  if (value('same-pair')) sharedPair(failures, 'same-pair', value('same-pair'));
-  if (value('same-flush')) sharedPair(failures, 'same-flush', value('same-flush'));
-  if (value('tank-pair')) sharedPair(failures, 'tank-pair', value('tank-pair'));
-  if (value('tank-flush')) sharedPair(failures, 'tank-flush', value('tank-flush'));
-  if (value('restart')) {
-    const [sink, first, second] = value('restart');
-    sumRefuel(failures, 'restart', sink, 3, first);
-    sumRefuel(failures, 'restart', sink, 2, second);
-  }
-  if (value('reuse')) {
-    const [first, second] = value('reuse');
-    sumRefuel(failures, 'reuse', first, 3, '');
-    sumRefuel(failures, 'reuse', second, 4, '');
-  }
-  if (value('reuse-swept')) {
-    const [first, second] = value('reuse-swept');
-    sumRefuel(failures, 'reuse-swept', first, 3, '');
-    sumRefuel(failures, 'reuse-swept', second, 4, '');
-  }
-  if (value('dust')) {
-    const found = refuelRows(failures.rows, value('dust')[0]);
-    if (!found.length) failures.list.push(`dust: no row for ${value('dust')[0]}`);
-    else if (sumOf(found) !== 0) failures.list.push(`dust: litres ${sumOf(found)} not 0`);
-  }
-  if (value('end-arg')) {
-    const [sink, kept] = value('end-arg');
-    if (!(kept > 0)) failures.list.push(`end-arg: open entries ${kept} after a non-zero check`);
-    sumRefuel(failures, 'end-arg', sink, 1, '');
+  if (value('stale')) {
+    const [source, sourceClass, sink, player, litres, handler, elapsed] = value('stale');
+    if (handler !== -1) failures.list.push(`stale: handler ${handler} not -1`);
+    if (!(elapsed <= 6)) failures.list.push(`stale: elapsed ${elapsed} over 6 s`);
+    checkRows(failures, 'stale', sink, [{ source, sourceClass, player, litres }]);
   }
   return failures.list;
 }
 
-module.exports = { phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES };
+function extraRefuelFailures(rows, phases, cases) {
+  const known = new Set();
+  for (const phase of Object.values(phases || {})) {
+    if (phase && phase.car) known.add(String(phase.car));
+  }
+  for (const value of Object.values(cases || {})) {
+    if (Array.isArray(value) && value.length > 2) known.add(String(value[2]));
+  }
+  return rows
+    .filter(row => row.kind === 46 && !known.has(String(row.fields[2])))
+    .map(row => `extra kind 46 ${row.fields.join('|')}`);
+}
+
+module.exports = { phasesFrom, medicalFailures, casesFrom, caseFailures, extraRefuelFailures, REFUEL_CASES, fillLitres };

@@ -83,11 +83,6 @@ GVAR(capturePending) = createHashMap;
 GVAR(captureWatchNext) = 0;
 GVAR(captureProjectiles) = [];
 GVAR(captureProjectileHandlers) = [];
-GVAR(refuelNozzles) = [];
-{
-    if (!isNull _x) then {_x setVariable [QGVAR(refuelCounted), nil]};
-} forEach GVAR(refuelSinks);
-GVAR(refuelSinks) = [];
 GVAR(captureProjectilesDue) = 0;
 GVAR(captureAmmoTracked) = createHashMap;
 GVAR(captureLastFlush) = diag_tickTime;
