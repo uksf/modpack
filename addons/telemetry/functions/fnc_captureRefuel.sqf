@@ -17,7 +17,7 @@
 */
 params ["_source", "_sink", "_litres", "_container", "_nozzle"];
 COST_START
-private _key = (netId _nozzle) + "|" + (netId _sink);
+private _key = str (hashValue _nozzle) + "|" + str (hashValue _sink);
 private _entry = GVAR(refuels) getOrDefault [_key, []];
 private _live = !isNull _nozzle && {_nozzle getVariable ["ace_refuel_isConnected", false]} && {_nozzle getVariable ["ace_refuel_isRefueling", false]};
 if (_entry isEqualTo [] && {!_live}) exitWith {
