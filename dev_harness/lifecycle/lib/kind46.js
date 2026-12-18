@@ -15,11 +15,11 @@ function consumeKind46(rows, specs) {
     const eligible = item => {
       if (used.has(item) || item.index < from || item.index >= to) return false;
       const fields = item.row.fields.map(String);
-      return fields.length >= 5 && identityOf(fields) === identity;
+      return fields.length === 5 && identityOf(fields) === identity;
     };
     const positive = item => {
       const litres = Number(item.row.fields[4]);
-      return Number.isFinite(litres) && litres !== 0;
+      return Number.isFinite(litres) && litres > 0;
     };
     if (spec.mode === 'sum') {
       const matches = items.filter(item => eligible(item) && positive(item));
@@ -47,9 +47,9 @@ function consumeKind46(rows, specs) {
     const fields = item.row.fields.map(String);
     const key = fields.join('|');
     const litres = Number(fields[4]);
-    if (fields.length < 5) failures.push(`extra kind 46 ${key} has ${fields.length} fields not 5`);
+    if (fields.length !== 5) failures.push(`extra kind 46 ${key} has ${fields.length} fields not 5`);
     else if (!Number.isFinite(litres)) failures.push(`extra kind 46 ${key} not finite`);
-    else if (litres === 0) failures.push(`extra kind 46 zero ${key}`);
+    else if (litres <= 0) failures.push(`extra kind 46 ${litres === 0 ? 'zero' : 'negative'} ${key}`);
     else if (consumed.has(identityOf(fields))) failures.push(`extra kind 46 duplicated ${key}`);
     else failures.push(`extra kind 46 identity ${key}`);
   }

@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Register the capture event handlers. A handler that records an entity checks that the entity is local when it fires, so an owner that gains the entity without a Local event still records the event. The refuel tick handler records the tick on the machine where ACE raises it.
+        Register the capture event handlers. Most handlers that record an entity check that the entity is local when they fire, so an owner that gains the entity without a Local event still records the event. The ACE treatment and CPR handlers rely on ACE raising those events locally. The refuel tick handler records the tick on the machine where ACE raises it.
     Parameter(s):
         0: Event group, defaults to core <STRING> (Optional)
     Return Value:
