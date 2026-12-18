@@ -1,6 +1,9 @@
+const { wireHundredths } = require('./kind46');
+
 const PHASE_STEPS = ['before', 'full', 'after'];
-const SPAN_STEPS = ['client-logistics', 'client-pause'];
+const SPAN_AREA = { 'client-logistics': 'logistics', 'client-pause': 'all' };
 const PLAYER = /^[1-9]\d*:\d+$/;
+const OFF_AREAS = ['all', 'logistics'];
 
 const text = row => (row.fields || []).map(String).join('|');
 const cents = value => Math.round(Number(value) * 100);
@@ -8,16 +11,45 @@ const markers = (rows, area, state) => rows.flatMap((row, index) => (
   row.kind === 42 && String(row.fields[0]) === area && String(row.fields[1]) === state ? [index] : []
 ));
 
+function offRows(rows) {
+  const off = { all: false, logistics: false };
+  const blocked = [];
+  rows.forEach((row, index) => {
+    const area = String((row.fields || [])[0]);
+    if (row.kind === 42 && OFF_AREAS.includes(area)) {
+      off[area] = String(row.fields[1]) === '0';
+      return;
+    }
+    if (row.kind !== 46) return;
+    const closed = OFF_AREAS.filter(name => off[name]);
+    if (closed.length) blocked.push({ index, areas: closed.join(' and '), row });
+  });
+  return blocked;
+}
+
+function offPeriodFailures(rows, producerId) {
+  return offRows(rows).map(item => `producer ${producerId}: kind 46 while ${item.areas} off: ${text(item.row)}`);
+}
+
+function phaseLitres(name, phase) {
+  if ((name === 'before' || name === 'after') && Object.prototype.hasOwnProperty.call(phase, 'stopLitres')) return phase.stopLitres;
+  return phase.litres;
+}
+
 function stepOf(name, source, sourceClass, sink, player, tick, ack, expected, area) {
   const evidence = [];
   if (!PLAYER.test(String(player ?? ''))) evidence.push(`${name}: player ${player} missing`);
-  if (!(typeof tick === 'number' && tick > 0)) evidence.push(`${name}: tick ${tick} not a positive number`);
+  const finiteTick = typeof tick === 'number' && Number.isFinite(tick) && tick > 0;
+  if (!finiteTick) evidence.push(`${name}: tick ${tick} not a positive number`);
+  let unmoved = false;
   for (const [part, litres] of Object.entries(expected)) {
     if (!(typeof litres === 'number' && Number.isFinite(litres))) evidence.push(`${name}: measured ${part} litres ${litres} not finite`);
+    else if (litres < 0) evidence.push(`${name}: measured ${part} litres ${litres} negative`);
+    else if ((name === 'before' || name === 'after') && finiteTick && !(litres > tick)) unmoved = true;
   }
   if (ack !== 'ok') evidence.push(`${name}: marker acknowledgement ${ack ?? 'missing'}`);
   const sums = Object.fromEntries(Object.keys(expected).map(part => [part, 0]));
-  return { name, identity: [source, sourceClass, sink, player].map(String).join('|'), tick, ack, expected, sums, area, evidence };
+  return { name, identity: [source, sourceClass, sink, player].map(String).join('|'), tick, ack, expected, sums, area, evidence, unmoved };
 }
 
 function stepsFrom(phases, cases, failures) {
@@ -25,16 +57,16 @@ function stepsFrom(phases, cases, failures) {
   for (const name of PHASE_STEPS) {
     const phase = (phases || {})[name];
     if (!phase) failures.push(`${name}: step not logged`);
-    else steps.push(stepOf(name, phase.truck, phase.truckClass, phase.car, phase.player, phase.tick, phase.ack, { all: phase.litres }));
+    else steps.push(stepOf(name, phase.truck, phase.truckClass, phase.car, phase.player, phase.tick, phase.ack, { all: phaseLitres(name, phase) }));
   }
-  for (const name of SPAN_STEPS) {
+  for (const name of Object.keys(SPAN_AREA)) {
     const value = (cases || {})[name];
     if (!Array.isArray(value)) {
       failures.push(`${name}: step not logged`);
       continue;
     }
-    const [source, sourceClass, sink, player, pre, post, gap, area, tick, ack] = value;
-    const step = stepOf(name, source, sourceClass, sink, player, tick, ack, { pre, post }, area);
+    const [source, sourceClass, sink, player, pre, post, gap, , tick, ack] = value;
+    const step = stepOf(name, source, sourceClass, sink, player, tick, ack, { pre, post }, SPAN_AREA[name]);
     if (!(cents(gap) > cents(tick))) step.evidence.push(`${name}: gap ${gap} not over one tick of ${tick}`);
     steps.push(step);
   }
@@ -68,7 +100,8 @@ function partOf(step, index) {
 }
 
 function clientStepFailures(rows, phases, cases, producerId) {
-  const failures = [];
+  const failures = [...offPeriodFailures(rows, producerId)];
+  const blocked = new Set(offRows(rows).map(item => item.index));
   const logged = stepsFrom(phases, cases, failures);
   const steps = logged.filter(step => locate(rows, step, failures)).sort((left, right) => left.start - right.start);
   steps.forEach((step, index) => {
@@ -76,20 +109,28 @@ function clientStepFailures(rows, phases, cases, producerId) {
     if (previous && step.start < previous.stop) failures.push(`${step.name}: overlaps ${previous.name}`);
   });
   rows.forEach((row, index) => {
-    if (row.kind !== 46) return;
+    if (row.kind !== 46 || blocked.has(index)) return;
     const step = steps.find(candidate => index > candidate.start && index < candidate.stop);
     if (!step) return failures.push(`producer ${producerId}: kind 46 outside every step: ${text(row)}`);
     if (step.evidence.length) return undefined;
     const part = partOf(step, index);
-    if (!part) return failures.push(`${step.name}: kind 46 between ${step.area} off and on: ${text(row)}`);
+    if (!part) return undefined;
     const fields = row.fields.map(String);
     if (fields.length !== 5 || fields.slice(0, 4).join('|') !== step.identity || !(Number(fields[4]) > 0)) {
       return failures.push(`${step.name}: kind 46 ${text(row)} not a positive row for ${step.identity}`);
     }
-    step.sums[part] += cents(fields[4]);
+    const amount = wireHundredths(fields[4]);
+    if (amount === null) return failures.push(`${step.name}: kind 46 ${text(row)} not a whole number of hundredths`);
+    step.sums[part] += amount;
     return undefined;
   });
   for (const step of logged) {
+    if (step.unmoved) {
+      const inside = step.start === undefined ? 0 : rows.filter((row, index) => row.kind === 46 && index > step.start && index < step.stop).length;
+      step.evidence.push(inside === 0
+        ? `${step.name}: no movement and no kind 46 rows`
+        : `${step.name}: measured all litres ${step.expected.all} not beyond one ${step.tick} L tick`);
+    }
     failures.push(...step.evidence);
     if (step.evidence.length || step.start === undefined) continue;
     for (const [part, litres] of Object.entries(step.expected)) {
@@ -106,11 +147,12 @@ function refuelProducerFailures(producers, clientId, phases, cases) {
   for (const producer of producers || []) {
     const id = String(producer.producerId);
     const rows = producer.rawRows || [];
-    if (id === '1') continue;
     if (id === String(clientId)) {
       failures.push(...clientStepFailures(rows, phases, cases, id));
       continue;
     }
+    failures.push(...offPeriodFailures(rows, id));
+    if (id === '1') continue;
     for (const row of rows) {
       if (row.kind === 46) failures.push(`producer ${id}: kind 46 with no fixture step: ${text(row)}`);
     }

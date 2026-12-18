@@ -1,4 +1,4 @@
-const { consumeKind46 } = require('./kind46');
+const { consumeKind46, sumKind46 } = require('./kind46');
 
 const PHASE = /\[LCMED\] \(capture\) INFO: phase (\w+) (\[.*\])\s*$/;
 const CASE = /\[LCMED\] \(capture\) INFO: case (\S+) (\[.*\])\s*$/;
@@ -17,6 +17,8 @@ function phasesFrom(lines) {
     if (values.length > 9) phase.player = String(player);
     if (values.length > 10) phase.tick = Number(values[10]);
     if (values.length > 11) phase.ack = values[11];
+    if (values.length > 12) phase.engineLitres = Number(values[12]);
+    if (values.length > 13) phase.stopLitres = Number(values[13]);
     phases[match[1]] = phase;
   }
   return phases;
@@ -123,8 +125,9 @@ function caseFailures(rows, cases, required = []) {
   const failures = [];
   for (const name of required) {
     if (!Object.prototype.hasOwnProperty.call(cases, name)) failures.push(`${name}: case not logged`);
+    else if (cases[name] === null) failures.push(`${name}: null record`);
   }
-  const value = name => cases[name];
+  const value = name => (Array.isArray(cases[name]) ? cases[name] : null);
   const specs = [];
   if (value('transfer')) {
     const [source, sourceClass, sink, player, litres] = value('transfer');
@@ -154,7 +157,7 @@ function caseFailures(rows, cases, required = []) {
     const [source, sourceClass, sink, player, litres] = value('late-player');
     specs.push(specOf('late-player', source, sourceClass, sink, player, litres));
   }
-  failures.push(...consumeKind46(rows, specs));
+  failures.push(...sumKind46(rows, specs));
   return failures;
 }
 

@@ -83,13 +83,50 @@ test('swapped pre and post blocks fail on both sums', () => {
 test('an on edge before the off edge fails naming the step', () => {
   const parts = blocks();
   parts.pause = [start('client-pause'), refuel('2:10', '2:11', 16), marker('all', '1'), marker('all', '0'), refuel('2:10', '2:11', 6), stop('client-pause')];
-  assert.deepEqual(check(flat(parts)), ['client-pause: all off [21] on [20] not one off before one on inside the step']);
+  assert.deepEqual(check(flat(parts)), [
+    `producer 2: kind 46 while all off: 2:10|${TRUCK}|2:11|2:9|6`,
+    'client-pause: all off [21] on [20] not one off before one on inside the step',
+  ]);
 });
 
 test('a row between the off and on edges fails', () => {
   const parts = blocks();
   parts.logistics.splice(4, 0, refuel('2:20', '2:21', 1));
-  assert.deepEqual(check(flat(parts)), [`client-logistics: kind 46 between logistics off and on: 2:20|${TRUCK}|2:21|2:9|1`]);
+  assert.deepEqual(check(flat(parts)), [`producer 2: kind 46 while logistics off: 2:20|${TRUCK}|2:21|2:9|1`]);
+});
+
+test('a kind 46 row while capture or logistics is off fails naming the producer and the row', () => {
+  const full = blocks();
+  full.full = [start('full'), marker('all', '0'), refuel('2:40', '2:41', 60), marker('all', '1'), stop('full')];
+  assert.deepEqual(check(flat(full)), [
+    `producer 2: kind 46 while all off: 2:40|${TRUCK}|2:41|2:9|60`,
+    `full: litres 0 not 60 within one 1 L tick for 2:40|${TRUCK}|2:41|2:9`,
+  ]);
+  const after = blocks();
+  after.after = [marker('logistics', '0'), start('after'), refuel('2:50', '2:51', 10), stop('after'), marker('logistics', '1')];
+  assert.deepEqual(check(flat(after)), [
+    `producer 2: kind 46 while logistics off: 2:50|${TRUCK}|2:51|2:9|10`,
+    `after: litres 0 not 10 within one 1 L tick for 2:50|${TRUCK}|2:51|2:9`,
+  ]);
+  const namedMedical = cases();
+  namedMedical['client-logistics'][7] = 'medical';
+  const span = blocks();
+  span.logistics = [
+    start('client-logistics'), refuel('2:20', '2:21', 10),
+    marker('medical', '0'), marker('logistics', '0'), marker('medical', '1'),
+    refuel('2:20', '2:21', 1),
+    marker('logistics', '1'), refuel('2:20', '2:21', 4), stop('client-logistics'),
+  ];
+  assert.deepEqual(check(flat(span), phases(), namedMedical), [
+    `producer 2: kind 46 while logistics off: 2:20|${TRUCK}|2:21|2:9|1`,
+  ]);
+  const server = { producerId: '1', rawRows: [marker('all', '0'), refuel('2:1', '2:2', 3.75, '2:3'), marker('all', '1')] };
+  assert.deepEqual(refuelProducerFailures([server, { producerId: '2', rawRows: flat(blocks()) }], '2', phases(), cases()), [
+    `producer 1: kind 46 while all off: 2:1|${TRUCK}|2:2|2:3|3.75`,
+  ]);
+  const medicalOnly = blocks();
+  medicalOnly.before = [start('before'), marker('medical', '0'), refuel('2:30', '2:31', 20), marker('medical', '1'), stop('before')];
+  assert.deepEqual(check(flat(medicalOnly)), []);
 });
 
 test('a duplicate step start fails naming the step and its row', () => {
@@ -173,6 +210,66 @@ test('a switch with no fuel moved while off fails as unproven', () => {
   const flatGap = cases();
   flatGap['client-logistics'][6] = 1;
   assert.deepEqual(check(flat(blocks()), phases(), flatGap), ['client-logistics: gap 1 not over one tick of 1']);
+});
+
+test('a partial phase with no movement and no rows fails by name even when the marker is ok', () => {
+  for (const name of ['before', 'after']) {
+    const phaseSet = phases();
+    phaseSet[name] = { ...phaseSet[name], litres: 0, ack: 'ok' };
+    const parts = blocks();
+    parts[name] = around(name);
+    assert.deepEqual(check(flat(parts), phaseSet), [`${name}: no movement and no kind 46 rows`]);
+  }
+});
+
+test('an infinite tick with no full-fill row fails by name', () => {
+  const phaseSet = phases();
+  phaseSet.full.tick = Infinity;
+  const parts = blocks();
+  parts.full = around('full');
+  assert.deepEqual(check(flat(parts), phaseSet), ['full: tick Infinity not a positive number']);
+});
+
+test('a negative pre or post measurement fails by name', () => {
+  const quiet = [
+    start('client-logistics'), marker('logistics', '0'), marker('logistics', '1'), stop('client-logistics'),
+  ];
+  const pre = cases();
+  pre['client-logistics'][4] = -1;
+  const preParts = blocks();
+  preParts.logistics = quiet;
+  assert.deepEqual(check(flat(preParts), phases(), pre), ['client-logistics: measured pre litres -1 negative']);
+  const post = cases();
+  post['client-logistics'][5] = -1;
+  const postParts = blocks();
+  postParts.logistics = quiet;
+  assert.deepEqual(check(flat(postParts), phases(), post), ['client-logistics: measured post litres -1 negative']);
+});
+
+test('a partial phase uses the stop ratio, not a later engine sample', () => {
+  for (const name of ['before', 'after']) {
+    const phase = phases()[name];
+    const phaseSet = phases();
+    phaseSet[name] = { ...phase, litres: 2, stopLitres: 4, tick: 1 };
+    const accept = blocks();
+    accept[name] = around(name, refuel(phase.truck, phase.car, 4));
+    assert.deepEqual(check(flat(accept), phaseSet), [], name);
+    const reject = blocks();
+    reject[name] = around(name, refuel(phase.truck, phase.car, 2));
+    assert.deepEqual(check(flat(reject), phaseSet), [
+      `${name}: litres 2 not 4 within one 1 L tick for ${phase.truck}|${TRUCK}|${phase.car}|2:9`,
+    ]);
+  }
+});
+
+test('sub-hundredth surplus rows are rejected before they are added', () => {
+  const parts = blocks();
+  const surplus = Array.from({ length: 300 }, () => refuel('2:40', '2:41', 0.004));
+  parts.full = around('full', refuel('2:40', '2:41', 60), ...surplus);
+  const failures = check(flat(parts));
+  assert.equal(failures.length, 300);
+  assert.equal(failures[0], `full: kind 46 2:40|${TRUCK}|2:41|2:9|0.004 not a whole number of hundredths`);
+  assert.ok(failures.every(line => line.includes('0.004') && line.includes('hundredth')));
 });
 
 test('litres compare at the emitted two decimals within one tick', () => {

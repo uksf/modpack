@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { casesFrom, caseFailures, extraRefuelFailures, fillLitres, medicalFailures } = require('./medical-rows');
+const { casesFrom, caseFailures, extraRefuelFailures, fillLitres, medicalFailures, REFUEL_CASES, phasesFrom } = require('./medical-rows');
 
 const row = (kind, ...fields) => ({ kind, fields: fields.map(String) });
 const refuel = (source, sourceClass, sink, player, litres) => row(46, source, sourceClass, sink, player, litres);
@@ -16,7 +16,9 @@ test('a negative fill tick is the rate plus the report, and the raw negative fai
   assert.equal(fillLitres(-1, 1, 10, 1, -3), 7);
   const cases = { fill: ['2:1', 'B_Truck_01_fuel_F', '2:2', '', -1, 1, 10, 0, -0.4] };
   assert.deepEqual(caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '', 0.6)], cases), []);
-  assert.ok(caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '', -0.4)], cases).some(text => text.includes('litres -0.4 not 0.6')));
+  const negative = caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '', -0.4)], cases);
+  assert.ok(negative.some(text => text.includes('negative') && text.includes('-0.4')), negative.join('; '));
+  assert.ok(negative.some(text => text.includes('litres 0 not 0.6')), negative.join('; '));
 });
 
 test('two nozzles and a player change keep each identity, and a swapped or extra row fails', () => {
@@ -50,12 +52,12 @@ test('a non-finite litre, a duplicate and an unknown sink fail', () => {
     refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 3.75),
     refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 3.75),
   ];
-  assert.ok(caseFailures(duplicated, cases).some(text => text.includes('duplicated')));
+  assert.ok(caseFailures(duplicated, cases).some(text => text.includes('litres 7.5 not 3.75')));
   const halves = [
     refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 1.875),
     refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 1.875),
   ];
-  assert.ok(caseFailures(halves, cases).some(text => text.includes('not 3.75')));
+  assert.ok(caseFailures(halves, cases).some(text => text.includes('1.875') && text.includes('hundredth')));
   assert.deepEqual(extraRefuelFailures([refuel('9', 'B_Truck_01_fuel_F', '8', '', 1)], {}, cases), ['extra kind 46 9|B_Truck_01_fuel_F|8||1']);
 });
 
@@ -94,6 +96,38 @@ test('a phase refuel more than 0.01 L from the fuel change fails, and a non-fini
   const empty = medicalFailures([...base, refuel('2:3', 'B_Truck_01_fuel_F', '2:4', '', 12.35)], phases, ['before']);
   assert.ok(empty.some(text => text.includes('identity') && text.includes('2:3|B_Truck_01_fuel_F|2:4||12.35')));
   assert.ok(empty.some(text => text.includes('for 2:1 on 2:4')));
+});
+
+test('a server transfer sums positive litres of one tuple', () => {
+  const cases = { transfer: ['2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 3.75] };
+  assert.deepEqual(caseFailures([refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 3.75)], cases), []);
+  assert.deepEqual(caseFailures([
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 1.25),
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 2.5),
+  ], cases), []);
+  assert.deepEqual(caseFailures([
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 1.25),
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 2.25),
+  ], cases), ['transfer: litres 3.5 not 3.75 for 2:3 on 2:2']);
+  assert.deepEqual(caseFailures([
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:3', 1.25),
+    refuel('2:1', 'B_Truck_01_fuel_F', '2:2', '2:9', 2.5),
+  ], cases), [
+    'transfer: litres 1.25 not 3.75 for 2:3 on 2:2',
+    'extra kind 46 identity 2:1|B_Truck_01_fuel_F|2:2|2:9|2.5',
+  ]);
+});
+
+test('a null record for each required server case fails by name', () => {
+  const cases = Object.fromEntries(REFUEL_CASES.map(name => [name, null]));
+  assert.deepEqual(caseFailures([], cases, REFUEL_CASES), REFUEL_CASES.map(name => `${name}: null record`));
+});
+
+test('a phase line keeps the stop ratio apart from the later engine sample', () => {
+  const phase = phasesFrom(['[LCMED] (capture) INFO: phase before ["2:1","2:2","2:3","B_Truck_01_fuel_F","2:4",2,true,true,true,"2:9",1,"ok",2,4]']).before;
+  assert.equal(phase.litres, 2);
+  assert.equal(phase.engineLitres, 2);
+  assert.equal(phase.stopLitres, 4);
 });
 
 test('a later known player does not rewrite an open empty row', () => {

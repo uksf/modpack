@@ -167,6 +167,8 @@ private _treat = {
         ace_medical_treatment_cprSuccessChanceMax = 1;
     };
     private _litres = 0;
+    private _engineLitres = 0;
+    private _stopLitres = 0;
     private _filled = true;
     private _tick = [_car] call _fnc_tick;
     private _step = if (_phase in ["before", "full", "after"]) then {"refuel:" + _phase} else {""};
@@ -187,17 +189,24 @@ private _treat = {
         } else {
             private _moved = diag_tickTime + 8;
             waitUntil {sleep 0.25; ([_car] call _fnc_clientFuel) > _base + 0.02 || {diag_tickTime >= _moved}};
-            if (([_car] call _fnc_clientFuel) <= _base + 0.02) then {INFO_1("refuel start missed %1",netId _player)};
+            if (([_car] call _fnc_clientFuel) <= _base + 0.02) then {
+                INFO_1("refuel start missed %1",netId _player);
+                _ack = "start missed";
+            };
             sleep 2;
         };
         ["stop", _nozzle, _car, _truck, -1, _step] call _fnc_send;
         private _stopAck = [_step, "stop"] call _fnc_awaitMark;
         if (_ack isEqualTo "ok") then {_ack = _stopAck};
+        private _stopRatio = (missionNamespace getVariable ["lcmed_marked", []]) param [3, -1];
         sleep 1;
-        _litres = [_car, _base, [_car] call _fnc_clientFuel] call _fnc_litres;
+        private _engine = [_car] call _fnc_clientFuel;
+        _stopLitres = [_car, _base, _stopRatio] call _fnc_litres;
+        _engineLitres = [_car, _base, _engine] call _fnc_litres;
+        if (_mode == "full") then {_litres = _engineLitres} else {_litres = _stopLitres};
     };
     sleep 2;
-    private _summary = str [netId _medic, netId _patient, netId _truck, typeOf _truck, netId _car, _litres, _arrested, _revived, _filled, netId _player, _tick, _ack];
+    private _summary = str [netId _medic, netId _patient, netId _truck, typeOf _truck, netId _car, _litres, _arrested, _revived, _filled, netId _player, _tick, _ack, _engineLitres, _stopLitres];
     INFO_2("phase %1 %2",_phase,_summary);
 };
 private _fnc_spanOpen = {
