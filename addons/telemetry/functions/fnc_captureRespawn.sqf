@@ -5,7 +5,7 @@
     Description:
         Start a new capture life for a respawned unit. Respawn copies the old unit's
         variables and event handlers, so clear them before tracking the new unit.
-        EntityCreated runs first in the same frame. When it already enrolled this unit under its own watch key, that enrolment wrote the new life's first loadout snapshot and nothing is done here. Otherwise this re-enrolment writes it. The corpse stays in the sampler until it rests.
+        EntityCreated runs first in the same frame and enrols the unit only when respawn copied no capture state to it. That enrolment is under the unit's own watch key and wrote the new life's first loadout snapshot, so nothing is done here. Otherwise this re-enrolment writes it. The corpse stays in the sampler until it rests.
     Parameter(s):
         0: Respawned unit <OBJECT>
         1: Corpse <OBJECT>
