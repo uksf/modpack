@@ -3,7 +3,7 @@ const path = require('path');
 const { parseSqf } = require('./lib/sqf');
 const { stampValue } = require('./lib/spool');
 const { readRunSegments } = require('./lib/captured');
-const { kitFailures, areaReturnFailures, claimWindowFailures, windowFailures, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, armed, isSnapshot, cutAt, stripLoadout } = require('./lib/loadout-rows');
+const { kitFailures, strictReturnFailures, lifeIdFailures, changedLifeFailures, claimWindowFailures, windowFailures, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, armed, isSnapshot, cutAt, stripLoadout } = require('./lib/loadout-rows');
 
 const PLAYER_STEPS = ['spawn', 'ammo', 'weapon', 'magazine', 'headgear', 'headgear-back', 'goggles', 'backpack', 'holster', 'unpack', 'back-on', 'still-on', 'revert-on'];
 const RETURNS = ['back-on', 'still-on', 'revert-on'];
@@ -32,10 +32,10 @@ function settled(rows, id, found, first, names) {
   return kitFailures(rows, id, found.get(first), sequence(found, names, rows));
 }
 
-function returned(failures, rows, id, found, name) {
-  const step = sequence(found, [name], rows)[0];
-  if (!step) failures.push(`missing ${name}`);
-  else failures.push(...areaReturnFailures(rows, id, step));
+function strictReturns(failures, rows, id, found, names) {
+  for (const name of names) if (!found.has(name)) failures.push(`missing ${name}`);
+  const steps = sequence(found, names, rows);
+  if (steps.length) failures.push(...strictReturnFailures(rows, id, steps));
 }
 
 module.exports = {
@@ -43,8 +43,9 @@ module.exports = {
     description: 'Player and AI loadouts are full snapshots at each trigger. Area off writes none. Area return and an ownership claim each write one current snapshot, including an unchanged or restored kit.',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureLoadout: true, respawnOnStart: 1, respawnDelay: 3 },
     async run(run, ctx) {
-      const done = await run.logs.server.waitFor(/\[LCLOADOUT\] done/, 420e3);
-      run.check('loadout mission finished', !!done, done ? done[0] : 'no completion line');
+      const finished = await run.logs.server.waitFor(/\[LCLOADOUT\] (done|fail respawn)/, 420e3);
+      const done = finished && finished[0].includes('done') ? finished : null;
+      run.check('loadout mission finished', !!done, finished ? finished[0] : 'no completion line');
       if (!done) return;
       await run.stop();
       run.check('server exits after drain', await run.waitForStop(300e3), 'server still running after drain');
@@ -59,8 +60,15 @@ module.exports = {
       const playerId = player[0] && player[0].id;
       const strays = player.filter(step => step.id !== playerId).map(step => `${step.name} ${step.id}`);
       run.check('every player checkpoint was logged on one unit before respawn', player.length === PLAYER_STEPS.length && steps.has('respawn') && !strays.length, `${[...steps.keys()].join(',') || 'none'} spawn ${playerId} other units ${strays.join(', ') || 'none'}`);
-      const respawnId = steps.has('respawn') ? steps.get('respawn').id : '';
-      run.check('the respawned player has a new net id', !!respawnId && respawnId !== playerId, `${playerId} -> ${respawnId}`);
+      const lifeOf = (name, firstName) => ({
+        name,
+        id: steps.has(name) ? steps.get(name).id : '',
+        firstId: steps.has(firstName) ? steps.get(firstName).id : '',
+      });
+      const lives = [lifeOf('spawn', 'spawn-first'), lifeOf('respawn', 'respawn-first'), lifeOf('respawn-same', 'respawn-same-first')];
+      const bound = lifeIdFailures(lives);
+      run.check('each life binds its first kit to the settled unit and each respawn is a new id', bound.length === 0, bound.join('; ') || lives.map(life => `${life.name} ${life.id}`).join(' -> '));
+      const respawnId = lives[1].id;
       const owners = producers.filter(producer => producer.rawRows.some(row => isSnapshot(row, playerId))).map(producer => producer.producerId);
       const loadoutIds = [...new Set(producers.flatMap(producer => (producer.rawRows || []).filter(row => isSnapshot(row)).map(row => `${producer.producerId}:${row.fields[0]}`)))].slice(0, 24);
       const producerSummary = producers.map(producer => `${producer.producerId}:${(producer.rawRows || []).filter(row => isSnapshot(row)).length}`).join(',');
@@ -72,16 +80,26 @@ module.exports = {
       const playerFailures = playerId ? settled(playerRows, playerId, steps, 'spawn-first', PLAYER_STEPS) : ['no player checkpoints'];
       const [spawnStep, ammoStep] = playerSteps;
       if (spawnStep && ammoStep) playerFailures.push(...windowFailures(playerRows, playerId, [{ name: 'ammo', from: spawnStep.at, to: ammoStep.at, count: 0, loadout: ammoStep.loadout }]));
-      for (const name of RETURNS) returned(playerFailures, playerRows, playerId, steps, name);
+      strictReturns(playerFailures, playerRows, playerId, steps, RETURNS);
       run.check('the first player kind 47 is the spawn kit, the last before each checkpoint is the settled kit, and an ammo change writes none', playerFailures.length === 0, `${playerFailures.join('; ') || 'ok'}; ${playerRows.filter(row => isSnapshot(row, playerId)).length} kind 47`);
       run.check('the player kit was unchanged across the second off', sameKit(steps.get('still-off'), steps.get('still-on')), 'still-off and still-on differ');
       run.check('the player kit was changed and then restored across the third off', steps.has('revert-changed') && !sameKit(steps.get('revert-changed'), steps.get('revert-on')) && sameKit(steps.get('still-on'), steps.get('revert-on')), 'revert logs do not show a change and a restore');
       for (const name of ['respawn', 'respawn-same']) {
         const id = steps.has(name) ? steps.get(name).id : '';
-        const respawned = id ? [...expectProducers(producers, id, [playerProducer]), ...settled(playerRows, id, steps, `${name}-first`, [name])] : [`no ${name} checkpoint`];
+        const settledNames = name === 'respawn' ? ['respawn', 'respawn-changed'] : [name];
+        const respawned = id ? [...expectProducers(producers, id, [playerProducer]), ...settled(playerRows, id, steps, `${name}-first`, settledNames)] : [`no ${name} checkpoint`];
         run.check(`${name}: the first kind 47 is the respawn kit on the client and the last is the settled kit`, respawned.length === 0, `${respawned.join('; ') || 'ok'}; ${playerRows.filter(row => isSnapshot(row, id)).length} kind 47`);
       }
       run.check('both respawns start from the same kit', sameKit(steps.get('respawn-first'), steps.get('respawn-same-first')), 'respawn-first and respawn-same-first differ');
+      const changed = [];
+      const respawnLife = steps.has('respawn') && steps.has('respawn-first') && steps.has('revert-on')
+        ? changedLifeFailures(playerRows, steps.get('respawn').id, steps.get('respawn-first'), steps.get('revert-on'))
+        : ['missing respawn life kit'];
+      const changedLife = steps.has('respawn-same') && steps.has('respawn-same-first') && steps.has('respawn-changed')
+        ? changedLifeFailures(playerRows, steps.get('respawn-same').id, steps.get('respawn-same-first'), steps.get('respawn-changed'))
+        : ['missing changed-kit respawn'];
+      changed.push(...respawnLife, ...changedLife);
+      run.check('a respawned life\'s first kind 47 is the observed new kit and differs from the previous life\'s last kit', changed.length === 0, changed.join('; ') || 'ok');
       const glasses = classRowFailures(playerRows, 'G_Bandanna_blk', 'CfgGlasses');
       run.check('G_Bandanna_blk has one kind 25 rooted in CfgGlasses', glasses.length === 0, glasses.join('; ') || 'ok');
       const cargoCount = playerRows.some(row => isSnapshot(row) && row.fields.some(field => String(field).includes('G_Bandanna_khk*1')));
@@ -104,15 +122,14 @@ module.exports = {
         aiFailures.push(...settled(serverRows, id, ai, name, names));
       };
       tracked('kept-start', ['kept-start', 'kept-on']);
-      returned(aiFailures, serverRows, ai.has('kept-start') ? ai.get('kept-start').id : '', ai, 'kept-on');
+      const unitId = name => ai.has(name) ? ai.get(name).id : '';
+      strictReturns(aiFailures, serverRows, unitId('kept-start'), ai, ['kept-on']);
       tracked('new-on', ['new-on']);
-      returned(aiFailures, serverRows, ai.has('new-on') ? ai.get('new-on').id : '', ai, 'new-on');
+      strictReturns(aiFailures, serverRows, unitId('new-on'), ai, ['new-on']);
       tracked('plain-start', ['plain-start', 'plain-on', 'plain-again']);
-      returned(aiFailures, serverRows, ai.has('plain-start') ? ai.get('plain-start').id : '', ai, 'plain-on');
-      returned(aiFailures, serverRows, ai.has('plain-again') ? ai.get('plain-again').id : '', ai, 'plain-again');
+      strictReturns(aiFailures, serverRows, unitId('plain-start'), ai, ['plain-on', 'plain-again']);
       tracked('flip-start', ['flip-start', 'flip-still', 'flip-on']);
-      returned(aiFailures, serverRows, ai.has('flip-still') ? ai.get('flip-still').id : '', ai, 'flip-still');
-      returned(aiFailures, serverRows, ai.has('flip-start') ? ai.get('flip-start').id : '', ai, 'flip-on');
+      strictReturns(aiFailures, serverRows, unitId('flip-start'), ai, ['flip-still', 'flip-on']);
       run.check('AI area returns write one current kind 47 and nothing while off', aiFailures.length === 0, aiFailures.join('; ') || 'ok');
       run.check('the plain AI kit was unchanged across off', sameKit(ai.get('plain-start'), ai.get('plain-on')), 'plain-start and plain-on differ');
       run.check('the flip AI kit was changed and then restored across off', ai.has('flip-changed') && !sameKit(ai.get('flip-changed'), ai.get('flip-on')) && sameKit(ai.get('flip-start'), ai.get('flip-on')), 'flip logs do not show a change and a restore');

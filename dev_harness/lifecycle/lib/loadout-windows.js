@@ -60,10 +60,77 @@ function offWindowFailures(producers, expected) {
   return failures;
 }
 
+function loadoutSwitch(row, state) {
+  return !!row && row.kind === 42 && row.fields[0] === 'loadouts' && String(row.fields[1]) === state;
+}
+
+function verifiedLoadoutReturn(rows, from, to) {
+  let off = -1;
+  for (let index = from; index < to; index += 1) {
+    if (loadoutSwitch(rows[index], '0')) off = index;
+    else if (loadoutSwitch(rows[index], '1') && off >= from) return true;
+  }
+  return false;
+}
+
+function loadoutPairOn(rows, after, end) {
+  let off = -1;
+  let on = -1;
+  for (let index = after + 1; index < end; index += 1) {
+    if (loadoutSwitch(rows[index], '0')) off = index;
+    else if (loadoutSwitch(rows[index], '1') && off > after) on = index;
+  }
+  return on;
+}
+
 function lastMarker(rows, end, marker) {
   let found = -1;
   for (let index = 0; index < end; index += 1) if (marker(rows[index])) found = index;
   return found;
+}
+
+function strictReturnFailures(rows, id, steps) {
+  const failures = [];
+  let after = -1;
+  const ordered = steps.slice().sort((left, right) => (left.at ?? rows.length) - (right.at ?? rows.length));
+  for (const step of ordered) {
+    const end = step.at === undefined ? rows.length : step.at;
+    const on = loadoutPairOn(rows, after, end);
+    if (on < 0) {
+      failures.push(`${id} ${step.name}: no loadouts off/on pair`);
+      continue;
+    }
+    const nextOff = rows.findIndex((row, index) => index > on && loadoutSwitch(row, '0'));
+    const to = nextOff < 0 ? end : Math.min(end, nextOff);
+    failures.push(...windowFailures(rows, id, [{ name: step.name, from: on + 1, to, count: 1, loadout: step.loadout }]));
+    after = on;
+  }
+  return failures;
+}
+
+function lifeIdFailures(lives) {
+  const failures = [];
+  const seen = [];
+  for (const life of lives) {
+    if (!life.id) failures.push(`${life.name}: no unit id`);
+    else if (seen.includes(life.id)) failures.push(`${life.name}: unit ${life.id} reuses an earlier life`);
+    else seen.push(life.id);
+    if ((life.firstId || '') !== (life.id || '')) failures.push(`${life.name}: first kit unit ${life.firstId || 'none'} != ${life.id || 'none'}`);
+  }
+  return failures;
+}
+
+function changedLifeFailures(rows, id, observed, previous) {
+  if (!observed || !previous) return ['missing life kit'];
+  const snaps = rows.filter(row => isSnapshot(row, id));
+  if (!snaps.length) return [`${id}: no kind 47`];
+  const got = decodeSnapshot(snaps[0]);
+  const expected = stripLoadout(observed.loadout);
+  const prior = stripLoadout(previous.loadout);
+  const failures = [];
+  if (!same(got, expected)) failures.push(`${id}: first kind 47 ${JSON.stringify(got)} != observed ${JSON.stringify(expected)}`);
+  if (same(got, prior) || same(expected, prior)) failures.push(`${id}: first kind 47 matches the previous life's last kit`);
+  return failures;
 }
 
 function areaReturnFailures(rows, id, step) {
@@ -83,14 +150,18 @@ function claimWindowFailures(rows, id, step) {
 }
 
 function kitFailures(rows, id, first, steps) {
-  const snaps = rows.map((row, index) => ({ row, index })).filter(item => isSnapshot(item.row, id));
-  if (!snaps.length) return [`${id} ${first.name}: no kind 47`];
   const failures = kind48Failures(rows, id);
+  if (first.id !== undefined && first.id !== id) failures.push(`${id} ${first.name}: unit ${first.id} != ${id}`);
+  const snaps = rows.map((row, index) => ({ row, index })).filter(item => isSnapshot(item.row, id));
+  if (!snaps.length) {
+    failures.push(`${id} ${first.name}: no kind 47`);
+    return failures;
+  }
   const [head, next] = snaps;
   const headKit = decodeSnapshot(head.row);
   const expected = stripLoadout(first.loadout);
   if (!same(headKit, expected)) failures.push(`${id} ${first.name}: first kind 47 ${JSON.stringify(headKit)} != ${JSON.stringify(expected)}`);
-  if (next && same(decodeSnapshot(next.row), headKit) && !rows.slice(head.index + 1, next.index).some(row => row.kind === 42)) failures.push(`${id} ${first.name}: duplicate first kind 47`);
+  if (next && same(decodeSnapshot(next.row), headKit) && !verifiedLoadoutReturn(rows, head.index + 1, next.index)) failures.push(`${id} ${first.name}: duplicate first kind 47`);
   for (const step of steps) {
     const last = snaps.filter(item => item.index < step.at).pop();
     const kit = stripLoadout(step.loadout);
@@ -106,6 +177,9 @@ module.exports = {
   offIntervals,
   offWindowFailures,
   areaReturnFailures,
+  strictReturnFailures,
+  lifeIdFailures,
+  changedLifeFailures,
   claimWindowFailures,
   kitFailures,
 };

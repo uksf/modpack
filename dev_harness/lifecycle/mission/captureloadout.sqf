@@ -35,6 +35,7 @@ if (hasInterface) exitWith {
         params ["_step", ["_loadout", str (getUnitLoadout player)]];
         ["lcloadout_step", [_step, netId player, call uksf_telemetry_fnc_captureStamp, _loadout]] call CBA_fnc_serverEvent;
     };
+    lcloadout_failed = false;
     private _respawn = {
         params ["_step"];
         private _old = player;
@@ -42,7 +43,16 @@ if (hasInterface) exitWith {
         player allowDamage true;
         player setDamage 1;
         private _limit = diag_tickTime + 60;
-        waitUntil {sleep 0.2; (alive player && {player isNotEqualTo _old} && {!isNil "lcloadout_firstKit"}) || {diag_tickTime > _limit}};
+        private _ready = false;
+        waitUntil {
+            sleep 0.2;
+            _ready = alive player && {player isNotEqualTo _old} && {!isNil "lcloadout_firstKit"};
+            _ready || {diag_tickTime > _limit}
+        };
+        if (!_ready) exitWith {
+            lcloadout_failed = true;
+            ["fail-respawn"] call _report;
+        };
         player allowDamage false;
         [_step + "-first", lcloadout_firstKit] call _report;
         [player] call _fnc_stable;
@@ -100,7 +110,10 @@ if (hasInterface) exitWith {
     sleep 3;
     ["revert-on"] call _report;
     ["respawn"] call _respawn;
+    if (lcloadout_failed) exitWith {};
+    ["respawn-changed", {player addGoggles "G_Bandanna_oli"}] call _change;
     ["respawn-same"] call _respawn;
+    if (lcloadout_failed) exitWith {};
     ["client-done"] call _report;
 };
 
@@ -112,6 +125,7 @@ lcloadout_clientDone = false;
 lcloadout_backOn = false;
 lcloadout_stillReady = false;
 lcloadout_revertReady = false;
+lcloadout_respawnFailed = false;
 ["lcloadout_step", {
     params ["_step", "_id", "_stamp", "_loadout"];
     INFO_4("[LCLOADOUT] step %1 %2 %3 %4",_step,_id,_stamp,_loadout);
@@ -121,6 +135,7 @@ lcloadout_revertReady = false;
     if (_step isEqualTo "back-on") then {lcloadout_backOn = true};
     if (_step isEqualTo "still-off") then {lcloadout_stillReady = true};
     if (_step isEqualTo "revert-off") then {lcloadout_revertReady = true};
+    if (_step isEqualTo "fail-respawn") then {lcloadout_respawnFailed = true};
 }] call CBA_fnc_addEventHandler;
 
 waitUntil {sleep 0.2; (missionNamespace getVariable ["uksf_telemetry_captureActive", false]) && {!isNil "lc_hcOwner"}};
@@ -223,6 +238,7 @@ sleep 4;
 ["plain-again", _plain] call _fnc_log;
 ["flip-on", _flip] call _fnc_log;
 _limit = diag_tickTime + 180;
-waitUntil {sleep 0.25; lcloadout_clientDone || {diag_tickTime > _limit}};
+waitUntil {sleep 0.25; lcloadout_clientDone || {lcloadout_respawnFailed} || {diag_tickTime > _limit}};
+if (lcloadout_respawnFailed) exitWith {INFO("[LCLOADOUT] fail respawn")};
 sleep 3;
 INFO("[LCLOADOUT] done");
