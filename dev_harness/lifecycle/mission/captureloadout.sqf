@@ -7,7 +7,7 @@ if (hasInterface) exitWith {
     lcloadout_inPlay = false;
     player addEventHandler ["Respawn", {
         params ["_unit"];
-        lcloadout_firstKit = str (getUnitLoadout _unit);
+        lcloadout_firstKit = [netId _unit, str (getUnitLoadout _unit)];
         lcloadout_inPlay = true;
     }];
     waitUntil {sleep 0.2; lcloadout_inPlay && {alive player}};
@@ -32,8 +32,8 @@ if (hasInterface) exitWith {
         };
     };
     private _report = {
-        params ["_step", ["_loadout", str (getUnitLoadout player)]];
-        ["lcloadout_step", [_step, netId player, call uksf_telemetry_fnc_captureStamp, _loadout]] call CBA_fnc_serverEvent;
+        params ["_step", ["_loadout", str (getUnitLoadout player)], ["_id", netId player]];
+        ["lcloadout_step", [_step, _id, call uksf_telemetry_fnc_captureStamp, _loadout]] call CBA_fnc_serverEvent;
     };
     lcloadout_failed = false;
     private _respawn = {
@@ -54,7 +54,8 @@ if (hasInterface) exitWith {
             ["fail-respawn"] call _report;
         };
         player allowDamage false;
-        [_step + "-first", lcloadout_firstKit] call _report;
+        lcloadout_firstKit params ["_firstId", "_firstKit"];
+        [_step + "-first", _firstKit, _firstId] call _report;
         [player] call _fnc_stable;
         [_step] call _report;
     };
@@ -64,7 +65,8 @@ if (hasInterface) exitWith {
         [player] call _fnc_stable;
         [_step] call _report;
     };
-    ["spawn-first", lcloadout_firstKit] call _report;
+    lcloadout_firstKit params ["_spawnId", "_spawnKit"];
+    ["spawn-first", _spawnKit, _spawnId] call _report;
     [player] call _fnc_stable;
     ["spawn"] call _report;
     ["ammo", {player setAmmo [primaryWeapon player, 1]}] call _change;

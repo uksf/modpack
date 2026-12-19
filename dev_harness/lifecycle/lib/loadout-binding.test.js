@@ -41,6 +41,11 @@ test('a first-kit observation from another unit fails', () => {
   assert.match(failures.join('; '), /2:1 spawn-first: unit 2:9 != 2:1/);
 });
 
+test('a matching respawn first kit from another unit fails', () => {
+  const failures = kitFailures([withSlots({}, '2:5')], '2:5', { name: 'respawn-first', id: '2:1', loadout: raw }, []);
+  assert.match(failures.join('; '), /2:5 respawn-first: unit 2:1 != 2:5/);
+});
+
 test('a reused second-respawn id fails', () => {
   const failures = lifeIdFailures([
     { name: 'spawn', id: '2:1', firstId: '2:1' },
