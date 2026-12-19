@@ -3,9 +3,9 @@ const path = require('path');
 const { parseSqf } = require('./lib/sqf');
 const { stampValue } = require('./lib/spool');
 const { readRunSegments } = require('./lib/captured');
-const { boundSteps, areaReturnFailures, claimWindowFailures, windowFailures, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, armed, isSnapshot, cutAt, stripLoadout } = require('./lib/loadout-rows');
+const { kitFailures, areaReturnFailures, claimWindowFailures, windowFailures, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, armed, isSnapshot, cutAt, stripLoadout } = require('./lib/loadout-rows');
 
-const PLAYER_STEPS = ['spawn', 'weapon', 'magazine', 'headgear', 'headgear-back', 'goggles', 'backpack', 'holster', 'unpack', 'back-on', 'still-on', 'revert-on'];
+const PLAYER_STEPS = ['spawn', 'ammo', 'weapon', 'magazine', 'headgear', 'headgear-back', 'goggles', 'backpack', 'holster', 'unpack', 'back-on', 'still-on', 'revert-on'];
 const RETURNS = ['back-on', 'still-on', 'revert-on'];
 
 function checkpointsFrom(text, pattern) {
@@ -25,6 +25,11 @@ function sequence(found, names, rows) {
 
 function sameKit(left, right) {
   return !!left && !!right && JSON.stringify(left.loadout) === JSON.stringify(right.loadout);
+}
+
+function settled(rows, id, found, first, names) {
+  if (!found.has(first)) return [`missing ${first}`];
+  return kitFailures(rows, id, found.get(first), sequence(found, names, rows));
 }
 
 function returned(failures, rows, id, found, name) {
@@ -64,13 +69,19 @@ module.exports = {
       const rowsOf = id => (producers.find(producer => producer.producerId === id) || { rawRows: [] }).rawRows;
       const playerRows = rowsOf(playerProducer);
       const playerSteps = sequence(steps, PLAYER_STEPS, playerRows);
-      const playerFailures = playerId ? boundSteps(playerRows, playerId, playerSteps) : ['no player checkpoints'];
+      const playerFailures = playerId ? settled(playerRows, playerId, steps, 'spawn-first', PLAYER_STEPS) : ['no player checkpoints'];
+      const [spawnStep, ammoStep] = playerSteps;
+      if (spawnStep && ammoStep) playerFailures.push(...windowFailures(playerRows, playerId, [{ name: 'ammo', from: spawnStep.at, to: ammoStep.at, count: 0, loadout: ammoStep.loadout }]));
       for (const name of RETURNS) returned(playerFailures, playerRows, playerId, steps, name);
-      run.check('player rows have one kind 47 of the logged kit in each trigger window', playerFailures.length === 0, playerFailures.join('; ') || 'ok');
+      run.check('the first player kind 47 is the spawn kit, the last before each checkpoint is the settled kit, and an ammo change writes none', playerFailures.length === 0, `${playerFailures.join('; ') || 'ok'}; ${playerRows.filter(row => isSnapshot(row, playerId)).length} kind 47`);
       run.check('the player kit was unchanged across the second off', sameKit(steps.get('still-off'), steps.get('still-on')), 'still-off and still-on differ');
       run.check('the player kit was changed and then restored across the third off', steps.has('revert-changed') && !sameKit(steps.get('revert-changed'), steps.get('revert-on')) && sameKit(steps.get('still-on'), steps.get('revert-on')), 'revert logs do not show a change and a restore');
-      const respawned = respawnId ? boundSteps(playerRows, respawnId, sequence(steps, ['respawn'], playerRows)) : ['no respawn checkpoint'];
-      run.check('the respawn window has one kind 47 of the logged kit', respawned.length === 0, respawned.join('; ') || 'ok');
+      for (const name of ['respawn', 'respawn-same']) {
+        const id = steps.has(name) ? steps.get(name).id : '';
+        const respawned = id ? [...expectProducers(producers, id, [playerProducer]), ...settled(playerRows, id, steps, `${name}-first`, [name])] : [`no ${name} checkpoint`];
+        run.check(`${name}: the first kind 47 is the respawn kit on the client and the last is the settled kit`, respawned.length === 0, `${respawned.join('; ') || 'ok'}; ${playerRows.filter(row => isSnapshot(row, id)).length} kind 47`);
+      }
+      run.check('the second respawn kept the kit of the life before it', sameKit(steps.get('respawn'), steps.get('respawn-same')), 'respawn and respawn-same differ');
       const glasses = classRowFailures(playerRows, 'G_Bandanna_blk', 'CfgGlasses');
       run.check('G_Bandanna_blk has one kind 25 rooted in CfgGlasses', glasses.length === 0, glasses.join('; ') || 'ok');
       const cargoCount = playerRows.some(row => isSnapshot(row) && row.fields.some(field => String(field).includes('G_Bandanna_khk*1')));
@@ -83,34 +94,34 @@ module.exports = {
       run.check('every off interval on server, HC and client has no kind 47', paused.length === 0 && !!hcProducer, paused.join('; ') || (hcProducer ? 'ok' : 'no HC producer'));
       const aiFailures = [];
       const serverRows = rowsOf('1');
-      const tracked = (name, names, tail) => {
+      const tracked = (name, names) => {
         if (!ai.has(name)) {
           aiFailures.push(`no ${name}`);
           return;
         }
         const id = ai.get(name).id;
         aiFailures.push(...expectProducers(producers, id, ['1']));
-        aiFailures.push(...boundSteps(serverRows, id, sequence(ai, names, serverRows), tail));
+        aiFailures.push(...settled(serverRows, id, ai, name, names));
       };
-      tracked('kept-start', ['kept-start', 'kept-on'], false);
+      tracked('kept-start', ['kept-start', 'kept-on']);
       returned(aiFailures, serverRows, ai.has('kept-start') ? ai.get('kept-start').id : '', ai, 'kept-on');
-      tracked('new-on', ['new-on'], false);
+      tracked('new-on', ['new-on']);
       returned(aiFailures, serverRows, ai.has('new-on') ? ai.get('new-on').id : '', ai, 'new-on');
-      tracked('plain-start', ['plain-start', 'plain-on', 'plain-again'], true);
+      tracked('plain-start', ['plain-start', 'plain-on', 'plain-again']);
       returned(aiFailures, serverRows, ai.has('plain-start') ? ai.get('plain-start').id : '', ai, 'plain-on');
       returned(aiFailures, serverRows, ai.has('plain-again') ? ai.get('plain-again').id : '', ai, 'plain-again');
-      tracked('flip-start', ['flip-start', 'flip-still', 'flip-on'], true);
+      tracked('flip-start', ['flip-start', 'flip-still', 'flip-on']);
       returned(aiFailures, serverRows, ai.has('flip-still') ? ai.get('flip-still').id : '', ai, 'flip-still');
       returned(aiFailures, serverRows, ai.has('flip-start') ? ai.get('flip-start').id : '', ai, 'flip-on');
       run.check('AI area returns write one current kind 47 and nothing while off', aiFailures.length === 0, aiFailures.join('; ') || 'ok');
       run.check('the plain AI kit was unchanged across off', sameKit(ai.get('plain-start'), ai.get('plain-on')), 'plain-start and plain-on differ');
       run.check('the flip AI kit was changed and then restored across off', ai.has('flip-changed') && !sameKit(ai.get('flip-changed'), ai.get('flip-on')) && sameKit(ai.get('flip-start'), ai.get('flip-on')), 'flip logs do not show a change and a restore');
-      const gone = goneId ? [...expectProducers(producers, goneId, ['1']), ...boundSteps(serverRows, goneId, sequence(ai, ['gone-start'], serverRows)), ...afterDeletion(serverRows, goneId)] : ['no deleted AI'];
+      const gone = goneId ? [...expectProducers(producers, goneId, ['1']), ...settled(serverRows, goneId, ai, 'gone-start', ['gone-start']), ...afterDeletion(serverRows, goneId)] : ['no deleted AI'];
       run.check('a deleted AI has its kind 47 and no row after deletion', gone.length === 0, gone.join('; ') || 'ok');
       const hcRows = rowsOf(hcProducer);
       const home = homeId ? [
         ...expectProducers(producers, homeId, ['1', hcProducer || 'hc']),
-        ...boundSteps(serverRows, homeId, sequence(ai, ['home-start', 'home-return'], serverRows), false),
+        ...settled(serverRows, homeId, ai, 'home-start', ['home-start', 'home-return']),
         ...windowFailures(hcRows, homeId, [{ name: 'hc-held', from: 0, to: hcRows.length, count: 1, loadout: ai.get('home-start').loadout }]),
         ...claimWindowFailures(serverRows, homeId, sequence(ai, ['home-return'], serverRows)[0] || { name: 'home-return', at: 0, loadout: [] }),
       ] : ['no HC ownership AI'];

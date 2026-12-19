@@ -5,7 +5,11 @@
 if (hasInterface) exitWith {
     waitUntil {sleep 0.2; !isNull player};
     lcloadout_inPlay = false;
-    player addEventHandler ["Respawn", {lcloadout_inPlay = true}];
+    player addEventHandler ["Respawn", {
+        params ["_unit"];
+        lcloadout_firstKit = str (getUnitLoadout _unit);
+        lcloadout_inPlay = true;
+    }];
     waitUntil {sleep 0.2; lcloadout_inPlay && {alive player}};
     player allowDamage false;
     player setPosATL [14600, 16700, 0];
@@ -28,8 +32,21 @@ if (hasInterface) exitWith {
         };
     };
     private _report = {
+        params ["_step", ["_loadout", str (getUnitLoadout player)]];
+        ["lcloadout_step", [_step, netId player, call uksf_telemetry_fnc_captureStamp, _loadout]] call CBA_fnc_serverEvent;
+    };
+    private _respawn = {
         params ["_step"];
-        ["lcloadout_step", [_step, netId player, call uksf_telemetry_fnc_captureStamp, str (getUnitLoadout player)]] call CBA_fnc_serverEvent;
+        private _old = player;
+        lcloadout_firstKit = nil;
+        player allowDamage true;
+        player setDamage 1;
+        private _limit = diag_tickTime + 60;
+        waitUntil {sleep 0.2; (alive player && {player isNotEqualTo _old} && {!isNil "lcloadout_firstKit"}) || {diag_tickTime > _limit}};
+        player allowDamage false;
+        [_step + "-first", lcloadout_firstKit] call _report;
+        [player] call _fnc_stable;
+        [_step] call _report;
     };
     private _change = {
         params ["_step", "_code"];
@@ -37,8 +54,10 @@ if (hasInterface) exitWith {
         [player] call _fnc_stable;
         [_step] call _report;
     };
+    ["spawn-first", lcloadout_firstKit] call _report;
     [player] call _fnc_stable;
     ["spawn"] call _report;
+    ["ammo", {player setAmmo [primaryWeapon player, 1]}] call _change;
     ["weapon", {player addWeapon "launch_RPG32_F"}] call _change;
     ["magazine", {
         private _magazine = (magazines player) param [0, ""];
@@ -80,14 +99,8 @@ if (hasInterface) exitWith {
     waitUntil {sleep 0.2; missionNamespace getVariable ["lcloadout_phase", ""] isEqualTo "on-revert"};
     sleep 3;
     ["revert-on"] call _report;
-    private _old = player;
-    player allowDamage true;
-    player setDamage 1;
-    private _limit = diag_tickTime + 60;
-    waitUntil {sleep 0.2; (alive player && {player isNotEqualTo _old}) || {diag_tickTime > _limit}};
-    player allowDamage false;
-    [player] call _fnc_stable;
-    ["respawn"] call _report;
+    ["respawn"] call _respawn;
+    ["respawn-same"] call _respawn;
     ["client-done"] call _report;
 };
 

@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place. Switching loadouts off clears each tracked local man's snapshot baseline and removes the player loadout event. Switching loadouts on installs that event and writes one fresh snapshot for every local sampled man, including one whose kit is unchanged. Capture resume passes start, claims those men first, and does not write a second snapshot from this install.
+        Install or remove the handlers for one optional area and reset its sample baseline. Switching refuelling off writes the open refuel litres. The paths switch clears path samples and leaves hit handlers in place. Switching loadouts off removes the player loadout event. Switching loadouts on installs that event, and a live return writes one snapshot for every local sampled man, including one whose kit is unchanged. Capture start or resume writes none here, because enrolment and the claim already write one.
     Parameter(s):
         0: Area <STRING>
         1: Enabled <BOOL>
@@ -85,24 +85,15 @@ switch (_area) do {
             if (hasInterface && {GVAR(loadoutHandler) < 0}) then {
                 GVAR(loadoutHandler) = ["loadout", {
                     params ["_unit", "_loadout"];
-                    [_unit, _loadout] call FUNC(captureLoadout);
+                    if (_unit isEqualTo player) then {[_unit, _loadout, [], true] call FUNC(captureLoadout)};
                 }] call CBA_fnc_addPlayerEventHandler;
             };
-            if (_start) then {
-                {[_x] call FUNC(captureLoadout)} forEach allUnits;
-            } else {
-                {[_x, [], [], true] call FUNC(captureLoadout)} forEach allUnits;
-            };
+            if (!_start) then {{[_x] call FUNC(captureLoadout)} forEach allUnits};
         } else {
             if (GVAR(loadoutHandler) >= 0) then {
                 ["loadout", GVAR(loadoutHandler)] call CBA_fnc_removePlayerEventHandler;
                 GVAR(loadoutHandler) = -1;
             };
-            {
-                if (local _x && {(_x getVariable [QGVAR(captureSerial), -1]) >= 0}) then {
-                    _x setVariable [QGVAR(loadout), nil];
-                };
-            } forEach allUnits;
         };
     };
 };

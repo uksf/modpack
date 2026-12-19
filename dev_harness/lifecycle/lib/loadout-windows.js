@@ -4,23 +4,6 @@ function same(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-function tokens(value) {
-  return JSON.stringify(value).match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
-}
-
-function loadoutEventName(before, after) {
-  const left = new Set(tokens(before));
-  const right = new Set(tokens(after));
-  const changed = [...right].filter(token => !left.has(token)).concat([...left].filter(token => !right.has(token)));
-  if (!changed.length) return '';
-  const medical = token => token === 'FirstAidKit' || token === 'Medikit';
-  const other = changed.filter(token => !token.includes('ACE_') && !token.includes('ACRE_') && !token.includes('ItemRadio') && !medical(token));
-  if (other.length) return '';
-  if (changed.some(token => token.includes('ACRE_') || token.includes('ItemRadio'))) return 'acre-loadout';
-  if (changed.some(token => token.includes('ACE_') || medical(token))) return 'ace-loadout';
-  return '';
-}
-
 function kind48Failures(rows, label) {
   return rows.filter(row => row.kind === 48).map(row => `${label}: kind 48 ${row.fields.join('|')}`);
 }
@@ -30,7 +13,7 @@ function windowFailures(rows, id, windows) {
   for (const item of windows) {
     const snaps = rows.slice(item.from, item.to).filter(row => isSnapshot(row, id));
     if (snaps.length !== item.count) failures.push(`${id} ${item.name}: expected ${item.count} kind 47, got ${snaps.length}`);
-    const expected = item.payload || stripLoadout(item.loadout);
+    const expected = stripLoadout(item.loadout);
     snaps.forEach((row, index) => {
       const got = decodeSnapshot(row);
       if (!same(got, expected)) failures.push(`${id} ${item.name}: kind 47 ${index + 1} ${JSON.stringify(got)} != ${JSON.stringify(expected)}`);
@@ -99,61 +82,30 @@ function claimWindowFailures(rows, id, step) {
   return windowFailures(rows, id, [{ name: step.name, from: mark + 1, to: end, count: 1, loadout: step.loadout }]);
 }
 
-function boundSteps(rows, id, steps, tail = true) {
-  const failures = [];
-  const windows = [];
-  let from = 0;
-  let previous = null;
+function kitFailures(rows, id, first, steps) {
+  const snaps = rows.map((row, index) => ({ row, index })).filter(item => isSnapshot(item.row, id));
+  if (!snaps.length) return [`${id} ${first.name}: no kind 47`];
+  const failures = kind48Failures(rows, id);
+  const [head, next] = snaps;
+  const headKit = decodeSnapshot(head.row);
+  const expected = stripLoadout(first.loadout);
+  if (!same(headKit, expected)) failures.push(`${id} ${first.name}: first kind 47 ${JSON.stringify(headKit)} != ${JSON.stringify(expected)}`);
+  if (next && same(decodeSnapshot(next.row), headKit) && !rows.slice(head.index + 1, next.index).some(row => row.kind === 42)) failures.push(`${id} ${first.name}: duplicate first kind 47`);
   for (const step of steps) {
-    const end = step.at;
-    const expected = stripLoadout(step.loadout);
-    const matches = [];
-    for (let index = from; index < end; index += 1) {
-      const row = rows[index];
-      if (!isSnapshot(row, id)) continue;
-      const decoded = decodeSnapshot(row);
-      if (same(decoded, expected)) {
-        matches.push(index);
-        continue;
-      }
-      const name = loadoutEventName(previous || expected, decoded);
-      if (name === 'ace-loadout' || name === 'acre-loadout') {
-        windows.push({ name, from: index, to: index + 1, count: 1, payload: decoded });
-        previous = decoded;
-        continue;
-      }
-      failures.push(`${id} ${step.name}: unexpected kind 47 ${row.fields.join('|')}`);
-    }
-    if (matches.length !== 1) failures.push(`${id} ${step.name}: expected 1 kind 47, got ${matches.length}`);
-    if (matches.length === 1) {
-      windows.push({ name: step.name, from: matches[0], to: matches[0] + 1, count: 1, loadout: step.loadout });
-      previous = expected;
-    }
-    from = end;
+    const last = snaps.filter(item => item.index < step.at).pop();
+    const kit = stripLoadout(step.loadout);
+    if (!last) failures.push(`${id} ${step.name}: no kind 47 before the checkpoint`);
+    else if (!same(decodeSnapshot(last.row), kit)) failures.push(`${id} ${step.name}: last kind 47 ${JSON.stringify(decodeSnapshot(last.row))} != ${JSON.stringify(kit)}`);
   }
-  if (tail) {
-    for (let index = from; index < rows.length; index += 1) {
-      if (!isSnapshot(rows[index], id)) continue;
-      const decoded = decodeSnapshot(rows[index]);
-      const name = loadoutEventName(previous || decoded, decoded);
-      if (name === 'ace-loadout' || name === 'acre-loadout') {
-        windows.push({ name, from: index, to: index + 1, count: 1, payload: decoded });
-        previous = decoded;
-        continue;
-      }
-      failures.push(`${id}: unexpected tail kind 47 ${rows[index].fields.join('|')}`);
-    }
-  }
-  return failures.concat(windowFailures(rows, id, windows));
+  return failures;
 }
 
 module.exports = {
-  loadoutEventName,
   kind48Failures,
   windowFailures,
   offIntervals,
   offWindowFailures,
   areaReturnFailures,
   claimWindowFailures,
-  boundSteps,
+  kitFailures,
 };

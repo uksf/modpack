@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { stripLoadout, decodeSnapshot, windowFailures, offWindowFailures, areaReturnFailures, claimWindowFailures, boundSteps, loadoutEventName } = require('./loadout-rows');
+const { stripLoadout, decodeSnapshot, windowFailures, offWindowFailures, areaReturnFailures, claimWindowFailures, kitFailures, expectProducers } = require('./loadout-rows');
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const weapon = (name, magazine) => [name, '', '', '', magazine ? [magazine, 12] : [], [], ''];
@@ -106,30 +106,51 @@ test('a changed-then-reverted AI kit writes the restored kit once after on and n
   assert.deepEqual(offWindowFailures([{ producerId: '1', rawRows: leaked }], ['1']), [`1: kind 47 for ${id} while loadouts off`]);
 });
 
-test('an acre loadout event inside the spawn window fails, and the same event bounded outside it passes', () => {
-  const acreLinked = 'ItemMap|ItemGPS|ItemRadioAcreFlagged|ItemCompass|ItemWatch|';
-  const acre = withSlots({ 9: acreLinked });
-  const acreRaw = copy(raw);
-  acreRaw[9] = ['ItemMap', 'ItemGPS', 'ItemRadioAcreFlagged', 'ItemCompass', 'ItemWatch', ''];
-  assert.equal(loadoutEventName(stripLoadout(raw), decodeSnapshot(acre)), 'acre-loadout');
-  const inside = windowFailures([snapshot, acre], '2:1', [{ name: 'spawn', from: 0, to: 2, count: 1, loadout: raw }]);
-  assert.equal(inside[0], '2:1 spawn: expected 1 kind 47, got 2');
-  assert.match(inside[1], /ItemRadioAcreFlagged/);
-  assert.deepEqual(boundSteps([snapshot, acre], '2:1', [{ name: 'spawn', at: 2, loadout: raw }]), []);
-  const weaponRaw = copy(acreRaw);
-  weaponRaw[1] = ['launch_NLAW_F', '', '', '', ['NLAW_F', 1], [], ''];
-  const weapon = withSlots({ 1: 'launch_NLAW_F||||NLAW_F', 9: acreLinked });
-  assert.deepEqual(boundSteps([snapshot, acre, weapon], '2:1', [
-    { name: 'spawn', at: 1, loadout: raw },
-    { name: 'weapon', at: 3, loadout: weaponRaw },
-  ]), []);
-  const ace = withSlots({ 3: 'U_B_CombatUniform_mcam;30Rnd_65x39_caseless_mag*3,ACE_Banana*1' });
-  assert.equal(loadoutEventName(stripLoadout(raw), decodeSnapshot(ace)), 'ace-loadout');
-  const aceRaw = copy(raw);
-  aceRaw[3] = ['U_B_CombatUniform_mcam', [['ACE_fieldDressing', 1], ['30Rnd_65x39_caseless_mag', 3, 30]]];
-  const settled = withSlots({ 3: 'U_B_CombatUniform_mcam;ACE_fieldDressing*1,30Rnd_65x39_caseless_mag*3' });
-  const vanilla = withSlots({ 3: 'U_B_CombatUniform_mcam;FirstAidKit*1,30Rnd_65x39_caseless_mag*3' });
-  assert.equal(loadoutEventName(stripLoadout(aceRaw), decodeSnapshot(vanilla)), 'ace-loadout');
-  assert.match(windowFailures([vanilla, settled], '2:1', [{ name: 'spawn', from: 0, to: 2, count: 1, loadout: aceRaw }]).join('\n'), /FirstAidKit/);
-  assert.deepEqual(boundSteps([vanilla, settled], '2:1', [{ name: 'spawn', at: 2, loadout: aceRaw }]), []);
+const missingReturn = (id, name) => areaReturnFailures([off, on], id, { name, at: 2, loadout: raw });
+
+test('a missing area-return row fails for a reverted player, an unchanged AI and a reverted AI', () => {
+  assert.deepEqual(missingReturn('2:1', 'revert-on'), ['2:1 revert-on: expected 1 kind 47, got 0']);
+  assert.deepEqual(missingReturn('2:9', 'plain-on'), ['2:9 plain-on: expected 1 kind 47, got 0']);
+  assert.deepEqual(missingReturn('2:9', 'flip-on'), ['2:9 flip-on: expected 1 kind 47, got 0']);
+});
+
+const aceKit = { 3: 'U_B_CombatUniform_mcam;ACE_fieldDressing*1,30Rnd_65x39_caseless_mag*3' };
+const aceRaw = copy(raw);
+aceRaw[3] = ['U_B_CombatUniform_mcam', [['ACE_fieldDressing', 1], ['30Rnd_65x39_caseless_mag', 3, 30]]];
+
+for (const [name, id] of [['spawn', '2:1'], ['respawn', '2:5']]) {
+  test(`${name}: the first kind 47 is the observed kit, later mod rows are counted, the last is the settled kit`, () => {
+    const rows = [withSlots({}, id), withSlots({ 9: 'ItemMap|ItemGPS|ACRE_PRC343|ItemCompass|ItemWatch|' }, id), withSlots(aceKit, id)];
+    assert.deepEqual(kitFailures(rows, id, { name: `${name}-first`, loadout: raw }, [{ name, at: 3, loadout: aceRaw }]), []);
+  });
+
+  test(`${name}: a wrong kit then the right kit fails on the first row`, () => {
+    const rows = [withSlots({ 6: 'H_Beret_blk' }, id), withSlots({}, id)];
+    const failures = kitFailures(rows, id, { name: `${name}-first`, loadout: raw }, [{ name, at: 2, loadout: raw }]);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], new RegExp(`^${id} ${name}-first: first kind 47 .*H_Beret_blk`));
+  });
+
+  test(`${name}: a settled kit that differs from the last row fails`, () => {
+    const rows = [withSlots({}, id)];
+    assert.match(kitFailures(rows, id, { name: `${name}-first`, loadout: raw }, [{ name, at: 1, loadout: aceRaw }]).join(';'), new RegExp(`${id} ${name}: last kind 47`));
+  });
+
+  test(`${name}: an identical second first row fails`, () => {
+    const rows = [withSlots({}, id), withSlots({}, id)];
+    assert.deepEqual(kitFailures(rows, id, { name: `${name}-first`, loadout: raw }, []), [`${id} ${name}-first: duplicate first kind 47`]);
+  });
+}
+
+test('a correct client row at respawn plus a duplicate on the server fails the producer check', () => {
+  const row = withSlots({}, '2:5');
+  const producers = [{ producerId: '3', rawRows: [row] }, { producerId: '1', rawRows: [row] }];
+  assert.deepEqual(expectProducers(producers, '2:5', ['3']), ['2:5: rows on producers ["3","1"], expected ["3"]']);
+  assert.deepEqual(expectProducers([producers[0]], '2:5', ['3']), []);
+});
+
+test('an ammo-only change that writes a row fails the empty ammo window', () => {
+  const rows = [snapshot, snapshot];
+  assert.deepEqual(windowFailures(rows, '2:1', [{ name: 'ammo', from: 1, to: 2, count: 0, loadout: raw }]), ['2:1 ammo: expected 0 kind 47, got 1']);
+  assert.deepEqual(windowFailures([snapshot], '2:1', [{ name: 'ammo', from: 1, to: 1, count: 0, loadout: raw }]), []);
 });

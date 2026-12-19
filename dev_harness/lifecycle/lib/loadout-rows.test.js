@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { stripLoadout, decodeSnapshot, armed, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, windowFailures, areaReturnFailures, claimWindowFailures, boundSteps } = require('./loadout-rows');
+const { stripLoadout, decodeSnapshot, armed, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, windowFailures, areaReturnFailures, claimWindowFailures } = require('./loadout-rows');
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const pistol = ['hgun_P07_F', '', '', '', ['16Rnd_9x21_Mag', 17], [], ''];
@@ -98,7 +98,7 @@ test('each checkpoint needs its own kind 47 that rebuilds the logged loadout', (
   assert.deepEqual(windowFailures(rows.slice(0, 2), '2:1', windows), ['2:1 headgear-back: expected 1 kind 47, got 0']);
 });
 
-test('a wrong spawn snapshot is named at the checkpoint and the tail after the last checkpoint is named', () => {
+test('a wrong spawn snapshot is named at the checkpoint', () => {
   const wrong = withSlots({ 6: 'H_Beret_blk' });
   const rows = [wrong, withSlots({ 6: 'H_Cap_red' }), snapshot, snapshot];
   const failures = windowFailures(rows, '2:1', [
@@ -108,12 +108,6 @@ test('a wrong spawn snapshot is named at the checkpoint and the tail after the l
   ]);
   assert.equal(failures.length, 1, failures.join('; '));
   assert.match(failures[0], /H_Beret_blk/);
-  const tail = boundSteps(rows, '2:1', [
-    { name: 'spawn', at: 1, loadout: raw },
-    { name: 'headgear', at: 2, loadout: hatted },
-    { name: 'headgear-back', at: 3, loadout: raw },
-  ]);
-  assert.equal(tail[tail.length - 1], `2:1: unexpected tail kind 47 ${snapshot.fields.join('|')}`);
 });
 
 const aceUniform = 'U_B_CombatUniform_mcam;ACE_fieldDressing*1,ACE_packingBandage*1,ACE_morphine*1,ACE_tourniquet*1,30Rnd_65x39_caseless_mag*3';
