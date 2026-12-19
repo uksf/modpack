@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { afterShutdown, sleep } = require('./lib/checks');
-const { afterStampWait, segmentsForRun, stampFailure } = require('./lib/parity-check');
+const { afterStampWait, archiveFailure, segmentsForRun, stampFailure } = require('./lib/parity-check');
 
 function sessionId(run) {
   const hit = run.logs.server.text().match(/Sending mission_ended for (\S+), saved/);
@@ -18,7 +18,8 @@ function archivedSegments(run, ctx, runId, dest) {
   fs.mkdirSync(dest, { recursive: true });
   const store = ctx.api && ctx.api.extraEnv.Telemetry__StorageRoot;
   const entries = [];
-  for (const entry of ctx.db('telemetry-segments', { runId })) {
+  const indexed = ctx.db('telemetry-segments', { runId });
+  for (const entry of indexed) {
     const sha = String(entry.sha256 || '');
     const file = store && path.join(store, sha);
     if (!file || !fs.existsSync(file)) continue;
@@ -29,7 +30,7 @@ function archivedSegments(run, ctx, runId, dest) {
   }
   const selected = segmentsForRun(entries, runId);
   for (const entry of selected) fs.copyFileSync(entry.file, path.join(dest, `${entry.sha}.seg.gz`));
-  return { selected: selected.length, foreign: entries.length - selected.length };
+  return { indexed: indexed.length, selected: selected.length, foreign: entries.length - selected.length };
 }
 
 function expected() {
@@ -95,7 +96,9 @@ const SCENARIOS = {
         return;
       }
       const segments = archivedSegments(run, ctx, id, path.join(out, 'segments'));
-      run.check('archived segments are only this run', segments.foreign === 0, `foreign ${segments.foreign} selected ${segments.selected}`);
+      const archive = archiveFailure(segments, persisted.mission.telemetrySegments);
+      run.check('archive is exactly the stamped segments of this run', !archive, archive || `selected ${segments.selected}`);
+      if (archive) return;
       for (const outcome of decision.outcomes) run.check(`telemetry: ${outcome.name}`, outcome.passed, outcome.detail);
     },
   },

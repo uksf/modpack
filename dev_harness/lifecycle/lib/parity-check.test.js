@@ -1,9 +1,16 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { afterStampWait, applyStatisticsMode, segmentRun, segmentsForRun, statisticsPersisted, persistedVerdict } = require('./parity-check');
+const { afterStampWait, archiveFailure, applyStatisticsMode, segmentRun, segmentsForRun, statisticsPersisted, persistedVerdict } = require('./parity-check');
 
 const outcomes = [{ name: 'direct kills', path: ['kills', 'direct'], value: 3 }];
 const matching = { players: { P1: { kills: { direct: 3 }, distanceOnFoot: 80 } } };
+
+test('the archive must hold exactly the stamped segments of this run', () => {
+  assert.equal(archiveFailure({ indexed: 2, selected: 2, foreign: 0 }, 2), '');
+  assert.equal(archiveFailure({ indexed: 2, selected: 2, foreign: 0 }, 1), 'archive index has 2 segments, stamp has 1');
+  assert.equal(archiveFailure({ indexed: 1, selected: 0, foreign: 0 }, 1), 'archive has 0 readable segments, stamp has 1');
+  assert.equal(archiveFailure({ indexed: 2, selected: 1, foreign: 1 }, 1), 'archive has 1 segments from another run');
+});
 
 test('an explicit statistics mode overrides the inherited setting', () => {
   assert.equal(applyStatisticsMode({ Telemetry__Statistics: 'false' }, { telemetryStatistics: true }).Telemetry__Statistics, 'true');

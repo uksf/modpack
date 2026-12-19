@@ -30,6 +30,13 @@ function stampFailure(document, runId, uploaded) {
   return '';
 }
 
+function archiveFailure(segments, stamped) {
+  if (segments.foreign !== 0) return `archive has ${segments.foreign} segments from another run`;
+  if (segments.indexed !== stamped) return `archive index has ${segments.indexed} segments, stamp has ${stamped}`;
+  if (segments.selected !== stamped) return `archive has ${segments.selected} readable segments, stamp has ${stamped}`;
+  return '';
+}
+
 function persistedVerdict(persisted, uid, outcomes, runId, uploaded) {
   const stamp = stampFailure(persisted, runId, uploaded);
   if (stamp) return [{ name: 'telemetry stamp', passed: false, detail: stamp }];
@@ -53,6 +60,7 @@ module.exports = {
   segmentsForRun,
   statisticsPersisted,
   stampFailure,
+  archiveFailure,
   persistedVerdict,
   afterStampWait,
 };
