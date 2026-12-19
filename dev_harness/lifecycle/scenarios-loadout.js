@@ -81,7 +81,7 @@ module.exports = {
         const respawned = id ? [...expectProducers(producers, id, [playerProducer]), ...settled(playerRows, id, steps, `${name}-first`, [name])] : [`no ${name} checkpoint`];
         run.check(`${name}: the first kind 47 is the respawn kit on the client and the last is the settled kit`, respawned.length === 0, `${respawned.join('; ') || 'ok'}; ${playerRows.filter(row => isSnapshot(row, id)).length} kind 47`);
       }
-      run.check('the second respawn kept the kit of the life before it', sameKit(steps.get('respawn'), steps.get('respawn-same')), 'respawn and respawn-same differ');
+      run.check('both respawns start from the same kit', sameKit(steps.get('respawn-first'), steps.get('respawn-same-first')), 'respawn-first and respawn-same-first differ');
       const glasses = classRowFailures(playerRows, 'G_Bandanna_blk', 'CfgGlasses');
       run.check('G_Bandanna_blk has one kind 25 rooted in CfgGlasses', glasses.length === 0, glasses.join('; ') || 'ok');
       const cargoCount = playerRows.some(row => isSnapshot(row) && row.fields.some(field => String(field).includes('G_Bandanna_khk*1')));
