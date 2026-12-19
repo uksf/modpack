@@ -73,13 +73,13 @@ const SCENARIOS = {
       fs.mkdirSync(out, { recursive: true });
       const deadline = Date.now() + 600e3;
       let persisted = null;
-      let segments = -1;
+      let seen = -1;
       let stableAt = 0;
       while (Date.now() < deadline) {
         const listed = ctx.db('telemetry-segments', { runId: id });
         const count = Array.isArray(listed) ? listed.length : 0;
-        if (count !== segments) {
-          segments = count;
+        if (count !== seen) {
+          seen = count;
           stableAt = Date.now();
         }
         persisted = ctx.db('statistics-documents', { sessionId: id });
