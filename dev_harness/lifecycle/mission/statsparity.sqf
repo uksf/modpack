@@ -6,7 +6,7 @@ if (isServer) exitWith {
         ["entityKilled", format ["%1 owner=%2 killer=%3 instigator=%4", typeOf _victim, owner _victim, _killer, _instigator]] call lc_fnc_log;
     }];
 
-    [{!isNil "lc_hcOwner" && {(allPlayers select {!(_x isKindOf "HeadlessClient_F")}) isNotEqualTo []}}, {
+    [{!isNil "lc_hcOwner" && {missionNamespace getVariable ["uksf_telemetry_captureActive", false]} && {(allPlayers select {!(_x isKindOf "HeadlessClient_F")}) isNotEqualTo []}}, {
         private _player = (allPlayers select {!(_x isKindOf "HeadlessClient_F")})#0;
         private _base = getPosATL _player;
         {deleteVehicle _x} forEach (units group _player select {!isPlayer _x});
@@ -56,7 +56,7 @@ if (isServer) exitWith {
 
 if (!hasInterface) exitWith {};
 
-[{!isNil "lc_parityGo" && {!isNil "lc_parityTargets"} && {alive player}}, {
+[{!isNil "lc_parityGo" && {!isNil "lc_parityTargets"} && {alive player} && {missionNamespace getVariable ["uksf_telemetry_captureActive", false]}}, {
     lc_parityShots = 0;
     player addEventHandler ["Fired", {lc_parityShots = lc_parityShots + 1}];
 
