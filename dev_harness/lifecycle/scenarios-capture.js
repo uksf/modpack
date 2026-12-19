@@ -46,8 +46,14 @@ module.exports = {
       run.check('captured segments cover every sealed producer', Object.keys(seals).every(id => producers.some(producer => producer.producerId === id)), producers.map(producer => `${producer.producerId}:${producer.segments.join('+')}`).join(','));
       const switches = unexplainedOwnerSwitches(producers);
       run.check('raw rows: an entity changes producer only after a kind 12 handoff', switches.length === 0, JSON.stringify(switches.slice(0, 5)));
-      const dropped = producers.reduce((sum, producer) => sum + producer.rawRows.length - producer.rows.length, 0);
-      run.check('raw rows: no kind 0 row comes from a producer that handed the entity off', dropped === 0, String(dropped));
+      const dropped = producers.flatMap(producer => producer.rawRows.filter(row => !producer.rows.includes(row)).map(row => [producer.producerId, row.id, row.t]));
+      const claims = new Set(dropped.map(([, id]) => id));
+      const claimRows = producers.flatMap(producer => producer.rawRows.filter(row => row.kind === 12 && claims.has(row.id)).map(row => [producer.producerId, row.id, row.t]));
+      run.check('raw rows: no kind 0 row comes from a producer that handed the entity off', dropped.length === 0, JSON.stringify({ dropped: dropped.slice(0, 5), count: dropped.length, claims: claimRows.slice(0, 8), about: producers.flatMap(producer => producer.rawRows.filter(row => row.kind !== 0 && row.kind !== 12 && claims.has(row.fields[0])).map(row => [producer.producerId, row.kind, row.fields.slice(0, 4)])).slice(0, 8) }));
+      const deathProducers = new Map();
+      for (const producer of producers) for (const row of producer.rawRows) if (row.kind === 4) deathProducers.set(row.fields[0], (deathProducers.get(row.fields[0]) || new Set()).add(producer.producerId));
+      const sharedDeaths = [...deathProducers].filter(([, ids]) => ids.size > 1).map(([id, ids]) => `${id}:${[...ids].join('+')}`);
+      run.check('each death is written by one producer', sharedDeaths.length === 0, sharedDeaths.slice(0, 5).join(',') || 'none');
       const rows = producers.flatMap(producer => producer.rows.map(row => Object.assign(row, { producerId: producer.producerId })));
       const of = (kind, id) => rows.filter(row => row.kind === kind && (id === undefined || row.fields[0] === id || row.id === id));
       const probe = id => rows.find(row => row.fields[0] === id);

@@ -83,7 +83,7 @@ if (!local _unit || {(_unit getVariable [QGVAR(captureSerial), -1]) >= 0}) exitW
 if (_claim) then {[12, [netId _unit], _stamp] call FUNC(eventEmit)};
 [_unit, _man, _stamp] call FUNC(captureIdentity);
 if (_man) then {[_unit, _stamp] call FUNC(captureSeat)};
-if (!alive _unit) exitWith {};
+if (!alive _unit || {_building}) exitWith {};
 GVAR(captureSerialLast) = (missionNamespace getVariable [QGVAR(captureSerialLast), 0]) + 1;
 _unit setVariable [QGVAR(captureSerial), GVAR(captureSerialLast)];
 GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);

@@ -4,7 +4,7 @@
         UKSF
     Description:
         Install or remove every capture handler and sampler on this producer while the writer stays open.
-        Install registers the core events and entity handlers. A created entity that already carries capture state is a respawn copy of the old unit, which the respawn handler enrols. Install also claims every local entity with kind 12, claims a destroyed building on EntityKilled, applies the current optional area snapshot and starts the frame sampler.
+        Install registers the core events and entity handlers. A created entity that already carries capture state is a respawn copy of the old unit, which the respawn handler enrols. Install also claims every local entity with kind 12, on the server claims a destroyed building on EntityKilled, because a terrain building is local on every machine, applies the current optional area snapshot and starts the frame sampler.
         Remove takes off the building kill handler, the optional area handlers, the frame sampler, the entity, core and projectile hit handlers, unwatches every watched entity and empties the sampler rings and projectile paths.
     Parameter(s):
         0: Install <BOOL>
@@ -22,7 +22,7 @@ if (_install) exitWith {
     }];
     GVAR(captureStructureHandler) = addMissionEventHandler ["EntityKilled", {
         params ["_unit", "_killer", "_instigator"];
-        if !(_unit isKindOf "Building") exitWith {};
+        if (!isServer || {!(_unit isKindOf "Building")}) exitWith {};
         if ([_unit] call FUNC(captureOwn)) then {
             private _aceInstigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
             private _aceSource = _unit getVariable ["ace_medical_lastDamageSource", objNull];
