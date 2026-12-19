@@ -20,11 +20,39 @@ function statisticsPersisted(document, uid) {
   return !!player && !!player.kills && typeof player.distanceOnFoot === 'number';
 }
 
-function persistedVerdict(persisted, uid, outcomes) {
-  if (!statisticsPersisted(persisted, uid)) {
-    return [{ name: 'telemetry statistics were persisted for this run', passed: false, detail: 'telemetry statistics were not persisted for this run' }];
+function stampFailure(document, runId, uploaded) {
+  const mission = document?.mission;
+  if (!mission || !Object.hasOwn(mission, 'telemetryRun') || !Object.hasOwn(mission, 'telemetrySegments')) {
+    return `telemetry stamp missing for run ${runId}`;
   }
+  if (mission.telemetryRun !== runId) return `telemetry stamp run ${mission.telemetryRun} is not ${runId}`;
+  if (mission.telemetrySegments !== uploaded) return `telemetry stamp segments ${mission.telemetrySegments} is not uploaded ${uploaded}`;
+  return '';
+}
+
+function persistedVerdict(persisted, uid, outcomes, runId, uploaded) {
+  const stamp = stampFailure(persisted, runId, uploaded);
+  if (stamp) return [{ name: 'telemetry stamp', passed: false, detail: stamp }];
   return expect(persisted, uid, outcomes);
 }
 
-module.exports = { applyStatisticsMode, segmentRun, segmentsForRun, statisticsPersisted, persistedVerdict };
+function afterStampWait(ready, document, runId, uploaded, outcomes, uid) {
+  if (!ready) {
+    return {
+      failed: true,
+      detail: `timed out waiting for telemetry stamp for run ${runId} with ${uploaded} uploaded segments: ${stampFailure(document, runId, uploaded)}`,
+      outcomes: [],
+    };
+  }
+  return { failed: false, detail: '', outcomes: persistedVerdict(document, uid, outcomes, runId, uploaded) };
+}
+
+module.exports = {
+  applyStatisticsMode,
+  segmentRun,
+  segmentsForRun,
+  statisticsPersisted,
+  stampFailure,
+  persistedVerdict,
+  afterStampWait,
+};

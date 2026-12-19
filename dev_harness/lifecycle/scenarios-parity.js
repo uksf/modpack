@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { afterShutdown, sleep } = require('./lib/checks');
-const { persistedVerdict, segmentsForRun, statisticsPersisted } = require('./lib/parity-check');
+const { afterStampWait, segmentsForRun, stampFailure } = require('./lib/parity-check');
 
 function sessionId(run) {
   const hit = run.logs.server.text().match(/Sending mission_ended for (\S+), saved/);
@@ -75,6 +75,7 @@ const SCENARIOS = {
       let persisted = null;
       let seen = -1;
       let stableAt = 0;
+      let ready = false;
       while (Date.now() < deadline) {
         const listed = ctx.db('telemetry-segments', { runId: id });
         const count = Array.isArray(listed) ? listed.length : 0;
@@ -83,13 +84,19 @@ const SCENARIOS = {
           stableAt = Date.now();
         }
         persisted = ctx.db('statistics-documents', { sessionId: id });
-        if (count > 0 && Date.now() - stableAt >= 200e3 && statisticsPersisted(persisted, run.playerUid)) break;
+        ready = count > 0 && Date.now() - stableAt >= 200e3 && !stampFailure(persisted, id, count);
+        if (ready) break;
         await sleep(2000);
       }
       fs.writeFileSync(path.join(out, 'persisted.json'), JSON.stringify(persisted, null, 2));
+      const decision = afterStampWait(ready, persisted, id, seen, expected(), run.playerUid);
+      if (decision.failed) {
+        run.check('telemetry stamp for this run', false, decision.detail);
+        return;
+      }
       const segments = archivedSegments(run, ctx, id, path.join(out, 'segments'));
       run.check('archived segments are only this run', segments.foreign === 0, `foreign ${segments.foreign} selected ${segments.selected}`);
-      for (const outcome of persistedVerdict(persisted, run.playerUid, expected())) run.check(`telemetry: ${outcome.name}`, outcome.passed, outcome.detail);
+      for (const outcome of decision.outcomes) run.check(`telemetry: ${outcome.name}`, outcome.passed, outcome.detail);
     },
   },
 };
