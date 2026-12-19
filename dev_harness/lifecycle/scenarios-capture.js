@@ -171,7 +171,9 @@ module.exports = {
       const statics = text.match(/\[CAPTURESPEC\] statics (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+) ([^\s"]+)/);
       const fact = (root, cls) => rows.find(row => row.kind === 25 && row.fields[0] === cls && row.fields[1] === root)?.fields[4];
       const facts = statics && { weapon: fact('CfgWeapons', statics[2]), magazine: fact('CfgMagazines', statics[4]), ammo: fact('CfgAmmo', statics[6]), vehicle: fact('CfgVehicles', 'B_MRAP_01_gmg_F') };
-      run.check('class facts: weapon type, magazine rounds, ammo simulation, vehicle fuel', !!facts && facts.weapon === statics[3] && sameNum(facts.magazine, statics[5]) && num(statics[5]) > 0 && facts.ammo === statics[7] && sameNum(facts.vehicle, statics[8]) && num(statics[8]) > 0, JSON.stringify({ facts, log: statics && statics.slice(1) }));
+      const aceFuel = num(statics && statics[8]);
+      const fuelMatches = aceFuel > 0 ? sameNum(facts && facts.vehicle, statics[8]) : !(facts && facts.vehicle);
+      run.check('class facts: weapon type, magazine rounds, ammo simulation, vehicle ACE fuel capacity', !!facts && facts.weapon === statics[3] && sameNum(facts.magazine, statics[5]) && num(statics[5]) > 0 && facts.ammo === statics[7] && fuelMatches, JSON.stringify({ facts, log: statics && statics.slice(1) }));
       const shooterIdentity = statics ? of(14, clean(statics[1])) : [];
       const manIdentity = of(14, man);
       run.check('identity carries the group leader flag', manIdentity.length >= 1 && manIdentity[0].fields.length === 10 && manIdentity[0].fields[8] === '1' && shooterIdentity.some(row => row.fields[8] === '0'), JSON.stringify({ man: manIdentity.map(row => row.fields), shooter: shooterIdentity.map(row => row.fields) }));

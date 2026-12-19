@@ -134,7 +134,7 @@ _shooter fire _weapon;
 sleep 2;
 private _magazine = currentMagazine _shooter;
 private _ammo = getText (configFile >> "CfgMagazines" >> _magazine >> "ammo");
-INFO_8("[CAPTURESPEC] statics %1 %2 %3 %4 %5 %6 %7 %8",netId _shooter,_weapon,(_weapon call BIS_fnc_itemType) select 1,_magazine,getNumber (configFile >> "CfgMagazines" >> _magazine >> "count"),_ammo,getText (configFile >> "CfgAmmo" >> _ammo >> "simulation"),getNumber (configFile >> "CfgVehicles" >> typeOf _vehicle >> "fuelCapacity"));
+INFO_8("[CAPTURESPEC] statics %1 %2 %3 %4 %5 %6 %7 %8",netId _shooter,_weapon,(_weapon call BIS_fnc_itemType) select 1,_magazine,getNumber (configFile >> "CfgMagazines" >> _magazine >> "count"),_ammo,getText (configFile >> "CfgAmmo" >> _ammo >> "simulation"),getNumber (configFile >> "CfgVehicles" >> typeOf _vehicle >> "ace_refuel_fuelCapacity"));
 private _east = createGroup east;
 _east setVariable ["acex_headless_blacklist", true, true];
 private _victim = _east createUnit ["O_Soldier_F", [0, 0, 0], [], 0, "NONE"];

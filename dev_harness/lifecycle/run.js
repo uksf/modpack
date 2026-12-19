@@ -12,6 +12,7 @@ const { removePlayerSpools, pruneServerLogs, unlinkTelemetryJunction } = require
 const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
 const { interrupt, interrupted, runInterruptible } = require('./lib/interrupt');
+const { applyStatisticsMode } = require('./lib/parity-check');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
 
@@ -175,6 +176,8 @@ function parseArgs(argv) {
             ctx.api.extraEnv.GameServers__ApiUrl = proxy.url;
             log(`save proxy ${proxy.url} mode ${def.scenario.saveProxy}`);
           }
+          applyStatisticsMode(ctx.api.extraEnv, def.scenario);
+          log(`Telemetry:Statistics ${Object.hasOwn(ctx.api.extraEnv, 'Telemetry__Statistics') ? ctx.api.extraEnv.Telemetry__Statistics : 'inherited'}`);
           await ctx.api.start();
           await run.launch();
           await def.run(run, ctx);

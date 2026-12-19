@@ -152,6 +152,13 @@ def event_summary(events):
     }
 
 
+def statistics_documents(db, session_id):
+    return {
+        "players": {doc.get("playerUid"): plain(doc) for doc in db.playerMissionStats.find({"missionSessionId": session_id})},
+        "mission": plain(db.missionStats.find_one({"missionSessionId": session_id}) or {"vehiclesDestroyed": 0}),
+    }
+
+
 def statistics(db, session_id):
     combat = [event for bucket in db.missionStatsEventsCombat.find({"missionSessionId": session_id}) for event in bucket.get("events") or []]
     lifecycle = [event for bucket in db.missionStatsEventsLifecycle.find({"missionSessionId": session_id}) for event in bucket.get("events") or []]
@@ -173,6 +180,7 @@ OPERATIONS = {
     "persistence-document": lambda db, args: persistence_document(db, args["key"]),
     "mission-session": lambda db, args: mission_session(db, args["sessionId"]),
     "statistics": lambda db, args: statistics(db, args["sessionId"]),
+    "statistics-documents": lambda db, args: statistics_documents(db, args["sessionId"]),
     "telemetry-segments": telemetry_segments,
 }
 

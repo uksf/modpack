@@ -4,6 +4,7 @@ if (missionNamespace getVariable ["lc_loadCancel", false]) then {
 };
 lc_fnc_roundTrip = compile preprocessFileLineNumbers "roundtrip.sqf";
 lc_fnc_statsServer = compile preprocessFileLineNumbers "stats.sqf";
+lc_fnc_statsParityServer = compile preprocessFileLineNumbers "statsparity.sqf";
 
 lc_fnc_createObjects = {
     params ["_source"];
@@ -51,6 +52,7 @@ lc_fnc_createObjects = {
     };
     if (lc_roundTrip) then {[_saved] call lc_fnc_roundTrip};
     if (lc_stats) then {call lc_fnc_statsServer};
+    if (lc_statsParity) then {call lc_fnc_statsParityServer};
     ["ready", count ([uksf_persistence_persistentObjectsHash] call CBA_fnc_hashKeys)] call lc_fnc_log;
 };
 

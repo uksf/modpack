@@ -150,5 +150,6 @@ if (hasInterface) then {
 
 if (hasInterface && {lc_roundTrip}) then {call compile preprocessFileLineNumbers "roundtrip.sqf"};
 if (!isServer && {lc_stats}) then {call compile preprocessFileLineNumbers "stats.sqf"};
+if (!isServer && {lc_statsParity}) then {call compile preprocessFileLineNumbers "statsparity.sqf"};
 if (lc_uavStats) then {call compile preprocessFileLineNumbers "uavstats.sqf"};
 if (lc_uavLaser) then {call compile preprocessFileLineNumbers "uavlaser.sqf"};

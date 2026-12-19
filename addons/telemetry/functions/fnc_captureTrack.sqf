@@ -7,7 +7,7 @@
         Shot, death and seat handlers are attached when the entity is first watched and check locality when they fire, so an owner that gains the entity without a Local event still records its first shot, death or seat change.
         Crates, caches and physics objects are watched only while the objects area is on.
         A remote entity waits on the adoption ring; a local one is enrolled at once.
-        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. Enrolling a man writes its loadout snapshot. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there.
+        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. Enrolling a man writes its loadout snapshot. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there. A building is claimed only on death and is not sampled. A death row carries the killer, the instigator, the ACE last instigator and the ACE last damage source at that moment.
     Parameter(s):
         0: Entity <OBJECT>
         1: Claim the entity <BOOL> (Optional, default false)
@@ -20,7 +20,9 @@
 params ["_unit", ["_claim", false], ["_stamp", []]];
 if (isNull _unit) exitWith {};
 private _man = _unit isKindOf "CAManBase";
-if !(_man || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"} || {!("objects" in GVAR(disabledAreas)) && {IS_CAPTURE_OBJECT(_unit)}}) exitWith {};
+private _building = _unit isKindOf "Building";
+if !(_man || _building || {_unit isKindOf "LandVehicle"} || {_unit isKindOf "Air"} || {_unit isKindOf "Ship"} || {!("objects" in GVAR(disabledAreas)) && {IS_CAPTURE_OBJECT(_unit)}}) exitWith {};
+if (_building && {!_claim}) exitWith {};
 if !(_unit getVariable [QGVAR(captureWatched), false]) then {
     _unit setVariable [QGVAR(captureWatched), true];
     GVAR(captureWatchNext) = GVAR(captureWatchNext) + 1;
@@ -47,7 +49,9 @@ if !(_unit getVariable [QGVAR(captureWatched), false]) then {
         ["Killed", _unit addEventHandler ["Killed", {
             params ["_unit", "_killer", "_instigator"];
             if ([_unit] call FUNC(captureOwn)) then {
-                [4, [netId _unit, netId _killer, netId _instigator]] call FUNC(eventEmit);
+                private _aceInstigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
+                private _aceSource = _unit getVariable ["ace_medical_lastDamageSource", objNull];
+                [4, [netId _unit, netId _killer, netId _instigator, ["", netId _aceInstigator] select (!isNull _aceInstigator), ["", netId _aceSource] select (!isNull _aceSource)]] call FUNC(eventEmit);
             };
         }]]
     ];
