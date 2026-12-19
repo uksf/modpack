@@ -6,6 +6,7 @@ const { killOwnTargets } = require('./lib/kill-scope');
 const { assertRunning } = require('./lib/interrupt');
 
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
+const { readReportedLifecycle, SHUTDOWN, END, OPEN, RESTARTED } = require('./lib/lifecycle-report');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
 
 const ORPHAN_STOP_TIMEOUT_MS = 120e3;
@@ -28,6 +29,8 @@ const SCENARIOS = {
     scenario: { objects: 50, markerProbe: true },
     async run(run, ctx) {
       await run.stop();
+      const reported = await readReportedLifecycle(ctx, SHUTDOWN, 240e3);
+      run.check('API row received the shutdown phases and sealed producers', reported.ok, reported.detail);
       const doc = await afterShutdown(run, ctx, { boxes: 50 });
       const types = (doc && doc.typeCounts) || {};
       run.check('editor object without an ID is not saved', !types.Box_NATO_Support_F, JSON.stringify(types));
@@ -91,6 +94,8 @@ const SCENARIOS = {
       await run.command('endMission');
       const mp = await run.logs.server.waitFor(/\[LC\] MPEnded server /, 200e3);
       run.check('mission ended', mp, mp ? mp[0] : 'no MPEnded line');
+      const reported = await readReportedLifecycle(ctx, END, 120e3);
+      run.check('API row received the end phases and sealed producers', reported.ok, reported.detail);
       const o = order(run, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded server /]);
       run.check('save delivered, then mission_ended saved=true, then MPEnded', o.ok, o.at.join(','));
       const doc = ctx.db('persistence', { key: fullKey(run.scenario.persistenceKey, run.scenario.world) });
@@ -103,6 +108,8 @@ const SCENARIOS = {
     description: '#restart: save before restart, the restarted mission reloads it, a later stop stores both sets',
     scenario: { objects: 25, savedHelipad: 1 },
     async run(run, ctx) {
+      const before = await readReportedLifecycle(ctx, OPEN, 120e3);
+      run.check('API row shows the first run with every producer open', before.ok, before.detail);
       await run.command('restart');
       run.check('mission ended for restart', await run.logs.server.waitFor(/\[LC\] MPEnded server /, 200e3));
       checkShutdownFrames(run, 0);
@@ -123,6 +130,8 @@ const SCENARIOS = {
         run.check('player rejoins after restart', false, 'no second remoteReady');
         return;
       }
+      const after = await readReportedLifecycle(ctx, { ...RESTARTED, otherRun: before.row ? before.row.run : 'none' }, 120e3);
+      run.check('API row moved to the restarted run with no phases from the first run', after.ok, after.detail);
       await run.stop();
       const doc = await afterShutdown(run, ctx, { boxes: 50 });
       const types = (doc && doc.typeCounts) || {};

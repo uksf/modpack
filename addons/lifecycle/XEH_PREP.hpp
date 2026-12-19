@@ -6,4 +6,5 @@ PREP(freeze);
 PREP(holdPlay);
 PREP(inPlay);
 PREP(phase);
+PREP(report);
 PREP(request);

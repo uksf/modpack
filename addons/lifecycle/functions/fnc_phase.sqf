@@ -15,7 +15,8 @@
         drain again after the shutdown phase, reusing that capture, seal and
         save, and the terminal command follows that drain.
         After expiry a late report of any result is history. The server owns
-        the phase clock.
+        the phase clock. Entering a phase reports the phase and the goal at
+        entry to the API.
 
     Parameter(s):
         0: Phase name, "report" or "tick" <STRING>
@@ -104,6 +105,7 @@ private _deadline = _override getOrDefault [_mode, _defaults get _mode];
 private _hold = 0;
 
 GVAR(phase) = _mode;
+["phase", [["goal", GVAR(goal)], ["phase", _mode]]] call FUNC(report);
 GVAR(phaseToken) = GVAR(phaseToken) + 1;
 GVAR(reports) deleteAt _mode;
 GVAR(phaseDeadlineAt) = diag_tickTime + _deadline;

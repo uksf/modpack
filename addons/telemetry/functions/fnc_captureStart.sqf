@@ -9,6 +9,7 @@
         Every local entity present at start is claimed with kind 12, because another producer may have sampled it before it moved here.
         When the telemetry capture setting is off, the recording opens paused: it writes the producer and mission rows, the kind 42 pause row and one off row for each area already disabled, and installs no capture handler. Resume does not repeat those off rows.
         A mission that ends while capture runs, through Ended or MPEnded, stops capture with its final synchronous handoff and asks the extension to seal once.
+        On the server, an opened producer is reported to lifecycle with its role.
     Parameter(s):
         0: Run identifier <STRING>
         1: Producer identifier <NUMBER>
@@ -89,6 +90,9 @@ GVAR(captureLastFlush) = diag_tickTime;
 GVAR(measuring) = false;
 GVAR(costSample) = GVAR(costSample) + 1;
 GVAR(captureActive) = true;
+if (isServer) then {
+    ["producer", [["id", GVAR(producerId)], ["role", GVAR(role)]]] call EFUNC(lifecycle,report);
+};
 GVAR(capturePaused) = !(missionNamespace getVariable [QGVAR(enabled), true]);
 if (_role isEqualTo "server") then {
     [26, [_producerId, clientOwner, "", "__SERVER__", "server"]] call FUNC(eventEmit);
