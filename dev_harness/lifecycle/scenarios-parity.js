@@ -71,11 +71,19 @@ const SCENARIOS = {
       if (!id) return;
       const out = path.join(ctx.out, 'parity', id);
       fs.mkdirSync(out, { recursive: true });
-      const deadline = Date.now() + 360e3;
+      const deadline = Date.now() + 600e3;
       let persisted = null;
+      let segments = -1;
+      let stableAt = 0;
       while (Date.now() < deadline) {
+        const listed = ctx.db('telemetry-segments', { runId: id });
+        const count = Array.isArray(listed) ? listed.length : 0;
+        if (count !== segments) {
+          segments = count;
+          stableAt = Date.now();
+        }
         persisted = ctx.db('statistics-documents', { sessionId: id });
-        if (statisticsPersisted(persisted, run.playerUid)) break;
+        if (count > 0 && Date.now() - stableAt >= 200e3 && statisticsPersisted(persisted, run.playerUid)) break;
         await sleep(2000);
       }
       fs.writeFileSync(path.join(out, 'persisted.json'), JSON.stringify(persisted, null, 2));
