@@ -96,9 +96,11 @@ module.exports = {
       returned(aiFailures, serverRows, ai.has('kept-start') ? ai.get('kept-start').id : '', ai, 'kept-on');
       tracked('new-on', ['new-on'], false);
       returned(aiFailures, serverRows, ai.has('new-on') ? ai.get('new-on').id : '', ai, 'new-on');
-      tracked('plain-start', ['plain-start', 'plain-on'], true);
+      tracked('plain-start', ['plain-start', 'plain-on', 'plain-again'], true);
       returned(aiFailures, serverRows, ai.has('plain-start') ? ai.get('plain-start').id : '', ai, 'plain-on');
-      tracked('flip-start', ['flip-start', 'flip-on'], true);
+      returned(aiFailures, serverRows, ai.has('plain-again') ? ai.get('plain-again').id : '', ai, 'plain-again');
+      tracked('flip-start', ['flip-start', 'flip-still', 'flip-on'], true);
+      returned(aiFailures, serverRows, ai.has('flip-still') ? ai.get('flip-still').id : '', ai, 'flip-still');
       returned(aiFailures, serverRows, ai.has('flip-start') ? ai.get('flip-start').id : '', ai, 'flip-on');
       run.check('AI area returns write one current kind 47 and nothing while off', aiFailures.length === 0, aiFailures.join('; ') || 'ok');
       run.check('the plain AI kit was unchanged across off', sameKit(ai.get('plain-start'), ai.get('plain-on')), 'plain-start and plain-on differ');

@@ -125,4 +125,11 @@ test('an acre loadout event inside the spawn window fails, and the same event bo
   ]), []);
   const ace = withSlots({ 3: 'U_B_CombatUniform_mcam;30Rnd_65x39_caseless_mag*3,ACE_Banana*1' });
   assert.equal(loadoutEventName(stripLoadout(raw), decodeSnapshot(ace)), 'ace-loadout');
+  const aceRaw = copy(raw);
+  aceRaw[3] = ['U_B_CombatUniform_mcam', [['ACE_fieldDressing', 1], ['30Rnd_65x39_caseless_mag', 3, 30]]];
+  const settled = withSlots({ 3: 'U_B_CombatUniform_mcam;ACE_fieldDressing*1,30Rnd_65x39_caseless_mag*3' });
+  const vanilla = withSlots({ 3: 'U_B_CombatUniform_mcam;FirstAidKit*1,30Rnd_65x39_caseless_mag*3' });
+  assert.equal(loadoutEventName(stripLoadout(aceRaw), decodeSnapshot(vanilla)), 'ace-loadout');
+  assert.match(windowFailures([vanilla, settled], '2:1', [{ name: 'spawn', from: 0, to: 2, count: 1, loadout: aceRaw }]).join('\n'), /FirstAidKit/);
+  assert.deepEqual(boundSteps([vanilla, settled], '2:1', [{ name: 'spawn', at: 2, loadout: aceRaw }]), []);
 });

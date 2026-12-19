@@ -13,10 +13,11 @@ function loadoutEventName(before, after) {
   const right = new Set(tokens(after));
   const changed = [...right].filter(token => !left.has(token)).concat([...left].filter(token => !right.has(token)));
   if (!changed.length) return '';
-  const other = changed.filter(token => !token.includes('ACE_') && !token.includes('ACRE_') && !token.includes('ItemRadio'));
+  const medical = token => token === 'FirstAidKit' || token === 'Medikit';
+  const other = changed.filter(token => !token.includes('ACE_') && !token.includes('ACRE_') && !token.includes('ItemRadio') && !medical(token));
   if (other.length) return '';
   if (changed.some(token => token.includes('ACRE_') || token.includes('ItemRadio'))) return 'acre-loadout';
-  if (changed.some(token => token.includes('ACE_'))) return 'ace-loadout';
+  if (changed.some(token => token.includes('ACE_') || medical(token))) return 'ace-loadout';
   return '';
 }
 
