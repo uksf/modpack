@@ -66,34 +66,22 @@ GVAR(performancePerFrameHandler) = [{
 
 GVAR(lastPlayerEvent) = createHashMap;
 
-addMissionEventHandler ["PlayerConnected", {
-    params ["_id", "_uid", "_name", "_jip", "_owner", "_idstr"];
-    if (_name isEqualTo "__SERVER__" || {_uid isEqualTo ""} || {(_uid select [0, 2]) isEqualTo "HC"}) exitWith {};
+{
+    _x params ["_missionEvent", "_apiEvent"];
+    addMissionEventHandler [_missionEvent, {
+        params ["", "_uid", "_name", "", "_owner"];
+        if (_name isEqualTo "__SERVER__" || {_uid isEqualTo ""} || {((getUserInfo _owner) param [7, false])} || {(_uid select [0, 2]) isEqualTo "HC"}) exitWith {};
 
-    private _key = format ["connected_%1", _uid];
-    private _lastTime = GVAR(lastPlayerEvent) getOrDefault [_key, -10];
-    if (diag_tickTime - _lastTime < 5) exitWith {};
-    GVAR(lastPlayerEvent) set [_key, diag_tickTime];
+        private _event = _thisArgs#0;
+        private _key = format ["%1_%2", _event, _uid];
+        private _lastTime = GVAR(lastPlayerEvent) getOrDefault [_key, -10];
+        if (diag_tickTime - _lastTime < 5) exitWith {};
+        GVAR(lastPlayerEvent) set [_key, diag_tickTime];
 
-    ["player_connected", createHashMapFromArray [
-        ["sessionId", GVAR(sessionId)],
-        ["name", _name],
-        ["uid", _uid]
-    ]] call FUNC(sendEvent);
-}];
-
-addMissionEventHandler ["PlayerDisconnected", {
-    params ["_id", "_uid", "_name", "_jip", "_owner", "_idstr"];
-    if (_name isEqualTo "__SERVER__" || {_uid isEqualTo ""} || {(_uid select [0, 2]) isEqualTo "HC"}) exitWith {};
-
-    private _key = format ["disconnected_%1", _uid];
-    private _lastTime = GVAR(lastPlayerEvent) getOrDefault [_key, -10];
-    if (diag_tickTime - _lastTime < 5) exitWith {};
-    GVAR(lastPlayerEvent) set [_key, diag_tickTime];
-
-    ["player_disconnected", createHashMapFromArray [
-        ["sessionId", GVAR(sessionId)],
-        ["name", _name],
-        ["uid", _uid]
-    ]] call FUNC(sendEvent);
-}];
+        [_event, createHashMapFromArray [
+            ["sessionId", GVAR(sessionId)],
+            ["name", _name],
+            ["uid", _uid]
+        ]] call FUNC(sendEvent);
+    }, [_apiEvent]];
+} forEach [["PlayerConnected", "player_connected"], ["PlayerDisconnected", "player_disconnected"]];

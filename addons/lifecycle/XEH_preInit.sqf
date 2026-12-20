@@ -41,7 +41,6 @@ if (isServer) then {
         GVAR(connections) set [_owner, [_join, getUserInfo _join]];
     }];
     [QGVAR(playWait), {["decide", _this] call FUNC(admission)}] call CBA_fnc_addEventHandler;
-    addMissionEventHandler ["PlayerDisconnected", {["leave", _this] call FUNC(admission)}];
     addMissionEventHandler ["EntityRespawned", {
         params ["_entity"];
         if (isPlayer _entity) then {
@@ -52,6 +51,7 @@ if (isServer) then {
     [QGVAR(sealed), {["result", _this] call FUNC(drain)}] call CBA_fnc_addEventHandler;
     addMissionEventHandler ["PlayerDisconnected", {
         params ["", "", "", "", "_owner", "_join"];
+        ["leave", _this] call FUNC(admission);
         private _connection = GVAR(connections) getOrDefault [_owner, []];
         if (_connection isNotEqualTo [] && {(_connection select 0) isEqualTo _join}) then {
             GVAR(connections) deleteAt _owner;
