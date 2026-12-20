@@ -1193,28 +1193,6 @@ force NMAB_setting_classExclusionsStr = "";
 force force NMAB_setting_pfxHelicopters = true;
 force force NMAB_setting_pfxPlanes = true;
 
-// OCAP - Main
-force OCAP_administratorList = "[]";
-force OCAP_enabled = true;
-force OCAP_isDebug = false;
-
-// OCAP - Recorder
-force OCAP_settings_autoStart = false;
-force OCAP_settings_excludeClassFromRecord = "['ACE_friesAnchorBar']";
-force OCAP_settings_excludeKindFromRecord = "['WeaponHolder']";
-force OCAP_settings_excludeMarkerFromRecord = "['SystemMarker_','ACE_BFT_','FLO_GTN_INTEL_','FLO_GTN_ALERT_']";
-force OCAP_settings_frameCaptureDelay = 1;
-force OCAP_settings_minMissionTime = 1;
-force OCAP_settings_minPlayerCount = 1;
-force OCAP_settings_preferACEUnconscious = true;
-force OCAP_settings_saveMissionEnded = true;
-force OCAP_settings_saveOnEmpty = true;
-force OCAP_settings_saveTag = "PVE";
-force OCAP_settings_trackSectors = false;
-force OCAP_settings_trackTickets = false;
-force OCAP_settings_trackTimeInterval = 10;
-force OCAP_settings_trackTimes = false;
-
 // Tactical Tarps
 force force tt_common_addArsenalCategory = true;
 force force tt_common_enableZenContextActions = false;
@@ -1326,7 +1304,6 @@ force uksf_npc_streamStale = 30;
 force uksf_npc_watchHold = 10;
 force uksf_persistence_loadMapMarkers = false;
 force uksf_persistence_overrideSavedDateTime = false;
-force force uksf_statistics_enabled = true;
 force uksf_vehicles_emptyDynamicSimulation = true;
 force uksf_virtualisation_distance = 3000;
 force uksf_virtualisation_enabled = false;

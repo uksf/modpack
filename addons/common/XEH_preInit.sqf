@@ -74,11 +74,6 @@ if (isServer) then {
 
     GVAR(updateHeadlessClientPosition) = true;
     GVAR(updateHeadlessClientDelay) = 180;
-
-    [QEGVAR(lifecycle,shutdownStarted), {
-        INFO("shutdown OCAP export requested");
-        ["ocap_exportData", [west]] call CBA_fnc_localEvent;
-    }] call CBA_fnc_addEventHandler;
 };
 
 [QGVAR(notify), {_this call CBA_fnc_notify}] call CBA_fnc_addEventHandler;
