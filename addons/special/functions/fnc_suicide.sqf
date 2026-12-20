@@ -26,6 +26,8 @@ if ((_car && {(driver _bomber) isEqualTo objNull}) || (!_car && {_bomber isKindO
     [{
         params ["_bomber", "_deadman"];
 
+        if (isNull _bomber || {!alive _bomber}) exitWith {};
+
         [vehicle _bomber, _deadman, true] call FUNC(suicide);
     }, [_bomber, _deadman], 1] call CBA_fnc_waitAndExecute;
 };
@@ -49,7 +51,7 @@ _bomber disableAI "FSM";
     params ["_args", "_idPFH"];
     _args params ["_bomber", "_deadman", "_car", "_distance", ["_doCharge", false], ["_doExplode", false]];
 
-    if (_doExplode || {!alive _bomber && _deadman}) then {
+    if (_doExplode || {!alive _bomber && _deadman}) exitWith {
         [_idPFH] call CBA_fnc_removePerFrameHandler;
 
         if (_car) then {
