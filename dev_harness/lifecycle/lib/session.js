@@ -48,7 +48,7 @@ class Run {
     this.serverId = record.id;
     this.password = record.password;
     this.mods = record.mods;
-    const missionName = buildMission(ctx.vars.MISSIONS_PATH, { ...scenario, persistenceKey: scenario.noPersistence ? '' : scenario.persistenceKey });
+    const missionName = buildMission(ctx.vars.MISSIONS_PATH, { ...scenario, commandPassword: ctx.commandPassword ?? '', persistenceKey: scenario.noPersistence ? '' : scenario.persistenceKey });
     ctx.createdMissions?.push(path.join(ctx.vars.MISSIONS_PATH, missionName));
     this.missionName = missionName;
     this.since = Date.now();

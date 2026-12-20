@@ -1,7 +1,6 @@
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { execFileSync, spawn } = require('child_process');
 const { packPbo } = require('./pack-pbo');
-const { commandPassword } = require('./harness-config');
 const { assertRunning } = require('./interrupt');
 const { sleep } = require('./sleep');
 
@@ -80,7 +79,7 @@ function buildMission(missionsPath, scenario) {
       if (current === undefined) throw new Error('template mission has no cba_settings.sqf to force capture off');
       files.set('cba_settings.sqf', Buffer.from(`${current}\r\nforce uksf_telemetry_enabled = false;\r\n`, 'latin1'));
     }
-    const settings = Object.entries({ ...scenario, commandPassword }).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
+    const settings = Object.entries(scenario).map(([k, v]) => `lc_${k} = ${sqfValue(v)};`).join('\r\n');
     files.set('settings.sqf', Buffer.concat([Buffer.from(settings + '\r\n', 'latin1'), fs.readFileSync(path.join(MISSION_DIR, 'common.sqf'))]));
     for (const name of fs.readdirSync(MISSION_DIR)) {
       const file = path.join(MISSION_DIR, name);

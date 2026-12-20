@@ -7,7 +7,6 @@ const { Run } = require('./lib/session');
 const { SCENARIOS } = require('./scenarios');
 const { startFocusGuard } = require('../lib/focus-guard');
 const { startSaveProxy } = require('./lib/save-proxy');
-const { commandPassword, saveProxyPort } = require('./lib/harness-config');
 const { removePlayerSpools, pruneServerLogs, unlinkTelemetryJunction } = require('./lib/leftovers');
 const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
@@ -89,6 +88,7 @@ function parseArgs(argv) {
   const dismisser = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'lib', 'dismiss-acre.ps1'),
     '-Seconds', '86400', '-ParentPid', String(process.pid), '-Log', path.join(out, 'acre-dialogs.log')], { stdio: 'ignore', windowsHide: true });
   ctx.runToken = `lcrun-${process.pid}-${Date.now().toString(36)}`;
+  ctx.commandPassword = process.env.LIFECYCLE_COMMAND_PASSWORD || crypto.randomBytes(16).toString('hex');
   ctx.focusGuard = opts.keepFocus ? startFocusGuard({ token: ctx.runToken, log: path.join(out, 'focus.log') }) : { track() {}, stop() {} };
   const results = [];
   const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));
@@ -134,7 +134,7 @@ function parseArgs(argv) {
     isolated = true;
     db('initialise');
     const databaseUri = mongo.uri.replace('/?', `/${databaseName}?`);
-    opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: commandPassword };
+    opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: ctx.commandPassword };
     if (opts.build) build(opts.apiDir, log);
     ctx.api = new Api({ apiDir: opts.apiDir, port: opts.apiPort, out, log, extraEnv: opts.apiEnv });
     ctx.clientApiUrl = `http://127.0.0.1:${opts.apiPort}`;
@@ -161,7 +161,7 @@ function parseArgs(argv) {
             const requestFile = path.join(out, `${name}-request.log`);
             fs.rmSync(requestFile, { force: true });
             ctx.uploadCaptureDir = path.join(scratchRoot, 'upload-capture');
-            proxy = await startSaveProxy({ listen: saveProxyPort, target: `http://127.0.0.1:${opts.apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
+            proxy = await startSaveProxy({ listen: 0, target: `http://127.0.0.1:${opts.apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
             ctx.saveProxy = proxy;
             ctx.saveReceiptFile = receiptFile;
             ctx.saveRequestFile = requestFile;
