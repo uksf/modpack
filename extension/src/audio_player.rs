@@ -91,6 +91,13 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
                     if p.cursor == 0 {
                         p.cursor = offset_to_cursor(offset_ms, p.freq as u32, p.samples.len());
                     }
+                } else {
+                    match open_stream(&context, pos, vol) {
+                        Ok(p) => {
+                            playing.insert(id, p);
+                        }
+                        Err(e) => log::error!("audio: play {id}: {e}"),
+                    }
                 }
             }
             Ok(AudioMsg::Pos { id, pos, vol }) => {
@@ -156,6 +163,13 @@ fn new_streaming(context: &Context, pos: [f32; 3], vol: f32, freq: i32) -> Resul
     })
 }
 
+fn open_stream(context: &Context, pos: [f32; 3], vol: f32) -> Result<Playing, String> {
+    let mut p = new_streaming(context, pos, vol, STREAM_FREQ)?;
+    p.open = true;
+    p.prebuffer = STREAM_FREQ as usize * STREAM_PREBUFFER_MS / 1000;
+    Ok(p)
+}
+
 fn handle_feed(context: &Context, playing: &mut HashMap<String, Playing>, id: String, b64: String) {
     let bytes = match STANDARD.decode(b64.as_bytes()) {
         Ok(b) => b,
@@ -165,10 +179,8 @@ fn handle_feed(context: &Context, playing: &mut HashMap<String, Playing>, id: St
         }
     };
     if !playing.contains_key(&id) {
-        match new_streaming(context, [0.0; 3], 1.0, STREAM_FREQ) {
-            Ok(mut p) => {
-                p.open = true;
-                p.prebuffer = STREAM_FREQ as usize * STREAM_PREBUFFER_MS / 1000;
+        match open_stream(context, [0.0; 3], 1.0) {
+            Ok(p) => {
                 playing.insert(id.clone(), p);
             }
             Err(e) => {
