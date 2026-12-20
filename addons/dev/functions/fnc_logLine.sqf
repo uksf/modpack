@@ -1,4 +1,20 @@
 #include "..\script_component.hpp"
+/*
+    Author:
+        UKSF
+
+    Description:
+        Writes a dev harness log line through the extension and raw diag_log.
+
+    Parameters:
+        0: Log line <STRING>
+
+    Return value:
+        True if logged, false if no runId is set <BOOL>
+
+    Example:
+        ["line"] call uksf_dev_fnc_logLine
+*/
 
 params [["_line", "", [""]]];
 

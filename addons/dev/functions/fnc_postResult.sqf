@@ -1,4 +1,20 @@
 #include "..\script_component.hpp"
+/*
+    Author:
+        UKSF
+
+    Description:
+        Posts a dev harness run result through the extension and raw diag_log.
+
+    Parameters:
+        0: Result value <ANY>
+
+    Return value:
+        True if posted, false on failure <BOOL>
+
+    Example:
+        [_result] call uksf_dev_fnc_postResult
+*/
 
 params ["_value"];
 
