@@ -139,8 +139,6 @@ if (!hasInterface) exitWith {};
         moveOut player;
         ["lc_note", ["parityDismount", str [getPosATL player, vehicle player, assignedVehicleRole player]]] call CBA_fnc_serverEvent;
         sleep 2;
-        call uksf_statistics_fnc_clientSync;
-        sleep 2;
         ["lc_note", ["parityDone", str [getPlayerUID player, lc_parityShots, _feet, _driven, fuel _car]]] call CBA_fnc_serverEvent;
     };
 }] call CBA_fnc_waitUntilAndExecute;

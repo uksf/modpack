@@ -8,31 +8,16 @@ lc_fnc_report = {
 lc_fnc_uavState = {
     private _uav = missionNamespace getVariable ["lc_uav", objNull];
     if (isNull _uav) exitWith {"no uav"};
-    format ["local=%1 turretLocal0=%2 gunner=%3 localGunner=%4 isPlayerGunner=%5 uavGunner=%6 uavDriver=%7 acePlayer=%8 buffer=%9 owner=%10",
+    format ["local=%1 turretLocal0=%2 gunner=%3 localGunner=%4 isPlayerGunner=%5 uavGunner=%6 uavDriver=%7 acePlayer=%8 owner=%9",
         local _uav, _uav turretLocal [0], gunner _uav, local gunner _uav, isPlayer gunner _uav,
-        UAVControl [_uav, "gunner"], UAVControl [_uav, "driver"], missionNamespace getVariable ["ACE_player", objNull],
-        count (missionNamespace getVariable ["uksf_statistics_eventBuffer", []]), owner _uav];
+        UAVControl [_uav, "gunner"], UAVControl [_uav, "driver"], missionNamespace getVariable ["ACE_player", objNull], owner _uav];
 };
-
-{
-    private _event = _x;
-    [_event, {
-        params ["_unit", "_weapon", "", "", "_ammo", "", "_projectile"];
-        if (_unit isNotEqualTo (missionNamespace getVariable ["lc_uav", objNull])) exitWith {};
-        private _credited = [_unit, _weapon] call uksf_statistics_fnc_creditedShooter;
-        ["uavFiredEvent", format ["%1 weapon=%2 credited=%3 %4", _thisArgs select 0, _weapon, _credited, call lc_fnc_uavState]] call lc_fnc_report;
-    }, [_event]] call CBA_fnc_addEventHandlerArgs;
-} forEach ["ace_firedPlayerVehicle", "ace_firedPlayerVehicleNonLocal", "ace_firedNonPlayerVehicle"];
 
 lc_fnc_uavArm = {
     params ["_uav"];
     _uav addEventHandler ["Fired", {
         params ["_uav", "_weapon", "", "", "", "", "_projectile"];
         ["uavFired", format ["weapon=%1 projLocal=%2 %3", _weapon, local _projectile, call lc_fnc_uavState]] call lc_fnc_report;
-        [{
-            params ["_projectile", "_buffer"];
-            ["uavBufferAfter", format ["before=%1 %2", _buffer, call lc_fnc_uavState]] call lc_fnc_report;
-        }, [_projectile, count (missionNamespace getVariable ["uksf_statistics_eventBuffer", []])], 1] call CBA_fnc_waitAndExecute;
         if (!local _projectile) exitWith {};
         private _target = missionNamespace getVariable ["lc_uavTarget", objNull];
         if (isNull _target) exitWith {};
@@ -124,8 +109,6 @@ if (!hasInterface) exitWith {};
             player connectTerminalToUAV objNull;
             sleep 2;
         } forEach ["server", "hc"];
-        call uksf_statistics_fnc_clientSync;
-        sleep 3;
-        ["lc_note", ["uavDone", str [getPlayerUID player, count (missionNamespace getVariable ["uksf_statistics_eventBuffer", []])]]] call CBA_fnc_serverEvent;
+        ["lc_note", ["uavDone", str [getPlayerUID player]]] call CBA_fnc_serverEvent;
     };
 }] call CBA_fnc_waitUntilAndExecute;

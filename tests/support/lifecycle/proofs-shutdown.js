@@ -41,8 +41,6 @@ function stopProof({ text, doc, session, row, playerUid, hcUids }) {
     ['unmarked object near a separate explicit marker is saved', types.Box_NATO_AmmoOrd_F === 1, JSON.stringify(types)],
     ['saved position keeps sub-centimetre precision', Math.abs((wps[0] || 0) - 2998.1234) < 0.001 && Math.abs((wps[1] || 0) - 2991.5678) < 0.001, JSON.stringify(wps)],
     ['capture starts before the player disconnects, then mission_ended', sequence.ok, sequence.at.join(',')],
-    ['server logs "Statistics collection stopped" once', lines(text, /Statistics collection stopped/).length === 1, lines(text, /Statistics collection stopped/).join(' | ')],
-    ['server logs "shutdown OCAP export requested" once', lines(text, /shutdown OCAP export requested/).length === 1, lines(text, /shutdown OCAP export requested/).join(' | ')],
     ['save outcome delivered', save.outcomeOk, save.outcome],
     ['mission_ended reports saved=true', save.endedOk, save.ended],
     ['API stored 50 boxes', doc && doc.typeCounts.Box_NATO_Ammo_F === 50, JSON.stringify(doc && doc.typeCounts)],

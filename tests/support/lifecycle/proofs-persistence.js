@@ -78,8 +78,6 @@ function stopAfterRestartProof({ text, clientText, row, doc, playerUid }) {
   const clientUpgradeAt = clientText.search(/seal upload upgrade producer /);
   const clientSeal = clientUpgradeAt >= 0 ? clientText.slice(clientUpgradeAt).match(/seal done producer \S+ status sealed (\w+)/) : null;
   const requestAt = text.search(lifecycleLine('request shutdown '));
-  const stats = [...text.matchAll(/Statistics collection stopped/g)];
-  const ocap = [...text.matchAll(/shutdown OCAP export requested/g)];
   return [
     ['the restart save is submitted and held at the API boundary', /API persistence save: /.test(text), 'no persistence save line'],
     ['the shutdown upgrade is accepted while the restart save is outstanding', requestAt >= 0, 'no shutdown request line'],
@@ -90,8 +88,6 @@ function stopAfterRestartProof({ text, clientText, row, doc, playerUid }) {
     ['the shutdown drain reports every producer done', !!(drainReport && drainReport[1] === 'done'), drainReport ? drainReport[0] : 'no telemetry drain report'],
     ['the server seal is upgraded to a matching upload receipt', upgradeAt >= 0 && !!(serverSeal && serverSeal[1] === 'done'), serverSeal ? serverSeal[0] : 'no upgraded server seal'],
     ['the player seal is upgraded to a matching upload receipt', !!(clientSeal && clientSeal[1] === 'done'), clientSeal ? clientSeal[0] : `upgrade at ${clientUpgradeAt}`],
-    ['server logs "Statistics collection stopped" once, after the shutdown upgrade', stats.length === 1 && stats[0].index > requestAt, `${stats.length} lines`],
-    ['server logs "shutdown OCAP export requested" once, after the shutdown upgrade', ocap.length === 1 && ocap[0].index > requestAt, `${ocap.length} lines`],
     ['the player sees the shutdown notice once after the upgrade', (clientText.match(/shutdown notice shown/g) || []).length === 1, `${(clientText.match(/shutdown notice shown/g) || []).length} notices`],
     ['the mission is not restarted', !RESTART_COMMAND.test(text), lines(text, RESTART_COMMAND).join(' | ')],
     ['one capture and one save', lines(text, /Shutdown save capture started/).length === 1 && lines(text, /Shutdown save outcome/).length === 1, lines(text, /Shutdown save (?:capture started|outcome)/).join(' | ')],

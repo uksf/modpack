@@ -12,14 +12,6 @@ function statsProof(text, stats, playerUid) {
   const statsAt = text.search(/\[LC\] statsDone/);
   const endedAt = text.search(/Sending mission_ended/);
   pairs.push(failClosed('last shots happen before mission_ended', statsAt >= 0 && endedAt > statsAt, `${statsAt},${endedAt}`));
-  const combat = (stats && stats.combat && stats.combat.types) || {};
-  const lifecycle = (stats && stats.lifecycle && stats.lifecycle.types) || {};
-  for (const type of ['shot', 'hit', 'kill', 'combatDamage']) {
-    pairs.push(failClosed(`combat ${type} events stored`, combat[type] > 0, JSON.stringify(combat)));
-  }
-  for (const type of ['unconscious', 'cardiacArrest', 'coma', 'explosivePlaced']) {
-    pairs.push(failClosed(`lifecycle ${type} events stored`, lifecycle[type] > 0, JSON.stringify(lifecycle)));
-  }
   const player = stats && stats.players && stats.players[playerUid];
   pairs.push(failClosed('player mission stats aggregated', !!player, Object.keys((stats && stats.players) || {}).join(',')));
   if (!player) return pairs;

@@ -120,6 +120,6 @@ if (!hasInterface) exitWith {};
         sleep 3;
         player forceWeaponFire [_rifle, "Single"];
         sleep 1;
-        ["lc_note", ["statsDone", str [getPlayerUID player, lc_statsShots, count uksf_statistics_eventBuffer]]] call CBA_fnc_serverEvent;
+        ["lc_note", ["statsDone", str [getPlayerUID player, lc_statsShots]]] call CBA_fnc_serverEvent;
     };
 }] call CBA_fnc_waitUntilAndExecute;

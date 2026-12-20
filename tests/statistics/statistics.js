@@ -1,45 +1,37 @@
-const PLAYER_STAT_FIELDS = ['totalShots', 'totalHits', 'ballisticShots', 'ballisticHits', 'explosiveShots', 'explosiveHits', 'kills',
-  'killsByTargetType', 'hitsByTargetType', 'totalDamageDealt', 'timesWounded', 'woundsByBodyPart',
-  'distanceOnFoot', 'distanceInVehicle', 'totalFuelLitres', 'explosivesPlaced', 'fpsMin',
-  'timesUnconscious', 'timesInCardiacArrest', 'timesInComa'];
+const { parityStampReady, producersSealed, stampFailure } = require('./parity-check');
 
-function eventSummary(events) {
-  const types = {};
-  const samples = {};
-  for (const event of events) {
-    const type = String(event.type);
-    types[type] = (types[type] || 0) + 1;
-    samples[type] = event;
-  }
-  return { types, samples };
-}
-
-function summarise({ combat, lifecycle, players }) {
-  const events = buckets => buckets.flatMap(bucket => bucket.events || []);
-  const byUid = {};
-  for (const doc of players) {
-    byUid[doc.playerUid] = Object.fromEntries(PLAYER_STAT_FIELDS.map(key => [key, doc[key] === undefined ? null : doc[key]]));
-  }
-  return { combat: eventSummary(events(combat)), lifecycle: eventSummary(events(lifecycle)), players: byUid };
-}
-
-async function readStatistics(run, sessionId) {
+async function statisticsDocuments(run, sessionId) {
   const filter = { missionSessionId: sessionId };
-  return summarise({
-    combat: await run.find('missionStatsEventsCombat', filter),
-    lifecycle: await run.find('missionStatsEventsLifecycle', filter),
-    players: await run.find('playerMissionStats', filter),
-  });
+  const missions = await run.find('missionStats', filter);
+  const players = {};
+  for (const doc of await run.find('playerMissionStats', filter)) players[doc.playerUid] = doc;
+  return { players, mission: missions[0] || { vehiclesDestroyed: 0 } };
 }
 
-async function waitPlayerStats(run, sessionId, uid, timeoutMs = 60e3) {
-  const deadline = Date.now() + timeoutMs;
-  let stats = await readStatistics(run, sessionId);
-  while (!stats.players[uid] && Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, 500));
-    stats = await readStatistics(run, sessionId);
+async function waitStamp(run, sessionId, logs) {
+  const deadline = Date.now() + 600e3;
+  let seen = -1;
+  let stableAt = Date.now();
+  let persisted = null;
+  let indexed = [];
+  while (Date.now() < deadline) {
+    indexed = await run.find('telemetrySegments', { runId: sessionId });
+    if (indexed.length !== seen) {
+      seen = indexed.length;
+      stableAt = Date.now();
+    }
+    persisted = await statisticsDocuments(run, sessionId);
+    const ready = parityStampReady({ count: seen, stableMs: Date.now() - stableAt, persisted, runId: sessionId, allSealed: producersSealed(logs) });
+    if (ready) return { ready, persisted, indexed, seen };
+    await new Promise(resolve => setTimeout(resolve, 2000));
   }
-  return stats;
+  return { ready: false, persisted, indexed, seen };
+}
+
+async function telemetryStats(run, sessionId, logs) {
+  const stamp = await waitStamp(run, sessionId, logs);
+  run.assert('telemetry statistics stamped for this run', stamp.ready ? 'ok' : stampFailure(stamp.persisted, sessionId, stamp.seen) || 'segments still arriving', 'ok');
+  return stamp.persisted;
 }
 
 function missionSessionId(text) {
@@ -52,4 +44,4 @@ function playerUid(text) {
   return hit ? hit[1] : '';
 }
 
-module.exports = { PLAYER_STAT_FIELDS, eventSummary, summarise, readStatistics, waitPlayerStats, missionSessionId, playerUid };
+module.exports = { waitStamp, telemetryStats, missionSessionId, playerUid };

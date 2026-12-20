@@ -7,7 +7,7 @@ const { stopSaved } = require('./session');
 const { sealsWhileOff, startedOff } = require('./off-proof');
 const { captureSwitch, panel } = require('./altis-proof');
 const { archiveEntries, runDirFrom } = require('./evidence');
-const { summarise, missionSessionId, playerUid } = require('../statistics/statistics');
+const { telemetryStats, missionSessionId, playerUid } = require('../statistics/statistics');
 
 const SAVED = [
   '[PERFLOG] server t=90 fps=66 frames=663',
@@ -79,17 +79,30 @@ test('switch and panel proofs fail closed without their result lines', () => {
   assert.deepEqual(panel('').map(([, actual]) => actual), ['no panel result', 'curator was not assigned']);
 });
 
-test('statistics summarise counts event types and keeps only the player stat fields', () => {
-  const stats = summarise({
-    combat: [{ events: [{ type: 'shot' }, { type: 'shot' }] }, { events: [{ type: 'kill' }] }],
-    lifecycle: [{ events: [{ type: 'coma' }] }],
-    players: [{ playerUid: '7656', totalShots: 2, extra: 1 }],
-  });
-  assert.deepEqual(stats.combat.types, { shot: 2, kill: 1 });
-  assert.deepEqual(stats.lifecycle.types, { coma: 1 });
-  assert.equal(stats.players['7656'].totalShots, 2);
-  assert.equal(stats.players['7656'].timesInComa, null);
-  assert.equal('extra' in stats.players['7656'], false);
+function statisticsRun(mission) {
+  const asserts = [];
+  const collections = { missionStats: [mission], playerMissionStats: [{ playerUid: '7656', totalShots: 2 }], telemetrySegments: [{}, {}] };
+  return { asserts, find: async name => collections[name], assert: (name, actual, expected) => asserts.push([name, actual, expected]) };
+}
+
+test('telemetry statistics are read once the mission is stamped with every uploaded segment', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const logs = ['seal done producer 1 status sealed done'];
+  const finish = async promise => {
+    let result;
+    promise.then(value => { result = value; });
+    for (let turn = 0; !result && turn < 400; turn += 1) {
+      await new Promise(resolve => setImmediate(resolve));
+      context.mock.timers.tick(2000);
+    }
+    return result;
+  };
+  const stamped = statisticsRun({ telemetryRun: '6a1', telemetrySegments: 2 });
+  assert.equal((await finish(telemetryStats(stamped, '6a1', logs))).players['7656'].totalShots, 2);
+  assert.deepEqual(stamped.asserts, [['telemetry statistics stamped for this run', 'ok', 'ok']]);
+  const short = statisticsRun({ telemetryRun: '6a1', telemetrySegments: 1 });
+  await finish(telemetryStats(short, '6a1', logs));
+  assert.deepEqual(short.asserts, [['telemetry statistics stamped for this run', 'telemetry stamp segments 1 is not uploaded 2', 'ok']]);
 });
 
 test('session id and player uid come from the server log lines', () => {

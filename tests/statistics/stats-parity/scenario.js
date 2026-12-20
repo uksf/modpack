@@ -3,8 +3,8 @@ const zlib = require('zlib');
 const path = require('path');
 const { requireCapability, start, waitServer, stopSaved, fullText, apply } = require('../../capture/session');
 const { eventsFrom, failClosed, archiveDir, producersFor } = require('../../capture/evidence');
-const { afterStampWait, archiveFailure, parityStampReady, producersSealed, segmentsForRun } = require('../parity-check');
-const { missionSessionId } = require('../statistics');
+const { afterStampWait, archiveFailure, segmentsForRun } = require('../parity-check');
+const { missionSessionId, waitStamp } = require('../statistics');
 const { killRows } = require('../kill-rows');
 
 const EXPECTED = [
@@ -20,14 +20,6 @@ const EXPECTED = [
   { name: 'vehicle metres', path: ['distanceInVehicle'], value: 160, tolerance: 10 },
   { name: 'fuel litres', path: ['totalFuelLitres'], value: 46, tolerance: 1 },
 ];
-
-async function statisticsDocuments(run, sessionId) {
-  const filter = { missionSessionId: sessionId };
-  const missions = await run.find('missionStats', filter);
-  const players = {};
-  for (const doc of await run.find('playerMissionStats', filter)) players[doc.playerUid] = doc;
-  return { players, mission: missions[0] || { vehiclesDestroyed: 0 } };
-}
 
 function archivedSegments(store, indexed, runId) {
   const entries = [];
@@ -45,26 +37,6 @@ function archivedSegments(store, indexed, runId) {
 function uavKillEvidence(text, sessionId, player) {
   const rows = killRows(producersFor(text, sessionId), 'O_MBT_02_cannon_F', 'ace_hellfire_launcher_drone');
   return `killsByWeapon ${JSON.stringify(player && player.killsByWeapon)} rows ${JSON.stringify(rows)}`;
-}
-
-async function waitStamp(run, sessionId, logs) {
-  const deadline = Date.now() + 600e3;
-  let seen = -1;
-  let stableAt = Date.now();
-  let persisted = null;
-  let indexed = [];
-  while (Date.now() < deadline) {
-    indexed = await run.find('telemetrySegments', { runId: sessionId });
-    if (indexed.length !== seen) {
-      seen = indexed.length;
-      stableAt = Date.now();
-    }
-    persisted = await statisticsDocuments(run, sessionId);
-    const ready = parityStampReady({ count: seen, stableMs: Date.now() - stableAt, persisted, runId: sessionId, allSealed: producersSealed(logs) });
-    if (ready) return { ready, persisted, indexed, seen };
-    await new Promise(resolve => setTimeout(resolve, 2000));
-  }
-  return { ready: false, persisted, indexed, seen };
 }
 
 module.exports = async function scenario(run) {

@@ -44,8 +44,6 @@ test('stop proof rejects a saved support box and a coarse position', () => {
     'Shutdown save capture started',
     '[LC] playerDisconnected server 1.0 76561198000000000 2 Tim',
     'Sending mission_ended for session-1, saved: true',
-    'Statistics collection stopped',
-    'shutdown OCAP export requested',
     'Shutdown save outcome: delivered',
     '[LC] shutdownStarted server 1 ',
     '[LC] frame server 2 60 20',
