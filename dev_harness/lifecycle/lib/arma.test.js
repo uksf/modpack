@@ -45,7 +45,7 @@ test('a failed template unpack reports the unpack failure and removes its tempor
 
 test('buildMission packs every mission script that the mission compiles from its own template', () => {
   const directory = missionsWithTemplate('mission-scripts-', [DESCRIPTION]);
-  const extracted = unpack(directory, buildMission(directory, { name: 'test', persistenceKey: 'test', world: 'VR', ownerCapture: { costCompare: true } }));
+  const extracted = unpack(directory, buildMission(directory, { name: 'test', persistenceKey: 'test', world: 'VR' }));
   assert.equal(fs.readFileSync(path.join(extracted, 'functions', 'operation', 'fn_preInit.sqf'), 'utf8'), '\n');
   const missionDir = path.join(__dirname, '..', 'mission');
   const compiled = new Set();

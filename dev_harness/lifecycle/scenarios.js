@@ -241,7 +241,6 @@ const SCENARIOS = {
 };
 
 Object.assign(SCENARIOS, require('./scenarios-data'));
-Object.assign(SCENARIOS, require('./scenarios-owner'));
 Object.assign(SCENARIOS, require('./scenarios-capture'));
 Object.assign(SCENARIOS, require('./scenarios-open'));
 Object.assign(SCENARIOS, require('./scenarios-terminal'));
@@ -249,8 +248,6 @@ Object.assign(SCENARIOS, require('./scenarios-upload'));
 Object.assign(SCENARIOS, require('./scenarios-sampler'));
 Object.assign(SCENARIOS, require('./scenarios-token'));
 Object.assign(SCENARIOS, require('./scenarios-unconfigured'));
-Object.assign(SCENARIOS, require('./scenarios-frame'));
-Object.assign(SCENARIOS, require('./scenarios-cost'));
 Object.assign(SCENARIOS, require('./scenarios-unreadable'));
 Object.assign(SCENARIOS, require('./scenarios-capture-lanes'));
 Object.assign(SCENARIOS, require('./scenarios-objects'));

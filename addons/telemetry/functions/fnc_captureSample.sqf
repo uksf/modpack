@@ -23,13 +23,11 @@ if (!_changed && {_now - (_entry select 4) < 5}) exitWith {
     _entry set [5, [_kind, _fields, _stamp]];
     false
 };
-PROFILE_START(emit)
 if (_changed && {(_entry select 5) isNotEqualTo []}) then {
     (_entry select 5) params ["_anchorKind", "_anchorFields", "_anchorStamp"];
     [_anchorKind, _anchorFields, _anchorStamp] call FUNC(eventEmit);
 };
 [_kind, _fields, _stamp] call FUNC(eventEmit);
-PROFILE_STOP(emit)
 _entry set [3, [_compare, _fields] select (_kind == 0)];
 _entry set [4, _now];
 _entry set [5, []];

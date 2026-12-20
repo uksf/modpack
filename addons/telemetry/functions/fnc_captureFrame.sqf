@@ -13,20 +13,15 @@
     Example:
         call uksf_telemetry_fnc_captureFrame
 */
-PROFILE_START(frame)
 private _now = diag_tickTime;
-PROFILE_START(stamp)
 GVAR(captureFrameStamp) = call FUNC(captureStamp);
-PROFILE_STOP(stamp)
 private _rings = GVAR(captureRings);
 private _deltaTime = diag_deltaTime;
 {
     if ((_x select 0) isNotEqualTo []) then {
-        PROFILE_START(ring)
-        private _sample = PROFILED(captureEntry);
+        private _sample = FUNC(captureEntry);
         if (_forEachIndex isEqualTo 4) then {_sample = FUNC(captureAdopt)} else {if (GVAR(measuring)) then {_sample = FUNC(captureEntryCosted)}};
-        [_rings, _forEachIndex, _now, _deltaTime, _sample] call PROFILED(captureRing);
-        PROFILE_STOP(ring)
+        [_rings, _forEachIndex, _now, _deltaTime, _sample] call FUNC(captureRing);
     };
 } forEach _rings;
 private _projectiles = GVAR(captureProjectiles);
@@ -54,9 +49,6 @@ if (_projectiles isNotEqualTo [] && {_now >= GVAR(captureProjectilesDue)}) then 
     COST_END("paths")
 };
 if (_now - GVAR(captureLastFlush) >= 0.1) then {
-    PROFILE_START(flush)
     call FUNC(captureFlush);
-    PROFILE_STOP(flush)
     GVAR(captureLastFlush) = _now;
 };
-PROFILE_STOP(frame)

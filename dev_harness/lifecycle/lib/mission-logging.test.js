@@ -56,8 +56,6 @@ test('mission tree still emits every marker the harness readers match', () => {
     '"[LCHANDOFF] ready %1 %2 %3 %4 %5"', '"[LCHANDOFF] events %1 %2"', '"[LCHANDOFF] finish %1 %2"',
     '"[LCHANDOFF] local shooter %1"', '"[LCHANDOFF] capture-local-suppressed %1 %2"', '"[LCHANDOFF] serial-before %1 %2"',
     '"[LCTOKEN] %1 %2 %3"', '"[LC-SAVE] mutated"', '"[LC-SAVE] profile mutated=%1 late=%2 stored=%3 bytes=%4"',
-    '"[LCPROFILE] %1 %2 %3 %4 %5"', '"[LCPROFILE] %1 %2 end %3"',
-    '"[LCOWNER] LOCAL %1"', '"[LCOWNER] WINDOW %1 %2 %3 %4 %5"', '"[LCOWNER] TRUTH %1"', '"[LCOWNER] FPS %1"',
     '"[CAPTURESPEC] twin %1 %2 %3 %4 %5"', '"[CAPTURESPEC] boom seq=%1 target=%2 x=%3 y=%4 z=%5 nsel=%6"',
     '"[CAPTURESPEC] wound %1 %2 %3 %4"', '"[CAPTURESPEC] playerPos %1 %2 %3 water=%4"', '"[CAPTURESPEC] DONE"',
   ];

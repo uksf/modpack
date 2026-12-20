@@ -1,7 +1,6 @@
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { execFileSync, spawn } = require('child_process');
 const { packPbo } = require('./pack-pbo');
-const { costCopies } = require('./cost-copies');
 const { commandPassword } = require('./harness-config');
 const { assertRunning } = require('./interrupt');
 const { sleep } = require('./sleep');
@@ -22,7 +21,6 @@ function sqfValue(value) {
   if (typeof value === 'string') return `"${value.replace(/"/g, '""')}"`;
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (Array.isArray(value)) return `[${value.map(sqfValue).join(',')}]`;
-  if (value && typeof value === 'object') return sqfValue([value.seconds, value.infantry ?? 4, value.groups ?? 1, value.vehicles ?? 0, value.settle ?? 15, value.pairs ?? 0, !!value.truth, !!value.playerTest, !!value.frameModes, !!value.frameProfile, !!value.costCompare]);
   return String(value);
 }
 
@@ -93,11 +91,6 @@ function buildMission(missionsPath, scenario) {
       .replaceAll('uksf_dev_fnc_logLine', 'lc_fnc_samplerLogLine')
       .replaceAll('uksf_dev_fnc_postResult', 'lc_fnc_samplerPostResult');
     files.set('sampler-ring.sqf', Buffer.from(sampler));
-    if (scenario.ownerCapture && scenario.ownerCapture.costCompare) {
-      for (const [name, text] of Object.entries(costCopies())) {
-        files.set(name, Buffer.from(text.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'), 'latin1'));
-      }
-    }
     if ((scenario.world || 'VR') === 'Altis') {
       files.set('mission.sqm', Buffer.from(playerSpawnMission(files.get('mission.sqm').toString('latin1')), 'latin1'));
     }

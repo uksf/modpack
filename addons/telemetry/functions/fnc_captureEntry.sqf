@@ -53,7 +53,6 @@ if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince 
 private _man = _entry select 12;
 private _mounted = _man && {!isNull objectParent _unit};
 if (!_resting && {_now >= _identityDue}) then {
-    PROFILE_START(identity)
     _entry set [7, _now + 1];
     [_unit, _man, _stamp] call FUNC(captureIdentity);
     if (_mounted) then {[_unit, _stamp] call FUNC(captureSeat)};
@@ -62,18 +61,14 @@ if (!_resting && {_now >= _identityDue}) then {
         [_unit, _now, _stamp] call FUNC(captureStatus);
         COST_END("status")
     };
-    PROFILE_STOP(identity)
 };
 private _changed = false;
 if (_mounted) then {
-    PROFILE_START(mounted)
     _changed = [_entry, _now, _stamp] call FUNC(captureMounted);
-    PROFILE_STOP(mounted)
 } else {
     if ((_entry select 8) isNotEqualTo []) then {_entry set [8, []]};
     private _late = parseNumber (_previous >= 0 && {_now - _previous > 1.5 * _interval});
-    private _fields = [_unit, _late, _man, _entry select 13] call PROFILED(captureFields);
-    PROFILE_START(compare)
+    private _fields = [_unit, _late, _man, _entry select 13] call FUNC(captureFields);
     private _written = _entry select 3;
     private _poseChanged = _written isEqualType "" || {!(_written isEqualTypeArray _fields)};
     if (!_poseChanged) then {
@@ -97,10 +92,7 @@ if (_mounted) then {
         };
     };
     private _compare = if (_poseChanged) then {_fields} else {_written};
-    PROFILE_STOP(compare)
-    PROFILE_START(sample)
-    _changed = [_entry, _fields, _now, _stamp, _compare, 0] call PROFILED(captureSample);
-    PROFILE_STOP(sample)
+    _changed = [_entry, _fields, _now, _stamp, _compare, 0] call FUNC(captureSample);
 };
 if (_changed) then {
     _changedAt = _now;
