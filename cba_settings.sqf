@@ -1345,7 +1345,6 @@ force force uksf_blastoverpressure_surfaceBounceEnabled = true;
 force force uksf_blastoverpressure_threshold = 50;
 
 // UKSF - Civilian
-force uksf_civilian_allowDebug = false;
 force uksf_civilian_enableEscort = true;
 force uksf_civilian_enableGestures = true;
 

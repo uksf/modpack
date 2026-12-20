@@ -10,7 +10,7 @@
         0: Result value <ANY>
 
     Return value:
-        True if posted, false on failure <BOOL>
+        False if no runId is set or open fails; true otherwise, including after a chunk-write failure <BOOL>
 
     Example:
         [_result] call uksf_dev_fnc_postResult
