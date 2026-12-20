@@ -12,5 +12,3 @@ if (isServer) then {
         call FUNC(clientHello);
     }, 2, []] call CBA_fnc_addPerFrameHandler;
 };
-
-#include "postInit_lifecycle.inc.sqf"
