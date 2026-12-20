@@ -71,7 +71,7 @@ private _fnc_children = {
     }, {MULTIPLAYER_ADMIN_OR_WHITELISTED && {GVAR(disconnectedPositionsPFHID) != -1}}] call ace_interact_menu_fnc_createAction;
     _actions pushBack [_action, [], _player];
 
-    _action = [QGVAR(inspectSavedData), "Inspect Saved Data", "", {[] call FUNC(inspectSavedData)}, {MULTIPLAYER_ADMIN_OR_WHITELISTED}] call ace_interact_menu_fnc_createAction;
+    _action = [QGVAR(inspectSavedData), "Inspect Saved Data", "", {[QGVAR(requestInspectSavedData), [player]] call CBA_fnc_serverEvent}, {MULTIPLAYER_ADMIN_OR_WHITELISTED}] call ace_interact_menu_fnc_createAction;
     _actions pushBack [_action, [], _player];
 
     _actions

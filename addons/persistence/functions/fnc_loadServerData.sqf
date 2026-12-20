@@ -40,6 +40,23 @@ TRACE_1("Mission objects",GVAR(missionObjects));
 [{
     params ["_generation"];
     if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
-    call FUNC(removeDeletedMissionObjects);
-    [_generation] call FUNC(loadAllData);
+    {
+        private _id = _x;
+        if ([GVAR(persistentObjectsHash), _id] call CBA_fnc_hashHasKey) then {
+            private _object = [GVAR(persistentObjectsHash), _id] call CBA_fnc_hashGet;
+            TRACE_2("Removing deleted mission object",_id,_object);
+            deleteVehicle _object;
+            [GVAR(persistentObjectsHash), _id] call CBA_fnc_hashRem;
+        };
+    } forEach (GVAR(dataNamespace) getVariable [QGVAR(deletedObjects), []]);
+    {
+        _x params ["_id", "_function"];
+        private _data = GVAR(dataNamespace) getVariable [_id, []];
+        [_data] call _function;
+    } forEach GVAR(deserializers);
+    [{
+        params ["_generation"];
+        if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
+        [[], 0, _generation] call FUNC(loadAllObjectData);
+    }, [_generation]] call CBA_fnc_execNextFrame;
 }, [missionNamespace getVariable [QEGVAR(lifecycle,generation), 0]]] call CBA_fnc_execNextFrame;
