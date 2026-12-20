@@ -59,7 +59,7 @@ private _objectHashmaps = _objects apply {
 
 private _playersHashmap = createHashMap;
 {
-    private _playerData = +(GVAR(dataNamespace) getVariable [_x, []]);
+    private _playerData = GVAR(dataNamespace) getVariable [_x, []];
     if (count _playerData > 0) then {
         _playersHashmap set [_x, createHashMapFromArray [
             ["position",      [_playerData#0] call _fnc_copy],
