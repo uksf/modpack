@@ -20,15 +20,15 @@ if (_install) exitWith {
         params ["_unit"];
         if !(_unit getVariable [QGVAR(captureWatched), false]) then {[_unit] call FUNC(captureTrack)};
     }];
-    GVAR(captureStructureHandler) = addMissionEventHandler ["EntityKilled", {
-        params ["_unit", "_killer", "_instigator"];
-        if (!isServer || {!(_unit isKindOf "Building")}) exitWith {};
-        if ([_unit] call FUNC(captureOwn)) then {
-            private _aceInstigator = _unit getVariable ["ace_medical_lastInstigator", objNull];
-            private _aceSource = _unit getVariable ["ace_medical_lastDamageSource", objNull];
-            [4, [netId _unit, netId _killer, netId _instigator, ["", netId _aceInstigator] select (!isNull _aceInstigator), ["", netId _aceSource] select (!isNull _aceSource)]] call FUNC(eventEmit);
-        };
-    }];
+    if (isServer) then {
+        GVAR(captureStructureHandler) = addMissionEventHandler ["EntityKilled", {
+            params ["_unit", "_killer", "_instigator"];
+            if (!local _unit || {!(_unit isKindOf "Building")} || {(_unit getVariable [QGVAR(identity), []]) isNotEqualTo []}) exitWith {};
+            [12, [netId _unit]] call FUNC(eventEmit);
+            [_unit, false] call FUNC(captureIdentity);
+            [4, [netId _unit, netId _killer, netId _instigator, "", ""]] call FUNC(eventEmit);
+        }];
+    };
     GVAR(captureRespawnedHandler) = addMissionEventHandler ["EntityRespawned", {call FUNC(captureRespawn)}];
     {[_x, true] call FUNC(captureTrack)} forEach (allUnits + vehicles + entities [["ThingX"], [], false, true]);
     GVAR(markerHandlers) = [];
