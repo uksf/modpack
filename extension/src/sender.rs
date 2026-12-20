@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::delivery::{set_outcome, Outcome};
 
+#[cfg(test)]
 pub use self::queue_worker::next_backoff;
 pub use crate::lanes::{queue_event, start, stop};
 
