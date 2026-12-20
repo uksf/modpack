@@ -19,10 +19,10 @@ fn a_held_save_does_not_block_a_control_message() {
     let held = holding_server();
     config::store_api_port(2302);
     let lanes = open_lanes(held.url);
-    enqueue_on(&lanes, next_seq(), r#"["persistence_save",[["key","k"]]]"#, "2026-10-09T18:14:21.108Z");
+    enqueue_on(&lanes, next_seq(), r#"["persistence_save",[["key","k"]]]"#.to_string(), "2026-10-09T18:14:21.108Z".to_string());
 
     assert!(wait_for(|| held.seen.lock().unwrap().iter().any(|body| body.contains("persistence_save")), Duration::from_secs(3)));
-    enqueue_on(&lanes, next_seq(), r#"["shutdown_ending",[]]"#, "2026-10-09T18:14:22.108Z");
+    enqueue_on(&lanes, next_seq(), r#"["shutdown_ending",[]]"#.to_string(), "2026-10-09T18:14:22.108Z".to_string());
 
     let control_arrived = wait_for(|| held.seen.lock().unwrap().iter().any(|body| body.contains("shutdown_ending")), Duration::from_secs(3));
     assert!(control_arrived, "control stayed behind the held save: {:?}", held.seen.lock().unwrap());
