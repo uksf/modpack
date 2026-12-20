@@ -7,7 +7,7 @@ pub fn event(body: Raw) -> String {
     if body.0.starts_with("\"[") {
         return "error: escaped event body".to_string();
     }
-    bridge::handle_event(&body.0)
+    bridge::handle_event(body.0)
 }
 
 pub fn delivered(seq: Raw) -> String {

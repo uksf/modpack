@@ -84,7 +84,6 @@ fn init() -> Extension {
         .allow_no_args()
         .command("start", bridge::handle_start)
         .command("stop", bridge::handle_stop)
-        .command("flush", bridge::handle_flush)
         .command("event", commands::event)
         .command("delivered", commands::delivered)
         .command("load", commands::load)

@@ -111,22 +111,7 @@ pub fn handle_load(key: &str) -> String {
     "loading".to_string()
 }
 
-pub fn handle_flush() -> String {
-    if !RUNNING.load(Ordering::SeqCst) {
-        return "not running".to_string();
-    }
-
-    log::info!("Flushing sender queue");
-    if sender::flush() {
-        log::info!("Flush complete");
-        "flushed".to_string()
-    } else {
-        log::warn!("Flush timed out");
-        "flush timeout".to_string()
-    }
-}
-
-pub fn handle_event(body: &str) -> String {
+pub fn handle_event(body: String) -> String {
     if !RUNNING.load(Ordering::SeqCst) {
         return "error: not running".to_string();
     }
@@ -160,7 +145,7 @@ mod tests {
     #[test]
     fn test_event_before_start() {
         RUNNING.store(false, Ordering::SeqCst);
-        let result = handle_event("[\"test\",[]]");
+        let result = handle_event("[\"test\",[]]".to_string());
         assert_eq!(result, "error: not running");
     }
 
@@ -185,12 +170,5 @@ mod tests {
         crate::delivery::set_outcome(seq, crate::delivery::Outcome::Lost);
         assert_eq!(handle_delivered(&seq.to_string()), "lost");
         assert_eq!(handle_delivered("abc"), "error: invalid sequence 'abc'");
-    }
-
-    #[test]
-    fn test_flush_before_start() {
-        RUNNING.store(false, Ordering::SeqCst);
-        let result = handle_flush();
-        assert_eq!(result, "not running");
     }
 }

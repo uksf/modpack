@@ -20,6 +20,7 @@ mod row;
 mod segno;
 mod spool;
 mod spool_types;
+mod state;
 mod token;
 mod upload;
 mod upload_pace;
@@ -54,8 +55,10 @@ pub use token::{telemetry_issue_token, telemetry_token_result};
 #[cfg(test)] #[path = "credential_upload_tests.rs"] mod credential_upload_tests;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+
+use state::{Shared, WriterState};
 
 use crossbeam_channel::{Sender, TrySendError};
 
@@ -72,53 +75,6 @@ pub(crate) use runtime_test::{open_ready, runtime_lock};
 enum Msg {
     Batch { stamp: String, rows: String },
     Rotate,
-}
-
-struct Shared {
-    dropped: AtomicU64,
-    rows: AtomicU64,
-    bytes: AtomicU64,
-    segments: AtomicU64,
-    seal: AtomicBool,
-    state: Mutex<String>,
-    sha: Mutex<String>,
-    final_seal: Mutex<Option<delivery::SealId>>,
-    token: Mutex<&'static str>,
-}
-
-impl Shared {
-    fn new() -> Self {
-        Self {
-            dropped: AtomicU64::new(0),
-            rows: AtomicU64::new(0),
-            bytes: AtomicU64::new(0),
-            segments: AtomicU64::new(0),
-            seal: AtomicBool::new(false),
-            state: Mutex::new("idle".to_string()),
-            sha: Mutex::new(String::new()),
-            final_seal: Mutex::new(None),
-            token: Mutex::new("none"),
-        }
-    }
-
-    fn set_state(&self, state: &str) {
-        *self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = state.to_string();
-    }
-
-    fn state(&self) -> String {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
-    }
-
-    fn request_seal(&self) -> Result<(), String> {
-        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        match state.as_str() {
-            "open" => *state = "sealing".to_string(),
-            "starting" => {}
-            other => return Err(other.to_string()),
-        }
-        self.seal.store(true, Ordering::Relaxed);
-        Ok(())
-    }
 }
 
 struct Runtime {
@@ -138,18 +94,28 @@ fn drop_rows(shared: &Shared, rows: &str) -> String {
 }
 
 pub fn telemetry(stamp: Raw, rows: Raw) -> String {
-    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let Some(runtime) = guard.as_ref() else {
-        return "0".to_string();
+    let shared = {
+        let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(runtime) = guard.as_ref() else {
+            return "0".to_string();
+        };
+        if runtime.shared.state_code() != WriterState::Open {
+            Arc::clone(&runtime.shared)
+        } else {
+            match runtime.tx.try_send(Msg::Batch { stamp: stamp.0, rows: rows.0 }) {
+                Ok(()) => return runtime.shared.dropped.load(Ordering::Relaxed).to_string(),
+                Err(TrySendError::Full(Msg::Batch { rows, .. }) | TrySendError::Disconnected(Msg::Batch { rows, .. })) => {
+                    let shared = Arc::clone(&runtime.shared);
+                    drop(guard);
+                    return drop_rows(&shared, &rows);
+                }
+                Err(TrySendError::Full(Msg::Rotate) | TrySendError::Disconnected(Msg::Rotate)) => {
+                    return runtime.shared.dropped.load(Ordering::Relaxed).to_string();
+                }
+            }
+        }
     };
-    if runtime.shared.state() != "open" {
-        return drop_rows(&runtime.shared, &rows.0);
-    }
-    match runtime.tx.try_send(Msg::Batch { stamp: stamp.0, rows: rows.0 }) {
-        Ok(()) => runtime.shared.dropped.load(Ordering::Relaxed).to_string(),
-        Err(TrySendError::Full(Msg::Batch { rows, .. }) | TrySendError::Disconnected(Msg::Batch { rows, .. })) => drop_rows(&runtime.shared, &rows),
-        Err(_) => runtime.shared.dropped.load(Ordering::Relaxed).to_string(),
-    }
+    drop_rows(&shared, &rows.0)
 }
 
 pub fn telemetry_rotate() -> String {
@@ -157,7 +123,7 @@ pub fn telemetry_rotate() -> String {
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();
     };
-    if runtime.shared.state() != "open" {
+    if runtime.shared.state_code() != WriterState::Open {
         return format!("error: {}", runtime.shared.state());
     }
     match runtime.tx.try_send(Msg::Rotate) {
@@ -234,7 +200,7 @@ pub fn telemetry_status() -> String {
     };
     let shared = &runtime.shared;
     let writer = upload::Writer {
-        state: shared.state(),
+        state: shared.state().to_string(),
         segments: shared.segments.load(Ordering::Relaxed),
         bytes: shared.bytes.load(Ordering::Relaxed),
         sha: shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone(),

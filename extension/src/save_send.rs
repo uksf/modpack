@@ -8,10 +8,7 @@ use crate::transport::SendResult;
 
 const PROTOCOL_VERSION: &str = "3";
 
-pub fn identity(receipts: bool, seq: u64, body: &str) -> (String, String) {
-    if !receipts {
-        return (String::new(), String::new());
-    }
+pub fn identity(seq: u64, body: &str) -> (String, String) {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     (format!("{seq:016x}{nanos:032x}"), sha256_hex(body.as_bytes()))
 }

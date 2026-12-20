@@ -33,13 +33,13 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
         }
         Err(error) => {
             log::error!("telemetry open failed for run {run} producer {producer}: {error}");
-            shared.set_state("error");
+            shared.set_state(WriterState::Error);
             return;
         }
     };
     upload::bind_owner(&root, &slot, &role);
     delivery::bind_runtime(runtime_id, &run, &producer);
-    shared.set_state("open");
+    shared.set_state(WriterState::Open);
     let mut applied = 0_u64;
     let mut seal_faults = 0_u8;
     loop {
@@ -126,11 +126,11 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
             shared.rows.store(done.rows, Ordering::Relaxed);
             shared.bytes.store(done.bytes, Ordering::Relaxed);
             shared.segments.store(done.segments, Ordering::Relaxed);
-            shared.set_state("sealed");
+            shared.set_state(WriterState::Sealed);
         }
         Err(error) => {
             log::error!("telemetry seal failed for run {run} producer {producer}: {error}");
-            shared.set_state("error");
+            shared.set_state(WriterState::Error);
         }
     }
 }
@@ -156,7 +156,7 @@ fn refuse(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, app
     }
     note_dropped(shared, session.dropped(), applied);
     log::error!("telemetry writer refused further rows for {writer}");
-    shared.set_state("error");
+    shared.set_state(WriterState::Error);
 }
 
 pub(super) fn note_dropped(shared: &Shared, dropped: u64, applied: &mut u64) {

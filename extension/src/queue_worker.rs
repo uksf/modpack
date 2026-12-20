@@ -1,35 +1,27 @@
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{next_backoff, Message, PendingEvent, RetryQueue, ACKNOWLEDGED_MAX_BACKOFF};
+use super::{next_backoff, PendingEvent, RetryQueue, ACKNOWLEDGED_MAX_BACKOFF};
 use crate::delivery::{event_type, set_outcome, Outcome};
 use crate::transport::{try_send, SendResult, ACKNOWLEDGED_REQUEST_TIMEOUT, ORDINARY_REQUEST_TIMEOUT};
 
 impl RetryQueue {
-    pub(super) fn run(&self, receiver: Receiver<Message>, stopped_at: &OnceLock<Instant>) {
+    pub(super) fn run(&self, receiver: Receiver<PendingEvent>, stopped_at: &OnceLock<Instant>) {
         let mut buffer: VecDeque<PendingEvent> = VecDeque::with_capacity(self.capacity);
-        let mut pending_flush_acks: Vec<Sender<()>> = Vec::new();
 
         loop {
             let timeout = self.next_wake(&buffer).map_or(Duration::from_secs(1), |at| at.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)));
             match receiver.recv_timeout(timeout) {
-                Ok(Message::Enqueue(pending)) => self.accept(&mut buffer, pending),
-                Ok(Message::Flush(ack)) => pending_flush_acks.push(ack),
+                Ok(pending) => self.accept(&mut buffer, pending),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
 
             self.send_due(&mut buffer, stopped_at);
-
-            if !pending_flush_acks.is_empty() && buffer.is_empty() {
-                for ack in pending_flush_acks.drain(..) {
-                    let _ = ack.send(());
-                }
-            }
         }
 
         self.drain_after_stop(&mut buffer, stopped_at);
@@ -39,7 +31,12 @@ impl RetryQueue {
         self.len.store(0, Ordering::Relaxed);
     }
 
-    fn accept(&self, buffer: &mut VecDeque<PendingEvent>, pending: PendingEvent) {
+    fn accept(&self, buffer: &mut VecDeque<PendingEvent>, mut pending: PendingEvent) {
+        if self.receipts {
+            let (save_id, body_sha256) = crate::save_send::identity(pending.seq, &pending.body);
+            pending.save_id = save_id;
+            pending.body_sha256 = body_sha256;
+        }
         if buffer.len() >= self.capacity {
             log::warn!("Retry queue full ({}), dropping oldest event", self.capacity);
             if let Some(dropped) = buffer.pop_front() {
