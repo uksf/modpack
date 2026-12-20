@@ -32,8 +32,8 @@ _group setVariable [QGVAR(targetPosition), _playerPosition, true];
 [_group, _stagingAreaPosition, 50, "MOVE", "AWARE", "YELLOW", "NORMAL", "WEDGE", QUOTE(GVAR(readyAtStagingArea) = GVAR(readyAtStagingArea) + 1), [0, 0, 0], 50] call CBA_fnc_addWaypoint;
 
 if ((vehicle (leader _group)) isKindOf "helicopter") exitWith {
-    [_group, _playerPosition, 100, "SAD", "COMBAT", "AWARE", "YELLOW", "NORMAL"] call CBA_fnc_addWaypoint;
-    [_group, _playerPosition, 300, "SAD", "COMBAT", "AWARE", "YELLOW", "NORMAL", QUOTE((vehicle this) flyInHeight 100)] call CBA_fnc_addWaypoint;
+    [_group, _playerPosition, 100, "SAD", "COMBAT", "YELLOW", "NORMAL", "WEDGE"] call CBA_fnc_addWaypoint;
+    [_group, _playerPosition, 300, "SAD", "COMBAT", "YELLOW", "NORMAL", "WEDGE", QUOTE((vehicle this) flyInHeight 100)] call CBA_fnc_addWaypoint;
     [_group, _spawnPosition, 50, "MOVE", "AWARE", "YELLOW", "FULL", "FILE", QUOTE((vehicle this) land 'LAND')] call CBA_fnc_addWaypoint;
     [_group, _spawnPosition, 1, "MOVE", "AWARE", "YELLOW", "FULL", "FILE", QUOTE((group this) setVariable [ARR_2(QQGVAR(hasFinishedTask),true)])] call CBA_fnc_addWaypoint;
 };

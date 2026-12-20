@@ -19,7 +19,7 @@
 */
 #define PLAYER_FIRED_TIMEOUT 1200
 
-if (is3DEN) exitWith {};
+if (is3DEN || {!isServer}) exitWith {};
 
 (_this select 1) params ["_module"];
 
