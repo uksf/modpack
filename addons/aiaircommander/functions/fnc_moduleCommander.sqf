@@ -25,7 +25,7 @@ publicVariable QGVAR(enabled);
     [{
         params ["_args", "_idPFH"];
 
-        if (!alive atc) then {
+        if (!isNil "atc" && {!alive atc}) exitWith {
             [_idPFH] call CBA_fnc_removePerFrameHandler;
         };
 
