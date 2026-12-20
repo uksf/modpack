@@ -213,7 +213,7 @@ fn the_writer_fixture_is_a_gzip_of_header_and_rows() {
     let plain = b"H\trun1\t1\tserver\t1\t1700000000000\t250\t3\nS\t1\t2\t3\t4\nR\t0\t2:9\t15360.123\t15860.5\t1.25\t0.1\t0.2\t0.3\t4.5\t0\t0\tamov\tSTAND\t\t1\n";
     let open_path = dir.join("000001.open");
     fs::write(&open_path, plain).unwrap();
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dev_harness/lifecycle/fixtures/writer-segment.bin");
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/writer-segment.bin");
     let before = fs::read(&fixture).unwrap();
     let sealed = disk::seal_open(&open_path, &super::segno::Numbering::beside(&open_path)).unwrap();
     let generated = disk::gunzip(&fs::read(&sealed.path).unwrap()).unwrap();

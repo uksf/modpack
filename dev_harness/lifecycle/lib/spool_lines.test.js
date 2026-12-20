@@ -130,7 +130,7 @@ test('reads a gzip segment written by the rust writer', () => {
   const root = tempDir('uksf-spool-');
   const dir = path.join(root, 'srv', 'dedi', 'launch-a', 'run1', '1');
   fs.mkdirSync(dir, { recursive: true });
-  fs.copyFileSync(path.join(__dirname, '../fixtures/writer-segment.bin'), path.join(dir, '000001.seg.gz'));
+  fs.copyFileSync(path.join(__dirname, '../../../extension/fixtures/writer-segment.bin'), path.join(dir, '000001.seg.gz'));
   const producers = readSpool(root);
   assert.equal(producers.length, 1);
   assert.equal(producers[0].runId, 'run1');
