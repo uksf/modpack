@@ -1,7 +1,6 @@
 PREP(playClip);
 PREP(stopClip);
 PREP(tick);
-PREP(sttStart);
 PREP(sttSync);
 PREP(sttPushNames);
 PREP(sttPublishNames);
