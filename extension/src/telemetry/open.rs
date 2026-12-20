@@ -48,8 +48,8 @@ pub fn telemetry_open(run_id: crate::raw::Raw, producer_id: producer_id::Produce
     let lock = if super::owner::owns(&slot_dir) {
         None
     } else {
-        match super::lock::SlotLock::acquire(&slot_dir) {
-            Ok(lock) => Some(lock),
+        match super::lock::SlotLock::try_existing(&slot_dir) {
+            Ok(lock) => lock,
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return "error: busy".to_string(),
             Err(error) => return format!("error: {error}"),
         }
