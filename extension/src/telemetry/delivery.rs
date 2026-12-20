@@ -23,9 +23,17 @@ pub fn bind_runtime(runtime: u64, run: &str, producer: &str) {
 }
 
 pub fn expect(runtime: u64, id: SealId) {
-    let mut state = lock();
-    if state.runtime == runtime {
-        state.expected = Some(id);
+    let wake = {
+        let mut state = lock();
+        if state.runtime == runtime {
+            state.expected = Some(id);
+            true
+        } else {
+            false
+        }
+    };
+    if wake {
+        super::wake::signal();
     }
 }
 

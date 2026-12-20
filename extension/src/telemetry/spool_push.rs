@@ -97,6 +97,7 @@ impl Session {
     }
 
     fn finish_open(&mut self) -> io::Result<()> {
+        self.seal_unsealed()?;
         self.flush_buf()?;
         if self.file.is_some() {
             self.seal_current()?;
@@ -155,7 +156,8 @@ impl Session {
             return Ok(header.clone());
         }
         let seg = crate::telemetry::segno::peek(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id)?;
-        Ok(format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), crate::telemetry::clock::snapshot().0, crate::telemetry::clock::snapshot().1))
+        let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
+        Ok(format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms))
     }
 
     fn ensure_file(&mut self) -> io::Result<()> {

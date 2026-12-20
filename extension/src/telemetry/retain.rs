@@ -72,6 +72,7 @@ fn to_trash(dir: &Path) -> io::Result<PathBuf> {
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let trash = dir.with_file_name(format!("{name}.{stamp}{TRASH}"));
     fs::rename(dir, &trash)?;
+    super::disk::usage_changed(dir);
     Ok(trash)
 }
 
@@ -119,8 +120,9 @@ fn is_expired(dir: &Path, now: SystemTime) -> io::Result<bool> {
 }
 
 fn remove(dir: &Path) -> io::Result<()> {
+    let result = fs::remove_dir_all(dir);
     super::disk::usage_changed(dir);
-    fs::remove_dir_all(dir)
+    result
 }
 
 pub fn retire_released(base: &Path, keep: &Path) {

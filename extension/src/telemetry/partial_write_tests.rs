@@ -76,3 +76,23 @@ fn rows_left_by_a_partial_write_keep_their_timestamp_in_the_next_segment() {
     }
     assert!(texts[0].contains("row-kept") && texts[1].contains("row-tail"), "{texts:?}");
 }
+
+#[test]
+fn a_failed_seal_open_is_resealed_when_the_session_finishes() {
+    let root = temp("seal-fail");
+    let place = slot("hc-seal-fail");
+    let limits = Limits { max_bytes: 4 * 1024 * 1024, max_age: Duration::from_secs(3600), block_age: Duration::ZERO, sync_age: Duration::from_secs(3600), disk_cap: HOST_CAP };
+    let mut session = Session::open(&root, &place, "run1", "1", "server", limits).unwrap();
+    let dir = identity::producer_dir(&root, &place, "run1", "1");
+    session.push("[1,2,3,4]", &format!("[{}]", row("row-1"))).unwrap();
+    session.poll(Instant::now()).unwrap();
+    let fault = dir.join("publish-fault");
+    fs::write(&fault, b"").unwrap();
+    assert!(session.cut().is_err());
+    assert!(dir.join("000001.open").exists());
+    fs::remove_file(&fault).unwrap();
+    let done = session.seal().unwrap();
+    assert!(!dir.join("000001.open").exists());
+    assert_eq!(done.segments, 1);
+    assert_eq!(done.rows, 1);
+}

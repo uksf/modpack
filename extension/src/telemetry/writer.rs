@@ -84,6 +84,14 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
             Ok(Msg::Rotate) => {
                 if let Err(error) = session.cut() {
                     log::error!("telemetry rotate failed for run {run} producer {producer}: {error}");
+                    if disk::is_inventory(&error) {
+                        if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults, &format!("run {run} producer {producer} after {error}")) {
+                            return;
+                        }
+                    } else {
+                        refuse(&shared, &mut session, &rx, &mut applied, &format!("run {run} producer {producer} after {error}"));
+                        return;
+                    }
                 }
             }
             Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}

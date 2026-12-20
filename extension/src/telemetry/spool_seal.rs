@@ -27,20 +27,40 @@ impl Session {
     }
 
     pub(super) fn seal_current(&mut self) -> io::Result<()> {
-        let Some(mut file) = self.file.take() else { return Ok(()) };
+        let Some(file) = self.file.as_mut() else { return Ok(()) };
         file.flush()?;
         file.sync_all()?;
-        drop(file);
+        self.file = None;
         let open = self.dir.join(format!("{:06}.open", self.seg_no));
-        let sealed = disk::seal_open(&open, &self.numbering)?;
         self.open_bytes = 0;
+        self.opened = None;
+        self.used = None;
+        let sealed = match disk::seal_open(&open, &self.numbering) {
+            Ok(sealed) => sealed,
+            Err(error) => {
+                self.unsealed.push(open);
+                return Err(error);
+            }
+        };
+        self.record_sealed(sealed);
+        Ok(())
+    }
+
+    pub(super) fn seal_unsealed(&mut self) -> io::Result<()> {
+        while let Some(open) = self.unsealed.first().cloned() {
+            let sealed = disk::seal_open(&open, &self.numbering)?;
+            self.unsealed.remove(0);
+            self.record_sealed(sealed);
+        }
+        Ok(())
+    }
+
+    fn record_sealed(&mut self, sealed: crate::telemetry::seal_file::Sealed) {
         if let Some(number) = sealed.path.file_name().and_then(|name| name.to_str()).and_then(crate::telemetry::segno::parse_sealed_name) {
             self.seg_no = number;
         }
         self.bytes += sealed.bytes;
         self.segments += 1;
         self.sha256 = sealed.sha256;
-        self.opened = None;
-        Ok(())
     }
 }

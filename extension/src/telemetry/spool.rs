@@ -41,6 +41,7 @@ pub struct Session {
     pub(in crate::telemetry::spool) numbering: super::segno::Numbering,
     pub(in crate::telemetry::spool) open_bytes: u64,
     pub(in crate::telemetry::spool) used: Option<(u64, u64)>,
+    pub(in crate::telemetry::spool) unsealed: Vec<PathBuf>,
 }
 
 impl Session {
@@ -94,6 +95,7 @@ impl Session {
             numbering,
             open_bytes: 0,
             used: None,
+            unsealed: Vec::new(),
         })
     }
 

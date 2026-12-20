@@ -170,3 +170,14 @@ fn a_replaced_runtime_forgets_its_receipts_and_ignores_other_producers() {
     delivery::note(id("1", 3), "late lower segment");
     assert_eq!(delivery::receipt_for(new), "");
 }
+
+#[test]
+fn expecting_a_final_seal_wakes_the_uploader() {
+    let _runtime = super::runtime_lock();
+    let runtime = u64::MAX - 32;
+    let id = SealId { run: "run1".into(), producer: "1".into(), seg_no: 2, sha: "def".into() };
+    delivery::bind_runtime(runtime, "run1", "1");
+    let seen = super::wake::generation();
+    delivery::expect(runtime, id);
+    assert!(super::wake::wait(seen, Duration::ZERO), "delivery::expect did not wake the uploader");
+}
