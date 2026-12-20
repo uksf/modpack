@@ -74,7 +74,8 @@ fn deliver(base: &str, run_id: &str, payload: &str) {
     }
 }
 
-pub fn open(run_id: String) -> String {
+pub fn open(run_id: crate::raw::Raw) -> String {
+    let run_id = run_id.0;
     let mut state = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if state.is_some() {
         return "error: already open".to_string();
@@ -86,7 +87,9 @@ pub fn open(run_id: String) -> String {
     "ok".to_string()
 }
 
-pub fn chunk(run_id: String, chunk: String) -> String {
+pub fn chunk(run_id: crate::raw::Raw, chunk: crate::raw::Raw) -> String {
+    let run_id = run_id.0;
+    let chunk = chunk.0;
     let mut state = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let Some(s) = state.as_mut() else {
         return "error: not open".to_string();
@@ -98,7 +101,9 @@ pub fn chunk(run_id: String, chunk: String) -> String {
     "ok".to_string()
 }
 
-pub fn log(run_id: String, line: String) -> String {
+pub fn log(run_id: crate::raw::Raw, line: crate::raw::Raw) -> String {
+    let run_id = run_id.0;
+    let line = line.0;
     if config::get_api_port() == 0 {
         return "error: extension not started".to_string();
     }
@@ -106,7 +111,8 @@ pub fn log(run_id: String, line: String) -> String {
     "ok".to_string()
 }
 
-pub fn finish(run_id: String) -> String {
+pub fn finish(run_id: crate::raw::Raw) -> String {
+    let run_id = run_id.0;
     if config::get_api_port() == 0 {
         return "error: extension not started".to_string();
     }
@@ -141,13 +147,17 @@ mod tests {
         *s = None;
     }
 
+    fn raw(value: &str) -> crate::raw::Raw {
+        crate::raw::Raw(value.to_string())
+    }
+
     #[test]
     fn open_then_chunk_round_trip() {
         let _guard = lock_state();
         reset_state();
-        assert_eq!(open("R1".into()), "ok");
-        assert_eq!(chunk("R1".into(), "hello".into()), "ok");
-        assert_eq!(chunk("R2".into(), "x".into()), "error: runId mismatch");
+        assert_eq!(open(raw("R1")), "ok");
+        assert_eq!(chunk(raw("R1"), raw("hello")), "ok");
+        assert_eq!(chunk(raw("R2"), raw("x")), "error: runId mismatch");
     }
 
     fn listen(result_status: u16) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
@@ -191,7 +201,7 @@ mod tests {
     fn double_open_rejected() {
         let _guard = lock_state();
         reset_state();
-        assert_eq!(open("R1".into()), "ok");
-        assert_eq!(open("R1".into()), "error: already open");
+        assert_eq!(open(raw("R1")), "ok");
+        assert_eq!(open(raw("R1")), "error: already open");
     }
 }

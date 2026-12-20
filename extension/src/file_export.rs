@@ -20,7 +20,8 @@ fn safe_filename(name: &str) -> Option<&str> {
     Some(name)
 }
 
-pub fn open(filename: String) -> String {
+pub fn open(filename: crate::raw::Raw) -> String {
+    let filename = filename.0;
     let Some(name) = safe_filename(&filename) else {
         log::warn!("fileExport open rejected unsafe filename: {filename}");
         return "error: invalid filename".to_string();
@@ -50,7 +51,8 @@ pub fn open(filename: String) -> String {
     path.display().to_string()
 }
 
-pub fn write(chunk: String) -> String {
+pub fn write(chunk: crate::raw::Raw) -> String {
+    let chunk = chunk.0;
     let mut guard = match WRITER.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
@@ -124,7 +126,7 @@ mod tests {
     fn write_without_open_errors() {
         let _guard = lock_writer();
         let _ = close();
-        assert_eq!(write("hello".to_string()), "error: not open");
+        assert_eq!(write(crate::raw::Raw("hello".to_string())), "error: not open");
     }
 
     #[test]

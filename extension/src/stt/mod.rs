@@ -28,7 +28,8 @@ fn utt_log(utt_id: u32, since: Instant, msg: &str) {
 
 const HINT_MAX: usize = 400;
 
-pub fn set_hint(raw: String) -> String {
+pub fn set_hint(raw: crate::raw::Raw) -> String {
+    let raw = raw.0;
     let cleaned: String = raw
         .chars()
         .filter(|c| *c != '\0' && (*c == ' ' || *c == '-' || *c == '\'' || c.is_alphabetic()))
@@ -131,8 +132,8 @@ mod tests {
 
     #[test]
     fn hint_keeps_names_and_drops_junk() {
-        assert_eq!(set_hint("Tomas  Pavel\0,?".into()), "Tomas Pavel");
+        assert_eq!(set_hint(crate::raw::Raw("Tomas  Pavel\0,?".into())), "Tomas Pavel");
         assert_eq!(hint(), "Tomas Pavel");
-        assert_eq!(set_hint("".into()), "");
+        assert_eq!(set_hint(crate::raw::Raw(String::new())), "");
     }
 }

@@ -13,7 +13,6 @@ mod bridge;
 mod raw;
 #[cfg(windows)]
 mod client_commands;
-mod commands;
 mod telemetry;
 #[cfg(test)]
 mod test_dir;
@@ -80,17 +79,17 @@ fn init() -> Extension {
         .allow_no_args()
         .command("start", bridge::handle_start)
         .command("stop", bridge::handle_stop)
-        .command("event", commands::event)
-        .command("delivered", commands::delivered)
-        .command("load", commands::load)
-        .command("fileExportOpen", commands::file_export_open)
-        .command("fileExportWrite", commands::file_export_write)
+        .command("event", bridge::handle_event)
+        .command("delivered", bridge::handle_delivered)
+        .command("load", bridge::handle_load)
+        .command("fileExportOpen", file_export::open)
+        .command("fileExportWrite", file_export::write)
         .command("fileExportClose", file_export::close)
         .command("fileExportFinish", file_export::finish)
-        .command("devRunOpen", commands::dev_run_open)
-        .command("devRunChunk", commands::dev_run_chunk)
-        .command("devRunLog", commands::dev_run_log)
-        .command("devRunFinish", commands::dev_run_finish)
+        .command("devRunOpen", dev_run::open)
+        .command("devRunChunk", dev_run::chunk)
+        .command("devRunLog", dev_run::log)
+        .command("devRunFinish", dev_run::finish)
         .command("telemetryOpen", telemetry::telemetry_open)
         .command("telemetry", telemetry::telemetry)
         .command("telemetrySeal", telemetry::telemetry_seal)
