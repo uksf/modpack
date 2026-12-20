@@ -97,11 +97,7 @@ private _defaults = createHashMapFromArray [
     ["shutdown", 130],
     ["hold", [0, 30] select (GVAR(goal) isEqualTo "shutdown")]
 ];
-private _override = missionNamespace getVariable [QGVAR(deadlines), createHashMap];
-if !(_override isEqualType createHashMap) then {
-    _override = createHashMap;
-};
-private _deadline = _override getOrDefault [_mode, _defaults get _mode];
+private _deadline = _defaults get _mode;
 private _hold = 0;
 
 GVAR(phase) = _mode;
@@ -119,7 +115,7 @@ if (_mode isEqualTo "freeze") then {
     call FUNC(freeze);
 };
 if (_mode isEqualTo "drain") then {
-    _hold = _override getOrDefault ["hold", _defaults get "hold"];
+    _hold = _defaults get "hold";
     ["begin", [GVAR(goal) isEqualTo "shutdown", _hold]] call FUNC(drain);
 };
 if (_mode isEqualTo "shutdown") then {

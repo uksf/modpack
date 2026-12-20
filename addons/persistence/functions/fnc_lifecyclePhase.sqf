@@ -32,7 +32,6 @@
 params ["_phase", "_runId", "_goal", "_deadline", "_hold", "_members"];
 
 if (!isServer) exitWith {};
-if ("persistence" in (missionNamespace getVariable [QEGVAR(lifecycle,silent), []])) exitWith {};
 
 if (_phase isEqualTo "capture") exitWith {
     if (!GVAR(dataSaved) || {!(missionNamespace getVariable [QGVAR(loaded), false])}) exitWith {
