@@ -38,7 +38,7 @@ impl Session {
         let sealed = match disk::seal_open(&open, &self.numbering) {
             Ok(sealed) => sealed,
             Err(error) => {
-                self.unsealed.push(open);
+                self.unsealed.push_back(open);
                 return Err(error);
             }
         };
@@ -47,10 +47,14 @@ impl Session {
     }
 
     pub(super) fn seal_unsealed(&mut self) -> io::Result<()> {
-        while let Some(open) = self.unsealed.first().cloned() {
-            let sealed = disk::seal_open(&open, &self.numbering)?;
-            self.unsealed.remove(0);
-            self.record_sealed(sealed);
+        while let Some(open) = self.unsealed.pop_front() {
+            match disk::seal_open(&open, &self.numbering) {
+                Ok(sealed) => self.record_sealed(sealed),
+                Err(error) => {
+                    self.unsealed.push_front(open);
+                    return Err(error);
+                }
+            }
         }
         Ok(())
     }

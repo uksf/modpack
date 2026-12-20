@@ -22,6 +22,10 @@ impl Session {
         !self.deferred.is_empty()
     }
 
+    pub fn has_unsealed(&self) -> bool {
+        !self.unsealed.is_empty()
+    }
+
     pub fn refuse_deferred(&mut self) {
         for (_, rows) in self.deferred.drain(..) {
             let (valid, _) = crate::telemetry::frames::chargeable(&rows);
@@ -54,6 +58,7 @@ impl Session {
     }
 
     pub fn cut(&mut self) -> io::Result<()> {
+        self.seal_unsealed()?;
         self.retry_deferred()?;
         self.flush_buf()?;
         if self.file.is_some() {
@@ -63,6 +68,7 @@ impl Session {
     }
 
     pub fn poll(&mut self, now: Instant) -> io::Result<()> {
+        self.seal_unsealed()?;
         self.retry_deferred()?;
         if !self.buf.is_empty() && (self.buf.len() >= 256 * 1024 || now.duration_since(self.last_block) >= self.limits.block_age) {
             self.flush_buf()?;

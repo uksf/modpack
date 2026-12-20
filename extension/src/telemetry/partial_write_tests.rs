@@ -91,6 +91,8 @@ fn a_failed_seal_open_is_resealed_when_the_session_finishes() {
     assert!(session.cut().is_err());
     assert!(dir.join("000001.open").exists());
     fs::remove_file(&fault).unwrap();
+    session.poll(Instant::now()).expect("poll did not reseal the failed rotate");
+    assert!(!dir.join("000001.open").exists(), "failed rotate stayed open for the rest of the session");
     let done = session.seal().unwrap();
     assert!(!dir.join("000001.open").exists());
     assert_eq!(done.segments, 1);
