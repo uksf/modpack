@@ -54,6 +54,16 @@ function afterStampWait(ready, document, runId, uploaded, outcomes, uid) {
   return { failed: false, detail: '', outcomes: persistedVerdict(document, uid, outcomes, runId, uploaded) };
 }
 
+function producersSealed(texts) {
+  return texts.length > 0 && texts.every(text => /seal done producer \S+ status sealed done\b/.test(String(text || '')));
+}
+
+function parityStampReady({ count, stableMs, persisted, runId, allSealed }) {
+  if (count <= 0) return false;
+  if (stampFailure(persisted, runId, count)) return false;
+  return allSealed ? stableMs >= 10e3 : stableMs >= 200e3;
+}
+
 module.exports = {
   applyStatisticsMode,
   segmentRun,
@@ -63,4 +73,6 @@ module.exports = {
   archiveFailure,
   persistedVerdict,
   afterStampWait,
+  producersSealed,
+  parityStampReady,
 };

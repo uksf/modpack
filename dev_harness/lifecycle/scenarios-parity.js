@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { afterShutdown, sleep } = require('./lib/checks');
-const { afterStampWait, archiveFailure, segmentsForRun, stampFailure } = require('./lib/parity-check');
+const { afterStampWait, archiveFailure, parityStampReady, producersSealed, segmentsForRun } = require('./lib/parity-check');
 
 function sessionId(run) {
   const hit = run.logs.server.text().match(/Sending mission_ended for (\S+), saved/);
@@ -85,7 +85,12 @@ const SCENARIOS = {
           stableAt = Date.now();
         }
         persisted = ctx.db('statistics-documents', { sessionId: id });
-        ready = count > 0 && Date.now() - stableAt >= 200e3 && !stampFailure(persisted, id, count);
+        const allSealed = producersSealed([
+          run.logs.server.text(),
+          ...run.logs.hcs.map(log => log.text()),
+          ...(run.player ? [run.logs.client.text()] : []),
+        ]);
+        ready = parityStampReady({ count, stableMs: Date.now() - stableAt, persisted, runId: id, allSealed });
         if (ready) break;
         await sleep(2000);
       }
