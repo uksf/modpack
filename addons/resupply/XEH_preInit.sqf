@@ -31,13 +31,22 @@ GVAR(romeoClasses) = _romeoClasses apply {_x call _fnc_getDetails};
 GVAR(golfClasses) = _golfClasses apply {_x call _fnc_getDetails};
 GVAR(otherClasses) = _otherClasses apply {_x call _fnc_getDetails};
 
-private _action = [QGVAR(containerRomeoActions), "Resupply - Romeo", "", {}, {true}, {call FUNC(getRomeoActions)}] call ace_interact_menu_fnc_createAction;
+private _action = [QGVAR(containerRomeoActions), "Resupply - Romeo", "", {}, {true}, {
+    params ["_target"];
+    [_target, GVAR(romeoClasses), 10, "Review Romeo Crates", "Available Romeo Crates:", 15] call FUNC(getContainerActions)
+}] call ace_interact_menu_fnc_createAction;
 [QGVAR(container), 0, ["ACE_MainActions"], _action] call ace_interact_menu_fnc_addActionToClass;
 
-_action = [QGVAR(containerGolfActions), "Resupply - Golf", "", {}, {true}, {call FUNC(getGolfActions)}] call ace_interact_menu_fnc_createAction;
+_action = [QGVAR(containerGolfActions), "Resupply - Golf", "", {}, {true}, {
+    params ["_target"];
+    [_target, GVAR(golfClasses), 10, "Review Golf Boxes", "Available Golf Crates:", 18] call FUNC(getContainerActions)
+}] call ace_interact_menu_fnc_createAction;
 [QGVAR(container), 0, ["ACE_MainActions"], _action] call ace_interact_menu_fnc_addActionToClass;
 
-_action = [QGVAR(containerOtherActions), "Resupply - Other", "", {}, {true}, {call FUNC(getOtherActions)}] call ace_interact_menu_fnc_createAction;
+_action = [QGVAR(containerOtherActions), "Resupply - Other", "", {}, {true}, {
+    params ["_target"];
+    [_target, GVAR(otherClasses), 30] call FUNC(getContainerActions)
+}] call ace_interact_menu_fnc_createAction;
 [QGVAR(container), 0, ["ACE_MainActions"], _action] call ace_interact_menu_fnc_addActionToClass;
 
 _action = [QGVAR(containerLoad), "Load into container", "", {
