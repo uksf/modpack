@@ -56,4 +56,6 @@ PREP(clientAdmit);
 PREP(alertMissing);
 PREP(alertRaise);
 PREP(alertHint);
-#include "XEH_PREP_lifecycle.hpp"
+PREP(lifecyclePhase);
+PREP(seal);
+PREP(sealPoll);
