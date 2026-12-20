@@ -26,6 +26,7 @@ PREP(reTask);
 PREP(requestFireMission);
 PREP(selectArtillery);
 PREP(selectGroup);
+PREP(setConspicuityEnabled);
 PREP(setSupportRadio);
 PREP(spawnGroup);
 PREP(support);
