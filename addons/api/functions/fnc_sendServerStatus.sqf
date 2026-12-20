@@ -24,7 +24,7 @@ private _data = createHashMapFromArray [
     ["players", ALL_PLAYERS apply {getPlayerUID _x}],
     ["checksIdleShutdown", true],
     ["uptime", time],
-    ["processId", GVAR(processId)],
+    ["processId", uiNamespace getVariable [QGVAR(processId), -1]],
     ["entityCount", count allUnits + count vehicles],
     ["aiCount", {!isPlayer _x} count allUnits]
 ];
