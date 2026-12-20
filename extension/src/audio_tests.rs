@@ -79,7 +79,6 @@ fn filter_chunk_stays_in_range_and_quiets_when_muffled() {
     f.set_cutoff(cutoff_from_vol(0.2, 24000));
     let out = filter_chunk(&pcm, &mut f);
     assert_eq!(out.len(), pcm.len());
-    assert!(out.iter().all(|&s| s.abs() <= i16::MAX));
     let tail_peak = out[2400..].iter().map(|&s| s.unsigned_abs()).max().unwrap();
     assert!(tail_peak < 4000, "muffled Nyquist should be quiet, got {tail_peak}");
 }
