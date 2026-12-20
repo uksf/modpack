@@ -7,7 +7,7 @@
         Shot, death and seat handlers are attached when the entity is first watched and check locality when they fire, so an owner that gains the entity without a Local event still records its first shot, death or seat change.
         Crates, caches and physics objects are watched only while the objects area is on.
         A remote entity waits on the adoption ring; a local one is enrolled at once.
-        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. Enrolling a man writes its loadout snapshot. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there. A building is claimed only on death and is not sampled. A death row carries the killer, the instigator, the ACE last instigator and the ACE last damage source at that moment.
+        Enrolment writes the entity's identity and seat before any other row, then adds a living entity to its ring under a new capture serial. Enrolling a man writes its loadout snapshot. A claimed enrolment writes kind 12 first, so another producer's earlier rows for the entity end there. A building reaches these branches only through captureOwn from the Local handler, and it is not sampled. A death row carries the killer, the instigator, the ACE last instigator and the ACE last damage source at that moment.
     Parameter(s):
         0: Entity <OBJECT>
         1: Claim the entity <BOOL> (Optional, default false)

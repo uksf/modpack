@@ -69,8 +69,8 @@ GVAR(lastPlayerEvent) = createHashMap;
 {
     _x params ["_missionEvent", "_apiEvent"];
     addMissionEventHandler [_missionEvent, {
-        params ["", "_uid", "_name", "", "_owner"];
-        if (_name isEqualTo "__SERVER__" || {_uid isEqualTo ""} || {((getUserInfo _owner) param [7, false])} || {(_uid select [0, 2]) isEqualTo "HC"}) exitWith {};
+        params ["", "_uid", "_name", "", "", "_join"];
+        if (_name isEqualTo "__SERVER__" || {_uid isEqualTo ""} || {((getUserInfo _join) param [7, false])} || {(_uid select [0, 2]) isEqualTo "HC"}) exitWith {};
 
         private _event = _thisArgs#0;
         private _key = format ["%1_%2", _event, _uid];

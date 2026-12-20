@@ -8,6 +8,7 @@ const { assertRunning } = require('./lib/interrupt');
 const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
 const { readReportedLifecycle, SHUTDOWN, END, OPEN, RESTARTED } = require('./lib/lifecycle-report');
 const { RESTART_COMMAND } = require('./lib/forbidden-lines');
+const { assertPlayerApiEvents } = require('./lib/player-events');
 
 const ORPHAN_STOP_TIMEOUT_MS = 120e3;
 
@@ -44,6 +45,7 @@ const SCENARIOS = {
       for (const marker of [/Statistics collection stopped/, /shutdown OCAP export requested/]) {
         run.check(`server logs "${marker.source}" once`, run.logs.server.lines(marker).length === 1, run.logs.server.lines(marker).join(' | '));
       }
+      await assertPlayerApiEvents(run, ctx);
     },
   },
   'late-player': {
