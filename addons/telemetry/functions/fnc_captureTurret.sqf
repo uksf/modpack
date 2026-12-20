@@ -45,5 +45,10 @@ if (_begin isNotEqualTo _end) then {
     _aim = (_vehicle modelToWorldWorld _end) vectorFromTo (_vehicle modelToWorldWorld _begin);
 };
 private _fields = [netId _vehicle, _path, netId _unit, _weapon, _aim select 0, _aim select 1, _aim select 2];
-private _compare = [netId _vehicle, _path, netId _unit, _weapon, [_aim] call FUNC(aimKey)];
+private _aimKey = if ((vectorMagnitude _aim) < 0.001) then {
+    [0, 0]
+} else {
+    [round ((_aim select 0) atan2 (_aim select 1)), round (asin (((_aim select 2) max -1) min 1))]
+};
+private _compare = [netId _vehicle, _path, netId _unit, _weapon, _aimKey];
 [_turretEntry, _fields, _now, _stamp, _compare, 41] call FUNC(captureSample)

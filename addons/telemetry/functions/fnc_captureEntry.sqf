@@ -43,14 +43,18 @@ if (_resting) then {
         _entry set [10, -1];
     };
 };
+private _man = _entry select 12;
 if (_resting && {_now >= _restUntil || {_stillSince >= 0 && {_now - _stillSince >= 1}}}) exitWith {
-    [_entry, _stamp] call FUNC(captureFinal);
+    if (_man && {!isNull objectParent _unit}) then {
+        [_entry, diag_tickTime, _stamp, true] call FUNC(captureMounted);
+    } else {
+        [0, [_unit, 0, _man, _entry select 13] call FUNC(captureFields), _stamp] call FUNC(eventEmit);
+    };
     _unit setVariable [QGVAR(captureSerial), -1];
     GVAR(capturePending) deleteAt (_unit getVariable [QGVAR(captureWatchKey), -1]);
     _unit setVariable [QGVAR(capturePendingQueued), false];
     -1
 };
-private _man = _entry select 12;
 private _mounted = _man && {!isNull objectParent _unit};
 if (!_resting && {_now >= _identityDue}) then {
     _entry set [7, _now + 1];

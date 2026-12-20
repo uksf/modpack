@@ -20,7 +20,19 @@ private _deltaTime = diag_deltaTime;
 {
     if ((_x select 0) isNotEqualTo []) then {
         private _sample = FUNC(captureEntry);
-        if (_forEachIndex isEqualTo 4) then {_sample = FUNC(captureAdopt)} else {if (GVAR(measuring)) then {_sample = FUNC(captureEntryCosted)}};
+        if (_forEachIndex isEqualTo 4) then {
+            _sample = FUNC(captureAdopt);
+        } else {
+            if (GVAR(measuring)) then {
+                _sample = {
+                    if !((_this select 0) param [14, false]) exitWith {_this call FUNC(captureEntry)};
+                    COST_START
+                    private _next = _this call FUNC(captureEntry);
+                    COST_END("objects")
+                    _next
+                };
+            };
+        };
         [_rings, _forEachIndex, _now, _deltaTime, _sample] call FUNC(captureRing);
     };
 } forEach _rings;
