@@ -48,34 +48,34 @@ class CfgVehicles {
         displayName = "(GC) Infantry Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_inf.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_inf.paa";
-        function = QFUNC(moduleInfantrySpawn);
+        function = QFUNC(registerModule);
     };
     class GVAR(carSpawnModule) : GVAR(module) {
         scope = 2;
         displayName = "(GC) Car Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_motor_inf.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_motor_inf.paa";
-        function = QFUNC(moduleCarSpawn);
+        function = QFUNC(registerModule);
     };
     class GVAR(apcSpawnModule) : GVAR(module) {
         scope = 2;
         displayName = "(GC) APC Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_mech_inf.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_mech_inf.paa";
-        function = QFUNC(moduleAPCSpawn);
+        function = QFUNC(registerModule);
     };
     class GVAR(tankSpawnModule) : GVAR(module) {
         scope = 2;
         displayName = "(GC) Tank Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_armor.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_armor.paa";
-        function = QFUNC(moduleTankSpawn);
+        function = QFUNC(registerModule);
     };
     class GVAR(stagingAreaModule) : GVAR(module) {
         scope = 2;
         displayName = "(GC) Staging Area";
         icon = "A3\ui_f\data\map\markers\military\join_ca.paa";
         portrait = "A3\ui_f\data\map\markers\military\join_ca.paa";
-        function = QFUNC(moduleStagingArea);
+        function = QFUNC(registerModule);
     };
 };
