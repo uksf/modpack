@@ -13,7 +13,6 @@ function runIdsFromText(text) {
     /\[LCTOKEN\] stored ([a-f0-9-]+)/gi,
     /\[CAPTURESPEC\] run (\S+)/g,
     /\[LCLANE\] run ([a-f0-9-]+)/gi,
-    /\[LCOWNER\] CAPTURE \S+ \S+ ([a-f0-9-]+)/g,
     /\[LCOPEN\] active \S+ .* run ([a-f0-9-]+)/gi,
     /\[LCSEAT\] done \S+ \S+ \S+ \S+ ([a-f0-9-]+)/gi,
   ]) {
