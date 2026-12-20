@@ -2,7 +2,7 @@
 
 Runs SQF in a real, windowed Arma 3 client and returns its log lines and screenshots. Use it for
 anything you have to see: models, textures, UV layouts, animations, particles, lights, UI.
-For config reads and SQF return values, the dev-run server (`../submit.js`) is lighter.
+For config reads and SQF return values, the dev-run server is lighter.
 
 ```bash
 node dev_harness/client/run.js test.sqf --mods dev-air --sheet --timeout 420
