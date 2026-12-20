@@ -14,7 +14,7 @@
         [_projectile, 4, "R_PG32V_F"] call uksf_telemetry_fnc_eventProjectile
 */
 params ["_projectile", "_seq", "_ammo"];
-if (isNull _projectile || {!GVAR(captureActive)} || {GVAR(capturePaused)}) exitWith {};
+if (isNull _projectile || {!GVAR(captureActive)} || {GVAR(capturePaused)} || {(_projectile getVariable [QGVAR(projectileHandlers), []]) isNotEqualTo []}) exitWith {};
 _projectile setVariable [QGVAR(shotSeq), _seq];
 private _hit = _projectile addEventHandler ["HitPart", {
     params ["_projectile", "_hitEntity", "", "_position", "", "", "_components"];
@@ -33,7 +33,7 @@ private _sub = _projectile addEventHandler ["SubmunitionCreated", {
     [_submunition, _projectile getVariable [QGVAR(shotSeq), 0], typeOf _submunition] call FUNC(eventProjectile);
 }];
 _projectile setVariable [QGVAR(projectileHandlers), [_hit, _boom, _sub]];
-GVAR(captureProjectileHandlers) pushBackUnique _projectile;
+GVAR(captureProjectileHandlers) pushBack _projectile;
 if ("paths" in GVAR(disabledAreas)) exitWith {};
 COST_START
 private _tracked = GVAR(captureAmmoTracked) getOrDefault [_ammo, -1];
