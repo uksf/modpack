@@ -24,6 +24,7 @@ GVAR(persistentObjectIconsPFHID) = [{
 
     if (EGVAR(zeus,debugKill)) exitWith {
         [_idPFH] call CBA_fnc_removePerFrameHandler;
+        GVAR(persistentObjectIconsPFHID) = -1;
     };
 
     _args params ["_time"];

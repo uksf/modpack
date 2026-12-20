@@ -23,6 +23,7 @@ GVAR(disconnectedPositionsPFHID) = [{
 
     if (EGVAR(zeus,debugKill)) exitWith {
         [_idPFH] call CBA_fnc_removePerFrameHandler;
+        GVAR(disconnectedPositionsPFHID) = -1;
     };
 
     {
