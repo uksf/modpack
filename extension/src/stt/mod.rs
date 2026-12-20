@@ -28,7 +28,6 @@ fn utt_log(utt_id: u32, since: Instant, msg: &str) {
 
 const HINT_MAX: usize = 400;
 
-/// Live name list for Whisper. Empty is fine: decode then has no extra bias.
 pub fn set_hint(raw: String) -> String {
     let cleaned: String = raw
         .chars()
@@ -90,9 +89,6 @@ fn spawn_transcribe_worker(rx: Receiver<(StartInfo, Vec<i16>, u32, Instant)>) {
     });
 }
 
-/// Start STT: stand up the callback pump (owns `context`, mirrors bridge.rs)
-/// and the pipe-client thread. A later start rearms the callback for a new
-/// mission without starting a second client.
 pub fn start(context: Context) -> String {
     let (tx, rx) = mpsc::channel::<(u32, String, Instant)>();
     if let Ok(mut guard) = CALLBACK_TX.lock() {
@@ -115,9 +111,6 @@ pub fn start(context: Context) -> String {
     "ok".to_string()
 }
 
-/// Best-effort stop. The pipe client is process-lived (like the audio thread);
-/// we only drop the callback sender so the pump can wind down. A subsequent
-/// `start` rearms the callback without starting a second client.
 pub fn stop() -> String {
     if let Ok(mut guard) = CALLBACK_TX.lock() {
         *guard = None;

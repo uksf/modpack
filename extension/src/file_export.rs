@@ -115,14 +115,21 @@ mod tests {
         assert_eq!(safe_filename(""), None);
     }
 
+    fn lock_writer() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn write_without_open_errors() {
+        let _guard = lock_writer();
         let _ = close();
         assert_eq!(write("hello".to_string()), "error: not open");
     }
 
     #[test]
     fn close_without_open_errors() {
+        let _guard = lock_writer();
         let _ = close();
         assert_eq!(close(), "error: not open");
     }

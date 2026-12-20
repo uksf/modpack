@@ -142,8 +142,14 @@ fn stop_callback_bridge() {
 mod tests {
     use super::*;
 
+    fn lock_running() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn test_event_before_start() {
+        let _guard = lock_running();
         RUNNING.store(false, Ordering::SeqCst);
         let result = handle_event("[\"test\",[]]".to_string());
         assert_eq!(result, "error: not running");
@@ -151,6 +157,7 @@ mod tests {
 
     #[test]
     fn test_load_before_start() {
+        let _guard = lock_running();
         RUNNING.store(false, Ordering::SeqCst);
         let result = handle_load("test_key");
         assert_eq!(result, "error: not running");
@@ -158,6 +165,7 @@ mod tests {
 
     #[test]
     fn test_stop_before_start() {
+        let _guard = lock_running();
         RUNNING.store(false, Ordering::SeqCst);
         let result = handle_stop();
         assert_eq!(result, "not running");

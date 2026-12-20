@@ -1,6 +1,3 @@
-//! whisper.cpp wrapper. Owns a lazily-loaded model context and turns one
-//! assembled utterance (raw interleaved i16 @ 48 kHz) into text.
-
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -11,8 +8,6 @@ use super::frame::StartInfo;
 
 const MODEL_FILE: &str = "ggml-base.en.bin";
 
-/// Absolute path to the model file that ships next to this DLL. Uses the DLL's
-/// own module path (NOT current_exe, which is the game executable).
 pub fn model_path() -> Option<PathBuf> {
     use windows::Win32::Foundation::HMODULE;
     use windows::Win32::System::LibraryLoader::{
@@ -20,7 +15,6 @@ pub fn model_path() -> Option<PathBuf> {
         GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
     };
 
-    // An address inside this DLL, used to resolve our own HMODULE.
     let anchor = model_path as *const () as *const u16;
     let mut module = HMODULE::default();
     let ok = unsafe {
@@ -46,7 +40,6 @@ pub fn model_path() -> Option<PathBuf> {
     Some(dir.join(MODEL_FILE))
 }
 
-/// Number of whisper threads: keep it modest so it never starves the game.
 fn n_threads() -> i32 {
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     cores.clamp(1, 4) as i32
@@ -57,8 +50,6 @@ pub struct Transcriber {
 }
 
 impl Transcriber {
-    /// Load the model. Returns None (logged) if the file is missing or load
-    /// fails — STT then no-ops; the game must never crash over a missing model.
     fn load() -> Option<Self> {
         let path = model_path()?;
         if !path.exists() {
@@ -112,19 +103,14 @@ impl Transcriber {
     }
 }
 
-/// Lazily-initialised process-wide transcriber. `None` means unavailable.
 static TRANSCRIBER: OnceLock<Option<Transcriber>> = OnceLock::new();
 
 fn transcriber() -> Option<&'static Transcriber> {
     TRANSCRIBER.get_or_init(Transcriber::load).as_ref()
 }
 
-/// Minimum samples (post-resample, 16 kHz) to bother transcribing — ~300 ms.
 const MIN_SAMPLES_16K: usize = 16000 * 300 / 1000;
 
-/// Full pipeline for one assembled utterance: downmix → resample → normalise →
-/// whisper. Returns the trimmed transcript, or None if too short / unavailable
-/// / empty.
 pub fn transcribe_utterance(start: &StartInfo, raw_interleaved: &[i16]) -> Option<String> {
     let mono = dsp::downmix_to_mono(raw_interleaved, start.channels);
     if start.sample_rate != 48000 {
@@ -147,7 +133,7 @@ mod tests {
     #[test]
     fn short_utterance_is_skipped_without_model() {
         let start = StartInfo { sample_rate: 48000, channels: 1, utt_id: 1 };
-        let raw = vec![0i16; 4800]; // 100 ms @ 48k
+        let raw = vec![0i16; 4800];
         assert_eq!(transcribe_utterance(&start, &raw), None);
     }
 

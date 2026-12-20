@@ -131,13 +131,19 @@ pub fn finish(run_id: String) -> String {
 mod tests {
     use super::*;
 
+    fn lock_state() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     fn reset_state() {
-        let mut s = STATE.lock().unwrap();
+        let mut s = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         *s = None;
     }
 
     #[test]
-    fn open_then_chunk_then_finish_round_trip() {
+    fn open_then_chunk_round_trip() {
+        let _guard = lock_state();
         reset_state();
         assert_eq!(open("R1".into()), "ok");
         assert_eq!(chunk("R1".into(), "hello".into()), "ok");
@@ -183,6 +189,7 @@ mod tests {
 
     #[test]
     fn double_open_rejected() {
+        let _guard = lock_state();
         reset_state();
         assert_eq!(open("R1".into()), "ok");
         assert_eq!(open("R1".into()), "error: already open");
