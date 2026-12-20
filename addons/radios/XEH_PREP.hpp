@@ -17,3 +17,5 @@ PREP(sanitiseLoadout);
 PREP(serializeRadios);
 PREP(setChannelNames);
 PREP(registerDebugProviders);
+PREP(registerNetworkDebugProvider);
+PREP(registerRebroDebugProvider);
