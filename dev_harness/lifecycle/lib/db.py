@@ -11,10 +11,19 @@ from pymongo import MongoClient
 TEST_PREFIX = "LifecycleTest-"
 
 
+SETTINGS_HINT = "pass UKSF.Api/appsettings.Development.json, the harness settingsPath"
+
+
 def connection_string(settings_path):
-    with open(settings_path, encoding="utf-8") as handle:
-        settings = json.load(handle)
-    return settings["appSettings"]["connectionStrings"]["database"]
+    try:
+        with open(settings_path, encoding="utf-8") as handle:
+            settings = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"cannot read settings file {settings_path}: {error}; {SETTINGS_HINT}")
+    uri = ((settings.get("appSettings") or {}).get("connectionStrings") or {}).get("database") if isinstance(settings, dict) else None
+    if not isinstance(uri, str) or not uri.strip():
+        raise SystemExit(f"settings file {settings_path} has no appSettings.connectionStrings.database connection string; {SETTINGS_HINT}")
+    return uri
 
 
 def database(settings_path, operation="vars"):
@@ -185,6 +194,8 @@ OPERATIONS = {
 }
 
 if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        raise SystemExit(f"usage: db.py <settings file> <operation> [json arguments]; {SETTINGS_HINT}")
     settings, operation, arguments = sys.argv[1], sys.argv[2], json.loads(sys.argv[3] if len(sys.argv) > 3 else "{}")
     if operation == "initialise" and not os.environ.get("LIFECYCLE_DB_NAME"):
         raise SystemExit("refusing to run without the isolated database")
