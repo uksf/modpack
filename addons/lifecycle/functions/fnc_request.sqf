@@ -35,8 +35,9 @@ if (!isServer) exitWith {
 };
 if (isRemoteExecuted) then {
     private _caller = remoteExecutedOwner;
-    private _unit = allPlayers param [allPlayers findIf {owner _x isEqualTo _caller}, objNull];
-    if (admin _caller <= 0 && {!(getPlayerUID _unit in WHITELIST)}) then {
+    private _identity = [_caller] call FUNC(connection);
+    private _uid = if (_identity isEqualTo []) then {""} else {(getUserInfo (_identity#1)) param [2, ""]};
+    if (admin _caller <= 0 && {!(_uid in WHITELIST)}) then {
         _goal = "";
         WARNING_1("request unauthorised owner %1",_caller);
     };
