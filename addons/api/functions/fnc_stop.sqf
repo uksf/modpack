@@ -4,7 +4,8 @@
         Tim Beswick
 
     Description:
-        Stops the API bridge extension.
+        Stops the API bridge extension and marks uiNamespace so the next
+        preInit starts it again after the missionNamespace wipe.
 
     Parameters:
         None
@@ -18,5 +19,4 @@
 
 private _result = "uksf" callExtension "stop";
 INFO_1("Extension stop: %1",_result);
-// Survives missionNamespace wipe so the next preInit can start again.
 uiNamespace setVariable [QGVAR(needsStart), true];

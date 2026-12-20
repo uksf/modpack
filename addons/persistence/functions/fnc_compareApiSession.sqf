@@ -30,7 +30,6 @@ INFO("=== API vs Profile Comparison Start ===");
 private _failures = 0;
 private _successes = 0;
 
-// --- DateTime ---
 private _profileDateTime = _snapshot getOrDefault ["dateTime", []];
 private _apiDateTime = _session getOrDefault ["dateTime", []];
 if ([_profileDateTime, _apiDateTime] call _isEqual) then {
@@ -41,7 +40,6 @@ if ([_profileDateTime, _apiDateTime] call _isEqual) then {
     WARNING_2("DateTime: MISMATCH — profile=%1, api=%2",_profileDateTime,_apiDateTime);
 };
 
-// --- Deleted Objects ---
 private _profileDeleted = _snapshot getOrDefault ["deletedObjects", []];
 private _apiDeleted = _session getOrDefault ["deletedObjects", []];
 if ([_profileDeleted, _apiDeleted] call _isEqual) then {
@@ -52,7 +50,6 @@ if ([_profileDeleted, _apiDeleted] call _isEqual) then {
     WARNING_2("Deleted objects: MISMATCH — profile count=%1, api count=%2",count _profileDeleted,count _apiDeleted);
 };
 
-// --- Map Markers ---
 private _profileMarkers = _snapshot getOrDefault ["mapMarkers", []];
 private _apiMarkers = _session getOrDefault ["mapMarkers", []];
 if ([_profileMarkers, _apiMarkers] call _isEqual) then {
@@ -63,8 +60,6 @@ if ([_profileMarkers, _apiMarkers] call _isEqual) then {
     WARNING_2("Map markers: MISMATCH — profile count=%1, api count=%2",count _profileMarkers,count _apiMarkers);
 };
 
-// --- Objects ---
-// Convert profile positional arrays to hashmaps for comparison
 private _objectKeys = ["id", "type", "position", "vectorDirUp", "damage", "fuel", "turretWeapons", "turretMagazines", "pylonLoadout", "logistics", "attached", "rackChannels", "aceCargo", "inventory", "aceFortify", "aceMedical", "aceRepair", "customName"];
 private _profileObjects = _snapshot getOrDefault ["objects", []];
 private _apiObjects = _session getOrDefault ["objects", []];
@@ -101,15 +96,12 @@ INFO_2("Objects: profile count=%1, api count=%2",count _profileObjects,count _ap
             _objectMissing = _objectMissing + 1;
             WARNING_1("Object %1: in profile only, missing from API",_objectId);
         } else {
-            // Normalise profile turretMagazines: magazinesAllTurrets returns 5 elements
-            // per entry but only the first 3 (className, turretPath, ammoCount) are meaningful
             private _profileTurretMags = if (IDX_OBJ_TURRETMAGS < count _profileObject) then {
                 (_profileObject#IDX_OBJ_TURRETMAGS) apply {_x select [0, 3]}
             } else {
                 []
             };
 
-            // Compare per-field: convert profile positional to keyed lookup
             private _fieldMismatch = false;
             {
                 private _key = _x;
@@ -143,7 +135,6 @@ if (_objectMismatches == 0 && _objectMissing == 0) then {
     WARNING_3("Objects: MISMATCH — matches=%1, mismatches=%2, missing=%3",_objectMatches,_objectMismatches,_objectMissing);
 };
 
-// --- Players ---
 private _playerKeys = ["position", "vehicleState", "direction", "animation", "loadout", "damage", "aceMedical", "earplugs", "attachedItems", "radios", "diveState"];
 private _profilePlayers = _snapshot getOrDefault ["players", createHashMap];
 private _profilePlayerUids = _snapshot getOrDefault ["playerUids", []];
@@ -165,9 +156,7 @@ INFO_2("Players: profile count=%1, api count=%2",count _profilePlayerUids,count 
     private _profilePlayer = _profilePlayers getOrDefault [_uid, []];
     private _apiPlayer = _apiPlayersHashmap getOrDefault [_uid, createHashMap];
 
-    if (_profilePlayer isEqualTo [] && _apiPlayer isEqualTo createHashMap) then {
-        // Both empty, skip
-    } else {
+    if !(_profilePlayer isEqualTo [] && _apiPlayer isEqualTo createHashMap) then {
         if (_profilePlayer isEqualTo []) then {
             _playerMissing = _playerMissing + 1;
             WARNING_1("Player %1: in API only, missing from profile",_uid);
@@ -206,7 +195,6 @@ if (_playerMismatches == 0 && _playerMissing == 0) then {
     WARNING_3("Players: MISMATCH — matches=%1, mismatches=%2, missing=%3",_playerMatches,_playerMismatches,_playerMissing);
 };
 
-// --- Custom Data ---
 private _knownKeys = ["objects", "deletedObjects", "dateTime", "mapMarkers", "players"];
 private _customDataKeys = (keys _session) select {!(_x in _knownKeys)};
 {
