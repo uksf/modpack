@@ -115,8 +115,8 @@ impl Uploader {
         !self.missing.is_empty()
     }
 
-    pub(super) fn deadlines(&self) -> Vec<Instant> {
-        self.eligible.into_iter().collect()
+    pub(super) fn deadlines(&self) -> Option<Instant> {
+        self.eligible
     }
 
     #[cfg(test)]

@@ -257,6 +257,7 @@ impl Drop for Driver {
         self.stop.store(false, Ordering::Release);
         self.gates.iter().for_each(|gate| gate.release());
         super::super::wake::signal();
+        super::wake_clock();
         for handle in self.handles.drain(..) { join_within(handle, "telemetry"); }
     }
 }

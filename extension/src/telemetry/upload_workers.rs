@@ -13,6 +13,13 @@ const RETAIN_EVERY: Duration = Duration::from_secs(60);
 
 static RETAIN_TURN: Mutex<u64> = Mutex::new(0);
 static RETAIN_WAKE: Condvar = Condvar::new();
+static CLOCK_TURN: Mutex<u64> = Mutex::new(0);
+static CLOCK_WAKE: Condvar = Condvar::new();
+
+pub(super) fn wake_clock() {
+    *lock(&CLOCK_TURN) += 1;
+    CLOCK_WAKE.notify_all();
+}
 
 pub(super) fn start_thread() {
     if STARTED.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
@@ -45,6 +52,7 @@ pub(super) fn launch_workers(
         Err(error) => {
             running.store(false, Ordering::Release);
             super::super::wake::signal();
+            wake_clock();
             Err(error)
         }
     }
@@ -72,9 +80,13 @@ fn run_with(config: impl Fn() -> Config, running: impl Fn() -> bool, observe: im
     let mut uploader = Uploader::new(PathBuf::new()).gated();
     let mut pace = super::super::upload_pace::Pace::new(Instant::now());
     while running() {
-        uploader.config = config();
         let now = Instant::now();
         let generation = super::super::wake::generation();
+        if !pace.due(now, generation) {
+            park(&pace);
+            continue;
+        }
+        uploader.config = config();
         let Some(tick) = super::super::upload_pace::service(&mut uploader, &mut pace, now, generation) else {
             park(&pace);
             continue;
@@ -126,10 +138,10 @@ pub(super) fn clock_with(base: impl Fn() -> String, running: impl Fn() -> bool) 
             }
         };
         let deadline = Instant::now() + pause;
-        while Instant::now() < deadline {
-            let generation = super::super::wake::generation();
-            if !running() { break; }
-            let _ = super::super::wake::wait(generation, deadline.saturating_duration_since(Instant::now()));
+        while Instant::now() < deadline && running() {
+            let turn = lock(&CLOCK_TURN);
+            let seen = *turn;
+            let _ = CLOCK_WAKE.wait_timeout_while(turn, deadline.saturating_duration_since(Instant::now()), |current| *current == seen && running());
         }
     }
 }

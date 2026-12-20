@@ -215,43 +215,6 @@ pub(crate) fn whole_number(value: &Value) -> Option<u32> {
     head.parse().ok()
 }
 
-pub fn dated_parts(stamp: &str) -> Option<[String; 5]> {
-    let mut parser = Parser::new(stamp);
-    let Value::Arr(items) = parser.parse()? else { return None };
-    if items.len() != 5 {
-        return None;
-    }
-    let year = whole_number(&items[0])?;
-    let month = whole_number(&items[1])?;
-    let day = whole_number(&items[2])?;
-    let seconds = whole_number(&items[3])?;
-    let millis = whole_number(&items[4])?;
-    if year < 1970 || !(1..=12).contains(&month) || !(1..=31).contains(&day) || seconds > 86_399 || millis > 999 {
-        return None;
-    }
-    Some([year, month, day, seconds, millis].map(|part| part.to_string()))
-}
-
-pub fn stamp_parts(stamp: &str) -> [String; 4] {
-    let mut parser = Parser::new(stamp);
-    if let Some(Value::Arr(items)) = parser.parse() {
-        if items.len() == 2 {
-            if let (Some(seconds), Some(millis)) = (whole_number(&items[0]), whole_number(&items[1])) {
-                if seconds <= 86_399 && millis <= 999 {
-                    let hour = seconds / 3600;
-                    let minute = (seconds % 3600) / 60;
-                    let second = seconds % 60;
-                    return [hour, minute, second, millis].map(|part| part.to_string());
-                }
-            }
-        }
-        if items.len() >= 4 {
-            return std::array::from_fn(|index| text(&items[index]).unwrap_or_else(|| "0".to_string()));
-        }
-    }
-    ["0", "0", "0", "0"].map(str::to_string)
-}
-
 pub fn count_top(rows: &str) -> u64 {
     let bytes = rows.as_bytes();
     let mut index = 0;
