@@ -61,6 +61,10 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
         return;
     };
 
+    drive(rx, &context);
+}
+
+fn drive(rx: mpsc::Receiver<AudioMsg>, context: &Context) -> HashMap<String, Playing> {
     let mut pending: HashMap<String, ClipAccumulator> = HashMap::new();
     let mut playing: HashMap<String, Playing> = HashMap::new();
 
@@ -75,12 +79,12 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
                 }
             }
             Ok(AudioMsg::Feed { id, b64 }) => {
-                handle_feed(&context, &mut playing, id, b64);
+                handle_feed(context, &mut playing, id, b64);
             }
             Ok(AudioMsg::Play { id, pos, vol, offset_ms }) => {
                 let vol = audible_volume(vol);
                 if let Some(acc) = pending.remove(&id) {
-                    match start_streaming(&context, &acc, pos, vol, offset_ms) {
+                    match start_streaming(context, &acc, pos, vol, offset_ms) {
                         Ok(p) => {
                             playing.insert(id, p);
                         }
@@ -92,7 +96,7 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
                         p.cursor = offset_to_cursor(offset_ms, p.freq as u32, p.samples.len());
                     }
                 } else {
-                    match open_stream(&context, pos, vol) {
+                    match open_stream(context, pos, vol) {
                         Ok(p) => {
                             playing.insert(id, p);
                         }
@@ -125,10 +129,11 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
         }
         let now = Instant::now();
         playing.retain(|_, p| {
-            pump(&context, p);
+            pump(context, p);
             keep_after_pump(p, now)
         });
     }
+    playing
 }
 
 fn place(p: &mut Playing, pos: [f32; 3], vol: f32) {
@@ -255,3 +260,7 @@ fn keep_after_pump(p: &mut Playing, now: Instant) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+#[path = "audio_play_tests.rs"]
+mod play_tests;
