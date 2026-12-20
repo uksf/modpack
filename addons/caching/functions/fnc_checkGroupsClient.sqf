@@ -55,25 +55,3 @@ private _objectViewDistance = (getObjectViewDistance#0);
         };
     };
 } forEach _groups;
-
-    // if (
-    //     !(isPlayer _leader) &&
-    //     {!((vehicle _leader) isKindOf "Air")} &&
-    //     {((_leader getVariable [QGVAR(time), 0]) + 10) < CBA_missionTime || {!(simulationEnabled _leader)}} &&
-    //     {(_leader distance _player) > GVAR(distance)} &&
-    //     {(_leader distance _player) < _objectViewDistance} &&
-    //     {[_leader, _player, true, true] call EFUNC(common,lineOfSight)}
-    // ) then {
-    //     // && {dynamicSimulationEnabled _x}
-    //     if ((_leader getVariable [QGVAR(hiddenByCaching), false])) then {
-    //         // [QGVAR(setDynamicSimulation), [_x, false]] call CBA_fnc_globalEvent;
-    //         [QGVAR(hideObjectGlobal), [_x, false]] call CBA_fnc_serverEvent;
-    //         if ((vehicle _leader) != _leader) then {
-    //             {
-    //                 // [QGVAR(setDynamicSimulation), [(group _x), false]] call CBA_fnc_globalEvent;
-    //                 [QGVAR(hideObjectGlobal), [_x, false]] call CBA_fnc_serverEvent;
-    //             } forEach (crew (vehicle _leader));
-    //         };
-    //     };
-    //     _leader setVariable [QGVAR(time), CBA_missionTime, true];
-    // };
