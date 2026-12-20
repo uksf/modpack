@@ -13,13 +13,7 @@ const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
 const { interrupt, interrupted, runInterruptible } = require('./lib/interrupt');
 const { applyStatisticsMode } = require('./lib/parity-check');
-
-const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
-
-Runs lifecycle scenarios against an isolated local API (devLocal) that launches a fresh
-"LifecycleTest-<run>" server record, inserted for each scenario and deleted by its id. A save proxy
-scenario passes the proxy address to the API as GameServers__ApiUrl, the URL it gives launched servers. Needs non-elevated Steam for the player client. Harness Arma windows are pushed back when they take
-focus unless --allow-focus is given.`;
+const { readCli } = require('./lib/cli');
 
 function removeRunProfiles(profiles, serverName) {
   if (!profiles || !serverName || !fs.existsSync(profiles)) return;
@@ -28,34 +22,16 @@ function removeRunProfiles(profiles, serverName) {
   }
 }
 
-function parseArgs(argv) {
-  const opts = { names: [], build: true, keepFocus: true };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--api') opts.apiDir = argv[++i];
-    else if (a === '--uksf') opts.uksfPath = argv[++i];
-    else if (a === '--mod-root') opts.modRoot = argv[++i];
-    else if (a === '--out') opts.out = argv[++i];
-    else if (a === '--no-build') opts.build = false;
-    else if (a === '--allow-focus') opts.keepFocus = false;
-    else if (a === '--api-port') opts.apiPort = Number(argv[++i]);
-    else if (a === '--game-port') opts.gamePort = Number(argv[++i]);
-    else if (a === '--server-api-port') opts.serverApiPort = Number(argv[++i]);
-    else if (a === '--help' || a === '-h') { console.log(USAGE); process.exit(0); }
-    else opts.names.push(a);
-  }
-  return opts;
-}
-
 (async () => {
-  const opts = parseArgs(process.argv.slice(2));
-  if (opts.names[0] === 'list') {
-    for (const [name, s] of Object.entries(SCENARIOS)) console.log(`${name.padEnd(20)} ${s.description}`);
+  const cli = readCli(process.argv.slice(2), SCENARIOS);
+  if (cli.stdout) console.log(cli.stdout);
+  if (cli.stderr) console.error(cli.stderr);
+  if (!cli.opts) {
+    process.exitCode = cli.exit;
     return;
   }
-  const names = opts.names.includes('all') ? Object.keys(SCENARIOS) : opts.names;
-  const unknown = names.filter(n => !SCENARIOS[n]);
-  if (!names.length || unknown.length || !opts.apiDir) { console.error(unknown.length ? `unknown scenario: ${unknown.join(', ')}` : USAGE); process.exit(2); }
+  const { opts } = cli;
+  const { names } = opts;
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const out = path.resolve(opts.out || path.join(os.homedir(), '.agent-scratch', 'lifecycle', stamp));
@@ -76,13 +52,11 @@ function parseArgs(argv) {
   };
 
   const vars = db('vars', { keys: ['SERVER_PATH_PROFILES', 'SERVER_PATH_DEV', 'SERVER_PATH_CONFIGS', 'SERVER_PATH_PERF', 'MISSIONS_PATH', 'SERVER_HEADLESS_NAMES'] });
-  if (!opts.apiPort || opts.apiPort === 5510) throw new Error('an isolated API port other than 5510 is required');
   const ctx = {
-    out, log, db, vars, hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: opts.gamePort || 2412, serverApiPort: opts.serverApiPort || 7100,
+    out, log, db, vars, hcNames: String(vars.SERVER_HEADLESS_NAMES || '').split(',').map(s => s.trim()).filter(Boolean), gamePort: opts.gamePort, serverApiPort: opts.serverApiPort,
     modRoot: opts.modRoot ? path.resolve(opts.modRoot) : null,
-    uksfPath: path.resolve(opts.uksfPath || (opts.modRoot ? path.join(opts.modRoot, '@uksf') : path.join(__dirname, '..', '..', '.hemttout', 'dev'))),
+    uksfPath: opts.uksfPath,
   };
-  if (!fs.existsSync(path.join(ctx.uksfPath, 'addons'))) { console.error(`no @uksf build at ${ctx.uksfPath}`); process.exit(2); }
 
   const release = await acquire('lifecycle harness', { handleSignals: false });
   const startedAt = Date.now();
