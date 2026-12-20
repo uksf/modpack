@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::delivery::{set_outcome, Outcome};
 
-pub use crate::backoff::next_backoff;
+pub use self::queue_worker::next_backoff;
 pub use crate::lanes::{queue_event, start, stop};
 
 pub const MAX_QUEUE_SIZE: usize = 1000;

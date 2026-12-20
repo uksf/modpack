@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use alto::{Alto, Context, Mono, Source, SourceState, StreamingSource};
 use base64::{engine::general_purpose::STANDARD, Engine};
 
-use super::clip::{decode_wav, filter_chunk, offset_to_cursor, stream_ready, ClipAccumulator};
+use super::clip::{decode_wav, filter_sample, offset_to_cursor, stream_ready, ClipAccumulator};
 use super::AudioMsg;
 use crate::audio_dsp::LowPass4;
 
@@ -222,8 +222,10 @@ fn pump(context: &Context, p: &mut Playing) {
         p.smoothed_cutoff += (p.target_cutoff - p.smoothed_cutoff) * CUTOFF_SMOOTH;
         p.filter.set_cutoff(p.smoothed_cutoff);
         let end = (p.cursor + chunk).min(p.samples.len());
-        let filtered = filter_chunk(&p.samples[p.cursor..end], &mut p.filter);
-        let frames: Vec<Mono<i16>> = filtered.into_iter().map(|s| Mono { center: s }).collect();
+        let frames: Vec<Mono<i16>> = p.samples[p.cursor..end]
+            .iter()
+            .map(|&s| Mono { center: filter_sample(s, &mut p.filter) })
+            .collect();
         let Ok(buf) = context.new_buffer::<Mono<i16>, _>(frames, p.freq) else { break };
         if p.source.queue_buffer(buf).is_err() {
             break;

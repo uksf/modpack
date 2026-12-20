@@ -51,19 +51,13 @@ enum AudioMsg {
 
 static CHANNEL: Mutex<Option<Sender<AudioMsg>>> = Mutex::new(None);
 
-fn ensure_audio_thread() {
-    let mut channel = CHANNEL.lock().unwrap();
-    if channel.is_some() {
-        return;
-    }
-    let (tx, rx) = mpsc::channel::<AudioMsg>();
-    *channel = Some(tx);
-    thread::spawn(move || player::run_audio_thread(rx));
-}
-
 fn send(msg: AudioMsg) {
-    ensure_audio_thread();
-    let channel = CHANNEL.lock().unwrap();
+    let mut channel = CHANNEL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if channel.is_none() {
+        let (tx, rx) = mpsc::channel::<AudioMsg>();
+        *channel = Some(tx);
+        thread::spawn(move || player::run_audio_thread(rx));
+    }
     if let Some(tx) = channel.as_ref() {
         let _ = tx.send(msg);
     }

@@ -80,32 +80,16 @@ fn chunk_data(data: &str, chunk_size: usize) -> Vec<&str> {
     chunks
 }
 
-/// SQF string literals double internal quotes; backslashes are literal.
-fn escape_sqf_string(input: &str) -> String {
-    let mut escaped = String::with_capacity(input.len() + 16);
-    for character in input.chars() {
-        if character == '"' {
-            escaped.push_str("\"\"");
-        } else {
-            escaped.push(character);
-        }
-    }
-    escaped
-}
+use crate::util::sqf_escape;
 
-/// Persistence chunk envelope as an SQF array literal:
-///   ["persistence_load", "<id>", <index>, <total>, "<data>", "<error>"]
-/// The game side runs parseSimpleArray on this, dropping CBA_fnc_parseJSON
-/// from the per-chunk hot path. parseSimpleArray accepts any-depth arrays
-/// and respects the SQF doubled-quote string convention.
 fn build_envelope_sqf(id: &str, index: usize, total: usize, data: &str, error: &str) -> String {
     format!(
         "[\"persistence_load\",\"{}\",{},{},\"{}\",\"{}\"]",
-        escape_sqf_string(id),
+        sqf_escape(id),
         index,
         total,
-        escape_sqf_string(data),
-        escape_sqf_string(error)
+        sqf_escape(data),
+        sqf_escape(error)
     )
 }
 

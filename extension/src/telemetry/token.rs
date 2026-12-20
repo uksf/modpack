@@ -31,8 +31,8 @@ pub fn telemetry_token_result(producer_id: ProducerId) -> String {
 }
 
 pub fn issue(base: &str, run_id: &str, producer_id: i32) -> String {
-    let run_id = clean_id(run_id);
-    if !valid_run(&run_id) {
+    let run_id = crate::util::sqf_unquote(run_id).to_string();
+    if !super::parse::safe_id(&run_id) {
         return "error: invalid id".to_string();
     }
     let generation = {
@@ -102,15 +102,6 @@ fn token_from_body(body: &str) -> Result<Issued, String> {
 
 fn sqf_safe(value: &str) -> String {
     squash(value).chars().filter(|ch| *ch != '"' && !ch.is_whitespace()).collect()
-}
-
-fn clean_id(value: &str) -> String {
-    let trimmed = value.trim();
-    trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed).to_string()
-}
-
-fn valid_run(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 128 && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
 fn squash(value: &str) -> String {

@@ -19,33 +19,35 @@ struct State {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 static CHANNEL: Mutex<Option<Sender<Message>>> = Mutex::new(None);
 
-fn ensure_worker_started() {
-    let mut channel = CHANNEL.lock().unwrap();
-    if channel.is_some() {
-        return;
-    }
-    let (tx, rx) = mpsc::channel::<Message>();
-    *channel = Some(tx);
+fn send(msg: Message) {
+    let mut channel = CHANNEL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if channel.is_none() {
+        let (tx, rx) = mpsc::channel::<Message>();
+        *channel = Some(tx);
 
-    thread::spawn(move || {
-        for msg in rx {
-            match msg {
-                Message::Log { run_id, line } => {
-                    let url = format!("{}/dev-run/internal/{}/log", config::api_base_url(), run_id);
-                    let body = serde_json::json!({ "line": line }).to_string();
-                    let _ = ureq::post(&url)
-                        .timeout(Duration::from_secs(5))
-                        .set("Content-Type", "application/json")
-                        .send_string(&body);
-                }
-                Message::Finish { run_id, payload } => {
-                    deliver(config::api_base_url(), &run_id, &payload);
-                    log::info!("dev_run: finish posted, exiting process");
-                    std::process::exit(0);
+        thread::spawn(move || {
+            for msg in rx {
+                match msg {
+                    Message::Log { run_id, line } => {
+                        let url = format!("{}/dev-run/internal/{}/log", config::api_base_url(), run_id);
+                        let body = serde_json::json!({ "line": line }).to_string();
+                        let _ = ureq::post(&url)
+                            .timeout(Duration::from_secs(5))
+                            .set("Content-Type", "application/json")
+                            .send_string(&body);
+                    }
+                    Message::Finish { run_id, payload } => {
+                        deliver(config::api_base_url(), &run_id, &payload);
+                        log::info!("dev_run: finish posted, exiting process");
+                        std::process::exit(0);
+                    }
                 }
             }
-        }
-    });
+        });
+    }
+    if let Some(tx) = channel.as_ref() {
+        let _ = tx.send(msg);
+    }
 }
 
 fn deliver(base: &str, run_id: &str, payload: &str) {
@@ -73,7 +75,7 @@ fn deliver(base: &str, run_id: &str, payload: &str) {
 }
 
 pub fn open(run_id: String) -> String {
-    let mut state = STATE.lock().unwrap();
+    let mut state = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if state.is_some() {
         return "error: already open".to_string();
     }
@@ -85,7 +87,7 @@ pub fn open(run_id: String) -> String {
 }
 
 pub fn chunk(run_id: String, chunk: String) -> String {
-    let mut state = STATE.lock().unwrap();
+    let mut state = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let Some(s) = state.as_mut() else {
         return "error: not open".to_string();
     };
@@ -100,11 +102,7 @@ pub fn log(run_id: String, line: String) -> String {
     if config::get_api_port() == 0 {
         return "error: extension not started".to_string();
     }
-    ensure_worker_started();
-    let channel = CHANNEL.lock().unwrap();
-    if let Some(tx) = channel.as_ref() {
-        let _ = tx.send(Message::Log { run_id, line });
-    }
+    send(Message::Log { run_id, line });
     "ok".to_string()
 }
 
@@ -112,10 +110,9 @@ pub fn finish(run_id: String) -> String {
     if config::get_api_port() == 0 {
         return "error: extension not started".to_string();
     }
-    ensure_worker_started();
 
     let payload = {
-        let mut state = STATE.lock().unwrap();
+        let mut state = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match state.take() {
             Some(s) if s.run_id == run_id => s.buffer,
             Some(s) => {
@@ -126,10 +123,7 @@ pub fn finish(run_id: String) -> String {
         }
     };
 
-    let channel = CHANNEL.lock().unwrap();
-    if let Some(tx) = channel.as_ref() {
-        let _ = tx.send(Message::Finish { run_id, payload });
-    }
+    send(Message::Finish { run_id, payload });
     "ok".to_string()
 }
 

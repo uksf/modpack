@@ -16,8 +16,7 @@ impl FromArma for ProducerId {
 }
 
 pub fn parse_producer(raw: &str) -> Option<ProducerId> {
-    let trimmed = raw.trim();
-    let text = trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed);
+    let text = crate::util::sqf_unquote(raw);
     if let Ok(id) = text.parse::<i32>() {
         return Some(ProducerId(id));
     }

@@ -7,13 +7,7 @@ static WRITER: Mutex<Option<BufWriter<File>>> = Mutex::new(None);
 static EXPORT_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 fn export_dir() -> &'static PathBuf {
-    EXPORT_DIR.get_or_init(|| {
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-            .unwrap_or_default()
-            .join("uksf_exports")
-    })
+    EXPORT_DIR.get_or_init(|| crate::util::exe_dir().join("uksf_exports"))
 }
 
 fn safe_filename(name: &str) -> Option<&str> {

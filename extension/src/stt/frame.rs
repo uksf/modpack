@@ -51,41 +51,43 @@ impl FrameReader {
         if self.buf.len() < HEADER_LEN + len {
             return None;
         }
-        let payload = self.buf[HEADER_LEN..HEADER_LEN + len].to_vec();
-        self.buf.drain(0..HEADER_LEN + len);
-
+        let payload = &self.buf[HEADER_LEN..HEADER_LEN + len];
         let frame = match ftype {
             TYPE_START => {
                 if len != 12 {
-                    return Some(Err(format!("START payload len {len} != 12")));
+                    Err(format!("START payload len {len} != 12"))
+                } else {
+                    Ok(Frame::Start(StartInfo {
+                        sample_rate: u32::from_le_bytes(payload[0..4].try_into().unwrap()),
+                        channels: u32::from_le_bytes(payload[4..8].try_into().unwrap()),
+                        utt_id: u32::from_le_bytes(payload[8..12].try_into().unwrap()),
+                    }))
                 }
-                Some(Ok(Frame::Start(StartInfo {
-                    sample_rate: u32::from_le_bytes(payload[0..4].try_into().unwrap()),
-                    channels: u32::from_le_bytes(payload[4..8].try_into().unwrap()),
-                    utt_id: u32::from_le_bytes(payload[8..12].try_into().unwrap()),
-                })))
             }
             TYPE_DATA => {
                 if len % 2 != 0 {
-                    return Some(Err(format!("DATA payload len {len} not even")));
+                    Err(format!("DATA payload len {len} not even"))
+                } else {
+                    let samples = payload
+                        .chunks_exact(2)
+                        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+                        .collect();
+                    Ok(Frame::Data(samples))
                 }
-                let samples = payload
-                    .chunks_exact(2)
-                    .map(|b| i16::from_le_bytes([b[0], b[1]]))
-                    .collect();
-                Some(Ok(Frame::Data(samples)))
             }
             TYPE_END => {
                 if len != 4 {
-                    return Some(Err(format!("END payload len {len} != 4")));
+                    Err(format!("END payload len {len} != 4"))
+                } else {
+                    Ok(Frame::End {
+                        utt_id: u32::from_le_bytes(payload[0..4].try_into().unwrap()),
+                    })
                 }
-                Some(Ok(Frame::End {
-                    utt_id: u32::from_le_bytes(payload[0..4].try_into().unwrap()),
-                }))
             }
-            other => Some(Err(format!("unknown frame type {other}"))),
+            other => Err(format!("unknown frame type {other}")),
         };
-        frame
+        self.buf.drain(0..HEADER_LEN + len);
+        Some(frame)
     }
 }
 

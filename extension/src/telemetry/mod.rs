@@ -173,8 +173,7 @@ pub fn telemetry_token(token: Raw, upload_url: Raw) -> String {
 }
 
 fn unquote(raw: &str) -> String {
-    let trimmed = raw.trim();
-    trimmed.strip_prefix('"').and_then(|body| body.strip_suffix('"')).unwrap_or(trimmed).replace("\"\"", "\"")
+    crate::util::sqf_unquote(raw).replace("\"\"", "\"")
 }
 
 fn store_token(dir: &std::path::Path, upload_url: &str, value: &str, shared: &Shared) {

@@ -9,7 +9,6 @@ mod audio;
 mod audio_dsp;
 #[cfg(all(test, windows))]
 mod audio_stream_tests;
-mod backoff;
 mod bridge;
 mod raw;
 #[cfg(windows)]
@@ -35,13 +34,10 @@ mod status;
 #[cfg(windows)]
 mod stt;
 mod transport;
+mod util;
 
 fn logs_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_default()
-        .join("logs")
+    util::exe_dir().join("logs")
 }
 
 fn prune_old_logs(dir: &std::path::Path, keep: usize) {

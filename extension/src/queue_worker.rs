@@ -5,9 +5,17 @@ use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{next_backoff, PendingEvent, RetryQueue, ACKNOWLEDGED_MAX_BACKOFF};
+use super::{PendingEvent, RetryQueue, ACKNOWLEDGED_MAX_BACKOFF};
 use crate::delivery::{event_type, set_outcome, Outcome};
 use crate::transport::{try_send, SendResult, ACKNOWLEDGED_REQUEST_TIMEOUT, ORDINARY_REQUEST_TIMEOUT};
+
+pub fn next_backoff(current: Duration) -> Duration {
+    [2, 5, 10, 30, 60]
+        .into_iter()
+        .map(Duration::from_secs)
+        .find(|step| current < *step)
+        .unwrap_or(Duration::from_secs(60))
+}
 
 impl RetryQueue {
     pub(super) fn run(&self, receiver: Receiver<PendingEvent>, stopped_at: &OnceLock<Instant>) {

@@ -46,13 +46,8 @@ pub fn hint() -> String {
     HINT.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
-/// Escape a transcript for embedding in an SQF-notation string literal: double
-/// any internal quotes so `parseSimpleArray` reads it back intact.
-fn sqf_escape(text: &str) -> String {
-    text.replace('"', "\"\"")
-}
+use crate::util::sqf_escape;
 
-/// Hand assembled PCM to the whisper worker. Never call whisper here.
 pub fn enqueue_utterance_at(info: StartInfo, samples: Vec<i16>, utt_id: u32, queued: Instant) {
     if let Ok(guard) = TRANSCRIBE_TX.lock()
         && let Some(tx) = guard.as_ref()
