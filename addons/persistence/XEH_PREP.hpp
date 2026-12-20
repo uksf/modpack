@@ -1,9 +1,7 @@
 PREP(addPersistenceActions);
 PREP(checkboxChanged);
 PREP(checkPersistentVehicleExists);
-PREP(commitApiSession);
 PREP(compareApiSession);
-PREP(deletePersistentData);
 PREP(deserializeMarker);
 PREP(edenAttributeChanged);
 PREP(entityKilled);

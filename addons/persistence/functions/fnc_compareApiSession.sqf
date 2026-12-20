@@ -252,16 +252,3 @@ if (_failures == 0) then {
 } else {
     ERROR_1("API persistence proofing: %1 CATEGORIES FAILED — see warnings above for details",_failures);
 };
-
-GVAR(lastCompareResult) = createHashMapFromArray [
-    ["successes",        _successes],
-    ["failures",         _failures],
-    ["objectMatches",    _objectMatches],
-    ["objectMismatches", _objectMismatches],
-    ["objectMissing",    _objectMissing],
-    ["playerMatches",    _playerMatches],
-    ["playerMismatches", _playerMismatches],
-    ["playerMissing",    _playerMissing],
-    ["customMatches",    _customMatches],
-    ["customMismatches", _customMismatches]
-];

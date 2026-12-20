@@ -1,3 +1,5 @@
+class RscControlsGroupNoScrollbars;
+
 class RscDisplayMainMap {
     class controls {
         class RespawnControlsGroup: RscControlsGroupNoScrollbars {
