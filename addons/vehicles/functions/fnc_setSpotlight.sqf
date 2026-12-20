@@ -40,20 +40,22 @@ private _fnc_toBoneSpace = {[_this vectorDotProduct _boneSide, _this vectorDotPr
 private _light = createVehicle [[QGVAR(spotlight), QGVAR(spotlightIR)] select (_mode isEqualTo "ir"), [0, 0, 0], [], 0, "CAN_COLLIDE"];
 _light attachTo [_vehicle, [0, 0, 0], _muzzle, true];
 _light setVectorDirAndUp [_direction call _fnc_toBoneSpace, [0, 0, 1] call _fnc_toBoneSpace];
-_vehicle setVariable [_key + "_object", _light];
+private _objectKey = _key + "_object";
+_vehicle setVariable [_objectKey, _light];
 
-GVAR(spotlights) pushBack [_vehicle, _light];
-if (GVAR(spotlightCleanupHandle) == -1) then {
-    GVAR(spotlightCleanupHandle) = [{
-        GVAR(spotlights) = GVAR(spotlights) select {
-            _x params ["_vehicle", "_light"];
-            private _keep = alive _vehicle && {!isNull _light};
-            if (!_keep) then {deleteVehicle _light};
-            _keep
-        };
-        if (GVAR(spotlights) isEqualTo []) then {
-            [GVAR(spotlightCleanupHandle)] call CBA_fnc_removePerFrameHandler;
-            GVAR(spotlightCleanupHandle) = -1;
-        };
-    }, 5] call CBA_fnc_addPerFrameHandler;
+private _objectKeys = _vehicle getVariable [QGVAR(spotlightObjectKeys), []];
+_objectKeys pushBackUnique _objectKey;
+_vehicle setVariable [QGVAR(spotlightObjectKeys), _objectKeys];
+
+if !(_vehicle getVariable [QGVAR(spotlightCleanupAdded), false]) then {
+    _vehicle setVariable [QGVAR(spotlightCleanupAdded), true];
+    private _fnc_cleanup = {
+        params ["_vehicle"];
+        {
+            deleteVehicle (_vehicle getVariable [_x, objNull]);
+        } forEach (_vehicle getVariable [QGVAR(spotlightObjectKeys), []]);
+        _vehicle setVariable [QGVAR(spotlightObjectKeys), []];
+    };
+    _vehicle addEventHandler ["Killed", _fnc_cleanup];
+    _vehicle addEventHandler ["Deleted", _fnc_cleanup];
 };

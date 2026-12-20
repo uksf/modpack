@@ -23,14 +23,10 @@ if (_broadcastNow) exitWith {
     publicVariable QGVAR(ratingAreas);
 };
 
-if (GVAR(ratingBroadcastPFHID) != -1) exitWith {};
+if (GVAR(ratingBroadcastPending)) exitWith {};
 
-GVAR(ratingBroadcastTime) = CBA_missionTime + 5;
-GVAR(ratingBroadcastPFHID) = [{
-    if (GVAR(ratingBroadcastTime) < CBA_missionTime) exitWith {
-        [GVAR(ratingBroadcastPFHID)] call CBA_fnc_removePerFrameHandler;
-        GVAR(ratingBroadcastPFHID) = -1;
-
-        publicVariable QGVAR(ratingAreas);
-    };
-}, 5, []] call CBA_fnc_addPerFrameHandler;
+GVAR(ratingBroadcastPending) = true;
+[{
+    GVAR(ratingBroadcastPending) = false;
+    publicVariable QGVAR(ratingAreas);
+}, [], 5] call CBA_fnc_waitAndExecute;

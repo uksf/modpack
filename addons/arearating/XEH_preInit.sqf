@@ -11,8 +11,7 @@ if (isServer) then {
     GVAR(ratingAreaModules) = [];
     GVAR(hitUnitCache) = [];
     GVAR(previousGlobalPercentage) = 0;
-    GVAR(ratingBroadcastPFHID) = -1;
-    GVAR(ratingBroadcastTime) = -1;
+    GVAR(ratingBroadcastPending) = false;
 
     [QGVAR(persistenceData), FUNC(serializeRatingAreas), FUNC(deserializeRatingAreas)] call EFUNC(persistence,registerSerializer);
 
