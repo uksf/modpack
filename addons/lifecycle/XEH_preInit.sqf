@@ -4,33 +4,32 @@ ADDON = false;
 
 #include "XEH_PREP.hpp"
 
-GVAR(participants) = ["persistence", "telemetry"];
-GVAR(runId) = call CBA_fnc_createUUID;
-missionNamespace setVariable [QEGVAR(api,sessionId), GVAR(runId)];
-GVAR(generation) = 0;
-GVAR(reportSequence) = 0;
-GVAR(locked) = false;
-GVAR(goal) = "";
-GVAR(phase) = "";
-GVAR(phaseToken) = 0;
-GVAR(phaseDeadlineAt) = 0;
-GVAR(reports) = createHashMap;
-GVAR(members) = [];
-GVAR(producers) = [];
-GVAR(producerOwners) = createHashMap;
-GVAR(waiting) = createHashMap;
-GVAR(results) = createHashMap;
-GVAR(present) = createHashMap;
-GVAR(unreleased) = createHashMap;
-GVAR(saveSkipped) = false;
-GVAR(saveSubmitted) = false;
-GVAR(captureClosed) = false;
-GVAR(commandStarted) = false;
-GVAR(endingSent) = false;
-GVAR(ended) = false;
-GVAR(admissions) = createHashMap;
-
 if (isServer) then {
+    GVAR(participants) = ["persistence", "telemetry"];
+    GVAR(runId) = call CBA_fnc_createUUID;
+    missionNamespace setVariable [QEGVAR(api,sessionId), GVAR(runId)];
+    GVAR(generation) = 0;
+    GVAR(reportSequence) = 0;
+    GVAR(locked) = false;
+    GVAR(goal) = "";
+    GVAR(phase) = "";
+    GVAR(phaseToken) = 0;
+    GVAR(phaseDeadlineAt) = 0;
+    GVAR(reports) = createHashMap;
+    GVAR(members) = [];
+    GVAR(producers) = [];
+    GVAR(producerOwners) = createHashMap;
+    GVAR(waiting) = createHashMap;
+    GVAR(results) = createHashMap;
+    GVAR(present) = createHashMap;
+    GVAR(unreleased) = createHashMap;
+    GVAR(saveSkipped) = false;
+    GVAR(saveSubmitted) = false;
+    GVAR(captureClosed) = false;
+    GVAR(commandStarted) = false;
+    GVAR(endingSent) = false;
+    GVAR(ended) = false;
+    GVAR(admissions) = createHashMap;
     GVAR(connections) = createHashMap;
     {
         private _info = getUserInfo _x;
