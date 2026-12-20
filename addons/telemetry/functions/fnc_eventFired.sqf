@@ -28,8 +28,8 @@ if (unitIsUAV _vehicle) then {
     if (!isNull _who) then {_controller = netId _who};
 };
 [1, [netId _unit, _seq, _weapon, _muzzleOut, _mode, _magazine, _ammo, _origin select 0, _origin select 1, _origin select 2, _velocity select 0, _velocity select 1, _velocity select 2, _controller, _uav]] call FUNC(eventEmit);
-if !(_weapon in GVAR(captureClasses)) then {[_weapon, "CfgWeapons"] call FUNC(captureClass)};
-if !(_magazine in GVAR(captureClasses)) then {[_magazine, "CfgMagazines"] call FUNC(captureClass)};
-if !(_ammo in GVAR(captureClasses)) then {[_ammo, "CfgAmmo"] call FUNC(captureClass)};
+if !(("CfgWeapons|" + _weapon) in GVAR(captureClasses)) then {[_weapon, "CfgWeapons"] call FUNC(captureClass)};
+if !(("CfgMagazines|" + _magazine) in GVAR(captureClasses)) then {[_magazine, "CfgMagazines"] call FUNC(captureClass)};
+if !(("CfgAmmo|" + _ammo) in GVAR(captureClasses)) then {[_ammo, "CfgAmmo"] call FUNC(captureClass)};
 if (isNull _projectile) exitWith {};
 [_projectile, _seq, _ammo] call FUNC(eventProjectile);

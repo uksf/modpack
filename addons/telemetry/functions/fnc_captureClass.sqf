@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Write a class definition once per class string for this producer. A charge class that is not a vehicle is read from CfgAmmo. The last field holds one static class fact for its root: the round count of a magazine, the ACE refuel capacity of a land vehicle, aircraft or ship (0 when it has none), structure for a building, empty for any other CfgVehicles class, the weapon type of a weapon, or the simulation of an ammo class.
+        Write a class definition once per config root and class string for this producer. A charge class that is not a vehicle is read from CfgAmmo. The last field holds one static class fact for its root: the round count of a magazine, the ACE refuel capacity of a land vehicle, aircraft or ship (0 when it has none), structure for a building, empty for any other CfgVehicles class, the weapon type of a weapon, or the simulation of an ammo class.
     Parameter(s):
         0: Class name <STRING>
         1: Config root <STRING>
@@ -14,14 +14,17 @@
         ["B_Soldier_F", "CfgVehicles"] call uksf_telemetry_fnc_captureClass
 */
 params ["_class", ["_root", "CfgVehicles"], ["_stamp", []]];
-if (_class isEqualTo "" || {_class in GVAR(captureClasses)}) exitWith {};
+if (_class isEqualTo "") exitWith {};
+private _key = _root + "|" + _class;
+if (_key in GVAR(captureClasses)) exitWith {};
 private _cfg = configFile >> _root >> _class;
 if (!isClass _cfg && {_root isEqualTo "CfgVehicles"} && {isClass (configFile >> "CfgAmmo" >> _class)}) then {
     _root = "CfgAmmo";
     _cfg = configFile >> _root >> _class;
+    _key = _root + "|" + _class;
 };
-if (!isClass _cfg) exitWith {};
-GVAR(captureClasses) set [_class, true];
+if (!isClass _cfg || {_key in GVAR(captureClasses)}) exitWith {};
+GVAR(captureClasses) set [_key, true];
 private _category = getText (_cfg >> "editorSubcategory");
 if (_category isEqualTo "") then {_category = getText (_cfg >> "vehicleClass")};
 private _fact = switch (_root) do {
