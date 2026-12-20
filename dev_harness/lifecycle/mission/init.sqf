@@ -14,7 +14,6 @@ if (missionNamespace getVariable ["lc_captureSettle", false]) then {[] spawn com
 if (missionNamespace getVariable ["lc_captureSwitch", false]) then {[] spawn compile preprocessFileLineNumbers "captureswitch.sqf"};
 if (missionNamespace getVariable ["lc_captureOff", false]) then {[] spawn compile preprocessFileLineNumbers "captureoff.sqf"};
 if (missionNamespace getVariable ["lc_captureMedical", false]) then {[] spawn compile preprocessFileLineNumbers "capturemedical.sqf"};
-if (missionNamespace getVariable ["lc_captureRound", false]) then {[] spawn compile preprocessFileLineNumbers "captureround.sqf"};
 if (missionNamespace getVariable ["lc_captureLoadout", false]) then {[] spawn compile preprocessFileLineNumbers "captureloadout.sqf"};
 if (missionNamespace getVariable ["lc_capturePanel", false]) then {[] spawn compile preprocessFileLineNumbers "capturecosts.sqf"};
 if (missionNamespace getVariable ["lc_stagingProbe", false]) then {[] spawn compile preprocessFileLineNumbers "staging.sqf"};
