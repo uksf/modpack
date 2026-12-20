@@ -15,10 +15,7 @@ params [["_warning", "", [""]]];
 if (_warning isEqualTo "") then {
     if (diag_tickTime >= GVAR(limitCheckAt)) then {
         GVAR(limitCheckAt) = diag_tickTime + 5;
-        private _status = ("uksf" callExtension ["telemetryStatus", []])#0;
-        if ((_status select [0, 1]) == "[") then {
-            _warning = (parseSimpleArray _status) param [11, ""];
-        };
+        _warning = (["telemetryStatus", [], true] call FUNC(admitExtension)) param [11, ""];
     };
 };
 if (_warning isEqualTo "") exitWith {};

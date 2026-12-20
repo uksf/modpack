@@ -52,7 +52,7 @@ GVAR(sealFlushUntil) = diag_tickTime + _deadline;
 call FUNC(captureStop);
 private _producerId = missionNamespace getVariable [QGVAR(producerId), -1];
 private _sealBegun = diag_tickTime;
-private _sealedBefore = ((("uksf" callExtension ["telemetryStatus", []])#0) select [0, 9]) isEqualTo "[""sealed""";
+private _sealedBefore = ((["telemetryStatus", [], true] call FUNC(admitExtension)) param [0, ""]) isEqualTo "sealed";
 INFO_3("seal begin producer %1 tick %2 sealed before %3",_producerId,_sealBegun,_sealedBefore);
 if (!_sealedBefore) then {
     "uksf" callExtension ["telemetrySeal", []];

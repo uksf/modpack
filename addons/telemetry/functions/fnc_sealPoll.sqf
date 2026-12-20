@@ -25,8 +25,7 @@
 params ["_args", "_idPFH"];
 _args params ["_producerId", "_runId", "_sealBy", "_sealBegun", "_sealedBefore"];
 
-private _raw = ("uksf" callExtension ["telemetryStatus", []])#0;
-private _status = if ((_raw select [0, 1]) == "[") then {parseSimpleArray _raw} else {[]};
+private _status = ["telemetryStatus", [], true] call FUNC(admitExtension);
 private _state = _status param [0, "error"];
 private _warning = _status param [11, ""];
 private _final = _status param [12, []];
@@ -39,8 +38,7 @@ private _word = ["failed", "done"] select (_state isEqualTo "sealed");
 if (GVAR(sealUpload) && {_state isEqualTo "sealed"}) then {
     private _flushUntil = GVAR(sealFlushUntil);
     private _remaining = (0 max ((_flushUntil - diag_tickTime) * 1000)) toFixed 0;
-    private _rawReceipt = ("uksf" callExtension ["telemetryFlush", [_remaining]])#0;
-    private _receipt = if ((_rawReceipt select [0, 1]) == "[") then {parseSimpleArray _rawReceipt} else {[]};
+    private _receipt = ["telemetryFlush", [_remaining], true] call FUNC(admitExtension);
     _receipt params [["_receiptStatus", ""], ["_sha", ""], ["_run", ""], ["_producer", -1], ["_segNo", -1]];
     _word = ["failed", "done"] select (
         _receiptStatus in ["committed", "duplicate"]

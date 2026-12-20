@@ -35,12 +35,12 @@ if (_current isNotEqualTo [] && {_current isNotEqualTo [_runId, _producerId]}) e
 if (!GVAR(sealStarted)) then {[_disabled, _revision] call FUNC(applyAreas)};
 
 if (!GVAR(captureActive) && {!GVAR(sealStarted)}) then {
-    private _probe = "uksf" callExtension "telemetryStatus";
+    private _probe = ["telemetryStatus", []] call FUNC(admitExtension);
     if (_probe isEqualTo "") exitWith {
         GVAR(admitDone) = true;
         [_producerId] call FUNC(alertMissing);
     };
-    if ((_probe select [0, 1]) == "[") then {
+    if ((_probe select [0, 1]) isEqualTo "[") then {
         [(parseSimpleArray _probe) param [11, ""]] call FUNC(captureLimit);
     };
     private _result = [_runId, _producerId, ["hc", "client"] select hasInterface] call FUNC(captureStart);
@@ -54,8 +54,7 @@ if (GVAR(admitDone) || {GVAR(runId) isNotEqualTo _runId} || {(missionNamespace g
 if (!hasInterface) exitWith {GVAR(admitDone) = true};
 if (_token isEqualTo "" || {!GVAR(captureActive) && {!GVAR(sealStarted)}}) exitWith {};
 
-private _status = ["telemetryStatus", []] call FUNC(admitExtension);
-private _tokenState = if ((_status select [0, 1]) == "[") then {(parseSimpleArray _status) param [13, "none"]} else {"none"};
+private _tokenState = (["telemetryStatus", [], true] call FUNC(admitExtension)) param [13, "none"];
 if (_tokenState isEqualTo "stored") exitWith {
     GVAR(tokenStored) = true;
     GVAR(admitDone) = true;

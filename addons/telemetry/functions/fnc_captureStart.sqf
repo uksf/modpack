@@ -34,8 +34,7 @@ if (_result isEqualTo "pending") exitWith {
     GVAR(captureOpening) = [_runId, _producerId];
     [{
         params ["_args", "_idPFH"];
-        private _status = ["telemetryStatus", []] call FUNC(admitExtension);
-        private _state = if ((_status select [0, 1]) == "[") then {(parseSimpleArray _status) param [0, ""]} else {""};
+        private _state = (["telemetryStatus", [], true] call FUNC(admitExtension)) param [0, ""];
         if (_state isEqualTo "starting") exitWith {};
         [_idPFH] call CBA_fnc_removePerFrameHandler;
         GVAR(captureOpening) = [];
