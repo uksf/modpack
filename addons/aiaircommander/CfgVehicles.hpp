@@ -19,7 +19,7 @@ class CfgVehicles {
         displayName = "(AC) Airspace Centre";
         icon = "A3\modules_f\data\iconmodule_ca.paa";
         portrait = "A3\modules_f\data\iconmodule_ca.paa";
-        function = QFUNC(moduleAirspaceCentre);
+        function = QFUNC(registerModule);
     };
     class GVAR(enemyAirfieldModule) : GVAR(module) {
         scope = 2;
@@ -27,34 +27,34 @@ class CfgVehicles {
         displayName = "(AC) Enemy Airfield";
         icon = "A3\ui_f\data\map\markers\nato\o_service.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_service.paa";
-        function = QFUNC(moduleEnemyAirfield);
+        function = QFUNC(registerModule);
     };
     class GVAR(planeSpawnModule) : GVAR(module) {
         scope = 2;
         displayName = "(AC) Plane Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_plane.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_plane.paa";
-        function = QFUNC(modulePlaneSpawn);
+        function = QFUNC(registerModule);
     };
     class GVAR(heliSpawnModule) : GVAR(module) {
         scope = 2;
         displayName = "(AC) Helicopter Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_air.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_air.paa";
-        function = QFUNC(moduleHeliSpawn);
+        function = QFUNC(registerModule);
     };
     class GVAR(aaSiteModule) : GVAR(module) {
         scope = 2;
         displayName = "(AC) AA Site";
         icon = "A3\ui_f\data\map\markers\nato\o_installation.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_installation.paa";
-        function = QFUNC(moduleAASite);
+        function = QFUNC(registerModule);
     };
     class GVAR(aaSpawnModule) : GVAR(module) {
         scope = 2;
         displayName = "(AC) AA Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_antiair.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_antiair.paa";
-        function = QFUNC(moduleAASpawn);
+        function = QFUNC(registerModule);
     };
 };

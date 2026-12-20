@@ -4,7 +4,6 @@ PREP(deserializeRatingAreas);
 PREP(getAreaRating);
 PREP(registerDebugProvider);
 PREP(getGlobalRating);
-PREP(getRating);
 PREP(handleRatingChanged);
 PREP(initRatingArea);
 PREP(moduleRatingArea);

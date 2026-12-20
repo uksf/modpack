@@ -7,12 +7,12 @@ const { Run } = require('./lib/session');
 const { SCENARIOS } = require('./scenarios');
 const { startFocusGuard } = require('../lib/focus-guard');
 const { startSaveProxy } = require('./lib/save-proxy');
-const { commandPassword, saveProxyPort } = require('./lib/harness-config');
 const { removePlayerSpools, pruneServerLogs, unlinkTelemetryJunction } = require('./lib/leftovers');
 const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
 const { interrupt, interrupted, runInterruptible } = require('./lib/interrupt');
 const { applyStatisticsMode } = require('./lib/parity-check');
+const { resolveCommandPassword } = require('./lib/command-password');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
 
@@ -83,6 +83,7 @@ function parseArgs(argv) {
     uksfPath: path.resolve(opts.uksfPath || (opts.modRoot ? path.join(opts.modRoot, '@uksf') : path.join(__dirname, '..', '..', '.hemttout', 'dev'))),
   };
   if (!fs.existsSync(path.join(ctx.uksfPath, 'addons'))) { console.error(`no @uksf build at ${ctx.uksfPath}`); process.exit(2); }
+  ctx.commandPassword = resolveCommandPassword(ctx.uksfPath);
 
   const release = await acquire('lifecycle harness', { handleSignals: false });
   const startedAt = Date.now();
@@ -103,7 +104,6 @@ function parseArgs(argv) {
   };
   const releaseRun = async () => {
     const ok = await cleanupSteps([
-      [`unreadable folder ${ctx.unreadableRun || '(none)'}`, () => ctx.unreadableHandle?.remove()],
       ['player spools from run logs', removeRunSpools],
       [`server logs ${FIXED_SERVER}`, () => pruneServerLogs(FIXED_SERVER, startedAt)],
       [`telemetry junction ${FIXED_SERVER}`, () => unlinkTelemetryJunction(FIXED_SERVER, path.join(scratchRoot, 'uksf_telemetry'))],
@@ -135,7 +135,7 @@ function parseArgs(argv) {
     isolated = true;
     db('initialise');
     const databaseUri = mongo.uri.replace('/?', `/${databaseName}?`);
-    opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: commandPassword };
+    opts.apiEnv = { ...apiEnv(paths), appSettings__connectionStrings__database: databaseUri, UKSF_VAR_SERVER_COMMAND_PASSWORD: ctx.commandPassword };
     if (opts.build) build(opts.apiDir, log);
     ctx.api = new Api({ apiDir: opts.apiDir, port: opts.apiPort, out, log, extraEnv: opts.apiEnv });
     ctx.clientApiUrl = `http://127.0.0.1:${opts.apiPort}`;
@@ -152,16 +152,9 @@ function parseArgs(argv) {
       activeRun = run;
       log(`=== ${name}: ${def.description}`);
       let proxy = null;
-      let unreadable = null;
       ctx.serverRecord = null;
       try {
         await runInterruptible(async () => {
-          if (def.scenario.unreadableRun) {
-            unreadable = require('./lib/unreadable').unreadableRun();
-            ctx.unreadableRun = unreadable.folder;
-            ctx.unreadableHandle = unreadable;
-            log(`unreadable client run ${unreadable.folder}`);
-          }
           ctx.serverRecord = db('insert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
           if (def.scenario.saveProxy) {
             const receiptFile = path.join(out, `${name}-receipt.log`);
@@ -169,7 +162,7 @@ function parseArgs(argv) {
             const requestFile = path.join(out, `${name}-request.log`);
             fs.rmSync(requestFile, { force: true });
             ctx.uploadCaptureDir = path.join(scratchRoot, 'upload-capture');
-            proxy = await startSaveProxy({ listen: saveProxyPort, target: `http://127.0.0.1:${opts.apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
+            proxy = await startSaveProxy({ listen: 0, target: `http://127.0.0.1:${opts.apiPort}`, mode: def.scenario.saveProxy, receiptFile, requestFile, captureDir: ctx.uploadCaptureDir });
             ctx.saveProxy = proxy;
             ctx.saveReceiptFile = receiptFile;
             ctx.saveRequestFile = requestFile;
@@ -192,7 +185,6 @@ function parseArgs(argv) {
           ['API', () => { if (interrupted()) return ctx.api.stop(); if (!ctx.api.pid) return ctx.api.start(); }],
           ['run cleanup', () => run.cleanup()],
           ['owned process exit', async () => { await waitForProcesses(ownedProcesses); processesExited = true; }],
-          [`unreadable folder ${unreadable?.folder || '(none)'}`, () => { if (unreadable) unreadable.remove(); delete ctx.unreadableRun; delete ctx.unreadableHandle; }],
           ['player spools from run logs', removeRunSpools],
           [`profiles ${profiles} matching ${ctx.serverName}`, () => { if (!processesExited) throw new Error('owned processes have not exited'); removeRunProfiles(profiles, ctx.serverName); }],
           [`server record ${ctx.serverRecord?.id || '(none)'}`, () => { if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id }); }],

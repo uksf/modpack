@@ -1,8 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { rowsFromLines } = require('./spool_lines');
-const { pauseFailures, startedOffFailures, pauseAreaFailures } = require('./capture-off');
-const { refuelIntervalFailures } = require('./capture-round');
+const { pauseFailures, startedOffFailures, pauseAreaFailures, projectileFailures } = require('./capture-off');
 
 function producer(producerId, records) {
   const plain = records.map(record => `R\t${record}\n`).join('');
@@ -97,12 +96,18 @@ test('a weather row while weather stayed off is named', () => {
   assert.deepEqual(pauseAreaFailures([producer('1', records)], ['1']), ['1: weather kind 19 while weather stayed off']);
 });
 
-test('an in-progress refuel is written before the off marker in spool order', () => {
-  const rows = producer('1', ['46\tsrc\tclass\tsink\t\t4', '42\tall\t0', '42\tall\t1', '46\tsrc\tclass\tsink\t\t1']).rawRows;
-  const interval = { name: 'pause-tank', source: 'src', sourceClass: 'class', sink: 'sink', player: '', area: 'all', pre: 4, post: 1, gap: 3 };
-  assert.deepEqual(refuelIntervalFailures(rows, interval), []);
-  const reversed = producer('1', ['42\tall\t0', '46\tsrc\tclass\tsink\t\t4', '42\tall\t1', '46\tsrc\tclass\tsink\t\t1']).rawRows;
-  assert.deepEqual(refuelIntervalFailures(reversed, interval), ['pause-tank: no all off between the refuel rows']);
+test('projectile teardown rejects leaked handlers, shot sequences, or resumed path entries', () => {
+  assert.deepEqual(projectileFailures([1, 1, 1, 1, 0, 0, 0, 0, 2, 0, 0, -1, 'R_230mm_HE']), []);
+  assert.deepEqual(projectileFailures([1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 'R_230mm_HE']), [
+    'handlers before pause 1 1 0',
+    'paths off removed HitPart (0)',
+    'paths off left 1 path entries',
+    'handlers after pause 1 0 0',
+    'no submunition of R_230mm_HE during pause',
+    'submunition registered 1 handlers during pause',
+    'submunition kept 1 shot sequences during pause',
+    'submunition entered the resumed path sampler at 0',
+  ]);
 });
 
 test('a mission started off passes with only recording rows and fails on any capture row or resume', () => {

@@ -33,7 +33,7 @@ GVAR(sttGateOpen) = _wanted;
 if (_wanted && {!GVAR(sttStarted)}) then {
     INFO("NPC STT: start");
     GVAR(sttStarted) = true;
-    call FUNC(sttStart);
+    "uksf" callExtension ["sttStart", []];
     call FUNC(sttPushNames);
 };
 TRACE_1("stt mic gate",_wanted);

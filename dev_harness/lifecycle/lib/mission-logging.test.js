@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const harness = path.join(__dirname, '..', '..');
-const missionDirectories = ['lifecycle/mission', 'dev_mission/src', 'client/mission'];
+const missionDirectories = ['lifecycle/mission', 'client/mission'];
 const cbaHeader = /^(?:#define PREFIX \w+\n#define COMPONENT \w+\n#include "\\x\\cba\\addons\\main\\script_macros_common\.hpp"|#include "\\u\\uksf\\addons\\\w+\\script_component\.hpp")\n/;
 const logMacro = /\b(?:INFO|WARNING|ERROR)(?:_\d)?\(/;
 

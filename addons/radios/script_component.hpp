@@ -98,6 +98,8 @@
 #define REBRO_TRACE_3(MESSAGE,A,B,C) if (GVAR(rebroDebugging)) then {LOG_SYS_FILELINENUMBERS('TRACE',PFORMAT_3(str diag_frameNo + ' ' + (MESSAGE),A,B,C))}
 #define REBRO_TRACE_4(MESSAGE,A,B,C,D) if (GVAR(rebroDebugging)) then {LOG_SYS_FILELINENUMBERS('TRACE',PFORMAT_4(str diag_frameNo + ' ' + (MESSAGE),A,B,C,D))}
 
+#define SIGNAL_COLOUR(POWER) (if (POWER < 0) then {[0, 0, 0, 1]} else {[linearConversion [0.5, 1, POWER, 1, 0, true], linearConversion [0, 0.5, POWER, 0, 1, true], 0, 1]})
+
 #define IDD_RADIO_PRESETS 81400
 #define IDC_RADIO_PRESETS_LIST 81401
 #define IDC_RADIO_PRESETS_NAME 81402

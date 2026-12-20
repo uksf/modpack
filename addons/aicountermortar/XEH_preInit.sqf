@@ -4,8 +4,6 @@ ADDON = false;
 
 #include "XEH_PREP.hpp"
 
-// #include "initSettings.inc.sqf"
-
 GVAR(groundSpawns) = [];
 GVAR(airSpawns) = [];
 GVAR(unitPool) = [];

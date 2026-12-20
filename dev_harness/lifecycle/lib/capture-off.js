@@ -98,4 +98,18 @@ function pauseAreaFailures(producers, ids) {
   return failures;
 }
 
-module.exports = { pauseFailures, startedOffFailures, pauseAreaFailures };
+function projectileFailures(values) {
+  const [hitBefore, boomBefore, subBefore, hitPaths, pathsCleared, hitPause, boomPause, subPause, childCount, childHandlers, childSeq, pathAfter, childClass] = values;
+  const failures = [];
+  if (hitBefore !== 1 || boomBefore !== 1 || subBefore !== 1) failures.push(`handlers before pause ${hitBefore} ${boomBefore} ${subBefore}`);
+  if (hitPaths !== 1) failures.push(`paths off removed HitPart (${hitPaths})`);
+  if (pathsCleared !== 0) failures.push(`paths off left ${pathsCleared} path entries`);
+  if (hitPause !== 0 || boomPause !== 0 || subPause !== 0) failures.push(`handlers after pause ${hitPause} ${boomPause} ${subPause}`);
+  if (!childCount) failures.push(`no submunition of ${childClass || 'unknown ammo'} during pause`);
+  if (childHandlers !== 0) failures.push(`submunition registered ${childHandlers} handlers during pause`);
+  if (childSeq !== 0) failures.push(`submunition kept ${childSeq} shot sequences during pause`);
+  if (pathAfter !== -1) failures.push(`submunition entered the resumed path sampler at ${pathAfter}`);
+  return failures;
+}
+
+module.exports = { pauseFailures, startedOffFailures, pauseAreaFailures, projectileFailures };

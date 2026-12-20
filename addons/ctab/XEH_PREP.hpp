@@ -52,7 +52,6 @@ PREP(mpu5PageFeeds);
 PREP(mpu5PageGateway);
 PREP(mpu5PageSlots);
 PREP(mpu5PageTalkgroups);
-PREP(mpu5Radios);
 PREP(mpu5Refresh);
 PREP(mpu5Reopen);
 PREP(mpu5Talkgroups);

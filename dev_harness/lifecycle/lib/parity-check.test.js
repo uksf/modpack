@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { afterStampWait, archiveFailure, applyStatisticsMode, segmentRun, segmentsForRun, statisticsPersisted, persistedVerdict } = require('./parity-check');
+const { afterStampWait, archiveFailure, applyStatisticsMode, parityStampReady, producersSealed, segmentRun, segmentsForRun, statisticsPersisted, persistedVerdict } = require('./parity-check');
 
 const outcomes = [{ name: 'direct kills', path: ['kills', 'direct'], value: 3 }];
 const matching = { players: { P1: { kills: { direct: 3 }, distanceOnFoot: 80 } } };
@@ -66,4 +66,19 @@ test('a timeout fails and does not compare values', () => {
 
 test('a matching stamp compares the persisted values', () => {
   assert.equal(persistedVerdict(stamped('this-run', 2), 'P1', outcomes, 'this-run', 2)[0].passed, true);
+});
+
+test('parity waits briefly once every producer reported seal done and keeps the 200s fallback otherwise', () => {
+  const sealed = 'seal done producer 1 status sealed done ms 120 final ["this-run",1,1,"abc"]';
+  const unsealed = 'seal begin producer 2';
+  assert.equal(producersSealed([sealed, sealed]), true);
+  assert.equal(producersSealed([sealed, unsealed]), false);
+  assert.equal(producersSealed([]), false);
+  const ready = { count: 2, persisted: stamped('this-run', 2), runId: 'this-run' };
+  assert.equal(parityStampReady({ ...ready, stableMs: 9999, allSealed: true }), false);
+  assert.equal(parityStampReady({ ...ready, stableMs: 10e3, allSealed: true }), true);
+  assert.equal(parityStampReady({ ...ready, stableMs: 10e3, allSealed: false }), false);
+  assert.equal(parityStampReady({ ...ready, stableMs: 200e3, allSealed: false }), true);
+  assert.equal(parityStampReady({ ...ready, count: 0, stableMs: 200e3, allSealed: true }), false);
+  assert.equal(parityStampReady({ ...ready, persisted: stamped('other-run', 2), stableMs: 200e3, allSealed: true }), false);
 });

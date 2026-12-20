@@ -19,14 +19,14 @@ class CfgVehicles {
         displayName = "(CM) Air Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_air.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_air.paa";
-        function = QFUNC(moduleAirSpawn);
+        function = QFUNC(registerModule);
     };
     class GVAR(groundSpawnModule) : GVAR(module) {
         scope = 2;
         displayName = "(CM) Ground Spawn";
         icon = "A3\ui_f\data\map\markers\nato\o_motor_inf.paa";
         portrait = "A3\ui_f\data\map\markers\nato\o_motor_inf.paa";
-        function = QFUNC(moduleGroundSpawn);
+        function = QFUNC(registerModule);
     };
     class GVAR(unitPoolsModule) : GVAR(module) {
         scope = 2;

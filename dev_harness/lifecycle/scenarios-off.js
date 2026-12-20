@@ -2,9 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const { readRunSegments } = require('./lib/captured');
 const { afterShutdown } = require('./lib/checks');
-const { pauseFailures, startedOffFailures, pauseAreaFailures } = require('./lib/capture-off');
+const { pauseFailures, startedOffFailures, pauseAreaFailures, projectileFailures } = require('./lib/capture-off');
 
 const RESULT = /\[LCOFF\] \(capture\) INFO: (?:offstart|done|fail) /;
+const PROJECTILE = /\[LCOFF\] \(capture\) INFO: projectile (\[.*\])\s*$/m;
 
 function sealLine(text) {
   return (text.match(/seal done producer \S+ status \S+ \S+/g) ?? []).pop() ?? 'no seal line';
@@ -70,7 +71,7 @@ module.exports = {
     description: 'The capture setting pauses and resumes every producer, records area changes made during the pause, stays off across a restart, and a stop while off still saves and seals',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureOff: true, offRestartMembers: 2 },
     async run(run, ctx) {
-      const live = await run.logs.server.waitFor(/\[LCOFF\] \(capture\) INFO: (?:done (\S+) (\[[0-9, ]+\])|fail [^\r\n]*)/, 300e3);
+      const live = await run.logs.server.waitFor(/\[LCOFF\] \(capture\) INFO: (?:done (\S+) (\[[0-9, ]+\])|fail [^\r\n]*)/, 360e3);
       run.check('three producers paused, resumed and paused again', !!live?.[1], live?.[0] ?? 'no live result');
       if (!live?.[1]) return;
       await run.command('restart');
@@ -84,6 +85,10 @@ module.exports = {
       run.check('no capture rows while off, entities claimed again after on, on every producer', failures.length === 0, failures.join('; '));
       const areaFailures = pauseAreaFailures(producers, ids);
       run.check('area changes during the pause match the area state, with no repeat for an area that stayed off', areaFailures.length === 0, areaFailures.join('; '));
+      const projectile = PROJECTILE.exec(run.logs.server.text());
+      const projectileValues = projectile ? JSON.parse(projectile[1]) : null;
+      const projectileErrors = projectileValues ? projectileFailures(projectileValues) : [];
+      run.check('projectile handlers and submunition tear down during pause', !!projectileValues && projectileErrors.length === 0, projectileValues ? projectileErrors.join('; ') : 'no projectile line');
       const evidence = settingEvidence(run);
       fs.mkdirSync(path.join(ctx.out, 'rpt-evidence'), { recursive: true });
       fs.writeFileSync(path.join(ctx.out, 'rpt-evidence', 'setting-lines.txt'), evidence.parts.join('\n'));
