@@ -12,6 +12,7 @@ const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
 const { interrupt, interrupted, runInterruptible } = require('./lib/interrupt');
 const { applyStatisticsMode } = require('./lib/parity-check');
+const { resolveCommandPassword } = require('./lib/command-password');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]
 
@@ -82,13 +83,13 @@ function parseArgs(argv) {
     uksfPath: path.resolve(opts.uksfPath || (opts.modRoot ? path.join(opts.modRoot, '@uksf') : path.join(__dirname, '..', '..', '.hemttout', 'dev'))),
   };
   if (!fs.existsSync(path.join(ctx.uksfPath, 'addons'))) { console.error(`no @uksf build at ${ctx.uksfPath}`); process.exit(2); }
+  ctx.commandPassword = resolveCommandPassword(ctx.uksfPath);
 
   const release = await acquire('lifecycle harness', { handleSignals: false });
   const startedAt = Date.now();
   const dismisser = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'lib', 'dismiss-acre.ps1'),
     '-Seconds', '86400', '-ParentPid', String(process.pid), '-Log', path.join(out, 'acre-dialogs.log')], { stdio: 'ignore', windowsHide: true });
   ctx.runToken = `lcrun-${process.pid}-${Date.now().toString(36)}`;
-  ctx.commandPassword = process.env.LIFECYCLE_COMMAND_PASSWORD || crypto.randomBytes(16).toString('hex');
   ctx.focusGuard = opts.keepFocus ? startFocusGuard({ token: ctx.runToken, log: path.join(out, 'focus.log') }) : { track() {}, stop() {} };
   const results = [];
   const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-'));

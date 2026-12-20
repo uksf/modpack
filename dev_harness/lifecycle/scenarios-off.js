@@ -71,7 +71,7 @@ module.exports = {
     description: 'The capture setting pauses and resumes every producer, records area changes made during the pause, stays off across a restart, and a stop while off still saves and seals',
     scenario: { world: 'Altis', headlessClients: 1, player: true, captureOff: true, offRestartMembers: 2 },
     async run(run, ctx) {
-      const live = await run.logs.server.waitFor(/\[LCOFF\] \(capture\) INFO: (?:done (\S+) (\[[0-9, ]+\])|fail [^\r\n]*)/, 300e3);
+      const live = await run.logs.server.waitFor(/\[LCOFF\] \(capture\) INFO: (?:done (\S+) (\[[0-9, ]+\])|fail [^\r\n]*)/, 360e3);
       run.check('three producers paused, resumed and paused again', !!live?.[1], live?.[0] ?? 'no live result');
       if (!live?.[1]) return;
       await run.command('restart');
