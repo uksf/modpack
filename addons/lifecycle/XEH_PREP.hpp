@@ -2,7 +2,6 @@ PREP(admission);
 PREP(command);
 PREP(connection);
 PREP(drain);
-PREP(freeze);
 PREP(holdPlay);
 PREP(inPlay);
 PREP(phase);
