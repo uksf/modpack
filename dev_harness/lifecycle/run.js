@@ -103,7 +103,6 @@ function parseArgs(argv) {
   };
   const releaseRun = async () => {
     const ok = await cleanupSteps([
-      [`unreadable folder ${ctx.unreadableRun || '(none)'}`, () => ctx.unreadableHandle?.remove()],
       ['player spools from run logs', removeRunSpools],
       [`server logs ${FIXED_SERVER}`, () => pruneServerLogs(FIXED_SERVER, startedAt)],
       [`telemetry junction ${FIXED_SERVER}`, () => unlinkTelemetryJunction(FIXED_SERVER, path.join(scratchRoot, 'uksf_telemetry'))],
@@ -152,16 +151,9 @@ function parseArgs(argv) {
       activeRun = run;
       log(`=== ${name}: ${def.description}`);
       let proxy = null;
-      let unreadable = null;
       ctx.serverRecord = null;
       try {
         await runInterruptible(async () => {
-          if (def.scenario.unreadableRun) {
-            unreadable = require('./lib/unreadable').unreadableRun();
-            ctx.unreadableRun = unreadable.folder;
-            ctx.unreadableHandle = unreadable;
-            log(`unreadable client run ${unreadable.folder}`);
-          }
           ctx.serverRecord = db('insert-server', { uksf: ctx.uksfPath, modRoot: ctx.modRoot, port: ctx.gamePort, apiPort: ctx.serverApiPort, headlessClients: run.scenario.headlessClients, name: ctx.serverName });
           if (def.scenario.saveProxy) {
             const receiptFile = path.join(out, `${name}-receipt.log`);
@@ -192,7 +184,6 @@ function parseArgs(argv) {
           ['API', () => { if (interrupted()) return ctx.api.stop(); if (!ctx.api.pid) return ctx.api.start(); }],
           ['run cleanup', () => run.cleanup()],
           ['owned process exit', async () => { await waitForProcesses(ownedProcesses); processesExited = true; }],
-          [`unreadable folder ${unreadable?.folder || '(none)'}`, () => { if (unreadable) unreadable.remove(); delete ctx.unreadableRun; delete ctx.unreadableHandle; }],
           ['player spools from run logs', removeRunSpools],
           [`profiles ${profiles} matching ${ctx.serverName}`, () => { if (!processesExited) throw new Error('owned processes have not exited'); removeRunProfiles(profiles, ctx.serverName); }],
           [`server record ${ctx.serverRecord?.id || '(none)'}`, () => { if (ctx.serverRecord) db('delete-server', { id: ctx.serverRecord.id }); }],

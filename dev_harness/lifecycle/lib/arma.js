@@ -73,8 +73,7 @@ function buildMission(missionsPath, scenario) {
       .replace(/respawnOnStart\s*=\s*-?\d+;/, `respawnOnStart = ${scenario.respawnOnStart ?? -1};`)
       .replace(/respawnDelay\s*=\s*\d+;/, scenario.respawnDelay == null ? '$&' : `respawnDelay = ${scenario.respawnDelay};`)
       .replace(/respawnTemplates\[\]\s*=\s*\{[^}]*\};/, scenario.respawnOnStart === 1 ? 'respawnTemplates[] = {};' : '$&') + '\r\nskipLobby = 1;\r\njoinUnassigned = 0;\r\n'
-      + 'class Extended_PreInit_EventHandlers {\r\n    class lc_harness {\r\n        serverInit = "call compile preprocessFileLineNumbers \'lcPreInit.sqf\'";\r\n    };\r\n'
-      + (scenario.openStress ? '    class lc_openprobe { init = "call compile preprocessFileLineNumbers \'openprobe.sqf\'"; };\r\n' : '') + '};\r\n';
+      + 'class Extended_PreInit_EventHandlers {\r\n    class lc_harness {\r\n        serverInit = "call compile preprocessFileLineNumbers \'lcPreInit.sqf\'";\r\n    };\r\n};\r\n';
     files.set('description.ext', Buffer.from(description, 'latin1'));
     if (scenario.captureStartOff) {
       const current = files.get('cba_settings.sqf')?.toString('latin1');
