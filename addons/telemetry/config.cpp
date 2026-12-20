@@ -9,7 +9,7 @@ class CfgPatches {
         requiredAddons[] = {
             "uksf_common",
             "uksf_api",
-            "uksf_persistence"
+            "uksf_lifecycle"
         };
         author = QUOTE(UKSF);
         authors[] = { "Beswick.T" };
