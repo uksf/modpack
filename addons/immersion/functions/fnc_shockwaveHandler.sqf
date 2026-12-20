@@ -4,7 +4,7 @@
         LAxemann, Jokoho482, Tim Beswick
 
     Description:
-        Returns unique ID.
+        Processes queued shockwave projectiles and triggers camera shake.
 
     Parameters:
         None
@@ -36,8 +36,6 @@ private _deleted = false;
                 if (_length < 0) then { _length = 0; };
                 if (_frequency < 0) then { _frequency = 0; };
 
-                // Rate-limit overlapping shakes from barrages: skip if a recent shake
-                // is still going and not meaningfully stronger.
                 if ((diag_tickTime - GVAR(shockwave_lastShakeAt)) < 0.25) exitWith {};
                 GVAR(shockwave_lastShakeAt) = diag_tickTime;
 
