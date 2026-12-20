@@ -23,10 +23,8 @@ if (_man) then {
     private _aim = [0, 0, 0];
     private _weapon = currentWeapon _unit;
     if (_weapon isNotEqualTo "") then {_aim = _unit weaponDirection _weapon};
-    private _animation = animationState _unit;
-    private _stance = stance _unit;
-    [_id] + _position + _direction + _velocity + [_animation, _stance] + _aim + [_late]
+    [_id, _position select 0, _position select 1, _position select 2, _direction select 0, _direction select 1, _direction select 2, _velocity select 0, _velocity select 1, _velocity select 2, animationState _unit, stance _unit, _aim select 0, _aim select 1, _aim select 2, _late]
 } else {
     private _up = vectorUp _unit;
-    [_id] + _position + _direction + _up + _velocity + [_late]
+    [_id, _position select 0, _position select 1, _position select 2, _direction select 0, _direction select 1, _direction select 2, _up select 0, _up select 1, _up select 2, _velocity select 0, _velocity select 1, _velocity select 2, _late]
 };

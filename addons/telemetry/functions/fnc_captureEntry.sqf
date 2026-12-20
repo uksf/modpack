@@ -72,23 +72,48 @@ if (_mounted) then {
     private _written = _entry select 3;
     private _poseChanged = _written isEqualType "" || {!(_written isEqualTypeArray _fields)};
     if (!_poseChanged) then {
-        _poseChanged = ((_fields select [1, 3]) vectorDistance (_written select [1, 3])) >= 0.0001 || {((_fields select [4, 3]) vectorDistance (_written select [4, 3])) >= 0.0001};
+        private _deltaFirst = (_fields select 1) - (_written select 1);
+        private _deltaSecond = (_fields select 2) - (_written select 2);
+        private _deltaThird = (_fields select 3) - (_written select 3);
+        _poseChanged = _deltaFirst * _deltaFirst + _deltaSecond * _deltaSecond + _deltaThird * _deltaThird >= 0.00000001;
+        if (!_poseChanged) then {
+            _deltaFirst = (_fields select 4) - (_written select 4);
+            _deltaSecond = (_fields select 5) - (_written select 5);
+            _deltaThird = (_fields select 6) - (_written select 6);
+            _poseChanged = _deltaFirst * _deltaFirst + _deltaSecond * _deltaSecond + _deltaThird * _deltaThird >= 0.00000001;
+        };
         if (!_poseChanged && {_man}) then {
-            _poseChanged = ((_fields select [7, 3]) vectorDistance (_written select [7, 3])) >= 0.0001 || {(_fields select 10) isNotEqualTo (_written select 10)} || {(_fields select 11) isNotEqualTo (_written select 11)};
+            _deltaFirst = (_fields select 7) - (_written select 7);
+            _deltaSecond = (_fields select 8) - (_written select 8);
+            _deltaThird = (_fields select 9) - (_written select 9);
+            _poseChanged = _deltaFirst * _deltaFirst + _deltaSecond * _deltaSecond + _deltaThird * _deltaThird >= 0.00000001 || {(_fields select 10) isNotEqualTo (_written select 10)} || {(_fields select 11) isNotEqualTo (_written select 11)};
             if (!_poseChanged) then {
-                private _aim = _fields select [12, 3];
-                private _lastAim = _written select [12, 3];
-                private _aimMag = vectorMagnitude _aim;
-                private _lastMag = vectorMagnitude _lastAim;
-                if (_aimMag < 0.001 || {_lastMag < 0.001}) then {
-                    _poseChanged = abs (_aimMag - _lastMag) >= 0.001;
+                private _aimFirst = _fields select 12;
+                private _aimSecond = _fields select 13;
+                private _aimThird = _fields select 14;
+                private _lastAimFirst = _written select 12;
+                private _lastAimSecond = _written select 13;
+                private _lastAimThird = _written select 14;
+                private _aimMagnitude = sqrt (_aimFirst * _aimFirst + _aimSecond * _aimSecond + _aimThird * _aimThird);
+                private _lastMagnitude = sqrt (_lastAimFirst * _lastAimFirst + _lastAimSecond * _lastAimSecond + _lastAimThird * _lastAimThird);
+                if (_aimMagnitude < 0.001 || {_lastMagnitude < 0.001}) then {
+                    _poseChanged = abs (_aimMagnitude - _lastMagnitude) >= 0.001;
                 } else {
-                    _poseChanged = (_aim vectorDotProduct _lastAim) / (_aimMag * _lastMag) < 0.99985;
+                    _poseChanged = (_aimFirst * _lastAimFirst + _aimSecond * _lastAimSecond + _aimThird * _lastAimThird) / (_aimMagnitude * _lastMagnitude) < 0.99985;
                 };
             };
         };
         if (!_poseChanged && {!_man}) then {
-            _poseChanged = ((_fields select [7, 3]) vectorDistance (_written select [7, 3])) >= 0.0001 || {((_fields select [10, 3]) vectorDistance (_written select [10, 3])) >= 0.0001};
+            _deltaFirst = (_fields select 7) - (_written select 7);
+            _deltaSecond = (_fields select 8) - (_written select 8);
+            _deltaThird = (_fields select 9) - (_written select 9);
+            _poseChanged = _deltaFirst * _deltaFirst + _deltaSecond * _deltaSecond + _deltaThird * _deltaThird >= 0.00000001;
+            if (!_poseChanged) then {
+                _deltaFirst = (_fields select 10) - (_written select 10);
+                _deltaSecond = (_fields select 11) - (_written select 11);
+                _deltaThird = (_fields select 12) - (_written select 12);
+                _poseChanged = _deltaFirst * _deltaFirst + _deltaSecond * _deltaSecond + _deltaThird * _deltaThird >= 0.00000001;
+            };
         };
     };
     private _compare = if (_poseChanged) then {_fields} else {_written};
