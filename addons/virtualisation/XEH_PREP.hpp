@@ -15,7 +15,6 @@ PREP(recreateInfantry);
 PREP(recreateVehicles);
 PREP(simulateGroup);
 PREP(simulateGroups);
-PREP(virtualise);
 PREP(virtualiseGroup);
 PREP(virtualiseGroups);
 
