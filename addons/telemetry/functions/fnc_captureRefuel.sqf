@@ -46,15 +46,19 @@ if (_entry isEqualTo []) then {
     };
 } else {
     private _frozen = _entry select 3;
-    if (_player isNotEqualTo _frozen && {_frozen isNotEqualTo ""} && {_player isNotEqualTo ""}) then {
-        private _open = _entry select 4;
-        private _reported = round (_open * 100) / 100;
-        if (_reported > 0) then {
-            [46, [_entry select 0, _entry select 1, _entry select 2, _frozen, _reported]] call FUNC(eventEmit);
+    if (_player isNotEqualTo "" && {_player isNotEqualTo _frozen}) then {
+        if (_frozen isEqualTo "") then {
+            _entry set [3, _player];
+        } else {
+            private _open = _entry select 4;
+            private _reported = round (_open * 100) / 100;
+            if (_reported > 0) then {
+                [46, [_entry select 0, _entry select 1, _entry select 2, _frozen, _reported]] call FUNC(eventEmit);
+            };
+            _entry set [4, 0];
+            _entry set [3, _player];
+            _entry set [8, diag_tickTime];
         };
-        _entry set [4, 0];
-        _entry set [3, _player];
-        _entry set [8, diag_tickTime];
     };
 };
 _entry set [4, (_entry select 4) + _litres];
