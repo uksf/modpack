@@ -1,9 +1,9 @@
 const { outageRecoverProof } = require('../../support/lifecycle/proofs-shutdown');
-const { savedChecks, persistenceDoc, recordOffline, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, savedChecks, persistenceDoc, recordOffline, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
 const { playerUid } = require('../../support/lifecycle/evidence');
 
 module.exports = async function scenario(run) {
-  const ready = await run.waitLog('server', /\[LC\] remoteReady server \S+ client (\d{17})/, { timeoutMs: 240e3 });
+  const ready = await awaitSeen(run, 'server', /\[LC\] remoteReady server \S+ client (\d{17})/, 240e3);
   run.assert('player reports ready', Boolean(ready.match), true);
   const stopping = run.stop();
   await run.waitLog('server', /request shutdown /, { timeoutMs: 60e3 });

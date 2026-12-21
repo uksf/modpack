@@ -1,10 +1,10 @@
 const { stopBeforeSpawnProof } = require('../../support/lifecycle/proofs-admission');
-const { stopAndCollect, persistenceDoc, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, stopAndCollect, persistenceDoc, assertProof } = require('../../support/lifecycle/scenario-run');
 
 const RESPAWN = { respawnOnStart: 1, respawnDelay: 180, respawnTemplates: [] };
 
 module.exports = async function scenario(run) {
-  const spawned = await run.waitLog('server', /\[LCSTAGE\] spawned (\S+)/, { timeoutMs: 240e3 });
+  const spawned = await awaitSeen(run, 'server', /\[LCSTAGE\] spawned (\S+)/, 240e3);
   const first = await stopAndCollect(run);
   const before = await persistenceDoc(run);
   const playerUid = spawned.match ? spawned.match[1] : first.uid;

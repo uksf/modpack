@@ -1,10 +1,10 @@
 const { roundtripProof } = require('../../support/lifecycle/proofs-roundtrip');
 const { events, keyed } = require('../../support/lifecycle/events');
 const { parseSqf } = require('../../support/sqf');
-const { stopAndCollect, persistenceDoc, logText, waitCount, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, stopAndCollect, persistenceDoc, logText, waitCount, assertProof } = require('../../support/lifecycle/scenario-run');
 
 async function waitEvent(run, name, timeoutMs) {
-  const hit = await run.waitLog('server', new RegExp(`\\[LC\\] ${name} server `), { timeoutMs });
+  const hit = await awaitSeen(run, 'server', new RegExp(`\\[LC\\] ${name} server `), timeoutMs);
   return hit.match ? events(hit.text, name)[0] ?? null : null;
 }
 

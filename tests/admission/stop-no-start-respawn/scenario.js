@@ -1,8 +1,8 @@
 const { stopNoStartRespawnProof } = require('../../support/lifecycle/proofs-admission');
-const { stopAndCollect, persistenceDoc, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, stopAndCollect, persistenceDoc, assertProof } = require('../../support/lifecycle/scenario-run');
 
 module.exports = async function scenario(run) {
-  const admitted = await run.waitLog('server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): play admitted (\d{17}) [^\r\n]*/, { timeoutMs: 240e3 });
+  const admitted = await awaitSeen(run, 'server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): play admitted (\d{17}) [^\r\n]*/, 240e3);
   const { uid } = await stopAndCollect(run);
   const doc = await persistenceDoc(run);
   const saved = doc && doc.players && doc.players[uid];

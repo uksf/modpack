@@ -1,10 +1,10 @@
 const { stopAfterRestartProof } = require('../../support/lifecycle/proofs-persistence');
-const { serverCommand, requestStop, stopAndCollect, watchLifecycle, persistenceDoc, logText, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, serverCommand, requestStop, stopAndCollect, watchLifecycle, persistenceDoc, logText, assertProof } = require('../../support/lifecycle/scenario-run');
 const { RESTART_SAVE } = require('../../lifecycle/lifecycle-report');
 
 module.exports = async function scenario(run) {
   await run.proxy.hold('save');
-  const ready = await run.waitLog('server', /\[LC\] remoteReady server \S+ client (\d{17})/, { timeoutMs: 240e3 });
+  const ready = await awaitSeen(run, 'server', /\[LC\] remoteReady server \S+ client (\d{17})/, 240e3);
   run.assert('player reports ready', Boolean(ready.match), true);
   run.assert('restart command accepted', await serverCommand(run, ['restart']), 200);
   const submitted = await run.waitLog('server', /API persistence save: /, { timeoutMs: 200e3 });

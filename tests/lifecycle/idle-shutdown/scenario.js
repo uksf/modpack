@@ -1,9 +1,9 @@
 const { idleShutdownProof } = require('../../support/lifecycle/proofs-shutdown');
-const { serverCommand, serverRow, stopAndCollect, savedChecks, persistenceDoc, logText, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, serverCommand, serverRow, stopAndCollect, savedChecks, persistenceDoc, logText, assertProof } = require('../../support/lifecycle/scenario-run');
 const { lifecycleLine } = require('../../support/lifecycle/evidence');
 
 module.exports = async function scenario(run) {
-  const ready = await run.waitLog('server', /\[LC\] remoteReady server \S+ client (\d{17})/, { timeoutMs: 240e3 });
+  const ready = await awaitSeen(run, 'server', /\[LC\] remoteReady server \S+ client (\d{17})/, 240e3);
   run.assert('player reports ready', Boolean(ready.match), true);
   const row = await serverRow(run);
   const res = await fetch(`http://127.0.0.1:${row.apiPort}/server`, { signal: AbortSignal.timeout(5000) });

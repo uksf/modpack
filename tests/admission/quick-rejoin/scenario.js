@@ -1,12 +1,12 @@
 const { quickRejoinProof } = require('../../support/lifecycle/proofs-admission');
-const { launchAfterExit, waitCount, stopAndCollect, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, launchAfterExit, waitCount, stopAndCollect, assertProof } = require('../../support/lifecycle/scenario-run');
 const { telemetryProducers } = require('../../support/lifecycle/spool');
 
 const STORED = /\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i;
 const NEVER = /(?!)/;
 
 module.exports = async function scenario(run) {
-  const first = await run.waitLog('player', STORED, { timeoutMs: 240e3 });
+  const first = await awaitSeen(run, 'player', STORED, 240e3);
   await run.kill('player');
   const mark = await launchAfterExit(run);
   await waitCount(run, 'server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): play admitted /, 2, 180e3);

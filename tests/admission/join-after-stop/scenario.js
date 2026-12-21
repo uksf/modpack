@@ -1,11 +1,11 @@
 const { joinAfterStopProof } = require('../../support/lifecycle/proofs-admission');
-const { requestStop, launchAfterExit, waitCount, stopAndCollect, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, requestStop, launchAfterExit, waitCount, stopAndCollect, assertProof } = require('../../support/lifecycle/scenario-run');
 const { telemetryProducers } = require('../../support/lifecycle/spool');
 
 const NEVER = /(?!)/;
 
 module.exports = async function scenario(run) {
-  const first = await run.waitLog('player', /\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, { timeoutMs: 240e3 });
+  const first = await awaitSeen(run, 'player', /\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 240e3);
   const connections = (await waitCount(run, 'server', /\[LC\] playerConnected server /, 1, 1)).length;
   await run.disconnect();
   await run.waitLog('server', /\[LC\] playerDisconnected server /, { timeoutMs: 60e3 });
