@@ -102,4 +102,8 @@ async function runBatch(run, cases, wanted) {
   return { text, producers, runId };
 }
 
-module.exports = { step, start, scriptEnd, waitServer, cleanup, fullText, stopAndRead, apply, selectCases, runBatch };
+function requireCapability(run, method, capability) {
+  if (typeof run[method] !== 'function') throw new Error(`this scenario needs the runner's ${capability} (run.${method}), which this arma-run does not provide`);
+}
+
+module.exports = { requireCapability, step, start, scriptEnd, waitServer, cleanup, fullText, stopAndRead, apply, selectCases, runBatch };

@@ -1,0 +1,9 @@
+{
+  "id": "capture-hc-handoff",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 1,
+  "scenario": "scenario.js",
+  "destructive": ["hc"],
+  "mission": { "preInit": "../harness.sqf" }
+}
