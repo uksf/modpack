@@ -7,7 +7,10 @@ const { sleep } = require('./sleep');
 const ARMA = process.env.ARMA || 'B:/Steam/steamapps/common/Arma 3';
 const TEMPLATE = 'UKSFTemplate.VR.pbo';
 const PLAYER_PROFILE = 'uksflifecycle';
-const CLIENT_RPTS = path.join(process.env.LOCALAPPDATA, 'Arma 3');
+function clientRpts() {
+  if (!process.env.LOCALAPPDATA) throw new Error('LOCALAPPDATA is not set, so the Arma client RPT folder is unknown');
+  return path.join(process.env.LOCALAPPDATA, 'Arma 3');
+}
 const MISSION_DIR = path.join(__dirname, '..', 'mission');
 const templateRoots = new Map();
 let processCache = { at: 0, list: [] };
@@ -127,7 +130,8 @@ function killIdentity(process, listed = armaProcesses()) {
 }
 
 function findClientRpt(since, tag) {
-  return fs.readdirSync(CLIENT_RPTS).filter(f => /^arma3_x64_.*\.rpt$/i.test(f)).map(f => path.join(CLIENT_RPTS, f))
+  const folder = clientRpts();
+  return fs.readdirSync(folder).filter(f => /^arma3_x64_.*\.rpt$/i.test(f)).map(f => path.join(folder, f))
     .filter(f => fs.statSync(f).mtimeMs >= since - 2000)
     .find(f => fs.readFileSync(f, 'latin1').slice(0, 12000).includes(tag));
 }
