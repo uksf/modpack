@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { savedShutdown, persistenceKey } = require('./shutdown-save');
+const { savedShutdown, persistenceKey, readSavedShutdown } = require('./shutdown-save');
 const { sealsWhileOff, startedOff } = require('./off-proof');
 const { captureSwitch, panel } = require('./altis-proof');
 const { archiveEntries, runDirFrom } = require('./evidence');
@@ -32,6 +32,21 @@ test('a missing persistence document and player fail with the reason', () => {
     'no mission_ended line',
     '"no persistence document"',
     '76561198000000001 in none',
+  ]);
+});
+
+test('a refused persistence read names the runner error and still checks the log lines', async () => {
+  const run = {
+    async mongo() {
+      throw new Error('refusing filter key uksf_persistence_key_Altis_arun_rmxx1');
+    },
+  };
+  const pairs = await readSavedShutdown(run, `loading ArmaRun_rmxx1.Altis.pbo\n${SAVED}`, { world: 'Altis', boxes: 0, uid: '76561198000000001' });
+  assert.deepEqual(pairs.map(([name, actual]) => `${name}=${actual}`), [
+    'save outcome delivered=ok',
+    'mission_ended reports saved=true=ok',
+    'API stored 0 boxes=refusing filter key uksf_persistence_key_Altis_arun_rmxx1',
+    'API stored the player=refusing filter key uksf_persistence_key_Altis_arun_rmxx1',
   ]);
 });
 

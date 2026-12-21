@@ -30,8 +30,15 @@ function savedShutdown(text, found, { boxes, uid }) {
 
 async function readSavedShutdown(run, text, options) {
   const key = persistenceKey(text, options.world || 'VR');
-  const found = key ? await run.mongo('persistenceSessions', { key }) : null;
-  return savedShutdown(text, found, options);
+  if (!key) return savedShutdown(text, null, options);
+  try {
+    return savedShutdown(text, await run.mongo('persistenceSessions', { key }), options);
+  } catch (error) {
+    const refused = savedShutdown(text, null, options);
+    refused[2] = failClosed(`API stored ${options.boxes} boxes`, false, error.message);
+    refused[3] = failClosed('API stored the player', false, error.message);
+    return refused;
+  }
 }
 
 module.exports = { persistenceKey, typeCounts, savedShutdown, readSavedShutdown };
