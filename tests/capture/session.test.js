@@ -18,8 +18,8 @@ function fakeRun(appendOnStart) {
     },
     async waitLog(role, pattern, options = {}) {
       const text = logs[role] || '';
-      const tail = text.slice(options.cursor || 0);
-      return { match: tail.match(pattern), text: tail };
+      const source = options.fromStart ? text : text.slice(options.cursor || 0);
+      return { match: source.match(pattern), text: source };
     },
     async stop() {
       return { survivors: [], serverLog: `${logs.server}\nserverCommand '#shutdown' by server` };
@@ -49,6 +49,15 @@ test('a script that never ends fails its own case by name and the batch still st
   const failed = run.assertions.filter(item => !item.pass).map(item => item.name);
   assert.deepEqual(failed, ['a: server script ended', 'a: completion line', 'b: beta row']);
   assert.equal(run.assertions.find(item => item.name === 'a: server script ended').actual, 'server alpha did not end within 5 ms');
+});
+
+test('a log wait ignores a match written before its cursor', async () => {
+  const { waitServer } = require('./session');
+  const run = fakeRun({});
+  const text = 'early ALPHA\nlate BETA\n';
+  run.waitLog = async () => ({ match: null, text });
+  const match = await waitServer(run, /(ALPHA|BETA)/, 'early ALPHA\n'.length, 50, 'later token');
+  assert.equal(match[1], 'BETA');
 });
 
 test('an unknown case id is refused with the known ids', () => {

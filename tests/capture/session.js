@@ -2,7 +2,25 @@ const { producersFor } = require('./evidence');
 
 const ROLE_LOG = { server: 'server', 'hc:1': 'hc', player: 'player' };
 const LOG_ROLE = { server: 'server', 'hc:1': 'hc', player: 'client' };
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let serial = 0;
+
+async function logText(run, role) {
+  const found = await run.waitLog(role, /$^/, { fromStart: true, timeoutMs: 1 });
+  return found.text || '';
+}
+
+async function waitFrom(run, role, pattern, cursor, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let tail = '';
+  for (;;) {
+    tail = (await logText(run, role)).slice(cursor || 0);
+    const match = tail.match(pattern);
+    if (match) return { match, text: tail };
+    if (Date.now() >= deadline) return { match: null, text: tail };
+    await sleep(Math.min(200, Math.max(1, deadline - Date.now())));
+  }
+}
 
 async function step(run, action, role, payload, options = {}) {
   serial += 1;
@@ -21,8 +39,7 @@ async function step(run, action, role, payload, options = {}) {
 }
 
 async function logSize(run, role) {
-  const found = await run.waitLog(ROLE_LOG[role], /$^/, { timeoutMs: 1 });
-  return found.text.length;
+  return (await logText(run, ROLE_LOG[role])).length;
 }
 
 async function start(run, script, roles) {
@@ -40,13 +57,13 @@ function escape(text) {
 
 async function scriptEnd(run, script, role, cursor, timeoutMs) {
   const pattern = new RegExp(`\\[LC\\] scriptEnd ${LOG_ROLE[role]} \\S+ ${escape(script)} (\\S*)`);
-  const found = await run.waitLog(ROLE_LOG[role], pattern, { cursor, timeoutMs });
+  const found = await waitFrom(run, ROLE_LOG[role], pattern, cursor, timeoutMs);
   if (!found.match) throw new Error(`${role} ${script} did not end within ${timeoutMs} ms`);
   return found.match[1];
 }
 
 async function waitServer(run, pattern, cursor, timeoutMs, what) {
-  const found = await run.waitLog('server', pattern, { cursor, timeoutMs });
+  const found = await waitFrom(run, 'server', pattern, cursor, timeoutMs);
   if (!found.match) throw new Error(`${what} not seen in the server log within ${timeoutMs} ms`);
   return found.match;
 }
@@ -60,8 +77,7 @@ async function cleanup(run) {
 }
 
 async function fullText(run, role) {
-  const found = await run.waitLog(role, /$^/, { timeoutMs: 1 });
-  return found.text || '';
+  return logText(run, role);
 }
 
 async function stopAndRead(run, runId) {
@@ -123,4 +139,4 @@ function requireCapability(run, method, capability) {
   if (typeof run[method] !== 'function') throw new Error(`this scenario needs the runner's ${capability} (run.${method}), which this arma-run does not provide`);
 }
 
-module.exports = { lifecycleRow, requireCapability, step, start, scriptEnd, waitServer, cleanup, fullText, stopAndRead, apply, selectCases, runBatch };
+module.exports = { lifecycleRow, requireCapability, step, start, scriptEnd, waitServer, waitFrom, cleanup, fullText, stopAndRead, apply, selectCases, runBatch };

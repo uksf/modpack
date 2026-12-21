@@ -4,6 +4,6 @@
   "requiresRealPlayer": true,
   "hcCount": 1,
   "scenario": "scenario.js",
-  "destructive": ["hc"],
+  "destructive": "hc",
   "mission": { "preInit": "../harness.sqf" }
 }

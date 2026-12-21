@@ -4,7 +4,7 @@
   "requiresRealPlayer": true,
   "hcCount": 1,
   "scenario": "scenario.js",
-  "proxy": "capture-upload",
+  "proxy": true,
   "stop": {
     "serverLogInOrder": ["serverCommand '#shutdown' by server"]
   }

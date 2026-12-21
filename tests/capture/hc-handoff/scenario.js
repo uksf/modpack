@@ -1,4 +1,4 @@
-const { requireCapability, start, waitServer, stopAndRead, apply } = require('../session');
+const { requireCapability, start, waitServer, waitFrom, stopAndRead, apply } = require('../session');
 const { captureHandoff } = require('../handoff-proof');
 
 module.exports = async function scenario(run) {
@@ -15,6 +15,6 @@ module.exports = async function scenario(run) {
 };
 
 async function telemetryRun(run, cursor) {
-  const found = await run.waitLog('server', /\[LC\] scriptEnd server \S+ capturehandoff ([a-f0-9-]+)/i, { cursor, timeoutMs: 60e3 });
+  const found = await waitFrom(run, 'server', /\[LC\] scriptEnd server \S+ capturehandoff ([a-f0-9-]+)/i, cursor, 60e3);
   return found.match ? found.match[1] : '';
 }
