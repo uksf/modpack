@@ -10,6 +10,10 @@ if (hasInterface) exitWith {
         lcloadout_firstKit = [netId _unit, str (getUnitLoadout _unit)];
         lcloadout_inPlay = true;
     }];
+    if (alive player) then {
+        lcloadout_firstKit = [netId player, str (getUnitLoadout player)];
+        lcloadout_inPlay = true;
+    };
     waitUntil {sleep 0.2; lcloadout_inPlay && {alive player}};
     player allowDamage false;
     player setPosATL [14600, 16700, 0];
