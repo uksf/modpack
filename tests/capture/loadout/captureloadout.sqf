@@ -3,6 +3,7 @@
 #include "\x\cba\addons\main\script_macros_common.hpp"
 
 if (hasInterface) exitWith {
+    ["client-stage", "entered"] call lc_fnc_log;
     waitUntil {sleep 0.2; !isNull player};
     lcloadout_inPlay = false;
     player addEventHandler ["Respawn", {
@@ -10,14 +11,18 @@ if (hasInterface) exitWith {
         lcloadout_firstKit = [netId _unit, str (getUnitLoadout _unit)];
         lcloadout_inPlay = true;
     }];
+    ["client-stage", format ["alive %1", alive player]] call lc_fnc_log;
     if (alive player) then {
         lcloadout_firstKit = [netId player, str (getUnitLoadout player)];
         lcloadout_inPlay = true;
     };
     waitUntil {sleep 0.2; lcloadout_inPlay && {alive player}};
+    ["client-stage", "in-play"] call lc_fnc_log;
     player allowDamage false;
     player setPosATL [14600, 16700, 0];
+    ["client-stage", "capture-wait"] call lc_fnc_log;
     waitUntil {sleep 0.2; missionNamespace getVariable ["uksf_telemetry_captureActive", false]};
+    ["client-stage", "capture-active"] call lc_fnc_log;
     private _fnc_stable = {
         params ["_unit"];
         private _previous = "";

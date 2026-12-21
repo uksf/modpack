@@ -38,7 +38,7 @@ function strictReturns(failures, rows, id, found, names) {
 function captureLoadout(text, read) {
   const pairs = [];
   const check = (name, ok, detail) => pairs.push([name, ok ? 'ok' : String(detail), 'ok']);
-  check('loadout mission finished', /\[LCLOADOUT\] done/.test(text), (text.match(/\[LCLOADOUT\] fail respawn[^\r\n]*/) || ['no completion line'])[0]);
+  check('loadout mission finished', /\[LCLOADOUT\] done/.test(text), (text.match(/\[LCLOADOUT\] (?:done|fail[^\r\n]*)/) || ['no completion line'])[0]);
   const runId = (text.match(/\[LCLOADOUT\] run ([a-f0-9-]+)/i) || [])[1];
   const goneId = (text.match(/\[LCLOADOUT\] gone (\S+)/) || [])[1];
   const flashId = (text.match(/\[LCLOADOUT\] flash (\S+)/) || [])[1];
