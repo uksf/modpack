@@ -11,13 +11,15 @@ function switchCutoff(producers, serverId) {
   return Number.isFinite(marker.stamp) ? marker.stamp : null;
 }
 
+const REPLICATION_GRACE_MS = 8000;
+
 function boundedRows(rows, cutoff) {
   const end = rows.findIndex(row => row.kind === 21 && row.fields[0] === 'lcMarker_after');
   return rows.filter((row, index) => {
     if (row.kind !== 42) return true;
     if (end >= 0 && index > end) return false;
     const time = Number.isFinite(row.t) ? row.t : row.stamp;
-    return cutoff == null || !Number.isFinite(time) || time <= cutoff;
+    return cutoff == null || !Number.isFinite(time) || time <= cutoff + REPLICATION_GRACE_MS;
   });
 }
 

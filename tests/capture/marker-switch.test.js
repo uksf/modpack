@@ -47,7 +47,9 @@ test('a later case area change on another producer is outside the server marker 
   server.rawRows.forEach((row, index) => { row.t = index; });
   other.rawRows.forEach((row, index) => { row.t = index; });
   const marker = server.rawRows.find(row => row.kind === 21 && row.fields[0] === 'lcMarker_after');
-  other.rawRows.at(-1).t = marker.t + 1;
+  const on = other.rawRows.find(row => row.kind === 42 && row.fields[1] === '1');
+  on.t = marker.t + 1000;
+  other.rawRows.at(-1).t = marker.t + 20000;
   assert.deepEqual(switchFailures([server, other], ['srv', 'client'], 'srv', undefined, ['markers']), []);
 });
 
