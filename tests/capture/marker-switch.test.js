@@ -36,6 +36,11 @@ test('each producer keeps sampling while the server suspends and resumes marker 
   assert.deepEqual(check(producer('srv', data.toSpliced(5, 1)), client), ['srv: missing lcMarker_after']);
 });
 
+test('an area change after the switch marker belongs to a later case', () => {
+  const later = [...data, '42\tmarkers\t0', '42\tweather\t0'];
+  assert.deepEqual(check(producer('srv', later), client), []);
+});
+
 test('a new producer records the existing gap before its first sample and resumes with the others', () => {
   const late = records => switchFailures([server, producer('new', records)], ['srv', 'new'], 'srv', 'new', ['markers']);
   const records = ['42\tmarkers\t0', '0\tunit', '42\tmarkers\t1', '0\tunit'];

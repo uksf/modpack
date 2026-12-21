@@ -8,28 +8,30 @@ function switchFailures(producers, expectedIds, serverId, lateId, targets = Obje
   if (!expectedIds.includes(serverId)) failures.push(`server ${serverId} missing from expected producers`);
   for (const id of expectedIds) {
     const rows = producers.find(producer => producer.producerId === id)?.rawRows ?? [];
+    const switchEnd = rows.findIndex(row => row.kind === 21 && row.fields[0] === 'lcMarker_after');
+    const bounded = switchEnd < 0 ? rows : rows.filter((row, index) => index <= switchEnd || row.kind !== 42);
     let gapStart = 0;
-    let gapEnd = rows.length;
+    let gapEnd = bounded.length;
     for (const area of targets) {
-      const changes = rows.filter(row => row.kind === 42 && row.fields[0] === area);
+      const changes = bounded.filter(row => row.kind === 42 && row.fields[0] === area);
       const states = changes.map(row => row.fields[1]);
       if (states.length !== 2 || states[0] !== '0' || states[1] !== '1') {
         failures.push(`${id}: expected ${area} off then on, got ${JSON.stringify(states)}`);
         continue;
       }
-      const off = rows.indexOf(changes[0]);
-      const on = rows.indexOf(changes[1]);
+      const off = bounded.indexOf(changes[0]);
+      const on = bounded.indexOf(changes[1]);
       gapStart = Math.max(gapStart, off + 1);
       gapEnd = Math.min(gapEnd, on);
       const matches = row => areas[area].includes(row.kind);
-      const leaked = rows.slice(off + 1, on).find(matches);
+      const leaked = bounded.slice(off + 1, on).find(matches);
       if (leaked) failures.push(`${id}: ${area} kind ${leaked.kind} while off`);
-      const before = rows.slice(0, off);
+      const before = bounded.slice(0, off);
       if (id === lateId) {
         const early = before.find(row => row.kind === 0 || matches(row));
         if (early) failures.push(`${id}: kind ${early.kind} before initial ${area} state`);
       }
-      for (const [phase, window] of [['before', before], ['after', rows.slice(on + 1)]]) {
+      for (const [phase, window] of [['before', before], ['after', bounded.slice(on + 1)]]) {
         if (id === lateId && phase === 'before') continue;
         if (area === 'fps' || (area === 'weather' && id === serverId)) {
           if (!window.some(matches)) failures.push(`${id}: no ${area} ${phase} switch interval`);
@@ -41,7 +43,7 @@ function switchFailures(producers, expectedIds, serverId, lateId, targets = Obje
         if (!window.some(row => row.kind === 21 && row.fields[0] === marker)) failures.push(`${id}: missing ${marker}`);
       }
     }
-    if (gapStart && !rows.slice(gapStart, gapEnd).some(row => row.kind === 0)) {
+    if (gapStart && !bounded.slice(gapStart, gapEnd).some(row => row.kind === 0)) {
       failures.push(`${id}: no position during switch interval`);
     }
   }

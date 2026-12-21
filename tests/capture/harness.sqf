@@ -79,6 +79,10 @@ if (isServer) then {
         }] call CBA_fnc_waitUntilAndExecute;
     } else {
         [{!isNil "arun_nonce" && {!isNull player} && {alive player} && {isPlayer player}}, {
+            if (worldName == "Altis") then {
+                player setPosATL [14600, 16700, 0];
+                player addEventHandler ["Respawn", { player setPosATL [14600, 16700, 0] }];
+            };
             ["ready", getPlayerUID player] call lc_fnc_log;
             ["lc_ready", ["client", getPlayerUID player, profileName]] call CBA_fnc_serverEvent;
         }] call CBA_fnc_waitUntilAndExecute;
