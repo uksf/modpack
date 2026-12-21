@@ -61,7 +61,10 @@ lc_fnc_freeze = {
 }] call CBA_fnc_addEventHandler;
 
 addMissionEventHandler ["MPEnded", {["MPEnded"] call lc_fnc_log}];
-addMissionEventHandler ["Ended", {["Ended", _this select 0] call lc_fnc_log}];
+addMissionEventHandler ["Ended", {
+    params [["_endType", ""]];
+    ["Ended", _endType] call lc_fnc_log;
+}];
 
 if (hasInterface) then {
     [{!isNull player && {alive player} && {!(player isKindOf "HeadlessClient_F")}}, {
