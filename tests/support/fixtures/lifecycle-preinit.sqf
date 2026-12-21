@@ -66,6 +66,10 @@ addMissionEventHandler ["Ended", {
     ["Ended", _endType] call lc_fnc_log;
 }];
 
+if (!isServer && {!hasInterface}) then {
+    [{time > 5}, {["lc_ready", ["hc", "", profileName, clientOwner]] call CBA_fnc_serverEvent}] call CBA_fnc_waitUntilAndExecute;
+};
+
 if (hasInterface) then {
     [{!isNull player && {alive player} && {!(player isKindOf "HeadlessClient_F")}}, {
         [{
@@ -166,8 +170,8 @@ if (lc_stagingProbe) then {
     [_event, _data] call lc_fnc_log;
 }] call CBA_fnc_addEventHandler;
 ["lc_ready", {
-    params ["_role", "_uid", "_name"];
-    lc_clientReady = time;
+    params ["_role", "_uid", "_name", ["_owner", -1]];
+    if (_role == "hc") then {lc_hcReady = true; lc_hcOwner = _owner} else {lc_clientReady = time};
     ["remoteReady", format ["%1 %2 %3", _role, _uid, _name]] call lc_fnc_log;
 }] call CBA_fnc_addEventHandler;
 addMissionEventHandler ["PlayerConnected", {

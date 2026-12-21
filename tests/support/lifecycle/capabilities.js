@@ -7,6 +7,7 @@ const NO_KEY = 'mission fixture without a persistence key';
 const TELEMETRY = 'run telemetry segment reader';
 const RECONNECT = 'run.reconnect waiting for a fresh player ready line';
 const NO_HC = 'suite with hcCount 0';
+const RELAUNCH = 'API relaunch that journals the new server and HC and relaunches the real player';
 const TEMPLATES = 'mission fixture clearing respawnTemplates for respawnOnStart 1';
 
 const SCENARIOS = [
@@ -22,7 +23,7 @@ const SCENARIOS = [
   { id: 'orphans', suite: 'lifecycle/orphans', needs: [KILL] },
   { id: 'no-persistence', suite: 'lifecycle/no-persistence', needs: [NO_KEY] },
   { id: 'idle-shutdown', suite: 'lifecycle/idle-shutdown', needs: [PHASE_A] },
-  { id: 'roundtrip', suite: 'persistence/roundtrip', needs: [PHASE_A] },
+  { id: 'roundtrip', suite: 'persistence/roundtrip', needs: [RELAUNCH] },
   { id: 'partial-save', suite: 'persistence/partial-save', needs: [PROXY] },
   { id: 'open-live', suite: 'persistence/open-live', needs: [PROXY] },
   { id: 'open-delivered', suite: 'persistence/open-delivered', needs: [PROXY] },
