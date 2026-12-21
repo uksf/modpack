@@ -63,14 +63,14 @@ pub(super) fn offset_to_cursor(offset_ms: f32, freq: u32, len: usize) -> usize {
     ((offset_ms.max(0.0) / 1000.0 * freq as f32) as usize).min(len)
 }
 
+pub(super) fn filter_sample(sample: i16, filter: &mut LowPass4) -> i16 {
+    let y = filter.process(sample as f32 / 32768.0).clamp(-1.0, 1.0);
+    (y * 32767.0) as i16
+}
+
+#[cfg(test)]
 pub(super) fn filter_chunk(samples: &[i16], filter: &mut LowPass4) -> Vec<i16> {
-    samples
-        .iter()
-        .map(|&s| {
-            let y = filter.process(s as f32 / 32768.0).clamp(-1.0, 1.0);
-            (y * 32767.0) as i16
-        })
-        .collect()
+    samples.iter().map(|&s| filter_sample(s, filter)).collect()
 }
 
 pub(crate) fn stream_ready(open: bool, received: usize, prebuffer: usize, queued: usize) -> bool {

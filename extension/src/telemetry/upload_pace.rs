@@ -50,7 +50,7 @@ impl Pace {
         at.max(now)
     }
 
-    pub fn after_scan(&mut self, now: Instant, progressed: bool, generation: u64, waiting: Option<Instant>, deadlines: &[Instant]) {
+    pub fn after_scan(&mut self, now: Instant, progressed: bool, generation: u64, waiting: Option<Instant>, deadline: Option<Instant>) {
         #[cfg(test)]
         {
             self.scans += 1;
@@ -58,7 +58,7 @@ impl Pace {
         self.seen = generation;
         self.next_fallback = now + FALLBACK;
         self.soon = if progressed { Some(now + CONTINUE) } else { None };
-        self.retry = deadlines.iter().copied().chain(waiting).filter(|until| *until > now).min();
+        self.retry = deadline.into_iter().chain(waiting).filter(|until| *until > now).min();
     }
 
     pub fn missed(&mut self, now: Instant) {
@@ -75,6 +75,6 @@ pub fn service(uploader: &mut Uploader, pace: &mut Pace, now: Instant, generatio
         Tick::Waiting(until) => Some(until),
         Tick::Progress | Tick::Idle => None,
     };
-    pace.after_scan(now, matches!(tick, Tick::Progress), generation, waiting, &uploader.deadlines());
+    pace.after_scan(now, matches!(tick, Tick::Progress), generation, waiting, uploader.deadlines());
     Some(tick)
 }

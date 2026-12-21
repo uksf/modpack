@@ -53,12 +53,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_default_api_base_url_starts_with_http() {
-        assert!(DEFAULT_API_BASE_URL.starts_with("http"));
-    }
-
-    #[test]
     fn test_store_and_get_api_port() {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         store_api_port(2303);
         assert_eq!(get_api_port(), 2303);
         store_api_port(0);

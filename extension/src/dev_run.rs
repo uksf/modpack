@@ -19,33 +19,35 @@ struct State {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 static CHANNEL: Mutex<Option<Sender<Message>>> = Mutex::new(None);
 
-fn ensure_worker_started() {
-    let mut channel = CHANNEL.lock().unwrap();
-    if channel.is_some() {
-        return;
-    }
-    let (tx, rx) = mpsc::channel::<Message>();
-    *channel = Some(tx);
+fn send(msg: Message) {
+    let mut channel = CHANNEL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if channel.is_none() {
+        let (tx, rx) = mpsc::channel::<Message>();
+        *channel = Some(tx);
 
-    thread::spawn(move || {
-        for msg in rx {
-            match msg {
-                Message::Log { run_id, line } => {
-                    let url = format!("{}/dev-run/internal/{}/log", config::api_base_url(), run_id);
-                    let body = serde_json::json!({ "line": line }).to_string();
-                    let _ = ureq::post(&url)
-                        .timeout(Duration::from_secs(5))
-                        .set("Content-Type", "application/json")
-                        .send_string(&body);
-                }
-                Message::Finish { run_id, payload } => {
-                    deliver(config::api_base_url(), &run_id, &payload);
-                    log::info!("dev_run: finish posted, exiting process");
-                    std::process::exit(0);
+        thread::spawn(move || {
+            for msg in rx {
+                match msg {
+                    Message::Log { run_id, line } => {
+                        let url = format!("{}/dev-run/internal/{}/log", config::api_base_url(), run_id);
+                        let body = serde_json::json!({ "line": line }).to_string();
+                        let _ = ureq::post(&url)
+                            .timeout(Duration::from_secs(5))
+                            .set("Content-Type", "application/json")
+                            .send_string(&body);
+                    }
+                    Message::Finish { run_id, payload } => {
+                        deliver(config::api_base_url(), &run_id, &payload);
+                        log::info!("dev_run: finish posted, exiting process");
+                        std::process::exit(0);
+                    }
                 }
             }
-        }
-    });
+        });
+    }
+    if let Some(tx) = channel.as_ref() {
+        let _ = tx.send(msg);
+    }
 }
 
 fn deliver(base: &str, run_id: &str, payload: &str) {
@@ -72,8 +74,9 @@ fn deliver(base: &str, run_id: &str, payload: &str) {
     }
 }
 
-pub fn open(run_id: String) -> String {
-    let mut state = STATE.lock().unwrap();
+pub fn open(run_id: crate::raw::Raw) -> String {
+    let run_id = run_id.0;
+    let mut state = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if state.is_some() {
         return "error: already open".to_string();
     }
@@ -84,8 +87,10 @@ pub fn open(run_id: String) -> String {
     "ok".to_string()
 }
 
-pub fn chunk(run_id: String, chunk: String) -> String {
-    let mut state = STATE.lock().unwrap();
+pub fn chunk(run_id: crate::raw::Raw, chunk: crate::raw::Raw) -> String {
+    let run_id = run_id.0;
+    let chunk = chunk.0;
+    let mut state = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let Some(s) = state.as_mut() else {
         return "error: not open".to_string();
     };
@@ -96,26 +101,24 @@ pub fn chunk(run_id: String, chunk: String) -> String {
     "ok".to_string()
 }
 
-pub fn log(run_id: String, line: String) -> String {
+pub fn log(run_id: crate::raw::Raw, line: crate::raw::Raw) -> String {
+    let run_id = run_id.0;
+    let line = line.0;
     if config::get_api_port() == 0 {
         return "error: extension not started".to_string();
     }
-    ensure_worker_started();
-    let channel = CHANNEL.lock().unwrap();
-    if let Some(tx) = channel.as_ref() {
-        let _ = tx.send(Message::Log { run_id, line });
-    }
+    send(Message::Log { run_id, line });
     "ok".to_string()
 }
 
-pub fn finish(run_id: String) -> String {
+pub fn finish(run_id: crate::raw::Raw) -> String {
+    let run_id = run_id.0;
     if config::get_api_port() == 0 {
         return "error: extension not started".to_string();
     }
-    ensure_worker_started();
 
     let payload = {
-        let mut state = STATE.lock().unwrap();
+        let mut state = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match state.take() {
             Some(s) if s.run_id == run_id => s.buffer,
             Some(s) => {
@@ -126,10 +129,7 @@ pub fn finish(run_id: String) -> String {
         }
     };
 
-    let channel = CHANNEL.lock().unwrap();
-    if let Some(tx) = channel.as_ref() {
-        let _ = tx.send(Message::Finish { run_id, payload });
-    }
+    send(Message::Finish { run_id, payload });
     "ok".to_string()
 }
 
@@ -137,17 +137,27 @@ pub fn finish(run_id: String) -> String {
 mod tests {
     use super::*;
 
+    fn lock_state() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     fn reset_state() {
-        let mut s = STATE.lock().unwrap();
+        let mut s = STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         *s = None;
     }
 
+    fn raw(value: &str) -> crate::raw::Raw {
+        crate::raw::Raw(value.to_string())
+    }
+
     #[test]
-    fn open_then_chunk_then_finish_round_trip() {
+    fn open_then_chunk_round_trip() {
+        let _guard = lock_state();
         reset_state();
-        assert_eq!(open("R1".into()), "ok");
-        assert_eq!(chunk("R1".into(), "hello".into()), "ok");
-        assert_eq!(chunk("R2".into(), "x".into()), "error: runId mismatch");
+        assert_eq!(open(raw("R1")), "ok");
+        assert_eq!(chunk(raw("R1"), raw("hello")), "ok");
+        assert_eq!(chunk(raw("R2"), raw("x")), "error: runId mismatch");
     }
 
     fn listen(result_status: u16) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
@@ -189,8 +199,9 @@ mod tests {
 
     #[test]
     fn double_open_rejected() {
+        let _guard = lock_state();
         reset_state();
-        assert_eq!(open("R1".into()), "ok");
-        assert_eq!(open("R1".into()), "error: already open");
+        assert_eq!(open(raw("R1")), "ok");
+        assert_eq!(open(raw("R1")), "error: already open");
     }
 }

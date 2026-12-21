@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -12,24 +13,24 @@ const CHANGES_KEPT: usize = 64;
 
 struct Changes {
     generation: u64,
-    recent: Vec<PathBuf>,
+    recent: VecDeque<PathBuf>,
 }
 
-static CHANGES: Mutex<Changes> = Mutex::new(Changes { generation: 0, recent: Vec::new() });
+static CHANGES: Mutex<Changes> = Mutex::new(Changes { generation: 0, recent: VecDeque::new() });
 
 pub fn usage_changed(path: &Path) {
     let mut changes = CHANGES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     changes.generation += 1;
-    changes.recent.push(path.to_path_buf());
+    changes.recent.push_back(path.to_path_buf());
     if changes.recent.len() > CHANGES_KEPT {
-        changes.recent.remove(0);
+        changes.recent.pop_front();
     }
 }
 
 pub fn usage_current(domain: &Path, seen: u64) -> Result<u64, u64> {
     let changes = CHANGES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let unseen = usize::try_from(changes.generation - seen).unwrap_or(usize::MAX);
-    if unseen > changes.recent.len() || changes.recent[changes.recent.len() - unseen..].iter().any(|path| path.starts_with(domain)) {
+    if unseen > changes.recent.len() || changes.recent.iter().rev().take(unseen).any(|path| path.starts_with(domain)) {
         return Err(changes.generation);
     }
     Ok(changes.generation)

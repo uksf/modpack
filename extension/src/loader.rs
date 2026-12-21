@@ -3,10 +3,6 @@ use std::thread;
 use crate::config;
 use crate::bridge;
 
-// Per-callback byte cap is not documented by Bohemia; the only documented
-// callback constraint is 100 slots/frame, which arma-rs auto-retries on
-// (see arma-rs/src/lib.rs ~L229). Listener forwards 64 KB POST bodies via the
-// same callback path without issue, so 64 KB is empirically safe.
 const CHUNK_SIZE: usize = 65536;
 
 pub fn load(key: &str) {
@@ -62,12 +58,9 @@ fn chunk_data(data: &str, chunk_size: usize) -> Vec<&str> {
     let mut start = 0;
     while start < data.len() {
         let mut end = (start + chunk_size).min(data.len());
-        // Ensure we don't split in the middle of a multi-byte UTF-8 character.
-        // Walk back to the nearest char boundary.
         while end > start && !data.is_char_boundary(end) {
             end -= 1;
         }
-        // If chunk_size is smaller than a multi-byte character, advance forward instead
         if end == start {
             end = start + 1;
             while end < data.len() && !data.is_char_boundary(end) {
@@ -80,32 +73,16 @@ fn chunk_data(data: &str, chunk_size: usize) -> Vec<&str> {
     chunks
 }
 
-/// SQF string literals double internal quotes; backslashes are literal.
-fn escape_sqf_string(input: &str) -> String {
-    let mut escaped = String::with_capacity(input.len() + 16);
-    for character in input.chars() {
-        if character == '"' {
-            escaped.push_str("\"\"");
-        } else {
-            escaped.push(character);
-        }
-    }
-    escaped
-}
+use crate::util::sqf_escape;
 
-/// Persistence chunk envelope as an SQF array literal:
-///   ["persistence_load", "<id>", <index>, <total>, "<data>", "<error>"]
-/// The game side runs parseSimpleArray on this, dropping CBA_fnc_parseJSON
-/// from the per-chunk hot path. parseSimpleArray accepts any-depth arrays
-/// and respects the SQF doubled-quote string convention.
 fn build_envelope_sqf(id: &str, index: usize, total: usize, data: &str, error: &str) -> String {
     format!(
         "[\"persistence_load\",\"{}\",{},{},\"{}\",\"{}\"]",
-        escape_sqf_string(id),
+        sqf_escape(id),
         index,
         total,
-        escape_sqf_string(data),
-        escape_sqf_string(error)
+        sqf_escape(data),
+        sqf_escape(error)
     )
 }
 
@@ -130,9 +107,9 @@ mod tests {
 
     #[test]
     fn test_chunk_data_splits_correctly() {
-        let data = "abcdefghij"; // 10 chars
+        let data = "abcdefghij";
         let chunks = chunk_data(data, 3);
-        assert_eq!(chunks.len(), 4); // 3+3+3+1
+        assert_eq!(chunks.len(), 4);
         assert_eq!(chunks[0], "abc");
         assert_eq!(chunks[1], "def");
         assert_eq!(chunks[2], "ghi");
@@ -141,7 +118,7 @@ mod tests {
 
     #[test]
     fn test_chunk_data_exact_boundary() {
-        let data = "abcdef"; // 6 chars
+        let data = "abcdef";
         let chunks = chunk_data(data, 3);
         assert_eq!(chunks.len(), 2);
         assert_eq!(chunks[0], "abc");
@@ -158,9 +135,7 @@ mod tests {
 
     #[test]
     fn test_chunk_data_multibyte_utf8() {
-        // Each emoji is 4 bytes. "🎮🎮🎮" = 12 bytes
         let data = "🎮🎮🎮";
-        // Chunk at 5 bytes — would land mid-character without boundary check
         let chunks = chunk_data(data, 5);
         let reassembled: String = chunks.into_iter().collect();
         assert_eq!(reassembled, data);
@@ -168,7 +143,6 @@ mod tests {
 
     #[test]
     fn test_chunk_data_tiny_chunk_size_with_multibyte() {
-        // 4-byte emoji with chunk_size=1 — must not infinite loop
         let data = "🎮";
         let chunks = chunk_data(data, 1);
         let reassembled: String = chunks.into_iter().collect();
@@ -189,14 +163,12 @@ mod tests {
 
     #[test]
     fn test_build_envelope_sqf_doubles_quotes_in_data() {
-        // SQF string escape: " → "" (doubled). Backslashes stay literal.
         let sqf = build_envelope_sqf("id", 0, 1, r#"[["k","v"]]"#, "");
         assert_eq!(sqf, "[\"persistence_load\",\"id\",0,1,\"[[\"\"k\"\",\"\"v\"\"]]\",\"\"]");
     }
 
     #[test]
     fn test_build_envelope_sqf_passes_newlines_through() {
-        // Multi-byte / control chars survive verbatim — parseSimpleArray accepts them.
         let sqf = build_envelope_sqf("id", 0, 1, "line1\nline2", "");
         assert!(sqf.contains("line1\nline2"));
     }
@@ -209,8 +181,6 @@ mod tests {
 
     #[test]
     fn test_build_envelope_sqf_error_form() {
-        // Error envelope is the same shape as a data envelope but with total=0
-        // and the error string in the last slot.
         let sqf = build_envelope_sqf("missing", 0, 0, "", "not found");
         assert_eq!(sqf, "[\"persistence_load\",\"missing\",0,0,\"\",\"not found\"]");
     }
@@ -255,7 +225,6 @@ mod tests {
 
         let url = format!("http://127.0.0.1:{port}/persistence/missing_key");
         let result = fetch_persistence_data(&url);
-        // ureq treats 4xx as errors
         assert!(result.is_err());
 
         server_thread.join().unwrap();

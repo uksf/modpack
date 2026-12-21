@@ -10,7 +10,9 @@ mod clip;
 #[path = "audio_player.rs"]
 mod player;
 
+#[cfg(test)]
 pub(crate) use clip::stream_ready;
+#[cfg(test)]
 pub(crate) use player::{STREAM_FREQ, STREAM_PREBUFFER_MS};
 
 #[derive(RustEmbed)]
@@ -51,51 +53,45 @@ enum AudioMsg {
 
 static CHANNEL: Mutex<Option<Sender<AudioMsg>>> = Mutex::new(None);
 
-fn ensure_audio_thread() {
-    let mut channel = CHANNEL.lock().unwrap();
-    if channel.is_some() {
-        return;
-    }
-    let (tx, rx) = mpsc::channel::<AudioMsg>();
-    *channel = Some(tx);
-    thread::spawn(move || player::run_audio_thread(rx));
-}
-
 fn send(msg: AudioMsg) {
-    ensure_audio_thread();
-    let channel = CHANNEL.lock().unwrap();
+    let mut channel = CHANNEL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if channel.is_none() {
+        let (tx, rx) = mpsc::channel::<AudioMsg>();
+        *channel = Some(tx);
+        thread::spawn(move || player::run_audio_thread(rx));
+    }
     if let Some(tx) = channel.as_ref() {
         let _ = tx.send(msg);
     }
 }
 
-pub fn open(id: String) -> String {
-    send(AudioMsg::Open { id });
+pub fn open(id: crate::raw::Raw) -> String {
+    send(AudioMsg::Open { id: id.0 });
     "ok".to_string()
 }
 
-pub fn chunk(id: String, b64: String) -> String {
-    send(AudioMsg::Chunk { id, b64 });
+pub fn chunk(id: crate::raw::Raw, b64: crate::raw::Raw) -> String {
+    send(AudioMsg::Chunk { id: id.0, b64: b64.0 });
     "ok".to_string()
 }
 
-pub fn play(id: String, x: f32, y: f32, z: f32, vol: f32, offset_ms: f32) -> String {
-    send(AudioMsg::Play { id, pos: [x, y, z], vol, offset_ms });
+pub fn play(id: crate::raw::Raw, x: f32, y: f32, z: f32, vol: f32, offset_ms: f32) -> String {
+    send(AudioMsg::Play { id: id.0, pos: [x, y, z], vol, offset_ms });
     "ok".to_string()
 }
 
-pub fn feed(id: String, b64: String) -> String {
-    send(AudioMsg::Feed { id, b64 });
+pub fn feed(id: crate::raw::Raw, b64: crate::raw::Raw) -> String {
+    send(AudioMsg::Feed { id: id.0, b64: b64.0 });
     "ok".to_string()
 }
 
-pub fn end(id: String) -> String {
-    send(AudioMsg::End { id });
+pub fn end(id: crate::raw::Raw) -> String {
+    send(AudioMsg::End { id: id.0 });
     "ok".to_string()
 }
 
-pub fn pos(id: String, x: f32, y: f32, z: f32, vol: f32) -> String {
-    send(AudioMsg::Pos { id, pos: [x, y, z], vol });
+pub fn pos(id: crate::raw::Raw, x: f32, y: f32, z: f32, vol: f32) -> String {
+    send(AudioMsg::Pos { id: id.0, pos: [x, y, z], vol });
     "ok".to_string()
 }
 
@@ -104,8 +100,8 @@ pub fn listener(dx: f32, dy: f32, dz: f32, ux: f32, uy: f32, uz: f32) -> String 
     "ok".to_string()
 }
 
-pub fn stop(id: String) -> String {
-    send(AudioMsg::Stop { id });
+pub fn stop(id: crate::raw::Raw) -> String {
+    send(AudioMsg::Stop { id: id.0 });
     "ok".to_string()
 }
 

@@ -1,25 +1,17 @@
-//! Voice DSP: ACRE-parity occlusion low-pass. Structured as a single filter now;
-//! the per-source chain is the seam for future voice effects (radio, etc.).
 use std::f32::consts::PI;
 
 const CUTOFF_FREQ: f64 = 15000.0;
 
-/// ACRE's raw occlusion cutoff curve (`FilterOcclusion.cpp`): the same Hz value
-/// ACRE feeds its Butterworth, before any Nyquist clamp. `vol` is the composed
-/// direct-speech volume scalar (0..1).
 pub fn cutoff_from_vol_raw(vol: f32) -> f32 {
     let v = (vol as f64).max(1e-6);
     (CUTOFF_FREQ * (v * 10.0).log10().powi(4)) as f32
 }
 
-/// Cutoff clamped to a usable range for sample rate `fs`: floored at 20 Hz,
-/// ceilinged just under Nyquist (above which the filter is effectively open).
 pub fn cutoff_from_vol(vol: f32, fs: u32) -> f32 {
     let nyq = 0.49 * fs as f32;
     cutoff_from_vol_raw(vol).clamp(20.0, nyq)
 }
 
-/// One RBJ biquad, Transposed Direct Form II (matches ACRE's TransposedDirectFormII).
 #[derive(Clone, Copy)]
 struct Biquad {
     b0: f32, b1: f32, b2: f32, a1: f32, a2: f32,
@@ -32,8 +24,6 @@ impl Biquad {
         Self { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0, z1: 0.0, z2: 0.0, q }
     }
 
-    /// Recompute low-pass coefficients for cutoff `fc` at sample rate `fs`,
-    /// preserving filter state (z1/z2) so retuning mid-stream doesn't click.
     fn set_lowpass(&mut self, fc: f32, fs: f32) {
         let w0 = 2.0 * PI * fc / fs;
         let (sin, cos) = (w0.sin(), w0.cos());
@@ -54,8 +44,6 @@ impl Biquad {
     }
 }
 
-/// 4th-order Butterworth low-pass: two cascaded biquads with the Butterworth
-/// section Q's. Cutoff retunable per chunk for time-varying occlusion.
 pub struct LowPass4 {
     stages: [Biquad; 2],
     fs: f32,
@@ -64,7 +52,7 @@ pub struct LowPass4 {
 impl LowPass4 {
     pub fn new(fs: f32) -> Self {
         let mut s = Self { stages: [Biquad::new(0.54119610), Biquad::new(1.30656296)], fs };
-        s.set_cutoff(0.49 * fs); // start open
+        s.set_cutoff(0.49 * fs);
         s
     }
 
@@ -87,9 +75,7 @@ mod tests {
 
     #[test]
     fn cutoff_raw_matches_acre_formula() {
-        // vol=1 -> 15000*(log10(10))^4 = 15000
         assert!((cutoff_from_vol_raw(1.0) - 15000.0).abs() < 1.0);
-        // vol=0.1 -> log10(1)=0 -> 0
         assert!(cutoff_from_vol_raw(0.1).abs() < 1e-6);
     }
 

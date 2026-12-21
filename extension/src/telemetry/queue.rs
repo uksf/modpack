@@ -123,14 +123,10 @@ fn matching_receipt(job: &Job, sha: &str, body: &str) -> Option<String> {
         && value.get("run").and_then(serde_json::Value::as_str) == Some(job.run_id.as_str())
         && producer_matches(&job.producer_id, value.get("producer"))
         && value.get("segNo").and_then(serde_json::Value::as_i64) == Some(i64::from(job.seg_no));
-    if !matches || !sqf_token(sha) || !sqf_token(&job.run_id) || !sqf_token(&job.producer_id) {
+    if !matches || !super::parse::safe_id(sha) || !super::parse::safe_id(&job.run_id) || !super::parse::safe_id(&job.producer_id) {
         return None;
     }
     Some(format!("[\"{status}\",\"{sha}\",\"{}\",\"{}\",{}]", job.run_id, job.producer_id, job.seg_no))
-}
-
-fn sqf_token(value: &str) -> bool {
-    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 fn producer_matches(sent: &str, value: Option<&serde_json::Value>) -> bool {

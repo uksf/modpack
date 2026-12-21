@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 pub fn resolve(role: &str) -> Result<PathBuf, &'static str> {
     let passed = std::env::var("UKSF_TELEMETRY_DIR").ok();
     let local = std::env::var("LOCALAPPDATA").ok();
-    let exe = std::env::current_exe().ok().and_then(|path| path.parent().map(|dir| dir.to_path_buf())).unwrap_or_default();
+    let exe = crate::util::exe_dir();
     resolve_with(role, passed.as_deref(), local.as_deref(), &exe, cfg!(windows))
 }
 

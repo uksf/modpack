@@ -6,19 +6,14 @@ use std::time::{Duration, Instant};
 
 use crate::delivery::{set_outcome, Outcome};
 
-pub use crate::backoff::next_backoff;
-pub use crate::lanes::{flush, queue_event, start, stop};
+#[cfg(test)]
+pub use self::queue_worker::next_backoff;
+pub use crate::lanes::{queue_event, start, stop};
 
 pub const MAX_QUEUE_SIZE: usize = 1000;
 pub const ACKNOWLEDGED_GIVE_UP_AFTER: Duration = Duration::from_secs(120);
-pub const FLUSH_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) const ACKNOWLEDGED_MAX_BACKOFF: Duration = Duration::from_secs(5);
 const ORDINARY_DRAIN_AFTER_STOP: Duration = Duration::from_secs(10);
-
-pub(super) enum Message {
-    Enqueue(PendingEvent),
-    Flush(Sender<()>),
-}
 
 pub(super) struct PendingEvent {
     pub(super) seq: u64,
@@ -34,7 +29,7 @@ pub(super) struct PendingEvent {
 type StoppedAt = Arc<OnceLock<Instant>>;
 
 struct Worker {
-    inbound: Sender<Message>,
+    inbound: Sender<PendingEvent>,
     stopped_at: StoppedAt,
 }
 
@@ -87,7 +82,7 @@ impl RetryQueue {
     }
 
     pub fn start(self: &Arc<Self>) {
-        let (inbound, receiver) = mpsc::channel::<Message>();
+        let (inbound, receiver) = mpsc::channel::<PendingEvent>();
         let stopped_at: StoppedAt = Arc::new(OnceLock::new());
         if let Ok(mut guard) = self.worker.lock() {
             *guard = Some(Worker { inbound, stopped_at: Arc::clone(&stopped_at) });
@@ -101,7 +96,6 @@ impl RetryQueue {
             set_outcome(seq, Outcome::Pending);
         }
         let now = Instant::now();
-        let (save_id, body_sha256) = crate::save_send::identity(self.receipts, seq, &body);
         let pending = PendingEvent {
             seq,
             body,
@@ -109,24 +103,13 @@ impl RetryQueue {
             queued_at: now,
             next_attempt: now,
             backoff: self.base_backoff,
-            save_id,
-            body_sha256,
+            save_id: String::new(),
+            body_sha256: String::new(),
         };
-        let sent = self.worker.lock().ok().and_then(|guard| guard.as_ref().map(|worker| worker.inbound.send(Message::Enqueue(pending)).is_ok()));
+        let sent = self.worker.lock().ok().and_then(|guard| guard.as_ref().map(|worker| worker.inbound.send(pending).is_ok()));
         if self.tracked() && sent != Some(true) {
             set_outcome(seq, Outcome::Lost);
         }
-    }
-
-    pub fn flush(&self, timeout: Duration) -> bool {
-        let (ack_tx, ack_rx) = mpsc::channel();
-        let sent = self
-            .worker
-            .lock()
-            .ok()
-            .and_then(|guard| guard.as_ref().map(|worker| worker.inbound.send(Message::Flush(ack_tx)).is_ok()))
-            .unwrap_or(false);
-        sent && ack_rx.recv_timeout(timeout).is_ok()
     }
 
     pub fn stop(&self) {

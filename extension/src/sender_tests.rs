@@ -62,12 +62,6 @@ fn test_save_and_shutdown_events_take_the_acknowledged_lane() {
 }
 
 #[test]
-fn test_flush_when_not_started() {
-    stop();
-    assert!(!flush());
-}
-
-#[test]
 fn test_retry_queue_recovers_after_transient_failures() {
     let (url, count, stop) = test_server(|n| (if n < 2 { 500 } else { 200 }, 0));
     let queue = RetryQueue::new(url, 1000, Duration::from_millis(50));
@@ -90,23 +84,6 @@ fn test_retry_queue_overflow_drops_oldest() {
     }
 
     assert!(wait_for(|| queue.buffer_len() == 3, Duration::from_secs(5)));
-    queue.stop();
-    stop.store(true, AtomicOrdering::SeqCst);
-}
-
-#[test]
-fn test_flush_returns_true_only_after_buffer_drains() {
-    let (url, _count, stop) = test_server(|_| (200, 200));
-    let queue = RetryQueue::new(url, 1000, Duration::from_millis(50));
-    queue.start();
-    for i in 0..3 {
-        queue.enqueue(next_seq(), format!(r#"["mission_stats",[["i",{i}]]]"#), "2026-04-29T12:00:00.000Z".to_string());
-    }
-
-    let start = Instant::now();
-    assert!(queue.flush(Duration::from_secs(10)), "flush should succeed");
-    assert!(start.elapsed() >= Duration::from_millis(550), "flush returned in {:?}", start.elapsed());
-    assert_eq!(queue.buffer_len(), 0);
     queue.stop();
     stop.store(true, AtomicOrdering::SeqCst);
 }
@@ -164,13 +141,13 @@ fn test_acknowledged_event_is_lost_at_the_give_up_deadline_not_the_next_backoff(
 
 #[test]
 fn test_ordinary_events_are_not_tracked() {
-    let (url, _count, stop) = test_server(|_| (200, 0));
+    let (url, count, stop) = test_server(|_| (200, 0));
     let queue = RetryQueue::new(url, 10, Duration::from_millis(50));
     queue.start();
     let seq = next_seq();
     queue.enqueue(seq, r#"["mission_stats",[]]"#.to_string(), "ts".to_string());
 
-    assert!(queue.flush(Duration::from_secs(5)));
+    assert!(wait_for(|| count.load(AtomicOrdering::SeqCst) == 1, Duration::from_secs(5)));
     assert_eq!(outcome(seq), None);
     queue.stop();
     stop.store(true, AtomicOrdering::SeqCst);

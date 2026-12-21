@@ -83,7 +83,7 @@ pub(crate) fn token_state() -> String {
     telemetry_status().trim_end_matches(']').rsplit(',').next().unwrap_or("").trim_matches('"').to_string()
 }
 
-pub(crate) fn install(id: u64, state: &str, tx: crossbeam_channel::Sender<super::Msg>) {
+pub(crate) fn install(id: u64, state: super::WriterState, tx: crossbeam_channel::Sender<super::Msg>) {
     let shared = Arc::new(super::Shared::new());
     shared.set_state(state);
     *super::RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(super::Runtime { id, tx, shared, dir: PathBuf::new() });

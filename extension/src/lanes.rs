@@ -1,9 +1,9 @@
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::config;
 use crate::delivery::{event_type, is_acknowledged_type, is_save_type, next_seq};
-use crate::sender::{RetryQueue, ACKNOWLEDGED_GIVE_UP_AFTER, FLUSH_TIMEOUT, MAX_QUEUE_SIZE};
+use crate::sender::{RetryQueue, ACKNOWLEDGED_GIVE_UP_AFTER, MAX_QUEUE_SIZE};
 
 pub fn extract_server_status_data(body: &str) -> Option<&str> {
     const PREFIX: &str = "[\"server_status\",";
@@ -51,8 +51,8 @@ pub fn stop() {
     }
 }
 
-pub fn queue_event(body: &str) -> u64 {
-    if let Some(data_sqf) = extract_server_status_data(body) {
+pub fn queue_event(body: String) -> u64 {
+    if let Some(data_sqf) = extract_server_status_data(&body) {
         crate::status::cache_status(data_sqf);
     }
 
@@ -62,31 +62,21 @@ pub fn queue_event(body: &str) -> u64 {
     if let Ok(guard) = LANES.lock()
         && let Some(lanes) = guard.as_ref()
     {
-        enqueue_on(lanes, seq, body, &enqueue_at);
+        enqueue_on(lanes, seq, body, enqueue_at);
     }
     seq
 }
 
-fn enqueue_on(lanes: &Lanes, seq: u64, body: &str, enqueue_at: &str) {
-    let lane = if is_save_type(event_type(body)) {
+fn enqueue_on(lanes: &Lanes, seq: u64, body: String, enqueue_at: String) {
+    let kind = event_type(&body);
+    let lane = if is_save_type(kind) {
         &lanes.saves
-    } else if is_acknowledged_type(event_type(body)) {
+    } else if is_acknowledged_type(kind) {
         &lanes.acknowledged
     } else {
         &lanes.ordinary
     };
-    lane.enqueue(seq, body.to_string(), enqueue_at.to_string());
-}
-
-pub fn flush() -> bool {
-    let Some((ordinary, acknowledged, saves)) = LANES.lock().ok().and_then(|guard| {
-        guard.as_ref().map(|lanes| (Arc::clone(&lanes.ordinary), Arc::clone(&lanes.acknowledged), Arc::clone(&lanes.saves)))
-    }) else {
-        return false;
-    };
-    let deadline = Instant::now() + FLUSH_TIMEOUT;
-    let remaining = || deadline.saturating_duration_since(Instant::now());
-    acknowledged.flush(remaining()) && saves.flush(remaining()) && ordinary.flush(remaining())
+    lane.enqueue(seq, body, enqueue_at);
 }
 
 #[cfg(test)]

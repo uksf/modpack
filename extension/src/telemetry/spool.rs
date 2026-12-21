@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -37,10 +38,11 @@ pub struct Session {
     pub(in crate::telemetry::spool) dropped: u64,
     pub(in crate::telemetry::spool) sha256: String,
     pub(in crate::telemetry::spool) planned_header: Option<String>,
-    pub(in crate::telemetry::spool) deferred: Vec<(String, String)>,
+    pub(in crate::telemetry::spool) deferred: VecDeque<(String, String)>,
     pub(in crate::telemetry::spool) numbering: super::segno::Numbering,
     pub(in crate::telemetry::spool) open_bytes: u64,
     pub(in crate::telemetry::spool) used: Option<(u64, u64)>,
+    pub(in crate::telemetry::spool) unsealed: VecDeque<PathBuf>,
 }
 
 impl Session {
@@ -90,10 +92,11 @@ impl Session {
             dropped: 0,
             sha256: String::new(),
             planned_header: None,
-            deferred: Vec::new(),
+            deferred: VecDeque::new(),
             numbering,
             open_bytes: 0,
             used: None,
+            unsealed: VecDeque::new(),
         })
     }
 

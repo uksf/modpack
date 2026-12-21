@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
 use flate2::{Compression, GzBuilder};
+use sha2::{Digest, Sha256};
 
 use super::disk::{absent, fsync_dir, through_last_newline};
 use super::format;
@@ -79,18 +80,21 @@ fn renumbered(body: &[u8], number: u32) -> Vec<u8> {
 fn write_gzip(bytes: &[u8], dest: &Path, open: &Path, mtime: Option<std::time::SystemTime>) -> io::Result<Sealed> {
     let tmp = dest.with_file_name(format!("{}.tmp", dest.file_name().and_then(|name| name.to_str()).unwrap_or("seg.gz")));
     let _ = fs::remove_file(&tmp);
-    let written = gzip_bytes(bytes, &tmp).and_then(|output| {
+    let written = gzip_bytes(bytes, &tmp).and_then(|hashed| {
         if let Some(mtime) = mtime {
-            output.set_modified(mtime)?;
+            hashed.inner.set_modified(mtime)?;
         }
-        output.sync_all()
+        hashed.inner.sync_all()?;
+        Ok((hashed.bytes, hashed.hasher.finalize()))
     });
-    if let Err(error) = written {
-        let _ = fs::remove_file(&tmp);
-        return Err(error);
-    }
-    let gzip = fs::read(&tmp)?;
-    let sealed = Sealed { path: dest.to_path_buf(), bytes: gzip.len() as u64, sha256: format::hex(&format::sha256(&gzip)) };
+    let (size, digest) = match written {
+        Ok(result) => result,
+        Err(error) => {
+            let _ = fs::remove_file(&tmp);
+            return Err(error);
+        }
+    };
+    let sealed = Sealed { path: dest.to_path_buf(), bytes: size, sha256: format::hex(&digest) };
     let published = super::owner::publication(|| {
         #[cfg(test)]
         barrier_fault(dest)?;
@@ -114,8 +118,27 @@ pub fn gunzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
-fn gzip_bytes(bytes: &[u8], dest: &Path) -> io::Result<File> {
-    let output = File::create(dest)?;
+struct HashWriter<W> {
+    inner: W,
+    hasher: Sha256,
+    bytes: u64,
+}
+
+impl<W: Write> Write for HashWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let written = self.inner.write(buf)?;
+        self.hasher.update(&buf[..written]);
+        self.bytes += written as u64;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn gzip_bytes(bytes: &[u8], dest: &Path) -> io::Result<HashWriter<File>> {
+    let output = HashWriter { inner: File::create(dest)?, hasher: Sha256::new(), bytes: 0 };
     let mut encoder = GzBuilder::new().mtime(0).operating_system(255).write(output, Compression::default());
     encoder.write_all(bytes)?;
     encoder.finish()

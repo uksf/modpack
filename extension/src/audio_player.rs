@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use alto::{Alto, Context, Mono, Source, SourceState, StreamingSource};
 use base64::{engine::general_purpose::STANDARD, Engine};
 
-use super::clip::{decode_wav, filter_chunk, offset_to_cursor, stream_ready, ClipAccumulator};
+use super::clip::{decode_wav, filter_sample, offset_to_cursor, stream_ready, ClipAccumulator};
 use super::AudioMsg;
 use crate::audio_dsp::LowPass4;
 
@@ -61,6 +61,10 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
         return;
     };
 
+    drive(rx, &context);
+}
+
+fn drive(rx: mpsc::Receiver<AudioMsg>, context: &Context) -> HashMap<String, Playing> {
     let mut pending: HashMap<String, ClipAccumulator> = HashMap::new();
     let mut playing: HashMap<String, Playing> = HashMap::new();
 
@@ -75,12 +79,12 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
                 }
             }
             Ok(AudioMsg::Feed { id, b64 }) => {
-                handle_feed(&context, &mut playing, id, b64);
+                handle_feed(context, &mut playing, id, b64);
             }
             Ok(AudioMsg::Play { id, pos, vol, offset_ms }) => {
                 let vol = audible_volume(vol);
                 if let Some(acc) = pending.remove(&id) {
-                    match start_streaming(&context, &acc, pos, vol, offset_ms) {
+                    match start_streaming(context, &acc, pos, vol, offset_ms) {
                         Ok(p) => {
                             playing.insert(id, p);
                         }
@@ -90,6 +94,13 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
                     place(p, pos, vol);
                     if p.cursor == 0 {
                         p.cursor = offset_to_cursor(offset_ms, p.freq as u32, p.samples.len());
+                    }
+                } else {
+                    match open_stream(context, pos, vol) {
+                        Ok(p) => {
+                            playing.insert(id, p);
+                        }
+                        Err(e) => log::error!("audio: play {id}: {e}"),
                     }
                 }
             }
@@ -118,10 +129,11 @@ pub(super) fn run_audio_thread(rx: mpsc::Receiver<AudioMsg>) {
         }
         let now = Instant::now();
         playing.retain(|_, p| {
-            pump(&context, p);
+            pump(context, p);
             keep_after_pump(p, now)
         });
     }
+    playing
 }
 
 fn place(p: &mut Playing, pos: [f32; 3], vol: f32) {
@@ -156,6 +168,13 @@ fn new_streaming(context: &Context, pos: [f32; 3], vol: f32, freq: i32) -> Resul
     })
 }
 
+fn open_stream(context: &Context, pos: [f32; 3], vol: f32) -> Result<Playing, String> {
+    let mut p = new_streaming(context, pos, vol, STREAM_FREQ)?;
+    p.open = true;
+    p.prebuffer = STREAM_FREQ as usize * STREAM_PREBUFFER_MS / 1000;
+    Ok(p)
+}
+
 fn handle_feed(context: &Context, playing: &mut HashMap<String, Playing>, id: String, b64: String) {
     let bytes = match STANDARD.decode(b64.as_bytes()) {
         Ok(b) => b,
@@ -165,10 +184,8 @@ fn handle_feed(context: &Context, playing: &mut HashMap<String, Playing>, id: St
         }
     };
     if !playing.contains_key(&id) {
-        match new_streaming(context, [0.0; 3], 1.0, STREAM_FREQ) {
-            Ok(mut p) => {
-                p.open = true;
-                p.prebuffer = STREAM_FREQ as usize * STREAM_PREBUFFER_MS / 1000;
+        match open_stream(context, [0.0; 3], 1.0) {
+            Ok(p) => {
                 playing.insert(id.clone(), p);
             }
             Err(e) => {
@@ -210,8 +227,10 @@ fn pump(context: &Context, p: &mut Playing) {
         p.smoothed_cutoff += (p.target_cutoff - p.smoothed_cutoff) * CUTOFF_SMOOTH;
         p.filter.set_cutoff(p.smoothed_cutoff);
         let end = (p.cursor + chunk).min(p.samples.len());
-        let filtered = filter_chunk(&p.samples[p.cursor..end], &mut p.filter);
-        let frames: Vec<Mono<i16>> = filtered.into_iter().map(|s| Mono { center: s }).collect();
+        let frames: Vec<Mono<i16>> = p.samples[p.cursor..end]
+            .iter()
+            .map(|&s| Mono { center: filter_sample(s, &mut p.filter) })
+            .collect();
         let Ok(buf) = context.new_buffer::<Mono<i16>, _>(frames, p.freq) else { break };
         if p.source.queue_buffer(buf).is_err() {
             break;
@@ -241,3 +260,7 @@ fn keep_after_pump(p: &mut Playing, now: Instant) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+#[path = "audio_play_tests.rs"]
+mod play_tests;

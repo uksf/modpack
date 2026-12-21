@@ -36,9 +36,6 @@ pub fn start(port: u16) -> Result<(), String> {
                 continue;
             }
 
-            // Route: GET /server — return cached server status
-            // Body is SQF-notation (engine-native str() of the server_status data hashmap).
-            // Consumer (GameServerProcessManager) parses it via SqfNotationParser.
             if request.method() == &tiny_http::Method::Get && request.url() == "/server" {
                 let (status_code, body) = match crate::status::get_status_sqf() {
                     Some(sqf) => (200, sqf),
@@ -55,7 +52,6 @@ pub fn start(port: u16) -> Result<(), String> {
                 continue;
             }
 
-            // Route: POST /command — handle inbound commands from API
             if request.method() != &tiny_http::Method::Post
                 || request.url() != "/command"
             {
@@ -65,7 +61,6 @@ pub fn start(port: u16) -> Result<(), String> {
                 continue;
             }
 
-            // Reject oversized bodies (max 64KB)
             if request.body_length().is_some_and(|len| len > 65536) {
                 let response = tiny_http::Response::from_string("payload too large")
                     .with_status_code(413);
@@ -93,7 +88,6 @@ pub fn start(port: u16) -> Result<(), String> {
 pub fn stop() {
     SHOULD_STOP.store(true, Ordering::SeqCst);
 
-    // Wait for the listener thread to finish (up to 2 seconds)
     if let Ok(mut th) = THREAD_HANDLE.lock()
         && let Some(handle) = th.take()
     {
@@ -105,13 +99,17 @@ pub fn stop() {
 mod tests {
     use super::*;
 
+    fn lock_listener() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn test_start_on_used_port_fails() {
-        // Bind a port first
+        let _guard = lock_listener();
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let port = server.server_addr().to_ip().unwrap().port();
 
-        // Try to start listener on same port — should fail
         let result = start(port);
         assert!(result.is_err());
 
@@ -120,14 +118,13 @@ mod tests {
 
     #[test]
     fn test_listener_receives_command() {
+        let _guard = lock_listener();
         let port = {
             let temp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             temp.local_addr().unwrap().port()
         };
 
         start(port).unwrap();
-
-        // Give the server thread a moment to start
         std::thread::sleep(std::time::Duration::from_millis(100));
 
         let response = ureq::post(&format!("http://127.0.0.1:{port}/command"))
@@ -141,6 +138,7 @@ mod tests {
 
     #[test]
     fn test_listener_rejects_wrong_path() {
+        let _guard = lock_listener();
         let port = {
             let temp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             temp.local_addr().unwrap().port()
@@ -150,14 +148,15 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(100));
 
         let response = ureq::get(&format!("http://127.0.0.1:{port}/unknown")).call();
-        // Should get 404
-        assert!(response.is_err());
+        assert!(matches!(response, Err(ureq::Error::Status(404, _))), "{response:?}");
 
         stop();
     }
 
     #[test]
     fn test_listener_get_server_status() {
+        let _guard = lock_listener();
+        let _status_guard = crate::status::test_lock();
         let port = {
             let temp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             temp.local_addr().unwrap().port()
@@ -179,6 +178,8 @@ mod tests {
 
     #[test]
     fn test_listener_get_server_status_no_data() {
+        let _guard = lock_listener();
+        let _status_guard = crate::status::test_lock();
         let port = {
             let temp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             temp.local_addr().unwrap().port()
@@ -189,8 +190,7 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(100));
 
         let response = ureq::get(&format!("http://127.0.0.1:{port}/server")).call();
-        // 503 is treated as error by ureq
-        assert!(response.is_err());
+        assert!(matches!(response, Err(ureq::Error::Status(503, _))), "{response:?}");
 
         stop();
     }

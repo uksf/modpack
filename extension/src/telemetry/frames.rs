@@ -1,8 +1,33 @@
 use super::parse::{text, whole_number, Parser, Value};
 use super::row::{sample, Sample};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stamp {
+    Dated([u32; 5]),
+    TimeOfDay([u32; 4]),
+    Raw([String; 4]),
+}
+
+impl Stamp {
+    pub fn parse(stamp: &str) -> Self {
+        let mut parser = Parser::new(stamp);
+        if let Some(Value::Arr(items)) = parser.parse() {
+            if let Some(dated) = parse_dated(&items) {
+                return Self::Dated(dated);
+            }
+            if let Some(time) = parse_time_of_day(&items) {
+                return Self::TimeOfDay(time);
+            }
+            if items.len() >= 4 {
+                return Self::Raw(std::array::from_fn(|index| text(&items[index]).unwrap_or_else(|| "0".to_string())));
+            }
+        }
+        Self::TimeOfDay([0, 0, 0, 0])
+    }
+}
+
 pub struct FrameGroup {
-    pub stamp: String,
+    pub stamp: Stamp,
     pub rows: Vec<Sample>,
 }
 
@@ -18,7 +43,7 @@ pub fn groups(default_stamp: &str, rows: &str) -> (Vec<FrameGroup>, u64) {
         return (Vec::new(), super::parse::count_top(rows));
     };
     let mut out = Vec::new();
-    let mut current = FrameGroup { stamp: default_stamp.to_string(), rows: Vec::new() };
+    let mut current = FrameGroup { stamp: Stamp::parse(default_stamp), rows: Vec::new() };
     let mut gaps = 0_u64;
     for item in items {
         if let Some(stamp) = marker_stamp(&item) {
@@ -39,31 +64,39 @@ pub fn groups(default_stamp: &str, rows: &str) -> (Vec<FrameGroup>, u64) {
     (out, gaps)
 }
 
-fn marker_stamp(value: &Value) -> Option<String> {
+fn parse_dated(fields: &[Value]) -> Option<[u32; 5]> {
+    if fields.len() != 5 {
+        return None;
+    }
+    let year = whole_number(&fields[0])?;
+    let month = whole_number(&fields[1])?;
+    let day = whole_number(&fields[2])?;
+    let seconds = whole_number(&fields[3])?;
+    let millis = whole_number(&fields[4])?;
+    if year < 1970 || !(1..=12).contains(&month) || !(1..=31).contains(&day) || seconds > 86_399 || millis > 999 {
+        return None;
+    }
+    Some([year, month, day, seconds, millis])
+}
+
+fn parse_time_of_day(fields: &[Value]) -> Option<[u32; 4]> {
+    if fields.len() != 2 {
+        return None;
+    }
+    let seconds = whole_number(&fields[0])?;
+    let millis = whole_number(&fields[1])?;
+    if seconds > 86_399 || millis > 999 {
+        return None;
+    }
+    Some([seconds / 3600, (seconds % 3600) / 60, seconds % 60, millis])
+}
+
+fn marker_stamp(value: &Value) -> Option<Stamp> {
     let Value::Arr(fields) = value else { return None };
     if fields.first().and_then(text).as_deref() != Some("#") {
         return None;
     }
-    if fields.len() == 6 {
-        let year = whole_number(&fields[1])?;
-        let month = whole_number(&fields[2])?;
-        let day = whole_number(&fields[3])?;
-        let seconds = whole_number(&fields[4])?;
-        let millis = whole_number(&fields[5])?;
-        if year < 1970 || !(1..=12).contains(&month) || !(1..=31).contains(&day) || seconds > 86_399 || millis > 999 {
-            return None;
-        }
-        return Some(format!("[{year},{month},{day},{seconds},{millis}]"));
-    }
-    if fields.len() != 3 {
-        return None;
-    }
-    let seconds = whole_number(&fields[1])?;
-    let millis = whole_number(&fields[2])?;
-    if seconds > 86_399 || millis > 999 {
-        return None;
-    }
-    Some(format!("[{seconds},{millis}]"))
+    parse_dated(&fields[1..]).map(Stamp::Dated).or_else(|| parse_time_of_day(&fields[1..]).map(Stamp::TimeOfDay))
 }
 
 pub fn unprocessed(rows: &str) -> u64 {
@@ -85,15 +118,16 @@ pub fn unprocessed(rows: &str) -> u64 {
 mod tests {
     use super::super::format::encode_batch;
     use super::super::row::Token;
-    use super::{chargeable, groups, unprocessed};
-    use crate::telemetry::parse::stamp_parts;
+    use super::{chargeable, groups, unprocessed, Stamp};
 
-    fn stamp_millis(parts: &[String; 4]) -> u32 {
-        let numbers: Vec<u32> = parts.iter().filter_map(|part| part.parse().ok()).collect();
-        ((numbers[0] * 60 + numbers[1]) * 60 + numbers[2]) * 1000 + numbers[3]
+    fn stamp_millis(stamp: &Stamp) -> u32 {
+        match stamp {
+            Stamp::TimeOfDay([h, m, s, ms]) => ((h * 60 + m) * 60 + s) * 1000 + ms,
+            _ => panic!("expected time-of-day stamp, got {stamp:?}"),
+        }
     }
 
-    fn encoded(stamp: &str, rows: &[super::Sample]) -> Vec<u8> {
+    fn encoded(stamp: &Stamp, rows: &[super::Sample]) -> Vec<u8> {
         let mut out = Vec::new();
         encode_batch(&mut out, stamp, rows);
         out
@@ -115,10 +149,10 @@ mod tests {
 
     #[test]
     fn two_integer_stamp_stays_exact_past_the_float_limit() {
-        assert_eq!(stamp_parts("[16777.0000,217.0000]"), ["4", "39", "37", "217"]);
-        assert_eq!(stamp_millis(&stamp_parts("[16777,217]")), 16_777_217);
-        assert_eq!(stamp_parts("[12,34,56,789]"), ["12", "34", "56", "789"]);
-        assert_eq!(stamp_parts("[86400,0]"), ["0", "0", "0", "0"]);
+        assert_eq!(Stamp::parse("[16777.0000,217.0000]"), Stamp::TimeOfDay([4, 39, 37, 217]));
+        assert_eq!(stamp_millis(&Stamp::parse("[16777,217]")), 16_777_217);
+        assert_eq!(Stamp::parse("[12,34,56,789]"), Stamp::Raw(["12", "34", "56", "789"].map(str::to_string)));
+        assert_eq!(Stamp::parse("[86400,0]"), Stamp::TimeOfDay([0, 0, 0, 0]));
     }
 
     #[test]
@@ -129,7 +163,7 @@ mod tests {
         assert_eq!(decoded.len(), 2);
         assert_eq!(decoded[0].rows[0].fields[0], Token::Text("a".into()));
         assert_eq!(decoded[1].rows[0].fields[0], Token::Text("b".into()));
-        let times: Vec<u32> = decoded.iter().map(|group| stamp_millis(&stamp_parts(&group.stamp))).collect();
+        let times: Vec<u32> = decoded.iter().map(|group| stamp_millis(&group.stamp)).collect();
         assert_eq!(times, vec![20_000_001, 20_000_040]);
         let encoded = decoded.iter().map(|group| encoded(&group.stamp, &group.rows)).collect::<Vec<_>>();
         let text = String::from_utf8(encoded.concat()).unwrap();

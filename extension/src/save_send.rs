@@ -1,31 +1,15 @@
 use std::time::Duration;
 
-use sha2::{Digest, Sha256};
-
 use crate::config;
 use crate::delivery::event_type;
 use crate::transport::SendResult;
 
 const PROTOCOL_VERSION: &str = "3";
 
-pub fn identity(receipts: bool, seq: u64, body: &str) -> (String, String) {
-    if !receipts {
-        return (String::new(), String::new());
-    }
+pub fn identity(seq: u64, body: &str) -> (String, String) {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    (format!("{seq:016x}{nanos:032x}"), sha256_hex(body.as_bytes()))
+    (format!("{seq:016x}{nanos:032x}"), crate::util::sha256_hex(body.as_bytes()))
 }
-
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(64);
-    for byte in Sha256::digest(bytes) {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0xf) as usize] as char);
-    }
-    out
-}
-
-const HEX: &[u8; 16] = b"0123456789abcdef";
 
 pub fn try_send(url: &str, body: &str, enqueue_at: &str, save_id: &str, sha256: &str, timeout: Duration) -> SendResult {
     let api_port = config::get_api_port().to_string();

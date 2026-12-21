@@ -11,7 +11,7 @@ impl Session {
         match self.push_rows(stamp, rows, true) {
             Ok(()) => Ok(()),
             Err(error) if disk::is_inventory(&error) => {
-                self.deferred.push((stamp.to_string(), rows.to_string()));
+                self.deferred.push_back((stamp.to_string(), rows.to_string()));
                 Err(error)
             }
             Err(error) => Err(error),
@@ -20,6 +20,10 @@ impl Session {
 
     pub fn has_deferred(&self) -> bool {
         !self.deferred.is_empty()
+    }
+
+    pub fn has_unsealed(&self) -> bool {
+        !self.unsealed.is_empty()
     }
 
     pub fn refuse_deferred(&mut self) {
@@ -54,6 +58,7 @@ impl Session {
     }
 
     pub fn cut(&mut self) -> io::Result<()> {
+        self.seal_unsealed()?;
         self.retry_deferred()?;
         self.flush_buf()?;
         if self.file.is_some() {
@@ -63,6 +68,7 @@ impl Session {
     }
 
     pub fn poll(&mut self, now: Instant) -> io::Result<()> {
+        self.seal_unsealed()?;
         self.retry_deferred()?;
         if !self.buf.is_empty() && (self.buf.len() >= 256 * 1024 || now.duration_since(self.last_block) >= self.limits.block_age) {
             self.flush_buf()?;
@@ -88,15 +94,15 @@ impl Session {
     }
 
     fn retry_deferred(&mut self) -> io::Result<()> {
-        while !self.deferred.is_empty() {
-            let (stamp, rows) = self.deferred[0].clone();
+        while let Some((stamp, rows)) = self.deferred.front().cloned() {
             self.push_rows(&stamp, &rows, false)?;
-            self.deferred.remove(0);
+            self.deferred.pop_front();
         }
         Ok(())
     }
 
     fn finish_open(&mut self) -> io::Result<()> {
+        self.seal_unsealed()?;
         self.flush_buf()?;
         if self.file.is_some() {
             self.seal_current()?;
@@ -155,7 +161,8 @@ impl Session {
             return Ok(header.clone());
         }
         let seg = crate::telemetry::segno::peek(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id)?;
-        Ok(format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), crate::telemetry::clock::snapshot().0, crate::telemetry::clock::snapshot().1))
+        let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
+        Ok(format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms))
     }
 
     fn ensure_file(&mut self) -> io::Result<()> {
@@ -204,22 +211,7 @@ impl Session {
         if self.buf.is_empty() {
             return Ok(());
         }
-        let header_len = if self.file.is_none() {
-            match self.preview_header() {
-                Ok(text) => text.len() as u64,
-                Err(error) if crate::telemetry::segno::is_overflow(&error) => {
-                    self.note_overflow();
-                    self.dropped += self.pending_rows;
-                    self.pending_rows = 0;
-                    self.buf.clear();
-                    return Ok(());
-                }
-                Err(error) => return Err(disk::as_inventory(&self.slot_dir, error)),
-            }
-        } else {
-            0
-        };
-        if !self.admits(header_len)? {
+        if self.file.is_some() && !self.admits(0)? {
             self.dropped += self.pending_rows;
             self.pending_rows = 0;
             self.buf.clear();
