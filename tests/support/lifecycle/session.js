@@ -17,6 +17,7 @@ async function serverRow(run) {
     name: pick(doc, 'name'),
     apiPort: pick(doc, 'apiPort'),
     processId: pick(doc, 'processId') || null,
+    processStartedAt: pick(doc, 'processStartedAt') || null,
     headlessClients: (pick(doc, 'headlessClients') || []).map(client => ({ processId: pick(client, 'processId') })),
     status: {
       running: pick(status, 'running'),
@@ -26,10 +27,37 @@ async function serverRow(run) {
   };
 }
 
+function blank(value) {
+  return value === undefined || value === null || value === '' ? null : value;
+}
+
+function mapLifecycle(doc) {
+  const phases = pick(doc, 'phases') || [];
+  const current = phases.at(-1);
+  return {
+    run: blank(pick(doc, 'run')),
+    goal: blank(pick(doc, 'goal')),
+    phase: current ? blank(pick(current, 'phase')) : null,
+    phases: phases.map(phase => ({ goal: pick(phase, 'goal') || '', phase: pick(phase, 'phase') || '' })),
+    reportedProducers: (pick(doc, 'producers') || []).map(producer => ({
+      role: pick(producer, 'role') || '',
+      seal: pick(producer, 'seal') || 'open',
+      departed: pick(producer, 'departedSequence') != null,
+    })),
+  };
+}
+
 async function lifecycleRow(run) {
-  const res = await run.api('GET', '/gameservers/lifecycle');
-  if (res.status !== 200) throw new Error(`GET /gameservers/lifecycle returned ${res.status}: ${res.text}`);
-  return ((res.json || []).find(item => item.name === run.serverName)) || null;
+  const docs = await run.find('gameServerLifecycleReports', {});
+  if (!docs.length) return null;
+  const row = await serverRow(run);
+  const started = row && row.processStartedAt ? new Date(row.processStartedAt).getTime() : 0;
+  const owned = started ? docs.filter(doc => {
+    const at = pick(doc, 'runAt');
+    return at && new Date(at).getTime() >= started;
+  }) : docs;
+  const chosen = (owned.length ? owned : docs).sort((left, right) => String(pick(right, 'runAt') || '').localeCompare(String(pick(left, 'runAt') || '')))[0];
+  return mapLifecycle(chosen);
 }
 
 async function persistenceDoc(run, world = 'VR') {
