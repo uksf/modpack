@@ -1,5 +1,5 @@
-const { readRunSegments } = require('./lib/captured');
-const { switchFailures } = require('./lib/marker-switch');
+const { readRunSegments } = require('../../tests/capture/captured');
+const { switchFailures } = require('../../tests/capture/marker-switch');
 
 module.exports = {
   'capture-switch-rejoin': {

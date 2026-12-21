@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { storedSegment } = require('./lib/stored-segment');
+const { storedSegment } = require('../../tests/statistics/stored-segment');
 
 module.exports = {
   'packaged-upload': {

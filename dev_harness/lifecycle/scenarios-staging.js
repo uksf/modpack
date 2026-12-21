@@ -1,4 +1,4 @@
-const { afterShutdown } = require('./lib/checks');
+const { afterShutdown } = require('../../tests/lifecycle/checks');
 
 module.exports = {
   'disconnect-before-spawn': {

@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const { readRunSegments } = require('./lib/captured');
-const { afterShutdown } = require('./lib/checks');
-const { pauseFailures, startedOffFailures, pauseAreaFailures, projectileFailures } = require('./lib/capture-off');
+const { readRunSegments } = require('../../tests/capture/captured');
+const { afterShutdown } = require('../../tests/lifecycle/checks');
+const { pauseFailures, startedOffFailures, pauseAreaFailures, projectileFailures } = require('../../tests/capture/capture-off');
 
 const RESULT = /\[LCOFF\] \(capture\) INFO: (?:offstart|done|fail) /;
 const PROJECTILE = /\[LCOFF\] \(capture\) INFO: projectile (\[.*\])\s*$/m;

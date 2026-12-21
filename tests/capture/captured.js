@@ -1,7 +1,7 @@
 const path = require('path');
 const { readCaptured } = require('./spool_lines');
-const { binDir } = require('./api');
-const { ARMA } = require('./arma');
+const { binDir } = require('../../dev_harness/lifecycle/lib/api');
+const { ARMA } = require('../../dev_harness/lifecycle/lib/arma');
 
 function readRunSegments(run, ctx, runId) {
   const text = run.logs.server.text();

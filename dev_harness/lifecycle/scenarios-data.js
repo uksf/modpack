@@ -1,9 +1,9 @@
 const fs = require('fs');
-const { sleep, fullKey, order, afterShutdown } = require('./lib/checks');
+const { sleep, fullKey, order, afterShutdown } = require('../../tests/lifecycle/checks');
 const { probes } = require('./lib/logs');
 const { parseSqf, diff } = require('./lib/sqf');
-const { terminalBody } = require('./lib/terminal-body');
-const { SAVE_SKIPPED } = require('./lib/forbidden-lines');
+const { terminalBody } = require('../../tests/persistence/terminal-body');
+const { SAVE_SKIPPED } = require('../../tests/lifecycle/forbidden-lines');
 
 async function waitPlayerStats(ctx, sessionId, uid) {
   const deadline = Date.now() + 60e3;

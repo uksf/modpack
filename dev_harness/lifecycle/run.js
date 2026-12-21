@@ -11,7 +11,7 @@ const { removePlayerSpools, pruneServerLogs, unlinkTelemetryJunction } = require
 const { FIXED_SERVER } = require('./lib/scratch');
 const { waitForProcesses, cleanupSteps } = require('./lib/cleanup');
 const { interrupt, interrupted, runInterruptible } = require('./lib/interrupt');
-const { applyStatisticsMode } = require('./lib/parity-check');
+const { applyStatisticsMode } = require('../../tests/statistics/parity-check');
 const { resolveCommandPassword } = require('./lib/command-password');
 
 const USAGE = `usage: node run.js <scenario...|all|list> --api <api checkout> [--uksf <@uksf build>] [--mod-root <repo with every @mod>] [--out <dir>] [--no-build] [--allow-focus] --api-port <port> [--game-port <port>] [--server-api-port <port>]

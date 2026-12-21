@@ -1,5 +1,5 @@
 const fs = require('fs');
-const { parseSqf } = require('./sqf');
+const { parseSqf } = require('../../dev_harness/lifecycle/lib/sqf');
 
 const map = pairs => Object.fromEntries(pairs);
 

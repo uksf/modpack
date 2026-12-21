@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const { readRunSegments } = require('./lib/captured');
-const { settleChecks } = require('./lib/settle-check');
+const { readRunSegments } = require('../../tests/capture/captured');
+const { settleChecks } = require('../../tests/capture/settle-check');
 
 const SIGNAL = /\[LCSETTLE\] \(capture\) INFO: (done|fail) ([^\r\n]*)/;
 

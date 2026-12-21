@@ -1,7 +1,7 @@
 const { Log } = require('./lib/logs');
-const { readRunSegments } = require('./lib/captured');
-const { afterShutdown, fullKey, order } = require('./lib/checks');
-const { refusedDisconnectStore } = require('./lib/disconnect-store');
+const { readRunSegments } = require('../../tests/capture/captured');
+const { afterShutdown, fullKey, order } = require('../../tests/lifecycle/checks');
+const { refusedDisconnectStore } = require('../../tests/admission/disconnect-store');
 
 const LIFECYCLE = '\\[UKSF\\] \\((?:lifecycle|api|persistence|telemetry)\\) (?:INFO|WARNING|ERROR): ';
 const line = text => new RegExp(LIFECYCLE + text);

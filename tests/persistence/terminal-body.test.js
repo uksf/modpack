@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { terminalBody, terminalShape } = require('./terminal-body');
-const { tempDir } = require('./tempdirs');
+const { tempDir } = require('../../dev_harness/lifecycle/lib/tempdirs');
 
 test('the last persistence_save request is read into session, objects, players and serializer fields', () => {
   const file = path.join(tempDir('terminal-body-'), 'request.log');

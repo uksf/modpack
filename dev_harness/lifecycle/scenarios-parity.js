@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { afterShutdown, sleep } = require('./lib/checks');
-const { afterStampWait, archiveFailure, parityStampReady, producersSealed, segmentsForRun } = require('./lib/parity-check');
+const { afterShutdown, sleep } = require('../../tests/lifecycle/checks');
+const { afterStampWait, archiveFailure, parityStampReady, producersSealed, segmentsForRun } = require('../../tests/statistics/parity-check');
 
 function sessionId(run) {
   const hit = run.logs.server.text().match(/Sending mission_ended for (\S+), saved/);

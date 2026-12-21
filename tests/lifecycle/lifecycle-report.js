@@ -1,4 +1,4 @@
-const { sleep } = require('./sleep');
+const { sleep } = require('../../dev_harness/lifecycle/lib/sleep');
 
 const SHUTDOWN_PHASES = ['shutdown:admitStop', 'shutdown:freeze', 'shutdown:capture', 'shutdown:drain', 'shutdown:shutdown'];
 const END_PHASES = ['end:admitStop', 'end:freeze', 'end:capture', 'end:drain', 'end:shutdown'];

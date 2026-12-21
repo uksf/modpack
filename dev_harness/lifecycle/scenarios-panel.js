@@ -1,4 +1,4 @@
-const { panelResults, panelFailures } = require('./lib/cost-panel');
+const { panelResults, panelFailures } = require('../../tests/capture/cost-panel');
 
 module.exports = {
   'capture-panel': {

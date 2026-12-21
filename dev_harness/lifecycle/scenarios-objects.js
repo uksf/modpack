@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { readRunSegments } = require('./lib/captured');
+const { readRunSegments } = require('../../tests/capture/captured');
 
 const near = (row, x) => Array.isArray(row.pos) && Math.abs(Number(row.pos[0]) - x) < 1;
 

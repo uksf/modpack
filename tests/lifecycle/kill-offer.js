@@ -1,4 +1,4 @@
-const { sleep } = require('./sleep');
+const { sleep } = require('../../dev_harness/lifecycle/lib/sleep');
 
 const LATE = 'server did not offer kill before deadline';
 

@@ -1,6 +1,6 @@
 const fs = require('fs'), path = require('path');
 const { isRunning } = require('./lib/arma');
-const { sealResults } = require('./lib/open-checks');
+const { sealResults } = require('../../tests/lifecycle/open-checks');
 
 function receipt(ctx) {
   try { return fs.readFileSync(ctx.saveReceiptFile, 'utf8').trim().split('\n').filter(Boolean).pop(); } catch { return ''; }

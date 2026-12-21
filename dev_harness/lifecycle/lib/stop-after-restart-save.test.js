@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { SCENARIOS } = require('../scenarios');
-const { RESTART_SAVE } = require('./lifecycle-report');
+const { RESTART_SAVE } = require('../../../tests/lifecycle/lifecycle-report');
 
 const SAMPLES = ['API persistence save: 20 objects, 1 players', '[UKSF] (lifecycle) INFO: request shutdown generation 2'];
 

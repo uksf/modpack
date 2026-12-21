@@ -1,6 +1,6 @@
-const { probes } = require('./logs');
+const { probes } = require('../../dev_harness/lifecycle/lib/logs');
 
-const { sleep } = require('./sleep');
+const { sleep } = require('../../dev_harness/lifecycle/lib/sleep');
 const fullKey = (key, world = 'VR') => `uksf_persistence_key_${world}_${key}`;
 
 function order(run, patterns) {

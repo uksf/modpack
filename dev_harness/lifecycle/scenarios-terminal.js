@@ -1,9 +1,9 @@
 const fs = require('fs'), path = require('path');
-const { afterShutdown } = require('./lib/checks');
-const { readReportedLifecycle, RESTART_SAVE } = require('./lib/lifecycle-report');
+const { afterShutdown } = require('../../tests/lifecycle/checks');
+const { readReportedLifecycle, RESTART_SAVE } = require('../../tests/lifecycle/lifecycle-report');
 const { Log } = require('./lib/logs');
-const { RESTART_COMMAND } = require('./lib/forbidden-lines');
-const { terminalBody, terminalShape } = require('./lib/terminal-body');
+const { RESTART_COMMAND } = require('../../tests/lifecycle/forbidden-lines');
+const { terminalBody, terminalShape } = require('../../tests/persistence/terminal-body');
 
 const LIFECYCLE = '\\[UKSF\\] \\((?:lifecycle|telemetry)\\) (?:INFO|WARNING|ERROR): ';
 const line = text => new RegExp(LIFECYCLE + text);

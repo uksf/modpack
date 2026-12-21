@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { SAVE_SKIPPED, RESTART_COMMAND, SAVE_NOTICE } = require('./forbidden-lines');
-const UNCONFIGURED = require('../scenarios-unconfigured');
+const UNCONFIGURED = require('../../dev_harness/lifecycle/scenarios-unconfigured');
 
 test('each forbidden addon line is found in its CBA form and the old tag is not', () => {
   assert.equal(SAVE_SKIPPED.test(' 0:41:44 [UKSF] (lifecycle) WARNING: event saveSkipped'), true);

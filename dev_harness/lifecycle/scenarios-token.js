@@ -1,5 +1,5 @@
 const path = require('path');
-const { storedCredential } = require('./lib/stored-credential');
+const { storedCredential } = require('../../tests/admission/stored-credential');
 
 module.exports = {
   'player-token': {

@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Run } = require('./session');
-const { fullKey } = require('./checks');
+const { fullKey } = require('../../../tests/lifecycle/checks');
 const fs = require('fs');
 const path = require('path');
 const { tempDir } = require('./tempdirs');

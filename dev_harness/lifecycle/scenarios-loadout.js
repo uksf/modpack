@@ -1,9 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const { parseSqf } = require('./lib/sqf');
-const { stampValue } = require('./lib/spool');
-const { readRunSegments } = require('./lib/captured');
-const { kitFailures, strictReturnFailures, lifeIdFailures, changedLifeFailures, claimWindowFailures, windowFailures, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, armed, isSnapshot, cutAt, stripLoadout } = require('./lib/loadout-rows');
+const { stampValue } = require('../../tests/capture/spool');
+const { readRunSegments } = require('../../tests/capture/captured');
+const { kitFailures, strictReturnFailures, lifeIdFailures, changedLifeFailures, claimWindowFailures, windowFailures, deathOrder, expectProducers, offWindowFailures, afterDeletion, classRowFailures, armed, isSnapshot, cutAt, stripLoadout } = require('../../tests/capture/loadout-rows');
 
 const PLAYER_STEPS = ['spawn', 'ammo', 'weapon', 'magazine', 'headgear', 'headgear-back', 'goggles', 'backpack', 'holster', 'unpack', 'back-on', 'still-on', 'revert-on'];
 const RETURNS = ['back-on', 'still-on', 'revert-on'];

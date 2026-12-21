@@ -1,4 +1,4 @@
-const { SAVE_NOTICE } = require('./lib/forbidden-lines');
+const { SAVE_NOTICE } = require('../../tests/lifecycle/forbidden-lines');
 
 module.exports = {
   'no-persistence': {

@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { readRunSegments } = require('./lib/captured');
+const { readRunSegments } = require('../../tests/capture/captured');
 
 module.exports = {
   'late-drain-token': {

@@ -5,10 +5,10 @@ const { dediArgs } = require('./lib/launch_args');
 const { killOwnTargets } = require('./lib/kill-scope');
 const { assertRunning } = require('./lib/interrupt');
 
-const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('./lib/checks');
-const { readReportedLifecycle, SHUTDOWN, END, OPEN, RESTARTED } = require('./lib/lifecycle-report');
-const { RESTART_COMMAND } = require('./lib/forbidden-lines');
-const { assertPlayerApiEvents } = require('./lib/player-events');
+const { sleep, fullKey, order, afterShutdown, checkShutdownFrames } = require('../../tests/lifecycle/checks');
+const { readReportedLifecycle, SHUTDOWN, END, OPEN, RESTARTED } = require('../../tests/lifecycle/lifecycle-report');
+const { RESTART_COMMAND } = require('../../tests/lifecycle/forbidden-lines');
+const { assertPlayerApiEvents } = require('../../tests/admission/player-events');
 
 const ORPHAN_STOP_TIMEOUT_MS = 120e3;
 
@@ -183,7 +183,7 @@ const SCENARIOS = {
       run.check('watcher saw Ending before the kill guards', run.phasesSeen().includes('Ending'), run.phasesSeen().join(' > ') || 'no phase');
       const early = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill?confirmDataLoss=true`);
       run.check('kill refused while shutdown is proceeding normally', early.status === 400 && /stopping normally/.test(early.text), `${early.status} ${early.text.slice(0, 160)}`);
-      const offer = await require('./lib/kill-offer').waitForKillOffer(() => ctx.api.server(ctx.serverName), 60e3);
+      const offer = await require('../../tests/lifecycle/kill-offer').waitForKillOffer(() => ctx.api.server(ctx.serverName), 60e3);
       run.note('kill offered', offer);
       const kill = await ctx.api.request('POST', `/gameservers/${run.serverId}/kill`);
       run.check('kill without confirmation refused', kill.status === 400 && /persistence data/.test(kill.text), `${kill.status} ${kill.text.slice(0, 160)}`);

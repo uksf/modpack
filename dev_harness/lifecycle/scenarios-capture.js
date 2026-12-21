@@ -1,10 +1,10 @@
 const fs = require('fs');
 const path = require('path');
-const { readRunSegments } = require('./lib/captured');
-const { joinShots, chronologicalSpan, unexplainedOwnerSwitches } = require('./lib/capture_checks');
-const { sealResults } = require('./lib/open-checks');
+const { readRunSegments } = require('../../tests/capture/captured');
+const { joinShots, chronologicalSpan, unexplainedOwnerSwitches } = require('../../tests/capture/capture_checks');
+const { sealResults } = require('../../tests/lifecycle/open-checks');
 const { telemetryScriptErrors } = require('./lib/script-errors');
-const { readReportedLifecycle, CAPTURE } = require('./lib/lifecycle-report');
+const { readReportedLifecycle, CAPTURE } = require('../../tests/lifecycle/lifecycle-report');
 
 function azimuth(x, y) {
   return Math.atan2(+x, +y) * 180 / Math.PI;

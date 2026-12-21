@@ -1,4 +1,4 @@
-const { sleep } = require('./sleep');
+const { sleep } = require('../../dev_harness/lifecycle/lib/sleep');
 
 function stamp(line) {
   const match = String(line).match(/(\d+:\d+:\d+)/);

@@ -1,7 +1,7 @@
-const { readRunSegments } = require('./lib/captured');
-const { switchFailures } = require('./lib/marker-switch');
-const { phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES } = require('./lib/medical-rows');
-const { refuelProducerFailures } = require('./lib/refuel-steps');
+const { readRunSegments } = require('../../tests/capture/captured');
+const { switchFailures } = require('../../tests/capture/marker-switch');
+const { phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES } = require('../../tests/capture/medical-rows');
+const { refuelProducerFailures } = require('../../tests/capture/refuel-steps');
 
 module.exports = {
   'capture-medical': {

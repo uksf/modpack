@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Log } = require('./lib/logs');
-const { readRunSegments } = require('./lib/captured');
+const { readRunSegments } = require('../../tests/capture/captured');
 
 module.exports = {
   'quick-rejoin': {
