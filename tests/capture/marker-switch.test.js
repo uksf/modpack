@@ -41,6 +41,16 @@ test('an area change after the switch marker belongs to a later case', () => {
   assert.deepEqual(check(producer('srv', later), client), []);
 });
 
+test('a later case area change on another producer is outside the server marker time', () => {
+  const server = producer('srv', data);
+  const other = producer('client', [...data.filter(record => !record.startsWith('21')), '42\tmarkers\t0']);
+  server.rawRows.forEach((row, index) => { row.t = index; });
+  other.rawRows.forEach((row, index) => { row.t = index; });
+  const marker = server.rawRows.find(row => row.kind === 21 && row.fields[0] === 'lcMarker_after');
+  other.rawRows.at(-1).t = marker.t + 1;
+  assert.deepEqual(switchFailures([server, other], ['srv', 'client'], 'srv', undefined, ['markers']), []);
+});
+
 test('a new producer records the existing gap before its first sample and resumes with the others', () => {
   const late = records => switchFailures([server, producer('new', records)], ['srv', 'new'], 'srv', 'new', ['markers']);
   const records = ['42\tmarkers\t0', '0\tunit', '42\tmarkers\t1', '0\tunit'];
