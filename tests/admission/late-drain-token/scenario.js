@@ -15,7 +15,7 @@ module.exports = async function scenario(run) {
   }
   const storedBeforeDrain = /\[LCTOKEN\] stored/.test(await logText(run, 'player'));
   run.assert('website stop accepted', await requestStop(run), 200);
-  const drain = await run.waitLog('server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): phase drain /, { timeoutMs: 120e3 });
+  const drain = await run.waitLog('server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): phase drain /, { fromStart: true, timeoutMs: 120e3 });
   const storedAtDrain = /\[LCTOKEN\] stored/.test(await logText(run, 'player'));
   await run.proxy.release();
   const stored = await run.waitLog('player', /\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, { timeoutMs: 40e3 });

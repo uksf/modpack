@@ -6,9 +6,9 @@ module.exports = async function scenario(run) {
   const ready = await awaitSeen(run, 'server', /\[LC\] remoteReady server \S+ client (\d{17})/, 240e3);
   run.assert('player reports ready', Boolean(ready.match), true);
   const stopping = run.stop();
-  await run.waitLog('server', /request shutdown /, { timeoutMs: 60e3 });
+  await run.waitLog('server', /request shutdown /, { fromStart: true, timeoutMs: 60e3 });
   await run.pauseApi();
-  const outcome = await run.waitLog('server', /Shutdown save outcome: (\w+)/, { timeoutMs: 200e3 });
+  const outcome = await run.waitLog('server', /Shutdown save outcome: (\w+)/, { fromStart: true, timeoutMs: 200e3 });
   run.assert('save outcome logged while the API is down', Boolean(outcome.match), true);
   const stopped = await stopping;
   await run.resumeApi();

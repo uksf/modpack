@@ -7,7 +7,7 @@ module.exports = async function scenario(run) {
   run.assert('player reports ready', Boolean(ready.match), true);
   const before = await waitLifecycle(run, OPEN, 120e3);
   run.assert('restart command accepted', await serverCommand(run, ['restart']), 200);
-  const ended = await run.waitLog('server', /\[LC\] MPEnded server /, { timeoutMs: 200e3 });
+  const ended = await run.waitLog('server', /\[LC\] MPEnded server /, { fromStart: true, timeoutMs: 200e3 });
   run.assert('mission ended for restart', Boolean(ended.match), true);
   run.assert('server frame time stays under 1000 ms during the restart save', framesOk(await logText(run, 'server'), 0), true);
   await run.reconnect();

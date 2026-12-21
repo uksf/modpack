@@ -1,5 +1,5 @@
 const { killGuardsProof } = require('../../support/lifecycle/proofs-guards');
-const { requireCapability, requestStop, serverRow, recordOffline, persistenceDoc, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
+const { requireCapability, awaitSeen, requestStop, serverRow, recordOffline, persistenceDoc, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
 const { waitForKillOffer } = require('../kill-offer');
 const { killOwnTargets } = require('../kill-scope');
 
@@ -17,7 +17,7 @@ async function phasesUntilEnding(run, timeoutMs) {
 
 module.exports = async function scenario(run) {
   requireCapability(run, 'declared destructive kill of the server through the API (run.declaredKill)', run.declaredKill);
-  const ready = await run.waitLog('server', /\[LC\] remoteReady server \S+ client (\d{17})/, { timeoutMs: 240e3 });
+  const ready = await awaitSeen(run, 'server', /\[LC\] remoteReady server \S+ client (\d{17})/, 240e3);
   run.assert('player reports ready', Boolean(ready.match), true);
   run.assert('website stop accepted', await requestStop(run), 200);
   const phases = await phasesUntilEnding(run, 60e3);

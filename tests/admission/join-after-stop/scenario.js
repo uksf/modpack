@@ -8,7 +8,7 @@ module.exports = async function scenario(run) {
   const first = await awaitSeen(run, 'player', /\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, 240e3);
   const connections = (await waitCount(run, 'server', /\[LC\] playerConnected server /, 1, 1)).length;
   await run.disconnect();
-  await run.waitLog('server', /\[LC\] playerDisconnected server /, { timeoutMs: 60e3 });
+  await run.waitLog('server', /\[LC\] playerDisconnected server /, { fromStart: true, timeoutMs: 60e3 });
   const mark = await launchAfterExit(run);
   const joining = await run.waitLog('player', /sessionID/, { mark, timeoutMs: 180e3 });
   run.assert('the relaunched client starts joining the server', Boolean(joining.match), true);

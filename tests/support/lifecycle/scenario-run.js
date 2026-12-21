@@ -8,7 +8,7 @@ const NEVER = /(?!)/;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function logText(run, role) {
-  const found = await run.waitLog(role, NEVER, { timeoutMs: 1 });
+  const found = await run.waitLog(role, NEVER, { fromStart: true, timeoutMs: 1 });
   return found.text || '';
 }
 

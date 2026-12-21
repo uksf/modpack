@@ -9,7 +9,7 @@ module.exports = async function scenario(run) {
   const res = await fetch(`http://127.0.0.1:${row.apiPort}/server`, { signal: AbortSignal.timeout(5000) });
   const statusBody = res.ok ? await res.text() : '';
   const idleStatus = await serverCommand(run, ['shutdown', 'idle']);
-  const refused = await run.waitLog('server', lifecycleLine('shutdown idle refused (\\d+)'), { timeoutMs: 60e3 });
+  const refused = await run.waitLog('server', lifecycleLine('shutdown idle refused (\\d+)'), { fromStart: true, timeoutMs: 60e3 });
   run.assert('idle refusal logged before the plain shutdown', Boolean(refused.match), true);
   const idleText = await logText(run, 'server');
   const plainStatus = await serverCommand(run, ['shutdown']);
