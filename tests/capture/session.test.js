@@ -11,7 +11,8 @@ function fakeRun(appendOnStart) {
     assertions,
     calls,
     async sqf(action, options) {
-      calls.push(`${options.role} ${action} ${options.payload || ''}`.trim());
+      calls.push(`${options.role} ${action} ${action === 'cleanup' ? '' : options.payload || ''}`.trim());
+      if (action === 'cleanup') logs.server += `[LC] cleanupDone server 3.0 ${options.payload} 0\n`;
       if (action === 'start' && options.role === 'server') logs.server += appendOnStart[options.payload] || '';
       return { pass: true };
     },

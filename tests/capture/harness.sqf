@@ -43,6 +43,16 @@ lc_fnc_cleanup = {
     count (call _fixtures)
 };
 
+lc_fnc_cleanupSpawn = {
+    params ["_tag"];
+    [_tag] spawn {
+        params ["_tag"];
+        private _left = call lc_fnc_cleanup;
+        ["cleanupDone", format ["%1 %2", _tag, _left]] call lc_fnc_log;
+    };
+    true
+};
+
 if (isServer) then {
     lc_clientReady = -1;
     ["lc_note", {

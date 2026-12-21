@@ -52,7 +52,11 @@ async function waitServer(run, pattern, cursor, timeoutMs, what) {
 }
 
 async function cleanup(run) {
-  await step(run, 'cleanup', 'server', '', { expect: 0, scheduled: true, timeoutSeconds: 30 });
+  const cursor = await logSize(run, 'server');
+  const tag = `c${serial + 1}`;
+  await step(run, 'cleanup', 'server', tag);
+  const done = await waitServer(run, new RegExp(`\\[LC\\] cleanupDone server \\S+ ${tag} (\\d+)`), cursor, 40e3, `cleanup ${tag}`);
+  run.assert(`cleanup ${tag} left no fixtures`, Number(done[1]), 0);
 }
 
 async function fullText(run, role) {
