@@ -7,6 +7,7 @@ const NO_KEY = 'mission fixture without a persistence key';
 const TELEMETRY = 'run telemetry segment reader';
 const RECONNECT = 'run.reconnect waiting for a fresh player ready line';
 const NO_HC = 'suite with hcCount 0';
+const TEMPLATES = 'mission fixture clearing respawnTemplates for respawnOnStart 1';
 
 const SCENARIOS = [
   { id: 'stop', suite: 'lifecycle/stop', needs: [PHASE_A] },
@@ -28,10 +29,10 @@ const SCENARIOS = [
   { id: 'terminal-save', suite: 'persistence/terminal-save', needs: [PROXY] },
   { id: 'stop-after-restart-save', suite: 'persistence/stop-after-restart-save', needs: [PROXY] },
   { id: 'stop-during-load', suite: 'persistence/stop-during-load', needs: [SETTINGS] },
-  { id: 'play-during-load', suite: 'admission/play-during-load', needs: [PHASE_A] },
-  { id: 'disconnect-before-spawn', suite: 'admission/disconnect-before-spawn', needs: [SETTINGS] },
+  { id: 'play-during-load', suite: 'admission/play-during-load', needs: [TEMPLATES] },
+  { id: 'disconnect-before-spawn', suite: 'admission/disconnect-before-spawn', needs: [SETTINGS, TEMPLATES] },
   { id: 'join-after-stop', suite: 'admission/join-after-stop', needs: ['player launch without a ready wait', TELEMETRY] },
-  { id: 'stop-before-spawn', suite: 'admission/stop-before-spawn', needs: [SETTINGS] },
+  { id: 'stop-before-spawn', suite: 'admission/stop-before-spawn', needs: [SETTINGS, TEMPLATES] },
   { id: 'stop-no-start-respawn', suite: 'admission/stop-no-start-respawn', needs: [NO_HC] },
   { id: 'player-token', suite: 'admission/player-token', needs: [NO_HC] },
   { id: 'late-drain-token', suite: 'admission/late-drain-token', needs: [PROXY, TELEMETRY] },

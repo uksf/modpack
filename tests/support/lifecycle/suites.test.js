@@ -13,11 +13,11 @@ function suiteFiles(suite) {
   return { dir, manifest, referenced };
 }
 
-test('the lane owns 27 distinct scenarios, eight runnable on phase A', () => {
+test('the lane owns 27 distinct scenarios, seven runnable on phase A', () => {
   assert.equal(new Set(SCENARIOS.map(item => item.id)).size, 27);
   assert.deepEqual(SCENARIOS.filter(item => item.needs.includes(PHASE_A)).map(item => item.id), [
     'stop', 'late-player', 'end-mission', 'stop-during-restart', 'vehicle-eligibility',
-    'idle-shutdown', 'roundtrip', 'play-during-load',
+    'idle-shutdown', 'roundtrip',
   ]);
 });
 
