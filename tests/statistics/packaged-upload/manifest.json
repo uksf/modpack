@@ -1,0 +1,11 @@
+{
+  "id": "statistics-packaged-upload",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 1,
+  "scenario": "scenario.js",
+  "proxy": "capture-upload",
+  "stop": {
+    "serverLogInOrder": ["serverCommand '#shutdown' by server"]
+  }
+}

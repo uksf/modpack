@@ -1,0 +1,11 @@
+{
+  "id": "statistics-stats-parity",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 1,
+  "scenario": "scenario.js",
+  "mission": { "preInit": "../../capture/harness.sqf" },
+  "stop": {
+    "serverLogInOrder": ["Sending mission_ended", "serverCommand '#shutdown' by server"]
+  }
+}
