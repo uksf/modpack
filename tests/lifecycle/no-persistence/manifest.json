@@ -1,0 +1,11 @@
+{
+  "id": "lifecycle-no-persistence",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 0,
+  "scenario": "scenario.js",
+  "mission": {
+    "preInit": "../../support/fixtures/lifecycle-preinit.sqf",
+    "objects": "../../support/fixtures/eden-objects.sqm"
+  }
+}

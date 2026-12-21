@@ -1,0 +1,11 @@
+{
+  "id": "persistence-open-live",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 1,
+  "scenario": "scenario.js",
+  "mission": {
+    "preInit": "../../support/fixtures/lifecycle-preinit.sqf",
+    "objects": "../../support/fixtures/eden-objects.sqm"
+  }
+}

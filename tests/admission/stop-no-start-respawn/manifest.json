@@ -1,0 +1,11 @@
+{
+  "id": "admission-stop-no-start-respawn",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 0,
+  "scenario": "scenario.js",
+  "mission": {
+    "preInit": "../../support/fixtures/lifecycle-preinit.sqf",
+    "respawnOnStart": 0
+  }
+}

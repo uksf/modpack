@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { tempDir } = require('../../dev_harness/lifecycle/lib/tempdirs');
+const { tempDir } = require('../support/temp-dir');
 const { storedCredential } = require('./stored-credential');
 
 test('a stored credential needs an issuer URL and a token in upload.credential, and never reports the token', () => {

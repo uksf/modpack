@@ -1,0 +1,10 @@
+{
+  "id": "admission-quick-rejoin",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 1,
+  "scenario": "scenario.js",
+  "mission": {
+    "preInit": "../../support/fixtures/lifecycle-preinit.sqf"
+  }
+}

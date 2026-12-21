@@ -1,0 +1,10 @@
+{
+  "id": "admission-late-drain-token",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 0,
+  "scenario": "scenario.js",
+  "mission": {
+    "preInit": "../../support/fixtures/lifecycle-preinit.sqf"
+  }
+}

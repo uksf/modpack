@@ -1,0 +1,12 @@
+{
+  "id": "admission-disconnect-before-spawn",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 1,
+  "scenario": "scenario.js",
+  "mission": {
+    "preInit": "../../support/fixtures/lifecycle-preinit.sqf",
+    "respawnOnStart": 1,
+    "respawnDelay": 1
+  }
+}
