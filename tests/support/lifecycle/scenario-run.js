@@ -12,13 +12,8 @@ async function logText(run, role) {
   return found.text || '';
 }
 
-async function opened(run, role) {
-  const mark = await run.mark(role);
-  return { file: mark.file, size: 0 };
-}
-
-async function awaitSeen(run, role, pattern, timeoutMs) {
-  return run.waitLog(role, pattern, { mark: await opened(run, role), timeoutMs });
+function awaitSeen(run, role, pattern, timeoutMs) {
+  return run.waitLog(role, pattern, { fromStart: true, timeoutMs });
 }
 
 async function waitCount(run, role, pattern, count, timeoutMs) {
@@ -139,6 +134,6 @@ function savedChecks({ text, doc, uid, boxes, saved = true, player = true }) {
 }
 
 module.exports = {
-  logText, opened, awaitSeen, waitCount, serverCommand, requestStop, launchAfterExit, waitLifecycle, watchLifecycle, recordOffline, hcUids, requireCapability,
+  logText, awaitSeen, waitCount, serverCommand, requestStop, launchAfterExit, waitLifecycle, watchLifecycle, recordOffline, hcUids, requireCapability,
   stopAndCollect, savedChecks, persistenceDoc, missionSession, serverRow, assertProof, sleep,
 };
