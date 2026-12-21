@@ -31,10 +31,22 @@ async function serverCommand(run, body) {
 }
 
 async function requestStop(run) {
-  const row = await serverRow(run);
-  if (!row) throw new Error(`server row ${run.serverName} not found`);
-  const res = await run.api('POST', `/gameservers/${row.id}/stop`);
+  const res = await run.api('POST', `/gameservers/${run.serverId}/stop`);
   return res.status;
+}
+
+async function launchAfterExit(run) {
+  const deadline = Date.now() + 90e3;
+  let last = 'player did not exit';
+  for (;;) {
+    try { return await run.launchPlayer(); }
+    catch (error) {
+      last = error.message;
+      if (!/still running/.test(last)) throw error;
+      if (Date.now() >= deadline) throw new Error(`player still running after 90 s: ${last}`);
+      await sleep(500);
+    }
+  }
 }
 
 async function waitLifecycle(run, expected, timeoutMs) {
@@ -118,6 +130,6 @@ function savedChecks({ text, doc, uid, boxes, saved = true, player = true }) {
 }
 
 module.exports = {
-  logText, waitCount, serverCommand, requestStop, waitLifecycle, watchLifecycle, recordOffline, hcUids, requireCapability,
+  logText, waitCount, serverCommand, requestStop, launchAfterExit, waitLifecycle, watchLifecycle, recordOffline, hcUids, requireCapability,
   stopAndCollect, savedChecks, persistenceDoc, missionSession, serverRow, assertProof, sleep,
 };

@@ -6,6 +6,7 @@
   "scenario": "scenario.js",
   "mission": {
     "preInit": "../../support/fixtures/lifecycle-preinit.sqf",
-    "objects": "../../support/fixtures/eden-objects.sqm"
+    "objects": "../../support/fixtures/eden-objects.sqm",
+    "persistenceKey": ""
   }
 }

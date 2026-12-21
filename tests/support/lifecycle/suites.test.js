@@ -49,5 +49,5 @@ test('every action the shared preInit loads exists in each suite that enables it
 test('a waiting scenario refuses with the phase B capability it needs', async () => {
   const run = { assert() {}, waitLog: async () => ({ match: null, text: '' }) };
   await assert.rejects(require(path.join(TESTS, 'persistence', 'open-live', 'scenario.js'))(run), /waiting on arma-run capability: save proxy in stub mode/);
-  await assert.rejects(require(path.join(TESTS, 'lifecycle', 'api-outage-lost', 'scenario.js'))(run), /waiting on arma-run capability: API outage/);
+  await assert.rejects(require(path.join(TESTS, 'lifecycle', 'api-outage-lost', 'scenario.js'))({ ...run, stop() { throw new Error('reached the scenario'); } }), /reached the scenario/);
 });

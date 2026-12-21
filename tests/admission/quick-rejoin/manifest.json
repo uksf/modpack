@@ -3,6 +3,7 @@
   "player": true,
   "requiresRealPlayer": true,
   "hcCount": 1,
+  "destructive": "player",
   "scenario": "scenario.js",
   "mission": {
     "preInit": "../../support/fixtures/lifecycle-preinit.sqf"

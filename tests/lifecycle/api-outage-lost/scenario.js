@@ -1,17 +1,22 @@
 const { outageLostProof } = require('../../support/lifecycle/proofs-shutdown');
-const { requestStop, requireCapability, stopAndCollect, savedChecks, persistenceDoc, assertProof } = require('../../support/lifecycle/scenario-run');
+const { savedChecks, persistenceDoc, recordOffline, assertProof } = require('../../support/lifecycle/scenario-run');
+const { playerUid } = require('../../support/lifecycle/evidence');
 
 module.exports = async function scenario(run) {
-  requireCapability(run, 'API outage (run.apiOutage)', run.apiOutage);
   const ready = await run.waitLog('server', /\[LC\] remoteReady server \S+ client (\d{17})/, { timeoutMs: 240e3 });
   run.assert('player reports ready', Boolean(ready.match), true);
-  run.assert('website stop accepted', await requestStop(run), 200);
-  await run.apiOutage.stop();
+  const stopping = run.stop();
+  await run.waitLog('server', /request shutdown /, { timeoutMs: 60e3 });
+  await run.pauseApi();
   const outcome = await run.waitLog('server', /Shutdown save outcome: (\w+)/, { timeoutMs: 200e3 });
   run.assert('save outcome logged while the API is down', Boolean(outcome.match), true);
-  const { text, exited } = await stopAndCollect(run, { frames: false });
-  await run.apiOutage.start();
+  const stopped = await stopping;
+  await run.resumeApi();
+  const text = stopped.serverLog || '';
+  const exited = stopped.survivors.length === 0 && stopped.failures.length === 0;
+  run.assert('graceful stop has no survivors or failures', exited ? true : JSON.stringify({ survivors: stopped.survivors, failures: stopped.failures }), true);
+  run.assert('API record returns to offline', await recordOffline(run, 90e3), true);
   const doc = await persistenceDoc(run);
   assertProof(run, outageLostProof({ text, doc, serverGone: exited }));
-  assertProof(run, savedChecks({ text, doc, saved: false }));
+  assertProof(run, savedChecks({ text, doc, uid: playerUid(text), saved: false }));
 };

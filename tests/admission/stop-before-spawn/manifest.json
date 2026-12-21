@@ -7,6 +7,7 @@
   "mission": {
     "preInit": "../../support/fixtures/lifecycle-preinit.sqf",
     "respawnOnStart": 1,
-    "respawnDelay": 1
+    "respawnDelay": 1,
+    "respawnTemplates": []
   }
 }
