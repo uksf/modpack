@@ -102,8 +102,21 @@ async function runBatch(run, cases, wanted) {
   return { text, producers, runId };
 }
 
+function lifecycleRow(run) {
+  return {
+    serverName: run.serverName,
+    api: {
+      async lifecycle(name) {
+        const res = await run.api('GET', '/gameservers/lifecycle');
+        if (res.status !== 200) throw new Error(`GET /gameservers/lifecycle returned ${res.status}: ${res.text}`);
+        return (res.json || []).find(server => server.name === name) || null;
+      },
+    },
+  };
+}
+
 function requireCapability(run, method, capability) {
   if (typeof run[method] !== 'function') throw new Error(`this scenario needs the runner's ${capability} (run.${method}), which this arma-run does not provide`);
 }
 
-module.exports = { requireCapability, step, start, scriptEnd, waitServer, cleanup, fullText, stopAndRead, apply, selectCases, runBatch };
+module.exports = { lifecycleRow, requireCapability, step, start, scriptEnd, waitServer, cleanup, fullText, stopAndRead, apply, selectCases, runBatch };
