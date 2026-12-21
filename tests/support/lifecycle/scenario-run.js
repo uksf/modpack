@@ -1,6 +1,7 @@
 const { serverRow, lifecycleRow, persistenceDoc, missionSession } = require('./session');
 const { lifecycleMatches } = require('../../lifecycle/lifecycle-report');
-const { playerUid } = require('./evidence');
+const { playerUid, lines } = require('./evidence');
+const { framesOk } = require('./proofs-shutdown');
 const { assertProof } = require('./assert-proof');
 
 const NEVER = /(?!)/;
@@ -93,15 +94,30 @@ function requireCapability(run, capability, present) {
   if (!present) throw new Error(`waiting on arma-run capability: ${capability}`);
 }
 
-async function stopAndCollect(run) {
+async function stopAndCollect(run, { frames = true } = {}) {
   const stopped = await run.stop();
   const text = stopped.serverLog || '';
   const exited = stopped.survivors.length === 0 && stopped.failures.length === 0;
   run.assert('graceful stop has no survivors or failures', exited ? true : JSON.stringify({ survivors: stopped.survivors, failures: stopped.failures }), true);
+  run.assert('API record returns to offline', await recordOffline(run, 90e3), true);
+  if (frames) run.assert('server frame time stays under 1000 ms from shutdown start to save outcome', framesOk(text) ? true : 'no in-window frame sample under 1000 ms', true);
   return { stopped, text, exited, uid: playerUid(text) };
+}
+
+function savedChecks({ text, doc, uid, boxes, saved = true, player = true }) {
+  const outcome = lines(text, /Shutdown save outcome/).join(' | ');
+  const ended = lines(text, /Sending mission_ended/).join(' | ');
+  const checks = [
+    [`save outcome ${saved ? 'delivered' : 'not delivered'}`, saved === /outcome: delivered/.test(outcome), outcome],
+    [`mission_ended reports saved=${saved}`, new RegExp(`saved: ${saved}`).test(ended), ended],
+  ];
+  if (!saved) return checks.concat([['API stored nothing', !doc, JSON.stringify(doc)]]);
+  checks.push([`API stored ${boxes} boxes`, !!doc && (doc.typeCounts.Box_NATO_Ammo_F || 0) === boxes, JSON.stringify(doc && doc.typeCounts)]);
+  if (player) checks.push(['API stored the player', !!(doc && doc.players[uid]), JSON.stringify(doc && Object.keys(doc.players))]);
+  return checks;
 }
 
 module.exports = {
   logText, waitCount, serverCommand, requestStop, waitLifecycle, watchLifecycle, recordOffline, hcUids, requireCapability,
-  stopAndCollect, persistenceDoc, missionSession, serverRow, assertProof, sleep,
+  stopAndCollect, savedChecks, persistenceDoc, missionSession, serverRow, assertProof, sleep,
 };

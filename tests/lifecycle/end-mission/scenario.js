@@ -10,6 +10,6 @@ module.exports = async function scenario(run) {
   run.assert('mission ended', Boolean(ended.match), true);
   const reported = await waitLifecycle(run, END, 120e3);
   const doc = await persistenceDoc(run);
-  const { text, exited } = await stopAndCollect(run);
+  const { text, exited } = await stopAndCollect(run, { frames: false });
   assertProof(run, endMissionProof({ text, doc, row: reported.row, exited, stopStatus: 200 }));
 };

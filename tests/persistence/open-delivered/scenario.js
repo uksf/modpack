@@ -10,7 +10,7 @@ module.exports = async function scenario(run) {
   const kicked = await run.waitLog('server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): kick /, { timeoutMs: 180e3 });
   run.assert('player kick logged', Boolean(kicked.match), true);
   const hcStillRunning = await run.proxy.roleAlive('hc');
-  const { text } = await stopAndCollect(run);
+  const { text } = await stopAndCollect(run, { frames: false });
   const clientText = await logText(run, 'player');
   const receipt = await run.proxy.lastReceipt();
   assertProof(run, openProof({ text, clientText, outcome: 'delivered', receipt, hcStillRunning, hcCount: 1 }));

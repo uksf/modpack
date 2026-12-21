@@ -1,4 +1,4 @@
-const { probes } = require('../../dev_harness/lifecycle/lib/logs');
+const { shutdownFrameWindow } = require('./frame-window');
 
 const { sleep } = require('../../dev_harness/lifecycle/lib/sleep');
 const fullKey = (key, world = 'VR') => `uksf_persistence_key_${world}_${key}`;
@@ -7,16 +7,6 @@ function order(run, patterns) {
   const text = run.logs.server.text();
   const at = patterns.map(p => text.search(p));
   return { ok: at.every(i => i >= 0) && at.every((i, n) => n === 0 || i > at[n - 1]), at };
-}
-
-function shutdownFrameWindow(log, occurrence = -1) {
-  const entries = probes(log);
-  const starts = entries.map((entry, index) => entry.event === 'shutdownStarted' ? index : -1).filter(index => index >= 0);
-  const start = occurrence < 0 ? starts.at(occurrence) : starts[occurrence];
-  if (start === undefined) return [];
-  const end = entries.findIndex((entry, index) => index > start && entry.event === 'shutdownSaveFinished');
-  if (end < 0) return [];
-  return entries.slice(start + 1, end).filter(entry => entry.event === 'frame').map(entry => +entry.data.split(' ')[1]);
 }
 
 function checkShutdownFrames(run, occurrence = -1) {

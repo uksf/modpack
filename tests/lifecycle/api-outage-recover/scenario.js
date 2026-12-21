@@ -1,5 +1,5 @@
 const { outageRecoverProof } = require('../../support/lifecycle/proofs-shutdown');
-const { requestStop, requireCapability, stopAndCollect, persistenceDoc, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
+const { requestStop, requireCapability, stopAndCollect, savedChecks, persistenceDoc, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
 
 module.exports = async function scenario(run) {
   requireCapability(run, 'API outage (run.apiOutage)', run.apiOutage);
@@ -9,8 +9,8 @@ module.exports = async function scenario(run) {
   await run.apiOutage.stop();
   await sleep(30e3);
   await run.apiOutage.start();
-  const { text, uid } = await stopAndCollect(run);
+  const { text, uid } = await stopAndCollect(run, { frames: false });
   const doc = await persistenceDoc(run);
   assertProof(run, outageRecoverProof({ text, doc }));
-  run.assert('API stored the player', Boolean(doc && doc.players[uid]), true);
+  assertProof(run, savedChecks({ text, doc, uid, boxes: 50 }));
 };

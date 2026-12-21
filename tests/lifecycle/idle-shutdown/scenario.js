@@ -1,5 +1,5 @@
 const { idleShutdownProof } = require('../../support/lifecycle/proofs-shutdown');
-const { serverCommand, serverRow, stopAndCollect, persistenceDoc, assertProof } = require('../../support/lifecycle/scenario-run');
+const { serverCommand, serverRow, stopAndCollect, savedChecks, persistenceDoc, assertProof } = require('../../support/lifecycle/scenario-run');
 
 module.exports = async function scenario(run) {
   const ready = await run.waitLog('server', /\[LC\] remoteReady server \S+ client (\d{17})/, { timeoutMs: 240e3 });
@@ -14,5 +14,5 @@ module.exports = async function scenario(run) {
   const { text, uid } = await stopAndCollect(run);
   const doc = await persistenceDoc(run);
   assertProof(run, idleShutdownProof({ text, statusBody, idleStatus, plainStatus, doc }));
-  run.assert('API stored the player', Boolean(doc && doc.players[uid]), true);
+  assertProof(run, savedChecks({ text, doc, uid, boxes: 0 }));
 };

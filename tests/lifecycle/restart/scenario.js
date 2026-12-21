@@ -1,5 +1,5 @@
 const { restartProof, framesOk } = require('../../support/lifecycle/proofs-shutdown');
-const { serverCommand, stopAndCollect, waitLifecycle, waitCount, persistenceDoc, logText, assertProof } = require('../../support/lifecycle/scenario-run');
+const { serverCommand, stopAndCollect, savedChecks, waitLifecycle, waitCount, persistenceDoc, logText, assertProof } = require('../../support/lifecycle/scenario-run');
 const { OPEN, RESTARTED } = require('../../lifecycle/lifecycle-report');
 
 module.exports = async function scenario(run) {
@@ -22,5 +22,5 @@ module.exports = async function scenario(run) {
   const doc = await persistenceDoc(run);
   assertProof(run, restartProof({ text, doc, before: before.row, after: after.row, playerUid: uid, loads, helipads, markers }));
   run.assert('API stores the marker with named fields after the restart save', ((restartSave && restartSave.markerTexts) || []).includes('LC Marker'), true);
-  run.assert('API stored 50 boxes', doc && doc.typeCounts.Box_NATO_Ammo_F, 50);
+  assertProof(run, savedChecks({ text, doc, uid, boxes: 50 }));
 };

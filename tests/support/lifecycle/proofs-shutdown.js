@@ -1,7 +1,7 @@
 const { lines, order, lifecycleLine } = require('./evidence');
 const { lifecycleMatches, SHUTDOWN, END, OPEN, RESTARTED } = require('../../lifecycle/lifecycle-report');
 const { presenceCheck } = require('../../admission/player-events');
-const { shutdownFrameWindow } = require('../../lifecycle/checks');
+const { shutdownFrameWindow } = require('../../lifecycle/frame-window');
 const { SAVE_NOTICE, RESTART_COMMAND } = require('../../lifecycle/forbidden-lines');
 
 function frameLog(text) {

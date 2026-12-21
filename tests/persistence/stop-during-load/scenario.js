@@ -14,7 +14,7 @@ module.exports = async function scenario(run) {
     await run.relaunchWith({ lcSettings: `lc_objects = 5;\nlc_createOnce = true;\nlc_loadCancel = true;\nlc_loadCancelNested = ${nested};\n`, waitForMission: false });
     const cancel = await run.waitLog('server', /\[LCLOAD\] cancel box (\S+) pending (\d+) loaded (\S+)/, { timeoutMs: 300e3 });
     const drained = await run.waitLog('server', /\[LCLOAD\] drained (\S+) pending (\d+) loaded (\S+)/, { timeoutMs: 60e3 });
-    const { text, exited } = await stopAndCollect(run);
+    const { text, exited } = await stopAndCollect(run, { frames: false });
     const offline = await recordOffline(run, 90e3);
     const after = await persistenceDoc(run);
     assertProof(run, loadCancelProof({ label, cancel: cancel.match, drained: drained.match, nested, exited, offline, text, control, after }));

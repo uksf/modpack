@@ -9,7 +9,7 @@ module.exports = async function scenario(run) {
   const cursor = await run.declaredKill.crashAndRelaunch('player');
   await waitCount(run, 'server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): play admitted /, 2, 180e3);
   const second = await run.waitLog('player', STORED, { cursor, timeoutMs: 120e3 });
-  const { text, exited, uid } = await stopAndCollect(run);
+  const { text, exited, uid } = await stopAndCollect(run, { frames: false });
   const admissions = text.split(/\r?\n/).filter(line => /play admitted /.test(line) && line.includes(uid));
   const distinct = new Set(admissions.map(line => line.slice(line.indexOf(uid) + uid.length))).size;
   const segments = first.match ? await run.telemetrySegments(first.match[1]) : [];

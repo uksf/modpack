@@ -12,7 +12,7 @@ module.exports = async function scenario(run) {
   run.assert('the relaunched client starts joining the server', Boolean(joining.match), true);
   run.assert('website stop accepted', await requestStop(run), 200);
   const reconnected = await waitCount(run, 'server', /\[LC\] playerConnected server /, connections + 1, 120e3);
-  const { text, exited, uid } = await stopAndCollect(run);
+  const { text, exited, uid } = await stopAndCollect(run, { frames: false });
   const lateText = (await logText(run, 'player')).slice(cursor);
   const segments = first.match ? await run.telemetrySegments(first.match[1]) : [];
   const joins = segments.flatMap(producer => producer.rawRows.filter(row => row.kind === 26 && row.fields[2] === uid));

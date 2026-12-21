@@ -19,7 +19,7 @@ module.exports = async function scenario(run) {
   run.assert('seed save stored 600 boxes', (await persistenceDoc(run)).typeCounts.Box_NATO_Ammo_F, 600);
   await run.proxy.clear();
   await run.relaunch();
-  const { text, exited } = await stopAndCollect(run);
+  const { text, exited } = await stopAndCollect(run, { frames: false });
   const after = await rawDocument(run);
   const doc = await persistenceDoc(run);
   const [overshoot, phase, capturing, queued] = (events(text, 'capturePastDeadline')[0] || '').split(' ');
