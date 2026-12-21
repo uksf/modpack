@@ -146,14 +146,14 @@ function noPersistenceProof({ text, exited }) {
   ];
 }
 
-function idleShutdownProof({ text, statusBody, idleStatus, plainStatus, doc }) {
+function idleShutdownProof({ text, idleText, statusBody, idleStatus, plainStatus, doc }) {
   const refused = text.match(lifecycleLine('shutdown idle refused (\\d+)'));
   const save = delivered(text, true);
   return [
     ['GET /server advertises the idle check', statusBody.includes('["checksIdleShutdown",true]'), `idle check ${statusBody.includes('["checksIdleShutdown",true]')}`],
     ['idle shutdown command accepted', idleStatus === 200, String(idleStatus)],
     ['idle shutdown is refused for the one player', !!(refused && refused[1] === '1'), refused ? refused[0] : 'no idle refusal'],
-    ['idle shutdown requests nothing', !lifecycleLine('request shutdown ').test(text), lines(text, lifecycleLine('request ')).join(' | ')],
+    ['idle shutdown requests nothing', !lifecycleLine('request shutdown ').test(idleText), lines(idleText, lifecycleLine('request ')).join(' | ')],
     ['plain shutdown command accepted', plainStatus === 200, String(plainStatus)],
     ['plain shutdown requests shutdown once', lines(text, lifecycleLine('request shutdown ')).length === 1, lines(text, lifecycleLine('request ')).join(' | ')],
     ['save outcome delivered', save.outcomeOk, save.outcome],

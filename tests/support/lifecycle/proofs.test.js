@@ -70,11 +70,26 @@ test('no-persistence proof names a capture notice', () => {
 test('idle shutdown proof requires the refusal count to be the one player', () => {
   const text = '[UKSF] (lifecycle) INFO: shutdown idle refused 2\n[UKSF] (lifecycle) INFO: request shutdown generation 1\nShutdown save outcome: delivered\nSending mission_ended for s, saved: true\n';
   const checks = Object.fromEntries(idleShutdownProof({
-    text, statusBody: '["checksIdleShutdown",true]', idleStatus: 200, plainStatus: 200,
+    text, idleText: text, statusBody: '["checksIdleShutdown",true]', idleStatus: 200, plainStatus: 200,
     doc: { typeCounts: {} },
   }).map(([name, ok]) => [name, ok]));
   assert.equal(checks['idle shutdown is refused for the one player'], false);
   assert.equal(checks['GET /server advertises the idle check'], true);
+});
+
+test('idle shutdown proof reads the api refusal and judges requests only from the log before the plain shutdown', () => {
+  const idleText = '15:21:03 [UKSF] (api) INFO: shutdown idle refused 1\n';
+  const text = `${idleText}15:22:03 [UKSF] (lifecycle) INFO: request shutdown generation 1\nShutdown save outcome: delivered\n`;
+  const checks = Object.fromEntries(idleShutdownProof({
+    text, idleText, statusBody: '["checksIdleShutdown",true]', idleStatus: 200, plainStatus: 200, doc: { typeCounts: {} },
+  }).map(([name, ok]) => [name, ok]));
+  assert.equal(checks['idle shutdown is refused for the one player'], true);
+  assert.equal(checks['idle shutdown requests nothing'], true);
+  assert.equal(checks['plain shutdown requests shutdown once'], true);
+  const early = Object.fromEntries(idleShutdownProof({
+    text, idleText: text, statusBody: '', idleStatus: 200, plainStatus: 200, doc: { typeCounts: {} },
+  }).map(([name, ok]) => [name, ok]));
+  assert.equal(early['idle shutdown requests nothing'], false);
 });
 
 test('play-during-load proof fails when the spawn log says loaded true', () => {
