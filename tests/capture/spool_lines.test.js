@@ -1,4 +1,4 @@
-const { tempDir } = require('../../dev_harness/lifecycle/lib/tempdirs');
+const { tempDir } = require('./tempdirs');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
