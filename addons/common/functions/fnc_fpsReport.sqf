@@ -4,7 +4,7 @@
         Tim Beswick
 
     Description:
-        Receives an FPS report from a machine and updates the server-side FPS store.
+        Receives an FPS report from a machine and stores it as its latest value in the server-side FPS store.
         Called as a CBA server event handler.
 
     Parameter(s):
@@ -22,10 +22,5 @@ params [["_identifier", "", [""]], ["_type", "", [""]], ["_fps", 0, [0]]];
 
 if (_identifier isEqualTo "" || {_type isEqualTo ""}) exitWith {};
 
-if !(_identifier in GVAR(fpsStore)) then {
-    GVAR(fpsStore) set [_identifier, [0, [], _type]];
-};
-private _entry = GVAR(fpsStore) get _identifier;
-_entry set [0, _fps];
-(_entry#1) pushBack _fps;
+GVAR(fpsStore) set [_identifier, [_fps, _type]];
 GVAR(fpsStoreTimestamps) set [_identifier, CBA_missionTime];

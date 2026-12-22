@@ -55,7 +55,7 @@ if (isServer) then {
             if (CBA_missionTime - _lastUpdate > 10) then { continue };
 
             private _entry = GVAR(fpsStore) get _identifier;
-            _entry params ["_fps", "", "_type"];
+            _entry params ["_fps", "_type"];
             if (_type isNotEqualTo "server" && {_type isNotEqualTo "hc"}) then { continue };
 
             _data pushBack [_identifier, _fps, _type];
