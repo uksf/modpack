@@ -1,11 +1,11 @@
 const { restartProof, framesOk } = require('../../support/lifecycle/proofs-shutdown');
 const { awaitSeen, stopAndCollect, savedChecks, waitLifecycle, waitCount, persistenceDoc, logText, assertProof } = require('../../support/lifecycle/scenario-run');
-const { OPEN, RESTARTED } = require('../../lifecycle/lifecycle-report');
+const { OPEN_WITHOUT_HC, RESTARTED } = require('../../lifecycle/lifecycle-report');
 
 module.exports = async function scenario(run) {
   const ready = await awaitSeen(run, 'server', /\[LC\] remoteReady server \S+ client (\d{17})/, 240e3);
   run.assert('player reports ready', Boolean(ready.match), true);
-  const before = await waitLifecycle(run, OPEN, 120e3);
+  const before = await waitLifecycle(run, OPEN_WITHOUT_HC, 120e3);
   const nonce = await run.restart();
   run.assert('restart command accepted', /^n\d+$/.test(nonce), true);
   const ended = await run.waitLog('server', /\[LC\] MPEnded server /, { fromStart: true, timeoutMs: 200e3 });

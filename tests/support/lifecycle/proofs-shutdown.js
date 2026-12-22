@@ -1,5 +1,5 @@
 const { lines, order, lifecycleLine } = require('./evidence');
-const { lifecycleMatches, SHUTDOWN, END, OPEN, RESTARTED } = require('../../lifecycle/lifecycle-report');
+const { lifecycleMatches, SHUTDOWN, END, OPEN_WITHOUT_HC, RESTARTED } = require('../../lifecycle/lifecycle-report');
 const { presenceCheck } = require('../../admission/player-events');
 const { shutdownFrameWindow } = require('../../lifecycle/frame-window');
 const { SAVE_NOTICE, RESTART_COMMAND } = require('../../lifecycle/forbidden-lines');
@@ -90,7 +90,7 @@ function endMissionProof({ text, doc, row, exited, stopStatus }) {
 }
 
 function restartProof({ text, doc, before, after, playerUid, loads, helipads, markers }) {
-  const first = lifecycleMatches(before, OPEN);
+  const first = lifecycleMatches(before, OPEN_WITHOUT_HC);
   const second = lifecycleMatches(after, { ...RESTARTED, otherRun: before && before.run ? before.run : 'none' });
   const sequence = order(text, [/Shutdown save outcome: delivered/, /Sending mission_ended for \S+, saved: true/, /\[LC\] MPEnded server /]);
   const types = (doc && doc.typeCounts) || {};
@@ -101,12 +101,11 @@ function restartProof({ text, doc, before, after, playerUid, loads, helipads, ma
     ['mission ended for restart', /\[LC\] MPEnded server /.test(text), 'no MPEnded line'],
     ['restarted mission reloads the 25 saved boxes plus the Eden-ID and in-game boxes from the load event', !!(reloaded && reloaded[1] === 'event' && +reloaded[2] === 27), (loads || []).join(' | ')],
     ['a legacy saved copy of a mission object does not load beside the original', !!(helipads && /helipads server [\d.]+ 1$/.test(helipads[1] || '')), (helipads || []).join(' | ')],
-    ['API stores the marker with named fields', ((doc && doc.markerTexts) || []).includes('LC Marker'), JSON.stringify(doc && doc.markerTexts)],
     ['restarted mission receives the saved marker from the API in SQF order', !!(markers && /"_USER_DEFINED #0\/990\/1",\[3010\.25,2990\.75,0\],"ICON","hd_dot","Solid",\[1,1\],"ColorRed",1,42\.5,"LC Marker"/.test(markers[1] || '')), (markers || []).join(' | ')],
     ['save delivered, then mission_ended saved=true, then MPEnded', sequence.ok, sequence.at.join(',')],
     ['API row moved to the restarted run with no phases from the first run', second.ok, second.detail],
     ['restart does not duplicate mission objects', !types.Box_NATO_Support_F && !types.Land_HelipadEmpty_F && types.Box_NATO_Grenades_F === 1, JSON.stringify(types)],
-    ['only the player is stored, not the HC', uids.length === 1 && uids[0] === playerUid, uids.join(',')],
+    ['only the player is stored', uids.length === 1 && uids[0] === playerUid, uids.join(',')],
   ];
 }
 

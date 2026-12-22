@@ -15,6 +15,7 @@ const RESTARTED = { goal: null, phase: null, phases: [], present: ['server:open'
 const END = { goal: 'end', phase: 'shutdown', phases: END_PHASES, producers: SEALED };
 const RESTART_SAVE = { goal: 'shutdown', phase: 'drain', phases: RESTART_THEN_SHUTDOWN, producers: SEALED };
 const OPEN = { goal: null, phase: null, phases: [], producers: UNSEALED };
+const OPEN_WITHOUT_HC = { ...OPEN, producers: ['client:open', 'server:open'] };
 const CAPTURE = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: CAPTURE_SPEC_PRODUCERS, departed: ['hc:open'] };
 
 function phaseSequence(row) {
@@ -78,4 +79,4 @@ async function readReportedLifecycle(ctx, expected, timeoutMs) {
     return best;
 }
 
-module.exports = { lifecycleMatches, readReportedLifecycle, SHUTDOWN, END, OPEN, RESTARTED, RESTART_SAVE, CAPTURE };
+module.exports = { lifecycleMatches, readReportedLifecycle, SHUTDOWN, END, OPEN, OPEN_WITHOUT_HC, RESTARTED, RESTART_SAVE, CAPTURE };
