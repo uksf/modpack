@@ -4,19 +4,7 @@
 
 if (hasInterface) exitWith {
     ["client-stage", "entered"] call lc_fnc_log;
-    waitUntil {sleep 0.2; !isNull player};
-    lcloadout_inPlay = false;
-    player addEventHandler ["Respawn", {
-        params ["_unit"];
-        lcloadout_firstKit = [netId _unit, str (getUnitLoadout _unit)];
-        lcloadout_inPlay = true;
-    }];
-    ["client-stage", format ["alive %1", alive player]] call lc_fnc_log;
-    if (alive player) then {
-        lcloadout_firstKit = [netId player, str (getUnitLoadout player)];
-        lcloadout_inPlay = true;
-    };
-    waitUntil {sleep 0.2; lcloadout_inPlay && {alive player}};
+    waitUntil {sleep 0.2; !isNil "lc_firstKit" && {alive player}};
     ["client-stage", "in-play"] call lc_fnc_log;
     player allowDamage false;
     player setPosATL [14600, 16700, 0];
@@ -48,14 +36,14 @@ if (hasInterface) exitWith {
     private _respawn = {
         params ["_step"];
         private _old = player;
-        lcloadout_firstKit = nil;
+        lc_firstKit = nil;
         player allowDamage true;
         player setDamage 1;
         private _limit = diag_tickTime + 60;
         private _ready = false;
         waitUntil {
             sleep 0.2;
-            _ready = alive player && {player isNotEqualTo _old} && {!isNil "lcloadout_firstKit"};
+            _ready = alive player && {player isNotEqualTo _old} && {!isNil "lc_firstKit"};
             _ready || {diag_tickTime > _limit}
         };
         if (!_ready) exitWith {
@@ -63,7 +51,7 @@ if (hasInterface) exitWith {
             ["fail-respawn"] call _report;
         };
         player allowDamage false;
-        lcloadout_firstKit params ["_firstId", "_firstKit"];
+        lc_firstKit params ["_firstId", "_firstKit"];
         [_step + "-first", _firstKit, _firstId] call _report;
         [player] call _fnc_stable;
         [_step] call _report;
@@ -74,7 +62,7 @@ if (hasInterface) exitWith {
         [player] call _fnc_stable;
         [_step] call _report;
     };
-    lcloadout_firstKit params ["_spawnId", "_spawnKit"];
+    lc_firstKit params ["_spawnId", "_spawnKit"];
     ["spawn-first", _spawnKit, _spawnId] call _report;
     [player] call _fnc_stable;
     ["spawn"] call _report;

@@ -73,6 +73,12 @@ if (isServer) then {
     addMissionEventHandler ["MPEnded", {["MPEnded"] call lc_fnc_log}];
     addMissionEventHandler ["Ended", {["Ended", _this select 0] call lc_fnc_log}];
 } else {
+    if (hasInterface) then {
+        ["CAManBase", "Respawn", {
+            params ["_unit"];
+            if (local _unit) then {lc_firstKit = [netId _unit, str (getUnitLoadout _unit)]};
+        }] call CBA_fnc_addClassEventHandler;
+    };
     if (!hasInterface) then {
         [{!isNil "arun_nonce"}, {
             ["lc_hcHere", [clientOwner]] call CBA_fnc_serverEvent;
