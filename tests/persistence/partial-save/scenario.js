@@ -14,9 +14,8 @@ module.exports = async function scenario(run) {
   await run.proxy.mode('pass');
   const seeded = await awaitSeen(run, 'server', /\[LC\] ready server \S+ (\d+)/, 240e3);
   run.assert('600 boxes and the persistent Eden object exist before the seed save', seeded.match && seeded.match[1], '601');
-  const seed = await stopAndCollect(run);
+  await stopAndCollect(run, { boxes: 600 });
   const before = await rawDocument(run);
-  run.assert('seed save stored 600 boxes', (await persistenceDoc(run)).typeCounts.Box_NATO_Ammo_F, 600);
   await run.proxy.clear();
   await run.relaunch();
   const reloaded = await awaitSeen(run, 'server', /\[LC\] ready server \S+ (\d+)/, 240e3);
@@ -26,6 +25,5 @@ module.exports = async function scenario(run) {
   const doc = await persistenceDoc(run);
   const [overshoot, phase, capturing, queued] = (events(text, 'capturePastDeadline')[0] || '').split(' ');
   const body = await run.proxy.lastSaveBody();
-  run.assert('seed generation delivered', /outcome: delivered/.test(seed.text), true);
   assertProof(run, partialProof({ text, doc, before, after, ids: parseSqf(events(text, 'partialIds')[0] || '[]'), overshoot, phase, capturing, queued, body, exited }));
 };

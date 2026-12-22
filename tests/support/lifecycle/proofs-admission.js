@@ -22,7 +22,7 @@ function disconnectBeforeSpawnProof({ firstSpawn, firstDisconnect, admitted, sec
   ];
 }
 
-function joinAfterStopProof({ text, playerUid, firstToken, lateTokens, joins, exited, reconnected, stopAt, lastConnectAt }) {
+function joinAfterStopProof({ text, playerUid, firstToken, firstProducer, lateTokens, joins, exited, reconnected, stopAt, lastConnectAt }) {
   const window = order(text, [lifecycleLine(`play refused ${playerUid} `), /\[UKSF\] \(telemetry\) (?:INFO|WARNING|ERROR): seal begin/]);
   const refusedAt = text.search(lifecycleLine(`play refused ${playerUid} `));
   const leftAt = Math.max(-1, ...[...text.matchAll(new RegExp(`\\[LC\\] playerDisconnected server \\S+ ${playerUid} `, 'g'))].map(match => match.index));
@@ -37,7 +37,7 @@ function joinAfterStopProof({ text, playerUid, firstToken, lateTokens, joins, ex
     ['server and HC exit after drain', exited, 'server or HC still running after drain'],
     ['the late connection was in the mission before seal', window.ok, window.at.join(',')],
     ['the late connection never stores a producer token', lateTokens.length === 0, lateTokens.join(' | ')],
-    ['only the first connection has a join row', joins.length === 1, JSON.stringify(joins)],
+    ['only the first connection has a join row', joins.length === 1 && joins[0].fields[0] === firstProducer, JSON.stringify(joins.map(row => row.fields))],
     ['no late seal', sealLate.length === 0, sealLate.join(' | ')],
     ['the refused connection is removed before drain', refusedAt >= 0 && leftAt > refusedAt && drainAt > leftAt, `refused ${refusedAt}, left ${leftAt}, drain ${drainAt}`],
     ['the refused connection was never admitted', disconnects.length === 2 && / admitted true$/.test(disconnects[0]) && / admitted false$/.test(disconnects[1]), disconnects.join(' | ')],
