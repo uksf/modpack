@@ -2,7 +2,6 @@
   "session": [
     "data",
     "key",
-    "partial",
     "sessionId"
   ],
   "data": [

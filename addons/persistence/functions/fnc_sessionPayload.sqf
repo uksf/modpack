@@ -6,8 +6,7 @@
     Description:
         Builds one session payload from the namespace with every stored
         player record. Capture stores the result and terminal submission
-        publishes that value, not a later rebuild. Every save is complete,
-        so partial is always false.
+        publishes that value, not a later rebuild.
 
     Parameter(s):
         None
@@ -93,6 +92,5 @@ private _session = createHashMapFromArray [
 createHashMapFromArray [
     ["key",       GVAR(key)],
     ["sessionId", EGVAR(api,sessionId)],
-    ["data",      _session],
-    ["partial",   false]
+    ["data",      _session]
 ]

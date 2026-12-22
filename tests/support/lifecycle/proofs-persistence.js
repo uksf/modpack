@@ -28,7 +28,7 @@ function openProof({ text, clientText, outcome, receipt, hcStillRunning, hcCount
   return checks;
 }
 
-function partialProof({ text, doc, before, after, ids, overshoot, phase, capturing, queued, body, exited }) {
+function partialProof({ text, doc, before, after, ids, overshoot, phase, capturing, queued, exited }) {
   const [reached, unreached] = ids;
   const find = (session, id) => session && (session.objects || []).find(object => object._id === id || object.id === id);
   const oldReached = find(before, reached);
@@ -42,7 +42,6 @@ function partialProof({ text, doc, before, after, ids, overshoot, phase, capturi
     ['mission_ended reports saved=true', /saved: true/.test(lines(text, /Sending mission_ended/).join(' | ')), lines(text, /Sending mission_ended/).join(' | ')],
     ['API keeps all 600 boxes after a partial capture', doc && doc.typeCounts.Box_NATO_Ammo_F === 600, JSON.stringify(doc && doc.typeCounts)],
     ['capture was still running with the second object queued past its deadline', +overshoot > 0 && phase === 'capture' && capturing === 'true' && queued === 'true', `${overshoot} ${phase} ${capturing} ${queued}`],
-    ['the persistence_save request at the HTTP boundary is not partial', !!(body && body.event.partial === false), body && JSON.stringify(body.event.partial)],
     ['a reached object was updated by this save', !!(oldReached && newReached && oldReached.customName !== 'partial-save-changed' && newReached.customName === 'partial-save-changed'), `${reached}: ${oldReached && oldReached.customName} -> ${newReached && newReached.customName}`],
     ['the second object was also updated', !!(oldUnreached && newUnreached && oldUnreached.customName !== 'partial-save-changed' && newUnreached.customName === 'partial-save-changed'), `${unreached}: ${oldUnreached && oldUnreached.customName} -> ${newUnreached && newUnreached.customName}`],
   ];
