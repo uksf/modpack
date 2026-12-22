@@ -61,6 +61,8 @@ module.exports = async function scenario(run) {
   const scale = setting('C1_SCALE', 1);
   const minutes = setting('C1_MINUTES', 30);
   const spoolRoot = path.join(run.runDir, 'telemetry');
+  const results = path.join(run.runDir, 'results');
+  fs.mkdirSync(results, { recursive: true });
   const readArchive = archiveReader(path.join(run.runDir, 'telemetry-archive'));
   const targetPerHc = Math.round(LIVING_AI * scale / HCS.length);
   const crewedPerHc = Math.max(1, Math.round(CREWED_VEHICLES * scale / HCS.length));
@@ -79,7 +81,7 @@ module.exports = async function scenario(run) {
     await sleep(Math.max(0, startMs + minute * 60e3 - Date.now()));
     const roles = await readRoles(run);
     samples.push({ minute, atMs: Date.now(), roles, archive: storage(readArchive()), spool: storage(spoolFiles(spoolRoot)) });
-    fs.writeFileSync(path.join(run.runDir, 'capacity.csv'), toCsv(samples));
+    fs.writeFileSync(path.join(results, 'capacity.csv'), toCsv(samples));
   }
   const endMs = Date.now();
   run.evidence('capacity series', samples);
@@ -89,7 +91,7 @@ module.exports = async function scenario(run) {
   const left = await waitForUploads(spoolRoot);
   const summary = { scale, minutes, targetPerHc, ...summarise({ segments: readArchive(), samples, startMs, endMs }) };
   run.evidence('capacity summary', summary);
-  fs.writeFileSync(path.join(run.runDir, 'capacity.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  fs.writeFileSync(path.join(results, 'capacity.json'), `${JSON.stringify(summary, null, 2)}\n`);
 
   for (const role of HCS) {
     const most = summary.mostLivingAi[role];
