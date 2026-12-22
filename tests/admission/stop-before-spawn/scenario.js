@@ -1,17 +1,15 @@
 const { stopBeforeSpawnProof } = require('../../support/lifecycle/proofs-admission');
-const { awaitSeen, stopAndCollect, persistenceDoc, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, stopAndCollect, assertProof } = require('../../support/lifecycle/scenario-run');
 
 const RESPAWN = { respawnOnStart: 1, respawnDelay: 180, respawnTemplates: [] };
 
 module.exports = async function scenario(run) {
   const spawned = await awaitSeen(run, 'server', /\[LCSTAGE\] spawned (\S+)/, 240e3);
-  const first = await stopAndCollect(run);
-  const before = await persistenceDoc(run);
-  const playerUid = spawned.match ? spawned.match[1] : first.uid;
+  const { uid, doc: before } = await stopAndCollect(run, { boxes: 0 });
+  const playerUid = spawned.match ? spawned.match[1] : uid;
   const saved = before && before.players && before.players[playerUid];
   await run.relaunch({ mission: RESPAWN });
   const admitted = await awaitSeen(run, 'server', new RegExp(`\\[UKSF\\] \\(lifecycle\\) (?:INFO|WARNING|ERROR): play admitted ${playerUid} `), 240e3);
-  const second = await stopAndCollect(run);
-  const after = await persistenceDoc(run);
-  assertProof(run, stopBeforeSpawnProof({ spawned: spawned.match, saved, admitted: admitted.match, secondText: second.text, restored: after && after.players && after.players[playerUid], playerUid }));
+  const { text: secondText, doc: after } = await stopAndCollect(run, { boxes: 0 });
+  assertProof(run, stopBeforeSpawnProof({ spawned: spawned.match, saved, admitted: admitted.match, secondText, restored: after && after.players && after.players[playerUid], playerUid }));
 };

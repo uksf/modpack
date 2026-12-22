@@ -1,5 +1,5 @@
 const { stopAfterRestartProof } = require('../../support/lifecycle/proofs-persistence');
-const { awaitSeen, serverCommand, stopAndCollect, watchLifecycle, persistenceDoc, logText, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, serverCommand, stopAndCollect, watchLifecycle, logText, assertProof } = require('../../support/lifecycle/scenario-run');
 const { RESTART_SAVE } = require('../../lifecycle/lifecycle-report');
 
 module.exports = async function scenario(run) {
@@ -16,9 +16,8 @@ module.exports = async function scenario(run) {
   run.assert('shutdown request logged while the save is held', Boolean(accepted.match), true);
   const reportedLater = watchLifecycle(run, RESTART_SAVE);
   await run.proxy.release();
-  const { text, uid } = await stopAndCollect(run, { stopping });
+  const { text, uid, doc } = await stopAndCollect(run, { stopping, boxes: 20 });
   const reported = await reportedLater();
   const clientText = await logText(run, 'player');
-  const doc = await persistenceDoc(run);
   assertProof(run, stopAfterRestartProof({ text, clientText, row: reported.row, doc, playerUid: uid }));
 };

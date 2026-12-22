@@ -110,7 +110,7 @@ function requireCapability(run, capability, present) {
   if (!present) throw new Error(`waiting on arma-run capability: ${capability}`);
 }
 
-async function stopAndCollect(run, { frames = true, stopping = run.stop() } = {}) {
+async function stopAndCollect(run, { frames = true, stopping = run.stop(), boxes } = {}) {
   const stopped = await stopping;
   const refused = stopped.failures.find(failure => /api stop \d+/.test(failure));
   run.assert('website stop accepted', refused || 200, 200);
@@ -119,7 +119,11 @@ async function stopAndCollect(run, { frames = true, stopping = run.stop() } = {}
   run.assert('graceful stop has no survivors or failures', exited ? true : JSON.stringify({ survivors: stopped.survivors, failures: stopped.failures }), true);
   run.assert('API record returns to offline', await recordOffline(run, 90e3), true);
   if (frames) run.assert('server frame time stays under 1000 ms from shutdown start to save outcome', framesOk(text) ? true : 'no in-window frame sample under 1000 ms', true);
-  return { stopped, text, exited, uid: playerUid(text) };
+  const uid = playerUid(text);
+  if (boxes === undefined) return { stopped, text, exited, uid };
+  const doc = await persistenceDoc(run);
+  assertProof(run, savedChecks({ text, doc, uid, boxes }));
+  return { stopped, text, exited, uid, doc };
 }
 
 function savedChecks({ text, doc, uid, boxes, saved = true, player = true }) {
