@@ -9,6 +9,8 @@ async function waitEvent(run, name, timeoutMs) {
 }
 
 module.exports = async function scenario(run) {
+  const released = await run.sqf('releaseplayer', { expect: true });
+  run.assert('player released to prepare and stop', released.pass ? true : released.detail, true);
   run.assert('player prepared and shutdown action triggered', await waitEvent(run, 'rtReady', 240e3) !== null, true);
   const quadId = await waitEvent(run, 'quadId', 5e3);
   const grenadeIds = parseSqf(await waitEvent(run, 'grenadeIds', 5e3) || '[]');

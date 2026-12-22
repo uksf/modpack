@@ -112,7 +112,7 @@ if (!hasInterface) exitWith {};
         player moveInDriver _car;
         sleep 2;
         for "_i" from 1 to 3 do {
-            _car setPosATL ((getPosATL _car) vectorAdd [0, 150, 0]);
+            _car setPosATL ((getPosATL _car) vectorAdd [0, 80, 0]);
             _car setFuel ((fuel _car) - 0.1);
             sleep 11;
         };

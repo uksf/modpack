@@ -130,11 +130,6 @@ if (_loaded == 0) exitWith {
         ["rtA"] call lc_fnc_rtDump;
         ["markersSaved", str uksf_persistence_mapMarkers] call lc_fnc_log;
     }] call CBA_fnc_addEventHandler;
-
-    [{!isNil "lc_hcReady" && {!isNull lc_rtVehicle}}, {
-        lc_rtGo = true;
-        publicVariable "lc_rtGo";
-    }] call CBA_fnc_waitUntilAndExecute;
 };
 
 lc_rtPhase = "B";
