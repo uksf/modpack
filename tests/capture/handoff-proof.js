@@ -3,8 +3,7 @@ const { failClosed } = require('./evidence');
 function captureHandoff(text, producers) {
   const ready = text.match(/\[LCHANDOFF\] ready (\S+) (\S+) (\S+) (\d+) (\d+)/);
   const finished = text.match(/\[LCHANDOFF\] finish (true|false) ([\d.]+)/);
-  const afterReady = ready ? text.split(ready[0]).slice(1).join(ready[0]) : text;
-  const suppressed = afterReady.split(/\r?\n/).filter(line => /\[LCHANDOFF\] capture-local-suppressed \S+ true/.test(line));
+  const suppressed = text.split(/\r?\n/).filter(line => /\[LCHANDOFF\] capture-local-suppressed \S+ true/.test(line));
   const serial = text.match(/\[LCHANDOFF\] serial-before (-?\d+) (-?\d+)/);
   const pairs = [
     failClosed('two infantry are owned by the HC', !!ready && ready[4] === ready[5] && +ready[5] > 2, ready ? ready[0] : 'no HC ownership setup'),

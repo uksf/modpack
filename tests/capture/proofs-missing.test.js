@@ -38,6 +38,18 @@ test('handoff, objects and medical proofs fail every check when their evidence i
   assert.deepEqual(medical('', []).map(([, actual]) => actual), ['no done line', 'no run line', 'no producer 1 segments', 'no producer missing']);
 });
 
+test('handoff counts Local-handler suppression logged before the ready line', () => {
+  const text = [
+    '[LCHANDOFF] capture-local-suppressed 4:7 true',
+    '[LCHANDOFF] capture-local-suppressed 4:11 true',
+    '[LCHANDOFF] ready 4:7 4:11 2:208 4 4',
+    '[LCHANDOFF] serial-before -1 -1',
+    '[LCHANDOFF] events [2026,12,21,1,1] 1',
+    '[LCHANDOFF] finish false 0',
+  ].join('\n');
+  assert.equal(named(captureHandoff(text, []), 'both capture Local handlers are suppressed before takeover'), 'ok');
+});
+
 test('statistics proofs name the missing completion and the missing player', () => {
   assert.deepEqual(statsProof('', null, '7656'), [['statistics script completed', 'fired  medical  owners ', 'ok']]);
   assert.deepEqual(uavStats({ players: { other: { totalShots: 2 } } }, '7656').map(([, actual]) => actual), ['other', null]);
