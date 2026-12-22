@@ -8,6 +8,6 @@ module.exports = async function scenario(run) {
   const credential = stored.match && process.env.LOCALAPPDATA
     ? storedCredential(path.join(process.env.LOCALAPPDATA, 'UKSF', 'telemetry', stored.match[1], stored.match[2]))
     : null;
-  const { exited } = await stopAndCollect(run, { frames: false });
+  const { exited } = await stopAndCollect(run, { boxes: 0 });
   assertProof(run, playerTokenProof({ stored: stored.match && stored.match[0], credential, exited }));
 };

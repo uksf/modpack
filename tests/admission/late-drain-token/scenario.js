@@ -18,7 +18,7 @@ module.exports = async function scenario(run) {
   const storedAtDrain = /\[LCTOKEN\] stored/.test(await logText(run, 'player'));
   await run.proxy.release();
   const stored = await run.waitLog('player', /\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, { fromStart: true, timeoutMs: 40e3 });
-  const { text, exited } = await stopAndCollect(run, { frames: false, stopping });
+  const { text, exited } = await stopAndCollect(run, { stopping, boxes: 0 });
   const clientText = await logText(run, 'player');
   const segments = stored.match ? telemetryProducers(stored.match[1], text) : [];
   const joins = segments.flatMap(producer => (producer.rawRows || []).filter(row => row.kind === 26 && String(row.fields[0]) === stored.match[2]));

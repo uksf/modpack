@@ -14,7 +14,7 @@ module.exports = async function scenario(run) {
   run.assert('the relaunched client starts joining the server', Boolean(joining.match), true);
   const stopping = run.stop();
   const reconnected = await waitCount(run, 'server', /\[LC\] playerConnected server /, connections + 1, 120e3);
-  const { text, exited, uid } = await stopAndCollect(run, { frames: false, stopping });
+  const { text, exited, uid } = await stopAndCollect(run, { stopping, boxes: 0 });
   const late = await run.waitLog('player', NEVER, { mark, timeoutMs: 1 });
   const lateTokens = (late.text || '').split(/\r?\n/).filter(line => /\[LCTOKEN\] stored /.test(line));
   const segments = first.match ? telemetryProducers(first.match[1], text) : [];

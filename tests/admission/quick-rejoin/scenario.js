@@ -11,7 +11,7 @@ module.exports = async function scenario(run) {
   const mark = await launchAfterExit(run);
   await waitCount(run, 'server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): play admitted /, 2, 180e3);
   const second = await run.waitLog('player', STORED, { mark, timeoutMs: 120e3 });
-  const { text, exited, uid } = await stopAndCollect(run, { frames: false });
+  const { text, exited, uid } = await stopAndCollect(run, { boxes: 0 });
   const admissions = text.split(/\r?\n/).filter(line => /play admitted /.test(line) && line.includes(uid));
   const distinct = new Set(admissions.map(line => line.slice(line.indexOf(uid) + uid.length))).size;
   const segments = first.match ? telemetryProducers(first.match[1], text) : [];
