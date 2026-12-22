@@ -53,6 +53,21 @@ test('a later case area change on another producer is outside the server marker 
   assert.deepEqual(switchFailures([server, other], ['srv', 'client'], 'srv', undefined, ['markers']), []);
 });
 
+test('an earlier case area change is outside the switch case, and one after its opening marker still fails', () => {
+  const earlier = ['42\tmarkers\t0', '42\tmarkers\t1'];
+  const timed = (id, records, at) => {
+    const item = producer(id, records);
+    item.rawRows.forEach((row, index) => { row.t = at[index]; });
+    return item;
+  };
+  const times = [1, 2, 10, 11, 20, 21, 30, 31, 32];
+  const other = data.filter(record => !record.startsWith('21'));
+  const quiet = timed('client', [...earlier, ...other], [1, 2, 10, 20, 21, 30, 32]);
+  assert.deepEqual(check(timed('srv', [...earlier, ...data], times), quiet), []);
+  const extra = timed('srv', [...data.slice(0, 2), ...earlier, ...data.slice(2)], [10, 11, 12, 13, 20, 21, 30, 31, 32]);
+  assert.deepEqual(check(extra, quiet), ['srv: expected markers off then on, got ["0","1","0","1"]']);
+});
+
 test('a new producer records the existing gap before its first sample and resumes with the others', () => {
   const late = records => switchFailures([server, producer('new', records)], ['srv', 'new'], 'srv', 'new', ['markers']);
   const records = ['42\tmarkers\t0', '0\tunit', '42\tmarkers\t1', '0\tunit'];
