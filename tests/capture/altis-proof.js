@@ -2,8 +2,8 @@ const { failClosed, exact } = require('./evidence');
 const { settleChecks } = require('./settle-check');
 const { switchFailures } = require('./marker-switch');
 const { panelResults, panelFailures } = require('./cost-panel');
-const { phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES } = require('./medical-rows');
-const { refuelProducerFailures } = require('./refuel-steps');
+const { phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES, caseSources } = require('./medical-rows');
+const { refuelProducerFailures, rowsByRig } = require('./refuel-steps');
 
 const SETTLE = /\[LCSETTLE\] \(capture\) INFO: (done|fail) ([^\r\n]*)/;
 const SWITCH = /\[LCSWITCH\] \(capture\) INFO: (?:done (\S+) (\[[0-9, ]+\])|fail [^\r\n]*)/;
@@ -66,10 +66,11 @@ function medical(text, producers) {
   if (!server || !client) return pairs;
   const phases = phasesFrom(lines(text, /\[LCMED\] \(capture\) INFO: phase /));
   const cases = casesFrom(lines(text, /\[LCMED\] \(capture\) INFO: case /));
+  const rigSources = caseSources(cases);
   const failures = [
     ...medicalFailures(server.rawRows, phases, ['before', 'full', 'failed', 'during', 'after'], { refuel: false }),
-    ...refuelProducerFailures(producers, clientId, phases, cases),
-    ...caseFailures(server.rawRows, cases, REFUEL_CASES),
+    ...refuelProducerFailures(producers, '1', phases, cases, rigSources),
+    ...caseFailures(rowsByRig(server.rawRows, rigSources).caseRows, cases, REFUEL_CASES),
   ];
   pairs.push(failClosed('treatment, CPR flag, partial refuel and tank fill in the enabled phases, none while off, and each refuel case', failures.length === 0, failures.join('; ')));
   const gaps = switchFailures([server], ['1'], '1', undefined, ['medical', 'logistics']);

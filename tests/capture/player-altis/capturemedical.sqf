@@ -26,10 +26,12 @@ INFO_1("client %1",_producer);
 ["lcmed_fuel", {missionNamespace setVariable ["lcmed_fuel", _this]}] call CBA_fnc_addEventHandler;
 private _fnc_send = {
     params ["_action", "_nozzle", "_sink", "_source", ["_fuel", -1], ["_step", ""]];
-    if (_action in ["start", "stop"]) then {missionNamespace setVariable ["lcmed_marked", []]};
+    if (_action == "start") then {
+        missionNamespace setVariable ["lcmed_marked", []];
+        if (_step isNotEqualTo "") then {[42, [_step, "start"]] call uksf_telemetry_fnc_eventEmit};
+    };
     ["lcmed_refuel", [_action, _nozzle, _sink, _source, [0, 0, 0], _fuel, _step], _player] call CBA_fnc_targetEvent;
 };
-#include "capturemedicalmark.sqf"
 private _fnc_clientFuel = {
     params ["_sink"];
     private _id = netId _sink;
@@ -43,6 +45,7 @@ private _fnc_clientFuel = {
     };
     (missionNamespace getVariable ["lcmed_fuel", []]) param [1, -1]
 };
+#include "capturemedicalmark.sqf"
 private _fnc_give = {
     private _objects = _this;
     private _owner = owner _player;
@@ -169,14 +172,8 @@ private _treat = {
             };
             sleep 2;
         };
-        ["stop", _nozzle, _car, _truck, -1, _step] call _fnc_send;
-        private _stopAck = [_step, "stop"] call _fnc_awaitMark;
+        ([_nozzle, _car, _truck, _step] call _fnc_closeStep) params ["_stopAck", "_endRatio"];
         if (_ack isEqualTo "ok") then {_ack = _stopAck};
-        private _endRatio = (missionNamespace getVariable ["lcmed_marked", []]) param [3, -1];
-        if (_mode == "full") then {
-            sleep 1;
-            _endRatio = [_car] call _fnc_clientFuel;
-        };
         _litres = [_car, _base, _endRatio] call _fnc_litres;
     };
     sleep 2;
@@ -201,10 +198,8 @@ private _fnc_spanClose = {
     params ["_name", "_source", "_sink", "_nozzle", "_startFuel", "_ack"];
     private _step = "refuel:" + _name;
     sleep 2;
-    ["stop", _nozzle, _sink, _source, -1, _step] call _fnc_send;
-    private _stopAck = [_step, "stop"] call _fnc_awaitMark;
+    ([_nozzle, _sink, _source, _step] call _fnc_closeStep) params ["_stopAck", "_endFuel"];
     if (_ack isEqualTo "ok") then {_ack = _stopAck};
-    private _endFuel = (missionNamespace getVariable ["lcmed_marked", []]) param [3, -1];
     private _summary = str [
         netId _source, typeOf _source, netId _sink, netId _player,
         [_sink, _startFuel, _endFuel] call _fnc_litres,
