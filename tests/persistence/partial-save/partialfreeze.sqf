@@ -14,7 +14,7 @@ lc_fnc_stillQueued = {
     private _queue = missionNamespace getVariable ["uksf_persistence_saveObjectQueue", []];
     (_queue find _object) >= (missionNamespace getVariable ["uksf_persistence_saveObjectQueueIndex", 0])
 };
-[{(missionNamespace getVariable ["lc_loadedCount", 0]) > 0 && {(missionNamespace getVariable ["uksf_lifecycle_phase", ""]) isEqualTo "capture"} && {(call lc_fnc_partialPair) isNotEqualTo []}}, {
+[{(missionNamespace getVariable ["lc_savedCount", 0]) > 0 && {(missionNamespace getVariable ["uksf_lifecycle_phase", ""]) isEqualTo "capture"} && {(call lc_fnc_partialPair) isNotEqualTo []}}, {
     private _pair = call lc_fnc_partialPair;
     ["partialIds", str (_pair apply {_x getVariable ["uksf_persistence_persistenceID", ""]})] call lc_fnc_log;
     [(uksf_lifecycle_phaseDeadlineAt + 1 - diag_tickTime) max 0] call lc_fnc_freeze;

@@ -201,8 +201,8 @@ lc_fnc_createObjects = {
     if (!isNil "lc_objectsCreated") exitWith {};
     lc_objectsCreated = true;
     private _loaded = count ([uksf_persistence_persistentObjectsHash] call CBA_fnc_hashKeys);
-    lc_loadedCount = _loaded;
     private _saved = count (uksf_persistence_dataNamespace getVariable ["uksf_persistence_objects", []]);
+    lc_savedCount = _saved;
     ["loaded", format ["%1 %2", _source, _loaded]] call lc_fnc_log;
     if (!lc_createOnce || {_saved == 0}) then {
         for "_i" from 0 to (lc_objects - 1) do {
@@ -233,7 +233,7 @@ lc_fnc_createObjects = {
         _marker setMarkerText "LC Marker";
         ["uksf_persistence_markerCreated", [[_marker] call uksf_persistence_fnc_serializeMarker]] call CBA_fnc_serverEvent;
     };
-    if (lc_captureFreeze > 0 && {_loaded > 0}) then {
+    if (lc_captureFreeze > 0 && {_saved > 0}) then {
         [uksf_persistence_persistentObjectsHash, {
             if (typeOf _value isEqualTo "Box_NATO_Ammo_F") then {
                 _value setVariable ["ace_cargo_customName", "partial-save-changed"];
