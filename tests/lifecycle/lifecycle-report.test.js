@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { lifecycleMatches, SHUTDOWN, END, RESTARTED, RESTART_SAVE, CAPTURE } = require('./lifecycle-report');
 
-function row(phases, producers, goal = 'shutdown', phase = 'shutdown', run = 'run-a') {
+function row(phases, producers, goal = 'shutdown', phase = ((phases.at(-1) || 'shutdown:close').split(':')[1]), run = 'run-a') {
     return {
         run,
         goal,
@@ -21,7 +21,7 @@ function row(phases, producers, goal = 'shutdown', phase = 'shutdown', run = 'ru
 test('a shutdown row matches only when every phase and seal is present', () => {
     const seen = row(SHUTDOWN.phases, ['server:done', 'hc:done', 'client:done:departed']);
     assert.equal(lifecycleMatches(seen, SHUTDOWN).ok, true);
-    assert.equal(lifecycleMatches(seen, SHUTDOWN).detail, 'run run-a goal shutdown phase shutdown phases ["shutdown:admitStop","shutdown:freeze","shutdown:capture","shutdown:drain","shutdown:shutdown"] producers ["client:done","hc:done","server:done"] departed ["client:done"]');
+    assert.equal(lifecycleMatches(seen, SHUTDOWN).detail, 'run run-a goal shutdown phase close phases ["shutdown:admitStop","shutdown:freeze","shutdown:capture","shutdown:drain","shutdown:shutdown","shutdown:close"] producers ["client:done","hc:done","server:done"] departed ["client:done"]');
 });
 
 test('an old modpack row with no lifecycle report fails the shutdown check', () => {
@@ -30,8 +30,8 @@ test('an old modpack row with no lifecycle report fails the shutdown check', () 
     assert.equal(match.detail, 'run null goal null phase null phases [] producers [] departed []');
 });
 
-test('a restart save row keeps the second drain under shutdown and stays in drain', () => {
-    const seen = row(RESTART_SAVE.phases, ['client:done', 'server:done', 'hc:done'], 'shutdown', 'drain');
+test('a restart save row keeps the second drain under shutdown and then closes', () => {
+    const seen = row(RESTART_SAVE.phases, ['client:done', 'server:done', 'hc:done'], 'shutdown', 'close');
     assert.equal(lifecycleMatches(seen, RESTART_SAVE).ok, true);
     assert.equal(lifecycleMatches(row(SHUTDOWN.phases, ['client:done', 'server:done', 'hc:done']), RESTART_SAVE).ok, false);
 });

@@ -1,22 +1,22 @@
 const { setTimeout: sleep } = require('node:timers/promises');
 
-const SHUTDOWN_PHASES = ['shutdown:admitStop', 'shutdown:freeze', 'shutdown:capture', 'shutdown:drain', 'shutdown:shutdown'];
-const END_PHASES = ['end:admitStop', 'end:freeze', 'end:capture', 'end:drain', 'end:shutdown'];
+const SHUTDOWN_PHASES = ['shutdown:admitStop', 'shutdown:freeze', 'shutdown:capture', 'shutdown:drain', 'shutdown:shutdown', 'shutdown:close'];
+const END_PHASES = ['end:admitStop', 'end:freeze', 'end:capture', 'end:drain', 'end:shutdown', 'end:close'];
 const RESTART_THEN_SHUTDOWN = [
     'restart:admitStop', 'restart:freeze', 'restart:capture', 'restart:drain', 'restart:shutdown',
-    'shutdown:drain'
+    'shutdown:drain', 'shutdown:close'
 ];
 const SEALED = ['client:done', 'hc:done', 'server:done'];
 const CAPTURE_SPEC_PRODUCERS = ['client:done', 'hc:open', 'server:done'];
 
-const SHUTDOWN = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: SEALED };
+const SHUTDOWN = { goal: 'shutdown', phase: 'close', phases: SHUTDOWN_PHASES, producers: SEALED };
 const UNSEALED = ['client:open', 'hc:open', 'server:open'];
 const RESTARTED = { goal: null, phase: null, phases: [], present: ['server:open'] };
-const END = { goal: 'end', phase: 'shutdown', phases: END_PHASES, producers: SEALED };
-const RESTART_SAVE = { goal: 'shutdown', phase: 'drain', phases: RESTART_THEN_SHUTDOWN, producers: SEALED };
+const END = { goal: 'end', phase: 'close', phases: END_PHASES, producers: SEALED };
+const RESTART_SAVE = { goal: 'shutdown', phase: 'close', phases: RESTART_THEN_SHUTDOWN, producers: SEALED };
 const OPEN = { goal: null, phase: null, phases: [], producers: UNSEALED };
 const OPEN_WITHOUT_HC = { ...OPEN, producers: ['client:open', 'server:open'] };
-const CAPTURE = { goal: 'shutdown', phase: 'shutdown', phases: SHUTDOWN_PHASES, producers: CAPTURE_SPEC_PRODUCERS, departed: ['hc:open'] };
+const CAPTURE = { goal: 'shutdown', phase: 'close', phases: SHUTDOWN_PHASES, producers: CAPTURE_SPEC_PRODUCERS, departed: ['hc:open'] };
 
 function phaseSequence(row) {
     return (row.phases || []).filter(item => item && item.phase).map(item => `${item.goal}:${item.phase}`);

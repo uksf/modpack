@@ -63,14 +63,14 @@ function stopNoStartRespawnProof({ admitted, saved, playerUid }) {
 }
 
 function loadCancelProof({ label, cancel, drained, nested, exited, offline, text, control, after }) {
-  const stopping = lines(text, lifecycleLine('event shutdown_stopping '));
-  const submitted = lines(text, lifecycleLine('event shutdown_(?:saving|delivering)'));
+  const stopping = lines(text, lifecycleLine('report persistence shutdown done unsaved'));
+  const submitted = lines(text, lifecycleLine('report persistence shutdown working submitted'));
   return [
     [`${label}: stop arrives with cargo work queued`, !!(cancel && cancel[1] !== '' && cancel[2] === '1' && cancel[3] === 'false'), cancel ? cancel[0] : 'no cancel probe'],
     [`${label}: cancelled work drains without marking loaded before freeze releases`, !!(drained && drained[1] === String(nested) && drained[2] === '0' && drained[3] === 'false'), drained ? drained[0] : 'no drained probe'],
     [`${label}: server exits`, exited, 'server still running'],
     [`${label}: API record returns to offline`, offline, 'record stayed online'],
-    [`${label}: shutdown reports unsaved`, stopping.length === 1 && /event shutdown_stopping unsaved$/.test(stopping[0]), stopping.join(' | ') || 'no shutdown stopping event'],
+    [`${label}: shutdown reports unsaved`, stopping.length === 1, stopping.join(' | ') || 'no unsaved report'],
     [`${label}: no save is submitted`, submitted.length === 0 && !/Shutdown save outcome/.test(text), submitted.join(' | ') || 'shutdown save outcome logged'],
     [`${label}: earlier save is unchanged`, !!(control && after && after.savedAt === control.savedAt && JSON.stringify(after.typeCounts) === JSON.stringify(control.typeCounts)), `before ${control && control.savedAt} after ${after && after.savedAt}`],
   ];

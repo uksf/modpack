@@ -49,12 +49,16 @@ fn test_next_backoff_ramp() {
 }
 
 #[test]
-fn test_save_and_shutdown_events_take_the_acknowledged_lane() {
+fn test_save_and_lifecycle_events_take_the_acknowledged_lane() {
     let lane = |body: &str| is_acknowledged_type(event_type(body));
     assert!(!lane(r#"["persistence_save",[["key","k"]]]"#));
     assert!(is_save_type(event_type(r#"["persistence_save",[["key","k"]]]"#)));
-    assert!(lane(r#"["shutdown_ending",[]]"#));
-    assert!(lane(r#"["shutdown_stopping",[["outcome","lost"]]]"#));
+    assert!(lane(r#"["lifecycle_goal",[["goal","shutdown"]]]"#));
+    assert!(lane(r#"["lifecycle_phase",[["phase","close"]]]"#));
+    assert!(lane(r#"["lifecycle_participant",[]]"#));
+    assert!(lane(r#"["lifecycle_producer",[]]"#));
+    assert!(!lane(r#"["shutdown_ending",[]]"#));
+    assert!(!lane(r#"["shutdown_stopping",[["outcome","lost"]]]"#));
     assert!(lane(r#"["mission_ended",[["saved",true]]]"#));
     assert!(!lane(r#"["mission_stats",[]]"#));
     assert!(!lane(r#"["server_status",[]]"#));

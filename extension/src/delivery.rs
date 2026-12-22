@@ -60,5 +60,5 @@ pub fn is_save_type(event_type: &str) -> bool {
 }
 
 pub fn is_acknowledged_type(event_type: &str) -> bool {
-    event_type == "mission_ended" || event_type.starts_with("shutdown_")
+    event_type == "mission_ended" || event_type.starts_with("lifecycle_")
 }

@@ -7,7 +7,7 @@ function openProof({ text, clientText, outcome, receipt, hcStillRunning, hcCount
   const seals = sealResults(text);
   const producers = Object.keys(seals);
   const kicks = lines(text, /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): kick /);
-  const stopping = text.match(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): event shutdown_stopping (\S+)/);
+  const stopping = [...text.matchAll(/\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): report persistence shutdown (?:done|failed) (\S+)/g)].at(-1);
   const parsed = receipt;
   const playerSeal = (clientText.match(/seal done producer \S+ status \S+ (\S+)/g) || []).pop() || '';
   const checks = [
@@ -72,7 +72,7 @@ function stopAfterRestartProof({ text, clientText, row, doc, playerUid }) {
   const shutdownDrainAt = drains.length === 2 ? drains[1].index : Infinity;
   const kickAt = text.search(lifecycleLine(`kick ${playerUid} `));
   const commandAt = text.search(lifecycleLine('command #shutdown '));
-  const drainReport = text.slice(shutdownDrainAt).match(lifecycleLine('report telemetry drain (\\w+)'));
+  const drainSeals = [...text.slice(shutdownDrainAt).matchAll(lifecycleLine('seal (\\S+) (\\w+)'))];
   const upgradeAt = text.search(lifecycleLine('seal upload upgrade producer 1'));
   const serverSeal = upgradeAt >= 0 ? text.slice(upgradeAt).match(/seal done producer 1 status sealed (\w+) [^\r\n]*final \["[^"]+","[^"]+",\d+,"[a-f0-9]{64}"\]/) : null;
   const clientUpgradeAt = clientText.search(/seal upload upgrade producer /);
@@ -85,7 +85,7 @@ function stopAfterRestartProof({ text, clientText, row, doc, playerUid }) {
     ['API stored 20 boxes', doc && doc.typeCounts.Box_NATO_Ammo_F === 20, JSON.stringify(doc && doc.typeCounts)],
     ['a restart drain, then a shutdown drain after the save outcome', drains.length === 2 && drains[0][1] === 'restart' && drains[1][1] === 'shutdown' && drains[1].index > text.search(/Shutdown save outcome: delivered/), drains.map(match => match[0]).join(' | ')],
     ['the player is released by the shutdown drain before #shutdown', kickAt > shutdownDrainAt && commandAt > kickAt, `drain ${shutdownDrainAt}, kick ${kickAt}, command ${commandAt}`],
-    ['the shutdown drain reports every producer done', !!(drainReport && drainReport[1] === 'done'), drainReport ? drainReport[0] : 'no telemetry drain report'],
+    ['the shutdown drain reports every producer done', drainSeals.length > 0 && drainSeals.every(match => match[2] === 'done'), drainSeals.map(match => match[0]).join(' | ') || 'no producer seal'],
     ['the server seal is upgraded to a matching upload receipt', upgradeAt >= 0 && !!(serverSeal && serverSeal[1] === 'done'), serverSeal ? serverSeal[0] : 'no upgraded server seal'],
     ['the player seal is upgraded to a matching upload receipt', !!(clientSeal && clientSeal[1] === 'done'), clientSeal ? clientSeal[0] : `upgrade at ${clientUpgradeAt}`],
     ['the player sees the shutdown notice once after the upgrade', (clientText.match(/shutdown notice shown/g) || []).length === 1, `${(clientText.match(/shutdown notice shown/g) || []).length} notices`],

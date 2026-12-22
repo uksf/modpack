@@ -37,7 +37,9 @@ lc_fnc_saveRecord = {
     };
 }] call CBA_fnc_addEventHandler;
 
-["uksf_lifecycle_saveSubmitted", {
+["uksf_lifecycle_report", {
+    params ["_name", "_phase", "_result", "_detail"];
+    if (_name isNotEqualTo "persistence" || {_phase isNotEqualTo "shutdown"} || {_result isNotEqualTo "working"} || {_detail isNotEqualTo "submitted"}) exitWith {};
     private _profile = str (profileNamespace getVariable [uksf_persistence_key, ""]);
     INFO_4("[LC-SAVE] profile mutated=%1 late=%2 stored=%3 bytes=%4","mutated-after-capture" in _profile,"lateuid0000000001" in _profile,"storeduid00000001" in _profile,count _profile);
 }] call CBA_fnc_addEventHandler;
