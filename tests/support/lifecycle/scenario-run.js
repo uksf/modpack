@@ -110,8 +110,10 @@ function requireCapability(run, capability, present) {
   if (!present) throw new Error(`waiting on arma-run capability: ${capability}`);
 }
 
-async function stopAndCollect(run, { frames = true } = {}) {
-  const stopped = await run.stop();
+async function stopAndCollect(run, { frames = true, stopping = run.stop() } = {}) {
+  const stopped = await stopping;
+  const refused = stopped.failures.find(failure => /api stop \d+/.test(failure));
+  run.assert('website stop accepted', refused || 200, 200);
   const text = stopped.serverLog || '';
   const exited = stopped.survivors.length === 0 && stopped.failures.length === 0;
   run.assert('graceful stop has no survivors or failures', exited ? true : JSON.stringify({ survivors: stopped.survivors, failures: stopped.failures }), true);

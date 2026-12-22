@@ -1,5 +1,5 @@
 const { joinAfterStopProof } = require('../../support/lifecycle/proofs-admission');
-const { awaitSeen, requestStop, launchAfterExit, waitCount, stopAndCollect, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, launchAfterExit, waitCount, stopAndCollect, assertProof } = require('../../support/lifecycle/scenario-run');
 const { telemetryProducers } = require('../../support/lifecycle/spool');
 
 const NEVER = /(?!)/;
@@ -12,9 +12,9 @@ module.exports = async function scenario(run) {
   const mark = await launchAfterExit(run);
   const joining = await run.waitLog('player', /sessionID/, { mark, timeoutMs: 180e3 });
   run.assert('the relaunched client starts joining the server', Boolean(joining.match), true);
-  run.assert('website stop accepted', await requestStop(run), 200);
+  const stopping = run.stop();
   const reconnected = await waitCount(run, 'server', /\[LC\] playerConnected server /, connections + 1, 120e3);
-  const { text, exited, uid } = await stopAndCollect(run, { frames: false });
+  const { text, exited, uid } = await stopAndCollect(run, { frames: false, stopping });
   const late = await run.waitLog('player', NEVER, { mark, timeoutMs: 1 });
   const lateTokens = (late.text || '').split(/\r?\n/).filter(line => /\[LCTOKEN\] stored /.test(line));
   const segments = first.match ? telemetryProducers(first.match[1], text) : [];

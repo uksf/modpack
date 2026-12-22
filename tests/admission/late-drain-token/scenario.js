@@ -1,5 +1,5 @@
 const { lateDrainTokenProof } = require('../../support/lifecycle/proofs-admission');
-const { requestStop, stopAndCollect, logText, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
+const { stopAndCollect, logText, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
 const { telemetryProducers } = require('../../support/lifecycle/spool');
 
 const TOKEN = /^\/telemetry\/runs\/[^/]+\/producers$/;
@@ -13,12 +13,12 @@ module.exports = async function scenario(run) {
     await sleep(250);
   }
   const storedBeforeDrain = /\[LCTOKEN\] stored/.test(await logText(run, 'player'));
-  run.assert('website stop accepted', await requestStop(run), 200);
+  const stopping = run.stop();
   const drain = await run.waitLog('server', /\[UKSF\] \(lifecycle\) (?:INFO|WARNING|ERROR): phase drain /, { fromStart: true, timeoutMs: 120e3 });
   const storedAtDrain = /\[LCTOKEN\] stored/.test(await logText(run, 'player'));
   await run.proxy.release();
   const stored = await run.waitLog('player', /\[LCTOKEN\] stored ([a-f0-9-]+) (\d+)/i, { fromStart: true, timeoutMs: 40e3 });
-  const { text, exited } = await stopAndCollect(run, { frames: false });
+  const { text, exited } = await stopAndCollect(run, { frames: false, stopping });
   const clientText = await logText(run, 'player');
   const segments = stored.match ? telemetryProducers(stored.match[1], text) : [];
   const joins = segments.flatMap(producer => (producer.rawRows || []).filter(row => row.kind === 26 && String(row.fields[0]) === stored.match[2]));
