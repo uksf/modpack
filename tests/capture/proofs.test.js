@@ -10,8 +10,12 @@ const { archiveEntries, runDirFrom } = require('./evidence');
 const { summarise, missionSessionId, playerUid } = require('../statistics/statistics');
 
 const SAVED = [
+  '[PERFLOG] server t=90 fps=66 frames=663',
+  'request shutdown generation 1',
+  '[PERFLOG][SLOW] server t=100 ms=400',
   'Shutdown save outcome: delivered',
   'Sending mission_ended for 6a1, saved: true',
+  'command #shutdown 226.814',
 ].join('\n');
 
 function stoppedRun(serverLog, document) {
@@ -46,7 +50,14 @@ test('a shutdown with no save outcome, no stored document and no player fails ea
   await stopSaved(run);
   assert.deepEqual(Object.entries(run.asserts).filter(([, result]) => result !== 'ok').map(([name]) => name), [
     'save outcome delivered', 'mission_ended reports saved=true', 'API stored 0 boxes', 'API stored the player',
+    'server frame time stays under 1000 ms during the shutdown',
   ]);
+});
+
+test('a frame of a second or more during the shutdown fails with its length', async () => {
+  const run = stoppedRun(`${READY}\n${SAVED.replace('ms=400', 'ms=1400')}`, { objects: [], players: { '76561198000000001': {} } });
+  await stopSaved(run);
+  assert.equal(run.asserts['server frame time stays under 1000 ms during the shutdown'], 'slow frames 1400 ms');
 });
 
 test('seals while off name each role whose seal line is missing or not done', () => {
