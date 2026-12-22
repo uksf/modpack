@@ -2,10 +2,11 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const { requireCapability, start, waitServer, stopAndRead, fullText, apply } = require('../../capture/session');
-const { eventsFrom, failClosed, archiveDir } = require('../../capture/evidence');
+const { eventsFrom, failClosed, archiveDir, producersFor } = require('../../capture/evidence');
 const { readSavedShutdown } = require('../../capture/shutdown-save');
 const { afterStampWait, archiveFailure, parityStampReady, producersSealed, segmentsForRun } = require('../parity-check');
 const { missionSessionId, playerUid } = require('../statistics');
+const { killRows } = require('../kill-rows');
 
 const EXPECTED = [
   { name: 'direct kills', path: ['kills', 'direct'], value: 3 },
@@ -40,6 +41,11 @@ function archivedSegments(store, indexed, runId) {
   }
   const selected = segmentsForRun(entries, runId);
   return { indexed: indexed.length, selected: selected.length, foreign: entries.length - selected.length };
+}
+
+function uavKillEvidence(text, sessionId, player) {
+  const rows = killRows(producersFor(text, sessionId), 'O_MBT_02_cannon_F', 'ace_hellfire_launcher_drone');
+  return `killsByWeapon ${JSON.stringify(player && player.killsByWeapon)} rows ${JSON.stringify(rows)}`;
 }
 
 async function waitStamp(run, sessionId, logs) {
@@ -83,7 +89,10 @@ module.exports = async function scenario(run) {
   const segments = archivedSegments(archiveDir(text), stamp.indexed, sessionId);
   const archive = archiveFailure(segments, stamp.persisted.mission.telemetrySegments);
   run.assert('stats-parity: archive is exactly the stamped segments of this run', archive || 'ok', 'ok');
-  for (const outcome of decision.outcomes) run.assert(`stats-parity: telemetry: ${outcome.name}`, outcome.passed ? 'ok' : outcome.detail, 'ok');
+  for (const outcome of decision.outcomes) {
+    const detail = outcome.name === 'uav hellfire kill' ? `${outcome.detail}; ${uavKillEvidence(text, sessionId, stamp.persisted.players[uid])}` : outcome.detail;
+    run.assert(`stats-parity: telemetry: ${outcome.name}`, outcome.passed ? 'ok' : detail, 'ok');
+  }
 };
 
 module.exports.EXPECTED = EXPECTED;
