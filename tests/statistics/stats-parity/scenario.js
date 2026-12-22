@@ -24,9 +24,9 @@ const EXPECTED = [
 
 async function statisticsDocuments(run, sessionId) {
   const filter = { missionSessionId: sessionId };
+  const missions = await run.find('missionStats', filter);
   const players = {};
   for (const doc of await run.find('playerMissionStats', filter)) players[doc.playerUid] = doc;
-  const missions = await run.find('missionStats', filter);
   return { players, mission: missions[0] || { vehiclesDestroyed: 0 } };
 }
 

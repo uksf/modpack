@@ -1,18 +1,11 @@
 lc_fnc_parityGuide = {
     params ["_projectile", "_target"];
-    if (isNull _projectile || {isNull _target}) exitWith {};
+    if (isNull _projectile || {isNull _target} || {!local _projectile}) exitWith {};
     private _aim = (getPosASL _target) vectorAdd [0, 0, 1.2];
     private _dir = vectorNormalized (_aim vectorDiff (getPosASL _projectile));
-    private _pos = _aim vectorDiff (_dir vectorMultiply 8);
-    if (local _projectile) then {
-        _projectile setPosASL _pos;
-        _projectile setVectorDir _dir;
-        _projectile setVelocity (_dir vectorMultiply 250);
-    } else {
-        [_projectile, _pos] remoteExec ["setPosASL", _projectile];
-        [_projectile, _dir] remoteExec ["setVectorDir", _projectile];
-        [_projectile, _dir vectorMultiply 250] remoteExec ["setVelocity", _projectile];
-    };
+    _projectile setPosASL (_aim vectorDiff (_dir vectorMultiply 8));
+    _projectile setVectorDir _dir;
+    _projectile setVelocity (_dir vectorMultiply 250);
 };
 
 lc_fnc_parityArmUav = {
