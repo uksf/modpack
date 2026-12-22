@@ -19,8 +19,11 @@ function setting(name, fallback) {
   return value;
 }
 
+let calls = 0;
+
 async function act(run, action, role, payload) {
-  const result = await run.sqf(action, { role, payload, timeoutSeconds: 120 });
+  calls += 1;
+  const result = await run.sqf(action, { id: `${action}-${calls}`, role, payload, timeoutSeconds: 120 });
   if (result.observed === null || result.observed === undefined) throw new Error(`${role} ${action}: ${result.detail || 'no value returned'}`);
   return result.observed;
 }
