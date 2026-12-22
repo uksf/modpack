@@ -1,11 +1,10 @@
 const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
-const { requireCapability, start, waitServer, stopAndRead, fullText, apply } = require('../../capture/session');
+const { requireCapability, start, waitServer, stopSaved, fullText, apply } = require('../../capture/session');
 const { eventsFrom, failClosed, archiveDir, producersFor } = require('../../capture/evidence');
-const { readSavedShutdown } = require('../../capture/shutdown-save');
 const { afterStampWait, archiveFailure, parityStampReady, producersSealed, segmentsForRun } = require('../parity-check');
-const { missionSessionId, playerUid } = require('../statistics');
+const { missionSessionId } = require('../statistics');
 const { killRows } = require('../kill-rows');
 
 const EXPECTED = [
@@ -72,13 +71,11 @@ module.exports = async function scenario(run) {
   requireCapability(run, 'find', 'scoped Mongo reads of statistics and telemetrySegments');
   const cursors = await start(run, 'statsparity', ['server', 'hc:1', 'player']);
   await waitServer(run, /\[LC\] parityDone server /, cursors.server, 520e3, 'parityDone');
-  const { text } = await stopAndRead(run, '');
+  const { text, uid } = await stopSaved(run);
   const first = name => (eventsFrom(text, name)[0] || '').replace(/^\[|\]$/g, '').split(',').map(part => part.trim());
   for (const [label, name] of [['charge target dead', 'parityCharge'], ['truck dead', 'parityVehicle'], ['uav target dead', 'parityUav']]) {
     apply(run, 'stats-parity', [failClosed(label, first(name)[0] === 'false', eventsFrom(text, name)[0] || 'missing')]);
   }
-  const uid = playerUid(text);
-  apply(run, 'stats-parity', await readSavedShutdown(run, text, { world: 'VR', boxes: 0, uid }));
   const sessionId = missionSessionId(text);
   run.assert('stats-parity: session id is known', Boolean(sessionId), true);
   const logs = [text, await fullText(run, 'hc'), await fullText(run, 'player')];

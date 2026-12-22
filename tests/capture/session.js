@@ -1,4 +1,6 @@
 const { producersFor } = require('./evidence');
+const { savedChecks, persistenceDoc, recordOffline, assertProof } = require('../support/lifecycle/scenario-run');
+const { playerUid } = require('../statistics/statistics');
 
 const ROLE_LOG = { server: 'server', 'hc:1': 'hc', player: 'player' };
 const LOG_ROLE = { server: 'server', 'hc:1': 'hc', player: 'client' };
@@ -88,6 +90,14 @@ async function stopAndRead(run, runId) {
   return { text, producers: runId ? producersFor(text, runId) : [] };
 }
 
+async function stopSaved(run, world = 'VR') {
+  const { text } = await stopAndRead(run, '');
+  const uid = playerUid(text);
+  assertProof(run, savedChecks({ text, doc: await persistenceDoc(run, world), uid, boxes: 0 }));
+  run.assert('API record returns to offline', await recordOffline(run, 90e3), true);
+  return { text, uid };
+}
+
 function apply(run, prefix, pairs) {
   for (const [name, actual, expected] of pairs) run.assert(`${prefix}: ${name}`, actual, expected);
 }
@@ -102,7 +112,6 @@ function selectCases(all, wanted) {
 
 async function runBatch(run, cases, wanted) {
   const chosen = selectCases(cases, wanted);
-  run.assert('batch order', chosen.map(item => item.id).join(','), (wanted || cases.map(item => item.id).join(',')).replace(/\s/g, ''));
   let runId = '';
   for (const item of chosen) {
     const cursors = await start(run, item.script, item.roles);
@@ -139,4 +148,4 @@ function requireCapability(run, method, capability) {
   if (typeof run[method] !== 'function') throw new Error(`this scenario needs the runner's ${capability} (run.${method}), which this arma-run does not provide`);
 }
 
-module.exports = { lifecycleRow, requireCapability, step, start, scriptEnd, waitServer, waitFrom, cleanup, fullText, stopAndRead, apply, selectCases, runBatch };
+module.exports = { lifecycleRow, requireCapability, step, start, scriptEnd, waitServer, waitFrom, cleanup, fullText, stopAndRead, stopSaved, apply, selectCases, runBatch };

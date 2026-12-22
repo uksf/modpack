@@ -1,15 +1,12 @@
-const { start, waitServer, stopAndRead, fullText, apply } = require('../session');
+const { start, waitServer, stopSaved, fullText, apply } = require('../session');
 const { producersFor, failClosed } = require('../evidence');
 const { LIVE, sealsWhileOff, settingCheck, startedOff, resultLines, pausedRun } = require('../off-proof');
-const { readSavedShutdown } = require('../shutdown-save');
-const { playerUid } = require('../../statistics/statistics');
 
 const ROLES = ['server', 'hc:1', 'player'];
 
 async function stopWhileOff(run, prefix) {
-  const { text } = await stopAndRead(run, '');
+  const { text } = await stopSaved(run, 'Altis');
   const logs = { server: text, hc: await fullText(run, 'hc'), player: await fullText(run, 'player') };
-  apply(run, prefix, await readSavedShutdown(run, text, { world: 'Altis', boxes: 0, uid: playerUid(text) }));
   apply(run, prefix, sealsWhileOff(logs));
   return logs;
 }

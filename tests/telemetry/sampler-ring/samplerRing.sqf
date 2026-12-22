@@ -2,7 +2,7 @@
 #define COMPONENT telemetry_test
 #include "\x\cba\addons\main\script_macros_common.hpp"
 params ["_run", "_case", "_payload"];
-private _result = [];
+private _result = ["the sampler ring check did not finish"];
 isNil {
     private _failures = [];
     private _figures = [];
