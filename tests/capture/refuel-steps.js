@@ -104,7 +104,7 @@ function partOf(step, index) {
   return null;
 }
 
-function clientStepFailures(rows, phases, cases, producerId) {
+function stepFailures(rows, phases, cases, producerId) {
   const closed = offRows(rows);
   const failures = closed.map(item => `producer ${producerId}: kind 46 while ${item.areas} off: ${text(item.row)}`);
   const blocked = new Set(closed.map(item => item.index));
@@ -156,22 +156,30 @@ function clientStepFailures(rows, phases, cases, producerId) {
   return failures;
 }
 
-function refuelProducerFailures(producers, clientId, phases, cases) {
+function rowsByRig(rows, caseSources) {
+  const isCase = row => row.kind === 46 && caseSources.has(String(row.fields[0]));
+  return {
+    caseRows: rows.filter(row => row.kind !== 46 || isCase(row)),
+    stepRows: rows.filter(row => !isCase(row)),
+  };
+}
+
+function refuelProducerFailures(producers, serverId, phases, cases, caseSources = new Set()) {
   const failures = [];
   for (const producer of producers || []) {
     const id = String(producer.producerId);
     const rows = producer.rawRows || [];
-    if (id === String(clientId)) {
-      failures.push(...clientStepFailures(rows, phases, cases, id));
+    if (id === String(serverId)) {
+      const { caseRows, stepRows } = rowsByRig(rows, caseSources);
+      failures.push(...stepFailures(stepRows, phases, cases, id), ...offPeriodFailures(caseRows, id));
       continue;
     }
     failures.push(...offPeriodFailures(rows, id));
-    if (id === '1') continue;
     for (const row of rows) {
-      if (row.kind === 46) failures.push(`producer ${id}: kind 46 with no fixture step: ${text(row)}`);
+      if (row.kind === 46) failures.push(`producer ${id}: kind 46 away from the server: ${text(row)}`);
     }
   }
   return failures;
 }
 
-module.exports = { clientStepFailures, refuelProducerFailures };
+module.exports = { stepFailures, refuelProducerFailures, rowsByRig };

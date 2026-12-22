@@ -1,0 +1,8 @@
+{
+  "id": "capture-scripted-end",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 1,
+  "scenario": "scenario.js",
+  "mission": { "preInit": "../harness.sqf" }
+}

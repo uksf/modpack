@@ -1,0 +1,13 @@
+{
+  "id": "telemetry-sampler-ring",
+  "hcCount": 0,
+  "cases": [
+    {
+      "id": "sampler-ring",
+      "timeoutSeconds": 180,
+      "steps": [
+        { "id": "ring-2000-4000", "role": "server", "action": "samplerRing", "expect": [] }
+      ]
+    }
+  ]
+}

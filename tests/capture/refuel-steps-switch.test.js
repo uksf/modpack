@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { clientStepFailures } = require('./refuel-steps');
+const { stepFailures } = require('./refuel-steps');
 
 const TRUCK = 'B_Truck_01_fuel_F';
 const refuel = (source, sink, litres) => ({ kind: 46, fields: [source, TRUCK, sink, '2:9', litres].map(String) });
@@ -37,7 +37,7 @@ function cases(logisticsMoved, pauseMoved, tick) {
   };
 }
 
-const check = (rows, caseSet) => clientStepFailures(rows, phases(), caseSet, '2');
+const check = (rows, caseSet) => stepFailures(rows, phases(), caseSet, '2');
 const logistics = (before, during, after) => span('client-logistics', 'logistics', '2:20', '2:21', before, during, after);
 const pause = (before, during, after) => span('client-pause', 'all', '2:10', '2:11', before, during, after);
 

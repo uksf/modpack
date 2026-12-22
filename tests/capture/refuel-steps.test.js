@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { clientStepFailures, refuelProducerFailures } = require('./refuel-steps');
+const { stepFailures, refuelProducerFailures } = require('./refuel-steps');
 
 const TRUCK = 'B_Truck_01_fuel_F';
 const refuel = (source, sink, litres, player = '2:9', sourceClass = TRUCK) => ({ kind: 46, fields: [source, sourceClass, sink, player, litres].map(String) });
@@ -36,7 +36,7 @@ function blocks() {
 }
 
 const flat = parts => Object.values(parts).flat();
-const check = (rows, phaseSet = phases(), caseSet = cases()) => clientStepFailures(rows, phaseSet, caseSet, '2');
+const check = (rows, phaseSet = phases(), caseSet = cases()) => stepFailures(rows, phaseSet, caseSet, '2');
 
 test('a periodic plus final row summing to the fill passes, with medical off inside the logistics step', () => {
   assert.deepEqual(check(flat(blocks())), []);
@@ -103,8 +103,8 @@ test('a kind 46 row while capture or logistics is off fails naming the producer 
   assert.deepEqual(check(flat(span)), [
     `producer 2: kind 46 while logistics off: 2:20|${TRUCK}|2:21|2:9|1`,
   ]);
-  const server = { producerId: '1', rawRows: [marker('all', '0'), refuel('2:1', '2:2', 3.75, '2:3'), marker('all', '1')] };
-  assert.deepEqual(refuelProducerFailures([server, { producerId: '2', rawRows: flat(blocks()) }], '2', phases(), cases()), [
+  const server = { producerId: '1', rawRows: [...flat(blocks()), marker('all', '0'), refuel('2:1', '2:2', 3.75, '2:3'), marker('all', '1')] };
+  assert.deepEqual(refuelProducerFailures([server], '1', phases(), cases(), new Set(['2:1'])), [
     `producer 1: kind 46 while all off: 2:1|${TRUCK}|2:2|2:3|3.75`,
   ]);
   const medicalOnly = blocks();
@@ -138,20 +138,25 @@ test('a row outside every step and a row of the wrong identity fail', () => {
   ]);
 });
 
-test('an extra or misplaced row on another producer fails naming producer and row', () => {
-  const server = { producerId: '1', rawRows: [refuel('2:1', '2:2', 3)] };
-  const valid = { producerId: '2', rawRows: flat(blocks()) };
-  assert.deepEqual(refuelProducerFailures([server, valid], '2', phases(), cases()), []);
-  const copy = { producerId: '3', rawRows: [refuel('2:40', '2:41', 35)] };
-  assert.deepEqual(refuelProducerFailures([server, valid, copy], '2', phases(), cases()), [
-    `producer 3: kind 46 with no fixture step: 2:40|${TRUCK}|2:41|2:9|35`,
+test('step rows count on the server, and a row on the player or a third producer fails naming producer and row', () => {
+  const rigs = new Set(['2:1']);
+  const rows = [...flat(blocks()), refuel('2:1', '2:2', 3)];
+  const server = { producerId: '1', rawRows: rows };
+  assert.deepEqual(refuelProducerFailures([server, { producerId: '2', rawRows: [] }], '1', phases(), cases(), rigs), []);
+  const copy = producerId => ({ producerId, rawRows: [refuel('2:40', '2:41', 35)] });
+  assert.deepEqual(refuelProducerFailures([server, copy('2'), copy('3')], '1', phases(), cases(), rigs), [
+    `producer 2: kind 46 away from the server: 2:40|${TRUCK}|2:41|2:9|35`,
+    `producer 3: kind 46 away from the server: 2:40|${TRUCK}|2:41|2:9|35`,
+  ]);
+  assert.deepEqual(refuelProducerFailures([server], '1', phases(), cases()), [
+    `producer 1: kind 46 outside every step: 2:1|${TRUCK}|2:2|2:9|3`,
   ]);
   const parts = blocks();
   parts.before = around('before');
-  const moved = { producerId: '3', rawRows: [refuel('2:30', '2:31', 20)] };
-  assert.deepEqual(refuelProducerFailures([server, { producerId: '2', rawRows: flat(parts) }, moved], '2', phases(), cases()), [
+  const moved = { producerId: '2', rawRows: [refuel('2:30', '2:31', 20)] };
+  assert.deepEqual(refuelProducerFailures([{ producerId: '1', rawRows: flat(parts) }, moved], '1', phases(), cases()), [
     `before: litres 0 not 20 within one 1 L tick for 2:30|${TRUCK}|2:31|2:9`,
-    `producer 3: kind 46 with no fixture step: 2:30|${TRUCK}|2:31|2:9|20`,
+    `producer 2: kind 46 away from the server: 2:30|${TRUCK}|2:31|2:9|20`,
   ]);
 });
 

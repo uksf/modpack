@@ -159,6 +159,12 @@ function caseFailures(rows, cases, required = []) {
   return failures;
 }
 
+function caseSources(cases) {
+  const sources = REFUEL_CASES.filter(name => Array.isArray(cases[name])).map(name => String(cases[name][0]));
+  if (Array.isArray(cases['two-nozzles'])) sources.push(String(cases['two-nozzles'][5]));
+  return new Set(sources);
+}
+
 module.exports = {
-  phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES, fillLitres,
+  phasesFrom, medicalFailures, casesFrom, caseFailures, REFUEL_CASES, caseSources, fillLitres,
 };
