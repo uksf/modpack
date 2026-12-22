@@ -226,12 +226,17 @@ _again setMarkerType "mil_dot";
 _again setMarkerText "alpha";
 sleep 0.5;
 
+ace_weather_disableWindSimulation = true;
+setWind [3, 3, true];
 _vehicle setFuel 1;
 sleep 11;
 _vehicle setFuel 0.996;
 sleep 11;
+INFO_2("[CAPTURESPEC] still wind %1 %2",wind select 0,wind select 1);
+setWind [5, 1, true];
 _vehicle setFuel 0.98;
 sleep 11;
+ace_weather_disableWindSimulation = false;
 
 INFO_3("[CAPTURESPEC] ids man=%1 rider=%2 veh=%3",_manId,netId _rider,netId _vehicle);
 INFO("[CAPTURESPEC] DONE");
