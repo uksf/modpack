@@ -1,29 +1,31 @@
 const { orphansProof } = require('../../support/lifecycle/proofs-guards');
-const { requireCapability, serverRow, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
+const { serverRow, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
 
 const ORPHAN_STOP_TIMEOUT_MS = 120e3;
 
+async function trackedHcs(run) {
+  const row = await serverRow(run);
+  if (!row) throw new Error(`no gameServers row named ${run.serverName}`);
+  return row.headlessClients.map(hc => hc.processId);
+}
+
 module.exports = async function scenario(run) {
-  requireCapability(run, 'declared server crash and an owned untracked witness process (run.declaredKill)', run.declaredKill);
-  const witness = await run.declaredKill.startWitness();
-  const record = await serverRow(run);
-  const hcPids = (record.headlessClients || []).map(hc => hc.processId);
-  if (hcPids.length !== 1) throw new Error(`expected one tracked HC, found ${JSON.stringify(record.headlessClients)}`);
-  await run.declaredKill.crash('server');
+  const witness = await run.witness();
+  const { processId: serverPid } = await serverRow(run);
+  const hcPids = await trackedHcs(run);
+  if (hcPids.length !== 1) throw new Error(`expected one tracked HC, found ${JSON.stringify(hcPids)}`);
+  await run.kill('server');
   let tracked = hcPids;
   const deadline = Date.now() + ORPHAN_STOP_TIMEOUT_MS;
-  while (Date.now() < deadline && (hcPids.some(pid => run.declaredKill.alive(pid)) || tracked.length)) {
+  while (Date.now() < deadline && (run.alive('hc') || tracked.length)) {
     await sleep(2000);
-    tracked = (((await serverRow(run)) || {}).headlessClients || []).map(hc => hc.processId);
+    tracked = await trackedHcs(run);
   }
-  const witnessAlive = run.declaredKill.alive(witness.pid);
-  await run.declaredKill.closeWitness(witness);
   assertProof(run, orphansProof({
-    serverGone: !run.declaredKill.alive(record.processId),
-    hcGone: !hcPids.some(pid => run.declaredKill.alive(pid)),
-    pruned: true,
-    witnessAlive,
-    serverPid: record.processId,
+    serverGone: !run.alive('server'),
+    hcGone: !run.alive('hc'),
+    witnessAlive: run.alive('witness'),
+    serverPid,
     hcPids,
     tracked,
     witnessPid: witness.pid,

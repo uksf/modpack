@@ -1,5 +1,5 @@
 const { killGuardsProof } = require('../../support/lifecycle/proofs-guards');
-const { requireCapability, awaitSeen, requestStop, serverRow, recordOffline, persistenceDoc, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, requestStop, serverRow, recordOffline, persistenceDoc, assertProof, sleep } = require('../../support/lifecycle/scenario-run');
 const { waitForKillOffer } = require('../kill-offer');
 const { killOwnTargets } = require('../kill-scope');
 
@@ -15,22 +15,30 @@ async function phasesUntilEnding(run, timeoutMs) {
   return phases;
 }
 
+async function serverAndHcExit(run, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (run.alive('server') || run.alive('hc')) {
+    if (Date.now() >= deadline) return false;
+    await sleep(500);
+  }
+  return true;
+}
+
 module.exports = async function scenario(run) {
-  requireCapability(run, 'declared destructive kill of the server through the API (run.declaredKill)', run.declaredKill);
   const ready = await awaitSeen(run, 'server', /\[LC\] remoteReady server \S+ client (\d{17})/, 240e3);
   run.assert('player reports ready', Boolean(ready.match), true);
   run.assert('website stop accepted', await requestStop(run), 200);
   const phases = await phasesUntilEnding(run, 60e3);
-  const row = await serverRow(run);
-  const early = await run.api('POST', `/gameservers/${row.id}/kill?confirmDataLoss=true`);
+  const early = await run.api('POST', `/gameservers/${run.serverId}/kill?confirmDataLoss=true`);
   await waitForKillOffer(async () => serverRow(run), 60e3);
-  const unconfirmed = await run.api('POST', `/gameservers/${row.id}/kill`);
-  const owned = await run.declaredKill.ownedPids();
+  const unconfirmed = await run.api('POST', `/gameservers/${run.serverId}/kill`);
+  const row = await serverRow(run);
+  const owned = [row.processId, ...row.headlessClients.map(client => client.processId)];
   const all = await killOwnTargets({ request: (method, route, body) => run.api(method, route, body) }, owned);
   if (!all.response) throw new Error(`refusing kill all: offered ${JSON.stringify(all.offered)}, foreign ${JSON.stringify(all.foreign)}`);
-  const stillRunning = (await serverRow(run)).processId > 0;
-  const confirmed = await run.declaredKill.apiKill(() => run.api('POST', `/gameservers/${row.id}/kill?confirmDataLoss=true`));
-  const exited = await run.declaredKill.waitForExit(60e3);
+  const stillRunning = run.alive('server');
+  const confirmed = await run.api('POST', `/gameservers/${run.serverId}/kill?confirmDataLoss=true`);
+  const exited = await serverAndHcExit(run, 60e3);
   const offline = await recordOffline(run, 60e3);
   const doc = await persistenceDoc(run);
   assertProof(run, killGuardsProof({ phases, early, unconfirmed, refusedAll: all.response, confirmed, stillRunning, exited, offline, doc }));

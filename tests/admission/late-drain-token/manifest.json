@@ -4,6 +4,7 @@
   "requiresRealPlayer": true,
   "hcCount": 0,
   "proxy": true,
+  "proxyHold": "token",
   "scenario": "scenario.js",
   "mission": {
     "preInit": "../../support/fixtures/lifecycle-preinit.sqf"

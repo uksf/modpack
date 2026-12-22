@@ -17,7 +17,7 @@ module.exports = async function scenario(run) {
   const { text, exited, uid } = await stopAndCollect(run, { frames: false });
   const late = await run.waitLog('player', NEVER, { mark, timeoutMs: 1 });
   const lateTokens = (late.text || '').split(/\r?\n/).filter(line => /\[LCTOKEN\] stored /.test(line));
-  const segments = first.match ? telemetryProducers(first.match[1]) : [];
+  const segments = first.match ? telemetryProducers(first.match[1], text) : [];
   const joins = segments.flatMap(producer => (producer.rawRows || []).filter(row => row.kind === 26 && row.fields[2] === uid));
   const firstId = first.match && first.match[2];
   assertProof(run, joinAfterStopProof({

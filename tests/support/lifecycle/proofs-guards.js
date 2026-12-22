@@ -12,11 +12,11 @@ function killGuardsProof({ phases, early, unconfirmed, refusedAll, confirmed, st
   ];
 }
 
-function orphansProof({ serverGone, hcGone, pruned, witnessAlive, serverPid, hcPids, tracked, witnessPid }) {
+function orphansProof({ serverGone, hcGone, witnessAlive, serverPid, hcPids, tracked, witnessPid }) {
   return [
     ['dedicated server is gone', serverGone, String(serverPid)],
     ['the API stops the HC of its crashed server', hcGone, hcPids.join(',')],
-    ['the stopped HC is pruned from its row', pruned && tracked.length === 0, JSON.stringify(tracked)],
+    ['the stopped HC is pruned from its row', tracked.length === 0, JSON.stringify(tracked)],
     ['untracked process is left alone', witnessAlive, String(witnessPid)],
   ];
 }

@@ -2,7 +2,7 @@
   "id": "lifecycle-restart",
   "player": true,
   "requiresRealPlayer": true,
-  "hcCount": 1,
+  "hcCount": 0,
   "scenario": "scenario.js",
   "mission": {
     "preInit": "../../support/fixtures/lifecycle-preinit.sqf",

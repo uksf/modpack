@@ -2,6 +2,7 @@
 #define COMPONENT load
 #include "\x\cba\addons\main\script_macros_common.hpp"
 if (!isServer) exitWith {};
+lc_loadCancelReleased = false;
 uksf_lifecycle_participants pushBack "loadProbe";
 ["uksf_lifecycle_phase", {
     params ["_phase"];
@@ -21,7 +22,7 @@ uksf_lifecycle_participants pushBack "loadProbe";
     uksf_persistence_objectLoadDone = false;
     [{
         params ["_args", "_id"];
-        if (uksf_persistence_cargoPending > 0) exitWith {};
+        if (!lc_loadCancelReleased || {uksf_persistence_cargoPending > 0}) exitWith {};
         [_id] call CBA_fnc_removePerFrameHandler;
         private _boxes = [];
         [uksf_persistence_persistentObjectsHash, {_boxes pushBack _value}] call CBA_fnc_hashEachPair;

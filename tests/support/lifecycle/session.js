@@ -1,5 +1,5 @@
 const { persistenceKey, sessionId } = require('./evidence');
-const { projectPersistence } = require('./project');
+const { projectPersistence, plainDate } = require('./project');
 
 function pick(doc, name) {
   if (!doc || typeof doc !== 'object') return undefined;
@@ -23,6 +23,7 @@ async function serverRow(run) {
       running: pick(status, 'running'),
       launching: pick(status, 'launching'),
       stopPhase: pick(status, 'stopPhase') || 0,
+      killAllowedAt: plainDate(pick(status, 'killAllowedAt')),
     },
   };
 }

@@ -14,7 +14,7 @@ module.exports = async function scenario(run) {
   const { text, exited, uid } = await stopAndCollect(run, { frames: false });
   const admissions = text.split(/\r?\n/).filter(line => /play admitted /.test(line) && line.includes(uid));
   const distinct = new Set(admissions.map(line => line.slice(line.indexOf(uid) + uid.length))).size;
-  const segments = first.match ? telemetryProducers(first.match[1]) : [];
+  const segments = first.match ? telemetryProducers(first.match[1], text) : [];
   const joins = segments.flatMap(producer => (producer.rawRows || []).filter(row => row.kind === 26 && row.fields[2] === uid));
   const ids = new Set(joins.map(row => row.fields[0]));
   const twoProducers = !!first.match && !!second.match && ids.size === 2 && ids.has(first.match[2]) && ids.has(second.match[2]);
