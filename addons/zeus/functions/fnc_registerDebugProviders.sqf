@@ -74,7 +74,7 @@ private _fnc_serverGetter = {
         if (_now - _lastUpdate > 10) then { continue };
 
         private _entry = _fpsStore get _key;
-        _entry params ["_fps", "", "_type"];
+        _entry params ["_fps", "_type"];
 
         switch (_type) do {
             case "server": {

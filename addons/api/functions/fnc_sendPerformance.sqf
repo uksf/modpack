@@ -4,8 +4,10 @@
         Tim Beswick
 
     Description:
-        Reads the common FPS store and sends a batched performance event to the API.
-        Called every 5 seconds via PFH. Consumes and clears sample buffers after reading.
+        Sends the latest server and headless client FPS from the common FPS store to the API.
+        Called every 5 seconds via PFH. The event is also the session heartbeat, so it is
+        sent even when no headless client is present. Entries not updated for 10 seconds
+        are left out, and entries not updated for 60 seconds are removed from the store.
 
     Parameter(s):
         None
@@ -24,12 +26,8 @@ private _timestamps = EGVAR(common,fpsStoreTimestamps);
 private _now = CBA_missionTime;
 private _staleThreshold = 10;
 
-private _serverEntry = _fpsStore getOrDefault ["server", [0, [], "server"]];
-private _serverSamples = +(_serverEntry#1);
-(_serverEntry#1) resize 0;
-
+private _serverFps = (_fpsStore getOrDefault ["server", [floor diag_fps, "server"]])#0;
 private _headlessClients = [];
-private _players = [];
 
 {
     private _identifier = _x;
@@ -44,31 +42,14 @@ private _players = [];
         continue;
     };
 
-    private _entry = _fpsStore get _identifier;
-    private _samples = +(_entry#1);
-    (_entry#1) resize 0;
+    (_fpsStore get _identifier) params ["_fps", "_type"];
+    if (_type isNotEqualTo "hc") then { continue };
 
-    if (_samples isEqualTo []) then { continue };
-
-    private _type = _entry param [2, ""];
-
-    switch (_type) do {
-        case "player": {
-            _players pushBack createHashMapFromArray [
-                ["uid", _identifier],
-                ["fps", _samples]
-            ];
-        };
-        case "hc": {
-            _headlessClients pushBack createHashMapFromArray [
-                ["name", _identifier],
-                ["fps", _samples]
-            ];
-        };
-    };
+    _headlessClients pushBack createHashMapFromArray [
+        ["name", _identifier],
+        ["fps", _fps]
+    ];
 } forEach keys _fpsStore;
-
-if (_serverSamples isEqualTo [] && {_headlessClients isEqualTo []} && {_players isEqualTo []}) exitWith {};
 
 systemTimeUTC params ["_year", "_month", "_day", "_hour", "_minute", "_second"];
 
@@ -82,9 +63,8 @@ private _data = createHashMapFromArray [
         [_minute, 2] call CBA_fnc_formatNumber,
         [_second, 2] call CBA_fnc_formatNumber
     ]],
-    ["server", _serverSamples],
-    ["headlessClients", _headlessClients],
-    ["players", _players]
+    ["server", _serverFps],
+    ["headlessClients", _headlessClients]
 ];
 
 ["performance", _data] call FUNC(sendEvent);
