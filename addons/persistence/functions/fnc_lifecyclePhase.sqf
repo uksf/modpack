@@ -7,13 +7,12 @@
         Persistence participant. Capture samples the frozen members and stages
         one body and one deep-copied profile in the same frame, so later edits
         to live persistence arrays reach neither. Both keep every stored
-        player record. A mission that is not loaded sends saveSkipped, so its
-        world never replaces the stored save. A capture runs to completion
-        however long it takes; uksf_persistence_capturing holds the capture
-        phase open until it reports. Shutdown submits the staged body and
-        reports done only for a matching receipt, or unsaved when the mission
-        has no persistence key or was not loaded. Any other outcome is failed
-        and the token is that outcome.
+        player record. A mission that is not loaded logs a skipped save, so
+        its world never replaces the stored save. A capture reports working
+        while it runs and done when it ends, so the capture phase stays open
+        past its deadline until then. Shutdown reports working submitted when
+        the staged body is queued, then done delivered, done unsaved, or
+        failed with the outcome.
 
     Parameter(s):
         0: Phase <STRING>
@@ -33,9 +32,15 @@ params ["_phase", "_runId", "_goal", "_deadline", "_hold", "_members"];
 
 if (!isServer) exitWith {};
 
+private _fnc_skip = {
+    if (GVAR(saveSkipped)) exitWith {};
+    GVAR(saveSkipped) = true;
+    WARNING("save skipped");
+};
+
 if (_phase isEqualTo "capture") exitWith {
     if (!GVAR(dataSaved) || {!(missionNamespace getVariable [QGVAR(loaded), false])}) exitWith {
-        [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
+        call _fnc_skip;
         [QEGVAR(lifecycle,report), ["persistence", "capture", "done", ""]] call CBA_fnc_serverEvent;
     };
     [_members] call FUNC(snapshotPlayers);
@@ -47,6 +52,7 @@ if (_phase isEqualTo "capture") exitWith {
     GVAR(stagedPayload) = nil;
     GVAR(stagedProfile) = nil;
     GVAR(capturing) = true;
+    [QEGVAR(lifecycle,report), ["persistence", "capture", "working", ""]] call CBA_fnc_serverEvent;
     [{
         GVAR(stagedPayload) = call FUNC(sessionPayload);
         GVAR(stagedProfile) = +([GVAR(dataNamespace)] call CBA_fnc_serializeNamespace);
@@ -64,16 +70,14 @@ if (_phase isEqualTo "shutdown") exitWith {
         [QEGVAR(lifecycle,report), ["persistence", "shutdown", "done", "unsaved"]] call CBA_fnc_serverEvent;
     };
     if !(missionNamespace getVariable [QGVAR(staged), false]) exitWith {
-        if !(missionNamespace getVariable [QEGVAR(lifecycle,saveSkipped), false]) then {
-            [QEGVAR(lifecycle,saveSkipped)] call CBA_fnc_serverEvent;
-        };
+        call _fnc_skip;
         [QEGVAR(lifecycle,report), ["persistence", "shutdown", "failed", "unsent"]] call CBA_fnc_serverEvent;
     };
     GVAR(terminalSubmit) = true;
     private _seq = call FUNC(saveData);
     GVAR(terminalSubmit) = false;
     if (_seq > 0) then {
-        [QEGVAR(lifecycle,saveSubmitted)] call CBA_fnc_serverEvent;
+        [QEGVAR(lifecycle,report), ["persistence", "shutdown", "working", "submitted"]] call CBA_fnc_serverEvent;
     };
     [_seq, _deadline, {
         params ["_outcome"];

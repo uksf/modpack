@@ -24,12 +24,12 @@ fn body_server(status_for_body: impl Fn(&str) -> u16 + Send + 'static) -> (Strin
 }
 
 #[test]
-fn test_a_failing_shutdown_event_does_not_hold_back_the_save() {
-    let (url, _seen, stop) = body_server(|body| if body.contains("shutdown_ending") { 503 } else { 200 });
+fn test_a_failing_lifecycle_event_does_not_hold_back_the_save() {
+    let (url, _seen, stop) = body_server(|body| if body.contains("lifecycle_goal") { 503 } else { 200 });
     let queue = RetryQueue::acknowledged(url, 10, Duration::from_millis(500), Duration::from_secs(120));
     queue.start();
     let ending = next_seq();
-    queue.enqueue(ending, r#"["shutdown_ending",[]]"#.to_string(), "ts".to_string());
+    queue.enqueue(ending, r#"["lifecycle_goal",[["goal","shutdown"]]]"#.to_string(), "ts".to_string());
     let save = next_seq();
     queue.enqueue(save, r#"["persistence_save",[["key","k"]]]"#.to_string(), "ts".to_string());
 
@@ -45,7 +45,7 @@ fn test_lifetime_counts_from_enqueue_not_from_when_the_worker_picks_the_event_up
     let queue = RetryQueue::acknowledged(url, 10, Duration::from_millis(50), Duration::from_secs(4));
     queue.start();
     let first = next_seq();
-    queue.enqueue(first, r#"["shutdown_ending",[]]"#.to_string(), "ts".to_string());
+    queue.enqueue(first, r#"["lifecycle_goal",[["goal","shutdown"]]]"#.to_string(), "ts".to_string());
     thread::sleep(Duration::from_millis(100));
     let second = next_seq();
     queue.enqueue(second, r#"["persistence_save",[["key","k"]]]"#.to_string(), "ts".to_string());

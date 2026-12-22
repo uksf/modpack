@@ -8,7 +8,6 @@ class CfgPatches {
         requiredVersion = REQUIRED_VERSION;
         requiredAddons[] = {
             "uksf_common",
-            "uksf_api",
             "uksf_lifecycle"
         };
         author = QUOTE(UKSF);

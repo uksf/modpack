@@ -5,8 +5,8 @@
 
     Description:
         Telemetry participant on the server. Capture flushes and rotates the
-        open spool. Every phase but drain reports done; the drain result is
-        the per-producer seal results that the lifecycle drain records.
+        open spool. Every phase reports done. The producers' seal results
+        settle the drain.
 
     Parameter(s):
         0: Phase <STRING>
@@ -26,5 +26,4 @@ if (_phase isEqualTo "capture" && {missionNamespace getVariable [QGVAR(captureAc
     "uksf" callExtension ["telemetryRotate", []];
 };
 
-if (_phase isEqualTo "drain") exitWith {};
 [QEGVAR(lifecycle,report), ["telemetry", _phase, "done", ""]] call CBA_fnc_serverEvent;

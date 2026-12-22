@@ -9,7 +9,7 @@
         respawns. In a mission that does not respawn on start
         (respawnOnStart 0 or -1, and 0 when the mission does not set it) a
         unit is in play from the start, because it never waits on the
-        respawn screen. Persistence stores a player only while this holds.
+        respawn screen. A store keeps a player only while this holds.
 
     Parameter(s):
         0: Unit <OBJECT>

@@ -249,12 +249,12 @@ if (lc_captureHold > 0) then {
         params ["_phase"];
         if (_phase isNotEqualTo "capture") exitWith {
             if ("harnessHold" in uksf_lifecycle_participants) then {
-                ["report", ["harnessHold", _phase, "done"]] call uksf_lifecycle_fnc_phase;
+                ["uksf_lifecycle_report", ["harnessHold", _phase, "done", ""]] call CBA_fnc_serverEvent;
             };
         };
         uksf_lifecycle_participants pushBackUnique "harnessHold";
         [{
-            ["report", ["harnessHold", "capture", "done"]] call uksf_lifecycle_fnc_phase;
+            ["uksf_lifecycle_report", ["harnessHold", "capture", "done", ""]] call CBA_fnc_serverEvent;
         }, [], lc_captureHold] call CBA_fnc_waitAndExecute;
     }] call CBA_fnc_addEventHandler;
 };

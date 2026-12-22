@@ -109,7 +109,7 @@ test('player token proof fails closed when the spool check is missing', () => {
 
 test('open-live proof requires an unconfirmed stopping line', () => {
   const checks = Object.fromEntries(openProof({
-    text: '[UKSF] (lifecycle) INFO: phase drain server shutdown 45 30\n[UKSF] (telemetry) INFO: seal begin\n[UKSF] (lifecycle) INFO: kick 1\n[UKSF] (lifecycle) INFO: event shutdown_stopping delivered\n[UKSF] (lifecycle) INFO: command #shutdown\n[UKSF] (lifecycle) INFO: seal producer-1 done\n',
+    text: '[UKSF] (lifecycle) INFO: phase drain server shutdown 45 30\n[UKSF] (telemetry) INFO: seal begin\n[UKSF] (lifecycle) INFO: kick 1\n[UKSF] (lifecycle) INFO: report persistence shutdown done delivered\n[UKSF] (lifecycle) INFO: command #shutdown\n[UKSF] (lifecycle) INFO: seal producer-1 done\n',
     clientText: 'seal begin\nseal done producer 9 status sealed done\n',
     outcome: 'unconfirmed',
     receipt: { status: 'committed', saveId: 's', sha256: 'a' },

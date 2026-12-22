@@ -5,9 +5,8 @@ ADDON = false;
 #include "XEH_PREP.hpp"
 
 if (isServer) then {
-    GVAR(participants) = ["persistence", "telemetry"];
+    GVAR(participants) = [];
     GVAR(runId) = call CBA_fnc_createUUID;
-    missionNamespace setVariable [QEGVAR(api,sessionId), GVAR(runId)];
     GVAR(generation) = 0;
     GVAR(reportSequence) = 0;
     GVAR(locked) = false;
@@ -19,15 +18,13 @@ if (isServer) then {
     GVAR(members) = [];
     GVAR(producers) = [];
     GVAR(producerOwners) = createHashMap;
+    GVAR(announced) = createHashMap;
     GVAR(waiting) = createHashMap;
     GVAR(results) = createHashMap;
     GVAR(present) = createHashMap;
     GVAR(unreleased) = createHashMap;
-    GVAR(saveSkipped) = false;
-    GVAR(saveSubmitted) = false;
     GVAR(captureClosed) = false;
     GVAR(commandStarted) = false;
-    GVAR(endingSent) = false;
     GVAR(ended) = false;
     GVAR(admissions) = createHashMap;
     GVAR(connections) = createHashMap;
@@ -40,35 +37,24 @@ if (isServer) then {
         params ["", "", "", "", "_owner", "_join"];
         GVAR(connections) set [_owner, [_join, getUserInfo _join]];
     }];
-    [QGVAR(playWait), {["decide", _this] call FUNC(admission)}] call CBA_fnc_addEventHandler;
+    [QGVAR(playWait), {_this call FUNC(decide)}] call CBA_fnc_addEventHandler;
     addMissionEventHandler ["EntityRespawned", {
         params ["_entity"];
         if (isPlayer _entity) then {
             _entity setVariable [QGVAR(inPlay), true];
         };
     }];
-    [QGVAR(report), {["report", _this] call FUNC(phase)}] call CBA_fnc_addEventHandler;
-    [QGVAR(sealed), {["result", _this] call FUNC(drain)}] call CBA_fnc_addEventHandler;
+    [QGVAR(report), {_this call FUNC(participantReport)}] call CBA_fnc_addEventHandler;
+    [QGVAR(sealed), {_this call FUNC(producerResult)}] call CBA_fnc_addEventHandler;
     addMissionEventHandler ["PlayerDisconnected", {
         params ["", "", "", "", "_owner", "_join"];
-        ["leave", _this] call FUNC(admission);
+        _this call FUNC(leave);
         private _connection = GVAR(connections) getOrDefault [_owner, []];
         if (_connection isNotEqualTo [] && {(_connection select 0) isEqualTo _join}) then {
             GVAR(connections) deleteAt _owner;
         };
-        ["gone", [[_owner, _join]]] call FUNC(drain);
+        [[_owner, _join]] call FUNC(connectionGone);
     }];
-    [QGVAR(saveSubmitted), {
-        GVAR(saveSubmitted) = true;
-        if (GVAR(goal) isEqualTo "shutdown") then {
-            ["shutdown_delivering"] call EFUNC(api,sendEvent);
-            INFO("event shutdown_delivering");
-        };
-    }] call CBA_fnc_addEventHandler;
-    [QGVAR(saveSkipped), {
-        GVAR(saveSkipped) = true;
-        WARNING("event saveSkipped");
-    }] call CBA_fnc_addEventHandler;
 
     addMissionEventHandler ["MPEnded", {
         GVAR(ended) = true;

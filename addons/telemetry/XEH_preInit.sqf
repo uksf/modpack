@@ -42,9 +42,16 @@ GVAR(sealUpload) = false;
 GVAR(sealFlushUntil) = 0;
 GVAR(sealArgs) = [];
 
+if (isServer) then {
+    ["telemetry"] call EFUNC(lifecycle,register);
+};
+
 [QEGVAR(lifecycle,phase), {
     params ["_phase", "_runId", "_goal", "_deadline"];
     if (isServer) then {
+        if (_phase isEqualTo "freeze") then {
+            [call FUNC(captureMembers)] call EFUNC(lifecycle,producerFreeze);
+        };
         _this call FUNC(lifecyclePhase);
     };
     if (_phase isEqualTo "drain") then {
