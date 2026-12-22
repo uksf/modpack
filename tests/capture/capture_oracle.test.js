@@ -1,4 +1,4 @@
-const { tempDir } = require('./tempdirs');
+const { tempDir } = require('../support/temp-dir');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

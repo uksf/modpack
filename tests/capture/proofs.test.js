@@ -3,56 +3,61 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { savedShutdown, persistenceKey, readSavedShutdown } = require('./shutdown-save');
+const { stopSaved } = require('./session');
 const { sealsWhileOff, startedOff } = require('./off-proof');
 const { captureSwitch, panel } = require('./altis-proof');
 const { archiveEntries, runDirFrom } = require('./evidence');
 const { summarise, missionSessionId, playerUid } = require('../statistics/statistics');
 
 const SAVED = [
+  '[PERFLOG] server t=90 fps=66 frames=663',
+  'request shutdown generation 1',
+  '[PERFLOG][SLOW] server t=100 ms=400',
   'Shutdown save outcome: delivered',
   'Sending mission_ended for 6a1, saved: true',
+  'command #shutdown 226.814',
 ].join('\n');
 
-test('a delivered shutdown save with the player and no boxes passes every check', () => {
-  const found = { found: true, document: { objects: [{ type: 'Land_Crate' }], players: { '76561198000000001': {} } } };
-  const pairs = savedShutdown(SAVED, found, { boxes: 0, uid: '76561198000000001' });
-  assert.deepEqual(pairs.map(([name, actual]) => `${name}=${actual}`), [
-    'save outcome delivered=ok',
-    'mission_ended reports saved=true=ok',
-    'API stored 0 boxes=ok',
-    'API stored the player=ok',
-  ]);
-});
-
-test('a missing persistence document and player fail with the reason', () => {
-  const pairs = savedShutdown('', { found: false }, { boxes: 0, uid: '76561198000000001' });
-  assert.deepEqual(pairs.map(([, actual]) => actual), [
-    'no save outcome line',
-    'no mission_ended line',
-    '"no persistence document"',
-    '76561198000000001 in none',
-  ]);
-});
-
-test('a refused persistence read names the runner error and still checks the log lines', async () => {
-  const run = {
-    async mongo() {
-      throw new Error('refusing filter key uksf_persistence_key_Altis_arun_rmxx1');
+function stoppedRun(serverLog, document) {
+  const asserts = {};
+  const read = [];
+  return {
+    asserts, read,
+    serverName: 'arma-run-rmxx1',
+    stop: async () => ({ survivors: [], failures: [], serverLog: `serverCommand '#shutdown' by server\n${serverLog}` }),
+    mongo: async (collection, filter) => {
+      if (collection === 'gameServers') return { found: true, document: { name: 'arma-run-rmxx1', status: {}, processId: null } };
+      read.push(filter);
+      return document ? { found: true, document } : { found: false };
     },
+    assert(name, actual, expected) { asserts[name] = actual === expected ? 'ok' : actual; },
   };
-  const pairs = await readSavedShutdown(run, `loading ArmaRun_rmxx1.Altis.pbo\n${SAVED}`, { world: 'Altis', boxes: 0, uid: '76561198000000001' });
-  assert.deepEqual(pairs.map(([name, actual]) => `${name}=${actual}`), [
-    'save outcome delivered=ok',
-    'mission_ended reports saved=true=ok',
-    'API stored 0 boxes=refusing filter key uksf_persistence_key_Altis_arun_rmxx1',
-    'API stored the player=refusing filter key uksf_persistence_key_Altis_arun_rmxx1',
+}
+
+const READY = '[LC] remoteReady server 12.5 client 76561198000000001 Player';
+
+test('a delivered shutdown save with the player and no boxes passes every check', async () => {
+  const run = stoppedRun(`${READY}\n${SAVED}`, { objects: [], players: { '76561198000000001': {} } });
+  const { uid } = await stopSaved(run, 'Altis');
+  assert.equal(uid, '76561198000000001');
+  assert.deepEqual(run.read, [{ key: 'uksf_persistence_key_Altis_arun_rmxx1' }]);
+  assert.deepEqual(Object.entries(run.asserts).filter(([, result]) => result !== 'ok'), []);
+  assert.equal(run.asserts['API record returns to offline'], 'ok');
+});
+
+test('a shutdown with no save outcome, no stored document and no player fails each check', async () => {
+  const run = stoppedRun(READY, null);
+  await stopSaved(run);
+  assert.deepEqual(Object.entries(run.asserts).filter(([, result]) => result !== 'ok').map(([name]) => name), [
+    'save outcome delivered', 'mission_ended reports saved=true', 'API stored 0 boxes', 'API stored the player',
+    'server frame time stays under 1000 ms during the shutdown',
   ]);
 });
 
-test('the persistence key is built from the run mission name and world', () => {
-  assert.equal(persistenceKey('loading ArmaRun_rmxx1.VR.pbo', 'Altis'), 'uksf_persistence_key_Altis_arun_rmxx1');
-  assert.equal(persistenceKey('no mission', 'VR'), '');
+test('a frame of a second or more during the shutdown fails with its length', async () => {
+  const run = stoppedRun(`${READY}\n${SAVED.replace('ms=400', 'ms=1400')}`, { objects: [], players: { '76561198000000001': {} } });
+  await stopSaved(run);
+  assert.equal(run.asserts['server frame time stays under 1000 ms during the shutdown'], 'slow frames 1400 ms');
 });
 
 test('seals while off name each role whose seal line is missing or not done', () => {
