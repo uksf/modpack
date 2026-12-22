@@ -38,9 +38,10 @@ if (isServer) exitWith {
         private _wp = _uavGroup addWaypoint [_base vectorAdd [0, 80, 0], 0];
         _wp setWaypointType "LOITER";
         _wp setWaypointLoiterRadius 400;
-        private _uavTarget = createVehicle ["O_MBT_02_cannon_F", _base vectorAdd [0, 90, 0], [], 0, "CAN_COLLIDE"];
+        private _uavTarget = createVehicle ["O_MRAP_02_F", _base vectorAdd [0, 90, 0], [], 0, "CAN_COLLIDE"];
         _uavTarget setVariable ["ace_cookoff_enable", false, true];
         _uavTarget allowDamage true;
+        _uavTarget setDamage 0.8;
 
         lc_parityTargets = [_launcher, _truck, _car, _uav, _uavTarget];
         lc_parityUav = _uav;

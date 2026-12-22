@@ -13,7 +13,7 @@ const EXPECTED = [
   { name: 'charge kill', path: ['killsByTargetType', 'infantry', 'types', 'O_Soldier_AR_F'], value: 1 },
   { name: 'infantry kills', path: ['killsByTargetType', 'infantry', 'count'], value: 1 },
   { name: 'truck kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_Truck_02_transport_F'], value: 1 },
-  { name: 'uav tank kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_MBT_02_cannon_F'], value: 1 },
+  { name: 'uav vehicle kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_MRAP_02_F'], value: 1 },
   { name: 'uav hellfire kill', path: ['killsByWeapon', 'ace_hellfire_launcher_drone', 'count'], value: 1 },
   { name: 'vehicles destroyed once each', path: ['mission', 'vehiclesDestroyed'], value: 2 },
   { name: 'foot metres', path: ['distanceOnFoot'], value: 80, tolerance: 10 },
@@ -35,7 +35,7 @@ function archivedSegments(store, indexed, runId) {
 }
 
 function uavKillEvidence(text, sessionId, player) {
-  const rows = killRows(producersFor(text, sessionId), 'O_MBT_02_cannon_F', 'ace_hellfire_launcher_drone');
+  const rows = killRows(producersFor(text, sessionId), 'O_MRAP_02_F', 'ace_hellfire_launcher_drone');
   return `killsByWeapon ${JSON.stringify(player && player.killsByWeapon)} rows ${JSON.stringify(rows)}`;
 }
 
