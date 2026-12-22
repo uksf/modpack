@@ -80,7 +80,8 @@ module.exports = async function scenario(run) {
   for (let minute = 0; minute <= minutes; minute++) {
     await sleep(Math.max(0, startMs + minute * 60e3 - Date.now()));
     const roles = await readRoles(run);
-    samples.push({ minute, atMs: Date.now(), roles, archive: storage(readArchive()), spool: storage(spoolFiles(spoolRoot)) });
+    const files = spoolFiles(spoolRoot);
+    samples.push({ minute, atMs: Date.now(), roles, archive: storage(readArchive()), spool: storage(files), waiting: storage(files.filter(file => file.sealed)) });
     fs.writeFileSync(path.join(results, 'capacity.csv'), toCsv(samples));
   }
   const endMs = Date.now();
@@ -105,5 +106,5 @@ module.exports = async function scenario(run) {
   }
   run.assert('every role has its own producer', new Set(ROLES.map(role => last[role].producerId)).size, ROLES.length);
   run.assert('spool files left after the uploads', left, '');
-  run.assert('rows dropped on the server', last.server.droppedRows, 0);
+  for (const role of ROLES) run.assert(`${role} rows dropped before the stop`, summary.droppedBeforeStop[role], 0);
 };

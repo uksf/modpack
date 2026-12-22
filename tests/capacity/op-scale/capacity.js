@@ -53,8 +53,8 @@ function shotsPerHour(samples) {
 function largestBacklog(samples) {
   const backlogs = samples.map(sample => ({
     minute: sample.minute,
-    bytes: sum(Object.values(sample.spool).map(item => item.bytes)),
-    segments: sum(Object.values(sample.spool).map(item => item.segments)),
+    bytes: sum(Object.values(sample.waiting).map(item => item.bytes)),
+    segments: sum(Object.values(sample.waiting).map(item => item.segments)),
   }));
   return backlogs.reduce((largest, item) => (item.bytes > largest.bytes ? item : largest));
 }
@@ -77,6 +77,7 @@ function summarise({ segments, samples, startMs, endMs }) {
     operationMb: known ? round(mbPerHour * OPERATION_HOURS, 1) : null,
     largestBacklog: largestBacklog(samples),
     shotsPerHour: shotsPerHour(samples),
+    droppedBeforeStop: Object.fromEntries(Object.keys(samples[0].roles).map(role => [role, Math.max(...samples.map(sample => sample.roles[role].droppedRows))])),
     fps: Object.fromEntries(Object.keys(samples[0].roles).filter(role => role !== 'player').map(role => [role, frameRates(samples, role)])),
     mostLivingAi: Object.fromEntries(Object.keys(samples[0].roles).map(role => [role, Math.max(...samples.map(sample => sample.roles[role].livingAi))])),
   };

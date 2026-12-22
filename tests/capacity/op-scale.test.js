@@ -21,12 +21,12 @@ const SAMPLES = [
   {
     minute: 0, atMs: 0,
     roles: { server: role(1, 1, 50, 45, 0), 'hc:1': role(2, 20, 60, 55, 10) },
-    archive: {}, spool: { 1: { bytes: 900, segments: 1 } },
+    archive: {}, spool: { 1: { bytes: 900, segments: 1 } }, waiting: {},
   },
   {
     minute: 6, atMs: 6 * MINUTE,
     roles: { server: role(1, 0, 40, 12, 0), 'hc:1': role(2, 125, 30.5, 9, 1210, 4) },
-    archive: { 1: { bytes: 5000, segments: 5 }, 2: { bytes: 7000, segments: 6 } }, spool: { 1: { bytes: 300, segments: 1 }, 2: { bytes: 800, segments: 2 } },
+    archive: { 1: { bytes: 5000, segments: 5 }, 2: { bytes: 7000, segments: 6 } }, spool: { 1: { bytes: 300, segments: 1 }, 2: { bytes: 800, segments: 2 } }, waiting: { 2: { bytes: 500, segments: 1 } },
   },
 ];
 
@@ -70,8 +70,9 @@ test('a producer whose archive starts after segment 1 is missing the first ones'
 
 test('backlog, shots, frame rates and living AI come from the samples', () => {
   const summary = summarise({ segments: SEGMENTS, samples: SAMPLES, startMs: 0, endMs: 7 * MINUTE });
-  assert.deepEqual(summary.largestBacklog, { minute: 6, bytes: 1100, segments: 3 });
+  assert.deepEqual(summary.largestBacklog, { minute: 6, bytes: 500, segments: 1 });
   assert.equal(summary.shotsPerHour, 12000);
+  assert.deepEqual(summary.droppedBeforeStop, { server: 0, 'hc:1': 4 });
   assert.deepEqual(summary.fps, { server: { average: 45, minimum: 12 }, 'hc:1': { average: 45.3, minimum: 9 } });
   assert.deepEqual(summary.mostLivingAi, { server: 1, 'hc:1': 125 });
 });
