@@ -1,4 +1,4 @@
-# Same set as the dev-run server default. Swap a line for a local build (D:/Arma/<repo>/.hemttout/dev)
+# Swap a line for a local build (D:/Arma/<repo>/.hemttout/dev)
 # when that repo has the change under test.
 B:/Steam/steamapps/common/Arma 3/uksf-dev/@CBA_A3
 B:/Steam/steamapps/common/Arma 3/uksf-dev/@CUP_Terrains_Core

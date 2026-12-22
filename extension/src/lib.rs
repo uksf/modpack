@@ -19,7 +19,6 @@ mod test_dir;
 mod config;
 mod delivery;
 mod file_export;
-mod dev_run;
 #[cfg(windows)]
 mod input;
 mod lanes;
@@ -86,10 +85,6 @@ fn init() -> Extension {
         .command("fileExportWrite", file_export::write)
         .command("fileExportClose", file_export::close)
         .command("fileExportFinish", file_export::finish)
-        .command("devRunOpen", dev_run::open)
-        .command("devRunChunk", dev_run::chunk)
-        .command("devRunLog", dev_run::log)
-        .command("devRunFinish", dev_run::finish)
         .command("telemetryOpen", telemetry::telemetry_open)
         .command("telemetry", telemetry::telemetry)
         .command("telemetrySeal", telemetry::telemetry_seal)
