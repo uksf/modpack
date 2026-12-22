@@ -15,13 +15,10 @@ module.exports = async function scenario(run) {
   const original = fs.readFileSync(SETTINGS, 'utf8');
   try {
     run.assert('seed boxes created', Boolean((await awaitSeen(run, 'server', READY, 120e3)).match), true);
-    await stopAndCollect(run);
-    run.assert('seed save stored 5 boxes', ((await persistenceDoc(run)) || { typeCounts: {} }).typeCounts.Box_NATO_Ammo_F, 5);
+    await stopAndCollect(run, { boxes: 5 });
     await run.relaunch();
     run.assert('saved boxes loaded', Boolean((await awaitSeen(run, 'server', READY, 120e3)).match), true);
-    await stopAndCollect(run);
-    const control = await persistenceDoc(run);
-    run.assert('a completed load is saved again', control && control.typeCounts.Box_NATO_Ammo_F, 5);
+    const { doc: control } = await stopAndCollect(run, { boxes: 5 });
     for (const nested of [false, true]) {
       const label = nested ? 'nested inventory callback' : 'outer dispatch';
       fs.writeFileSync(SETTINGS, cancelSettings(nested));

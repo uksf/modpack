@@ -1,7 +1,7 @@
 const { roundtripProof } = require('../../support/lifecycle/proofs-roundtrip');
 const { events, keyed } = require('../../support/lifecycle/events');
 const { parseSqf } = require('../../support/sqf');
-const { awaitSeen, stopAndCollect, persistenceDoc, logText, waitCount, assertProof } = require('../../support/lifecycle/scenario-run');
+const { awaitSeen, stopAndCollect, logText, waitCount, assertProof } = require('../../support/lifecycle/scenario-run');
 
 async function waitEvent(run, name, timeoutMs) {
   const hit = await awaitSeen(run, 'server', new RegExp(`\\[LC\\] ${name} server `), timeoutMs);
@@ -12,9 +12,7 @@ module.exports = async function scenario(run) {
   run.assert('player prepared and shutdown action triggered', await waitEvent(run, 'rtReady', 240e3) !== null, true);
   const quadId = await waitEvent(run, 'quadId', 5e3);
   const grenadeIds = parseSqf(await waitEvent(run, 'grenadeIds', 5e3) || '[]');
-  const first = await stopAndCollect(run);
-  const saved = await persistenceDoc(run);
-  run.assert('API stored 5 boxes before relaunch', saved && saved.typeCounts.Box_NATO_Ammo_F, 5);
+  const first = await stopAndCollect(run, { boxes: 5 });
   const before = keyed(events(first.text, 'rtA'));
   const playerBefore = keyed(events(first.text, 'playerData'));
   await run.relaunch();
@@ -22,8 +20,7 @@ module.exports = async function scenario(run) {
   await waitEvent(run, 'playerRestored', 240e3);
   const reloaded = await logText(run, 'server');
   const restoredLine = events(reloaded, 'playerRestored')[0];
-  const second = await stopAndCollect(run);
-  const doc = await persistenceDoc(run);
+  const second = await stopAndCollect(run, { boxes: 5 });
   const text = second.text || reloaded;
   assertProof(run, roundtripProof({
     before,
@@ -40,5 +37,4 @@ module.exports = async function scenario(run) {
     expected: parseSqf(events(text, 'customExpected')[0] || '[]'),
     redeployed: events(text, 'redeployData').length > 0,
   }));
-  run.assert('API stored 5 boxes after relaunch', doc && doc.typeCounts.Box_NATO_Ammo_F, 5);
 };

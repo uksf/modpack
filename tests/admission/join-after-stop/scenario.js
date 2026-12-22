@@ -19,10 +19,9 @@ module.exports = async function scenario(run) {
   const lateTokens = (late.text || '').split(/\r?\n/).filter(line => /\[LCTOKEN\] stored /.test(line));
   const segments = first.match ? telemetryProducers(first.match[1], text) : [];
   const joins = segments.flatMap(producer => (producer.rawRows || []).filter(row => row.kind === 26 && row.fields[2] === uid));
-  const firstId = first.match && first.match[2];
   assertProof(run, joinAfterStopProof({
-    text, playerUid: uid, firstToken: first.match && first.match[0], lateTokens,
-    joins: firstId ? joins.filter(row => row.fields[0] === firstId).concat(joins.filter(row => row.fields[0] !== firstId)) : joins,
+    text, playerUid: uid, firstToken: first.match && first.match[0], firstProducer: first.match && first.match[2], lateTokens,
+    joins,
     exited, reconnected: Boolean(reconnected),
     stopAt: text.search(/\[UKSF\] \((?:lifecycle|api|persistence|telemetry)\) (?:INFO|WARNING|ERROR): phase admitStop /),
     lastConnectAt: text.lastIndexOf('playerConnected server '),

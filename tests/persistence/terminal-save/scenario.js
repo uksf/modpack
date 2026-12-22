@@ -16,7 +16,7 @@ module.exports = async function scenario(run) {
   await run.proxy.mode('pass');
   const ready = await awaitSeen(run, 'server', /\[LC\] remoteReady server \S+ client (\d{17})/, 240e3);
   run.assert('player reports ready', Boolean(ready.match), true);
-  const { text, uid } = await stopAndCollect(run);
+  const { text, uid } = await stopAndCollect(run, { boxes: 5 });
   const body = await run.proxy.lastSaveBody();
   assertProof(run, terminalProof({ text, body, playerUid: uid, objects: 5, shapeMatches: sameShape(body) }));
 };
