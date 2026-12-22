@@ -51,6 +51,6 @@ if (_ownerWaiting isEqualTo []) then {
     GVAR(waiting) deleteAt _owner;
 };
 INFO_3("seal %1 %2 %3",_producerId,_result,_final);
-if (_result in ["done", "sealed", "failed", "departed"]) then {
+if (_result in ["done", "sealed", "failed"]) then {
     ["producer", [["id", _producerId], ["seal", _result]]] call FUNC(report);
 };
