@@ -21,9 +21,6 @@ if (is3DEN) then {
 GVAR(dataSaved) = false;
 GVAR(loaded) = false;
 GVAR(saveSkipped) = false;
-if (isServer) then {
-    ["persistence"] call EFUNC(lifecycle,register);
-};
 GVAR(objectLoadDone) = false;
 GVAR(cargoPending) = 0;
 GVAR(staged) = false;

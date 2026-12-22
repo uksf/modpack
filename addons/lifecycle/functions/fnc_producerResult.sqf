@@ -10,7 +10,7 @@
         after the drain has stopped waiting is reported on this run and does
         not move the deadline or reopen the drain. A second result, or a
         result for another run, is history. A newly recorded seal word is
-        reported.
+        reported. Every departure is reported, before or after freeze.
 
     Parameter(s):
         0: Producer id <NUMBER>
@@ -29,6 +29,9 @@ private _departed = _result isEqualTo "departed";
 private _late = !_departed && {GVAR(phase) isNotEqualTo "drain" || {diag_tickTime >= GVAR(phaseDeadlineAt)}};
 if (_late) then {
     WARNING_3("seal late %1 %2 %3",_producerId,_result,_final);
+};
+if (_departed) then {
+    ["producer", [["id", _producerId], ["departed", true]]] call FUNC(report);
 };
 if (!(_producerId in GVAR(producerOwners))) exitWith {};
 private _known = GVAR(results) getOrDefault [_producerId, ""];

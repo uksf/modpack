@@ -23,7 +23,9 @@
 */
 params ["_name", "_phase", "_result", ["_detail", ""]];
 
-if !(_name in GVAR(participants)) exitWith {};
+if !(_name in GVAR(participants)) exitWith {
+    WARNING_3("report unregistered %1 %2 %3",_name,_phase,_result);
+};
 private _bucket = GVAR(reports) getOrDefault [_phase, createHashMap];
 private _known = (_bucket getOrDefault [_name, []]) param [0, ""];
 if (_phase isNotEqualTo GVAR(phase) || {_known in ["done", "failed"]}) exitWith {

@@ -25,7 +25,6 @@ addMissionEventHandler ["ExtensionCallback", {
     [_function, _data] call FUNC(handleCommand);
 }];
 
-GVAR(sessionId) = EGVAR(lifecycle,runId);
 GVAR(missionEndedSent) = false;
 INFO_1("Mission session: %1",GVAR(sessionId));
 

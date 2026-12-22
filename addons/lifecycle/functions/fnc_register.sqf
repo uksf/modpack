@@ -20,7 +20,4 @@
 params [["_name", "", [""]]];
 
 if (!isServer || {_name isEqualTo ""}) exitWith {};
-if (isNil QGVAR(participants)) then {
-    GVAR(participants) = [];
-};
 GVAR(participants) pushBackUnique _name;

@@ -5,8 +5,9 @@
 
     Description:
         Advances the phase when every participant has a terminal result and,
-        for drain, the drain is settled. A working report holds capture open
-        past its deadline. At the deadline a participant without a terminal
+        for drain, the drain is settled. The drain releases players on every
+        tick, whatever the participants have reported. A working report holds
+        capture open past its deadline. At the deadline a participant without a terminal
         result is failed with detail timeout. A shutdown whose drain did not
         require upload runs that drain again, then close. close issues the
         terminal command.
@@ -34,7 +35,8 @@ private _pending = [];
 } forEach GVAR(participants);
 private _complete = _pending isEqualTo [];
 if (_phase isEqualTo "drain") then {
-    _complete = _complete && {call FUNC(drainTick)};
+    private _settled = call FUNC(drainTick);
+    _complete = _complete && _settled;
 };
 private _held = _phase isEqualTo "capture" && {
     GVAR(participants) findIf {((_bucket getOrDefault [_x, []]) param [0, ""]) isEqualTo "working"} >= 0
