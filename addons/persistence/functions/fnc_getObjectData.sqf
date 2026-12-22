@@ -23,7 +23,7 @@
              8: PylonLoadout    - [[magazine, ammo], ...]
              9: Logistics       - [ammoCargo, fuelCargo, repairCargo]
             10: Attached        - [[classname, offset], ...]
-            11: RackChannels    - ACRE rack radio channels
+            11: RackChannels    - ACRE rack radio channels, or the loaded channels until ACRE creates the racks
             12: AceCargo        - nested cargo objects
             13: Inventory       - [weapons, magazines, items, backpacks]
             14: AceFortify      - [isAceFortification, side]
@@ -57,6 +57,11 @@ private _pylonLoadout = [];
     _pylonLoadout pushBack [_x, _object ammoOnPylon (_forEachIndex + 1)];
 } forEach _pylonMagazines;
 
+private _rackChannels = (((([_object] call acre_api_fnc_getVehicleRacks) select {_x != ""}) apply {[_x] call acre_api_fnc_getMountedRackRadio}) select {_x != ""}) apply {[_x] call acre_api_fnc_getRadioChannel};
+if (_rackChannels isEqualTo []) then {
+    _rackChannels = _object getVariable [QEGVAR(radios,rackChannels), []];
+};
+
 private _data = [
     _object getVariable [QGVAR(persistenceID), ""],
     typeOf _object,
@@ -69,7 +74,7 @@ private _data = [
     _pylonLoadout,
     [getAmmoCargo _object, getFuelCargo _object, getRepairCargo _object],
     _attachedObjects,
-    (((([_object] call acre_api_fnc_getVehicleRacks) select {_x != ""}) apply {[_x] call acre_api_fnc_getMountedRackRadio}) select {_x != ""}) apply {[_x] call acre_api_fnc_getRadioChannel},
+    _rackChannels,
     [_object] call FUNC(getObjectCargo),
     [getWeaponCargo _object, getMagazineCargo _object, getItemCargo _object, getBackpackCargo _object],
     [_object getVariable [QGVAR(isAceFortification), false], _object getVariable [QGVAR(aceFortifySide), west]],

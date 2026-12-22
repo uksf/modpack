@@ -24,6 +24,8 @@ function roundtripProof({ before, after, playerBefore, restored, playerUid, quad
     ['deleted Eden object recorded as deleted', grenadeIds.length === 1 && deleted.includes(grenadeIds[0]), JSON.stringify(grenadeIds)],
     ['deleted Eden object stays deleted after reload', grenadeBoxes === '0', grenadeBoxes],
   ];
+  const channels = Object.values(before).filter(data => data[1] === 'B_MRAP_01_hmg_F').map(data => data[11]);
+  checks.push(['the saved vehicle has a changed rack radio channel', JSON.stringify(channels) === '[[5]]', JSON.stringify(channels)]);
   for (const [id, data] of Object.entries(before)) {
     const reloaded = after[id];
     const settledHeight = reloaded && Math.abs(data[2][2] - reloaded[2][2]) < 0.1;
