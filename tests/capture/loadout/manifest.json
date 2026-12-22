@@ -4,7 +4,7 @@
   "requiresRealPlayer": true,
   "hcCount": 1,
   "scenario": "scenario.js",
-  "mission": { "world": "Altis", "preInit": "../harness.sqf", "respawnOnStart": 1, "respawnDelay": 3 },
+  "mission": { "world": "Altis", "preInit": "../harness.sqf", "respawnOnStart": 1, "respawnDelay": 3, "respawnTemplates": [] },
   "stop": {
     "serverLogInOrder": ["serverCommand '#shutdown' by server"]
   }
