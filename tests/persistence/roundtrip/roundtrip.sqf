@@ -13,8 +13,8 @@ if (!isServer) exitWith {
                 player moveInCargo lc_rtVehicle;
                 [{
                     {
-                        [[_x] call acre_api_fnc_getMountedRackRadio, 5] call acre_api_fnc_setRadioChannel;
-                    } forEach ([lc_rtVehicle] call acre_api_fnc_getVehicleRacks);
+                        [_x, 5] call acre_api_fnc_setRadioChannel;
+                    } forEach ((([lc_rtVehicle] call acre_api_fnc_getVehicleRacks) apply {[_x] call acre_api_fnc_getMountedRackRadio}) select {_x != ""});
                     ["lc_note", ["rtReady", str [typeOf vehicle player, player getVariable ["ace_attach_attached", []]]]] call CBA_fnc_serverEvent;
                     ["shutdown"] call uksf_lifecycle_fnc_request;
                 }, [], 10] call CBA_fnc_waitAndExecute;
