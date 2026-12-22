@@ -1,6 +1,6 @@
 const { lines, order, lifecycleLine } = require('./evidence');
 const { lifecycleMatches, SHUTDOWN, END, OPEN_WITHOUT_HC, RESTARTED } = require('../../lifecycle/lifecycle-report');
-const { presenceCheck } = require('../../admission/player-events');
+const { getUserInfoErrors, presenceCheck } = require('../../admission/player-events');
 const { shutdownFrameWindow } = require('../../lifecycle/frame-window');
 const { SAVE_NOTICE, RESTART_COMMAND } = require('../../lifecycle/forbidden-lines');
 
@@ -31,7 +31,9 @@ function stopProof({ text, doc, session, row, playerUid, hcUids }) {
   const reported = lifecycleMatches(row, SHUTDOWN);
   const presence = presenceCheck(session, playerUid, hcUids);
   const save = delivered(text, true);
+  const infoErrors = getUserInfoErrors(text);
   return [
+    ['server log has no getuserinfo error', infoErrors.length === 0, infoErrors.slice(0, 3).join(' | ')],
     ['API row received the shutdown phases and sealed producers', reported.ok, reported.detail],
     ['editor object without an ID is not saved', !types.Box_NATO_Support_F, JSON.stringify(types)],
     ['editor object with an Eden ID is saved', types.Box_NATO_Grenades_F === 1, JSON.stringify(types)],

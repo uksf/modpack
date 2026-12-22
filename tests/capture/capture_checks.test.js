@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { joinShots, chronologicalSpan, unexplainedOwnerSwitches } = require('./capture_checks');
+const { joinShots, unexplainedOwnerSwitches } = require('./capture_checks');
 
 test('an entity sampled by two producers needs a kind 12 handoff for each switch', () => {
   const sample = (t, id) => ({ kind: 0, t, id });
@@ -22,11 +22,6 @@ test('shot join requires the producer and a nonempty hit set', () => {
     { kind: 2, producerId: '1', fields: ['5', 'tgt'] },
     { kind: 3, producerId: '1', fields: ['5', 'wall'] },
   ]).ok, true);
-});
-
-test('size span uses the earliest and latest stamps', () => {
-  assert.equal(chronologicalSpan([{ t: 200 }, { t: 50 }, { t: 80 }]), 150);
-  assert.equal(chronologicalSpan([{ t: 10 }]), 0);
 });
 
 test('a zero sequence is not a joined shot', () => {

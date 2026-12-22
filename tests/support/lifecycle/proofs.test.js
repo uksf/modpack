@@ -50,6 +50,7 @@ test('stop proof rejects a saved support box and a coarse position', () => {
     '[LC] shutdownStarted server 1 ',
     '[LC] frame server 2 60 20',
     '[LC] shutdownSaveFinished server 3 ',
+    ' 4:10:25 Error in expression <((getUserInfo _owner) param [7, false])>',
   ].join('\n');
   const checks = Object.fromEntries(stopProof({
     text, doc, session: null, row: null, playerUid: '76561198000000000', hcUids: ['HC1'],
@@ -57,6 +58,7 @@ test('stop proof rejects a saved support box and a coarse position', () => {
   assert.equal(checks['editor object without an ID is not saved'], false);
   assert.equal(checks['saved position keeps sub-centimetre precision'], false);
   assert.equal(checks['API stored 50 boxes'], true);
+  assert.equal(checks['server log has no getuserinfo error'], false);
 });
 
 test('no-persistence proof names a capture notice', () => {

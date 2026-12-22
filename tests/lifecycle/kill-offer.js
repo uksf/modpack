@@ -1,4 +1,4 @@
-const { sleep } = require('../../dev_harness/lifecycle/lib/sleep');
+const { setTimeout: sleep } = require('node:timers/promises');
 
 const LATE = 'server did not offer kill before deadline';
 

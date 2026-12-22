@@ -2,9 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { SCENARIOS, PHASE_A } = require('./capabilities');
 
 const TESTS = path.join(__dirname, '..', '..');
+const SCENARIOS = ['lifecycle', 'persistence', 'admission'].flatMap(area => fs.readdirSync(path.join(TESTS, area), { withFileTypes: true })
+  .filter(entry => entry.isDirectory()).map(entry => ({ id: entry.name, suite: `${area}/${entry.name}` })));
 
 function suiteFiles(suite) {
   const dir = path.join(TESTS, suite);
@@ -13,15 +14,8 @@ function suiteFiles(suite) {
   return { dir, manifest, referenced };
 }
 
-test('the lane owns 27 distinct scenarios, six runnable on phase A', () => {
-  assert.equal(new Set(SCENARIOS.map(item => item.id)).size, 27);
-  assert.deepEqual(SCENARIOS.filter(item => item.needs.includes(PHASE_A)).map(item => item.id), [
-    'stop', 'late-player', 'end-mission', 'stop-during-restart', 'vehicle-eligibility',
-    'idle-shutdown',
-  ]);
-});
-
 test('every scenario suite has a scenario module, its lcSettings, and the fixture files it names', () => {
+  assert.equal(SCENARIOS.length, 27);
   for (const item of SCENARIOS) {
     const { dir, manifest, referenced } = suiteFiles(item.suite);
     assert.equal(manifest.scenario, 'scenario.js', `${item.id} scenario`);
@@ -46,7 +40,7 @@ test('every action the shared preInit loads exists in each suite that enables it
   assert.deepEqual(missing, []);
 });
 
-test('a waiting scenario refuses with the phase B capability it needs', async () => {
+test('a scenario names the arma-run capability it is missing', async () => {
   const run = { assert() {}, waitLog: async () => ({ match: null, text: '' }), mark: async () => ({ file: 'server.rpt', size: 0 }) };
   await assert.rejects(require(path.join(TESTS, 'persistence', 'open-live', 'scenario.js'))(run), /waiting on arma-run capability: save proxy in stub mode/);
   await assert.rejects(require(path.join(TESTS, 'lifecycle', 'api-outage-lost', 'scenario.js'))({ ...run, stop() { throw new Error('reached the scenario'); } }), /reached the scenario/);

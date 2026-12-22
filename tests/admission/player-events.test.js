@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getUserInfoErrors, hcUidsFromLog, sessionIdFromLog, presenceCheck } = require('./player-events');
+const { getUserInfoErrors, presenceCheck } = require('./player-events');
 
 const RPT = [
   ' 0:01:02 [UKSF] (harness) INFO: [LC] remoteReady server 1.200 hc HC_alpha Headless',
@@ -25,13 +25,6 @@ test('getUserInfo error lines name the expression, position and following type e
   ]);
   assert.deepEqual(getUserInfoErrors(RPT), []);
   assert.deepEqual(getUserInfoErrors(''), []);
-});
-
-test('HC uids and the mission session id are read from the server log', () => {
-  assert.deepEqual(hcUidsFromLog(RPT), ['HC_alpha']);
-  assert.equal(sessionIdFromLog(RPT), 'run-1');
-  assert.deepEqual(hcUidsFromLog('[LC] playerConnected server 1.000 76561198000000000 3 Player'), []);
-  assert.equal(sessionIdFromLog('no mission end'), '');
 });
 
 test('delivered presence is one connect and one disconnect for the player and none for the HC', () => {

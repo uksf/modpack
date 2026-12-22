@@ -1,5 +1,3 @@
-const { sleep } = require('../../dev_harness/lifecycle/lib/sleep');
-
 function stamp(line) {
   const match = String(line).match(/(\d+:\d+:\d+)/);
   return match ? match[1] : '';
@@ -19,19 +17,6 @@ function getUserInfoErrors(text) {
     if (nearby) errors.push(line.trim());
   });
   return errors;
-}
-
-function hcUidsFromLog(text) {
-  const uids = new Set();
-  for (const match of String(text || '').matchAll(/\[LC\] (?:remoteReady server \S+ hc|playerConnected server \S+) (\S+)/g)) {
-    if (match[1].startsWith('HC')) uids.add(match[1]);
-  }
-  return [...uids];
-}
-
-function sessionIdFromLog(text) {
-  const hit = String(text || '').match(/Sending mission_ended for (\S+), saved/);
-  return hit ? hit[1] : '';
 }
 
 function presenceCounts(session) {
@@ -77,32 +62,4 @@ function presenceCheck(session, playerUid, hcUids) {
   };
 }
 
-async function assertPlayerApiEvents(run, ctx) {
-  const text = run.logs.server.text();
-  const infoErrors = getUserInfoErrors(text);
-  run.check('server log has no getuserinfo error', infoErrors.length === 0, infoErrors.slice(0, 3).join(' | ') || 'none');
-  const sessionId = sessionIdFromLog(text);
-  const hcUids = hcUidsFromLog(text);
-  let presence = { ok: false, detail: 'no mission session' };
-  if (!sessionId) presence = { ok: false, detail: 'no mission_ended session id in the server log' };
-  else if (!hcUids.length) presence = { ok: false, detail: 'no HC uid in the server log' };
-  else if (!ctx.db) presence = { ok: false, detail: 'mission session reader is not available' };
-  else {
-    const deadline = Date.now() + 60e3;
-    while (Date.now() < deadline) {
-      presence = presenceCheck(ctx.db('mission-session', { sessionId }), run.playerUid, hcUids);
-      if (presence.ok) break;
-      await sleep(500);
-    }
-  }
-  run.check('player gets exactly one player_connected and one player_disconnected API event and the HC gets neither', presence.ok, presence.detail);
-}
-
-module.exports = {
-  getUserInfoErrors,
-  hcUidsFromLog,
-  sessionIdFromLog,
-  presenceCounts,
-  presenceCheck,
-  assertPlayerApiEvents,
-};
+module.exports = { getUserInfoErrors, presenceCheck };

@@ -15,4 +15,4 @@ function shutdownFrameWindow(log, occurrence = -1) {
   return entries.slice(start + 1, end).filter(entry => entry.event === 'frame').map(entry => +entry.data.split(' ')[1]);
 }
 
-module.exports = { probes, shutdownFrameWindow };
+module.exports = { shutdownFrameWindow };

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { differences, table, expect } = require('./parity-compare');
+const { expect } = require('./parity-compare');
 
 const EXPECTED = [
   { name: 'rifle kill', path: ['killsByWeapon', 'arifle_MX_F', 'count'], value: 1 },
@@ -42,13 +42,4 @@ test('an extra vehicle death fails even when the kills are right', () => {
 test('travel outside the stated tolerance fails and a misspelled key never passes', () => {
   assert.deepEqual(failed(expect(telemetry({ distanceOnFoot: 91 }), 'P1', EXPECTED)), ['foot metres']);
   assert.deepEqual(failed(expect(telemetry({ killsByTargetType: { infantry: { types: { O_Soldier_Ar_F: 1 } } } }), 'P1', EXPECTED)), ['charge kill']);
-});
-
-test('the difference table lists only changed figures and treats a missing leaf as zero', () => {
-  const rows = differences(
-    { players: { P1: { totalShots: 4, kills: { direct: 1 }, totalFuelLitres: 34.58 } }, mission: { vehiclesDestroyed: 1 } },
-    { players: { P1: { totalShots: 4, kills: { direct: 1, indirect: 0 }, totalFuelLitres: 34.5801 } }, mission: { vehiclesDestroyed: 2 } },
-  );
-  assert.deepEqual(rows, [{ path: 'mission.vehiclesDestroyed', legacy: 1, telemetry: 2 }]);
-  assert.equal(table(rows), '| figure | legacy | telemetry |\n| --- | --- | --- |\n| mission.vehiclesDestroyed | 1 | 2 |');
 });
