@@ -1,0 +1,130 @@
+use std::time::Duration;
+
+use crossbeam_channel::{Receiver, RecvTimeoutError};
+
+use super::*;
+
+const RETRY: Duration = Duration::from_millis(50);
+
+pub(super) struct Start {
+    pub root: PathBuf,
+    pub slot: identity::Slot,
+    pub run: String,
+    pub producer: String,
+    pub role: String,
+    pub runtime_id: u64,
+    pub lock: Option<lock::SlotLock>,
+}
+
+pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) {
+    let Start { root, slot, run, producer, role, runtime_id, lock } = start;
+    let dir = identity::producer_dir(&root, &slot, &run, &producer);
+    if let Some(lock) = lock {
+        owner::adopt(identity::slot_dir(&root, &slot), lock);
+    }
+    let _active = owner::Active::hold(&dir);
+    owner::stop_uploads();
+    let opened = spool::Session::open(&root, &slot, &run, &producer, &role, spool::Limits::for_role(&role));
+    owner::resume_uploads();
+    let mut session = match opened {
+        Ok(mut session) => {
+            if let Some(lock) = session.take_lock() {
+                owner::adopt(session.slot_dir().to_path_buf(), lock);
+            }
+            session
+        }
+        Err(error) => {
+            log::error!("telemetry open failed for run {run} producer {producer}: {error}");
+            shared.set_state(WriterState::Error);
+            return;
+        }
+    };
+    upload::bind_owner(&root, &slot, &role);
+    delivery::bind_runtime(runtime_id, &run, &producer);
+    shared.set_state(WriterState::Open);
+    let mut applied = 0_u64;
+    let mut seal_faults = 0_u8;
+    let mut faults: Vec<String> = Vec::new();
+    let mut rotating = false;
+    loop {
+        let received = if faults.is_empty() { rx.recv_timeout(RETRY) } else { Err(RecvTimeoutError::Timeout) };
+        let pushed = match received {
+            Ok(Msg::Batch { stamp, rows }) => session.push(&stamp, &rows),
+            Ok(Msg::Rotate) => {
+                rotating = true;
+                Ok(())
+            }
+            Err(RecvTimeoutError::Timeout) => Ok(()),
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        let sealing = shared.seal.load(Ordering::Relaxed) && rx.is_empty();
+        let written = pushed.and_then(|()| if sealing || rotating { session.cut() } else { session.poll(std::time::Instant::now()) });
+        note_dropped(&shared, session.dropped(), &mut applied);
+        if let Err(error) = written {
+            let reason = error.to_string();
+            if !faults.contains(&reason) {
+                log::error!("telemetry write failed for run {run} producer {producer}: {reason}");
+                faults.push(reason);
+            }
+            if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults, &format!("run {run} producer {producer} after {error}")) {
+                return;
+            }
+            std::thread::sleep(RETRY);
+            continue;
+        }
+        rotating = false;
+        if !faults.is_empty() {
+            log::info!("telemetry writes work again for run {run} producer {producer}");
+            faults.clear();
+        }
+        if sealing {
+            break;
+        }
+    }
+    match session.seal() {
+        Ok(done) => {
+            if let Some(last) = done.last {
+                let id = delivery::SealId { run: run.clone(), producer: producer.clone(), seg_no: last.seg_no, sha: last.sha256 };
+                *crate::util::lock(&shared.final_seal) = Some(id.clone());
+                delivery::expect(runtime_id, id);
+            }
+            note_dropped(&shared, done.dropped, &mut applied);
+            shared.set_state(WriterState::Sealed);
+        }
+        Err(error) => {
+            log::error!("telemetry seal failed for run {run} producer {producer}: {error}");
+            shared.set_state(WriterState::Error);
+        }
+    }
+}
+
+fn abandon_seal(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, faults: &mut u8, writer: &str) -> bool {
+    if !shared.seal.load(Ordering::Relaxed) {
+        return false;
+    }
+    *faults += 1;
+    if *faults <= 1 {
+        return false;
+    }
+    refuse(shared, session, rx, applied, writer);
+    true
+}
+
+fn refuse(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, writer: &str) {
+    session.refuse_unwritten();
+    while let Ok(msg) = rx.try_recv() {
+        if let Msg::Batch { rows, .. } = msg {
+            session.add_dropped(frames::unprocessed(&rows));
+        }
+    }
+    note_dropped(shared, session.dropped(), applied);
+    log::error!("telemetry writer refused further rows for {writer}");
+    shared.set_state(WriterState::Error);
+}
+
+pub(super) fn note_dropped(shared: &Shared, dropped: u64, applied: &mut u64) {
+    if dropped > *applied {
+        shared.dropped.fetch_add(dropped - *applied, Ordering::Relaxed);
+        *applied = dropped;
+    }
+}

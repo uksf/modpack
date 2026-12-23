@@ -6,6 +6,16 @@
     Description:
         Server. Dispatches NPC commands received from the API via the extension
         command channel, and acknowledges turn commands to the API trace.
+
+    Parameters:
+        0: Command type <STRING>
+        1: Command arguments <ARRAY>
+
+    Return value:
+        None
+
+    Example:
+        ["npc_emote", _args] call uksf_npc_fnc_onApiCommand
 */
 params ["_type", "_args"];
 
@@ -41,7 +51,7 @@ switch (_type) do {
             TRACE_2("npc_audio dropped, stream already admitted",_npcId,_turnId);
         };
         TRACE_3("npc_audio complete, distributing to nearby clients",_npcId,_turnId,_durationMs);
-        private _targets = ALL_PLAYERS select { _x distance _npc <= GVAR(audioRange) };
+        private _targets = [_npc, GVAR(audioRange)] call EFUNC(common,getNearPlayers);
         [QGVAR(audioChunkSink), _targets, ["audio", _npcId, _turnId, _durationMs, 0], _wav] call FUNC(pushClipChunks);
         GVAR(activeClips) set [_npcId, [_turnId, _wav, diag_tickTime, _durationMs]];
         [_npcId, _turnId, "clip", "", count _targets] call FUNC(sendAck);
@@ -72,7 +82,7 @@ switch (_type) do {
         if (isNull _npc || {!alive _npc} || {!(_npc getVariable [QGVAR(talkable), false])}) exitWith {
             [_npcId, _turnId, "emote", "terminal"] call FUNC(sendAck);
         };
-        private _targets = ALL_PLAYERS select { _x distance _npc <= GVAR(audioRange) };
+        private _targets = [_npc, GVAR(audioRange)] call EFUNC(common,getNearPlayers);
         if (_targets isNotEqualTo []) then {
             [QGVAR(emoteSink), [_npcId, _emote select [0, EMOTE_MAX]], _targets] call CBA_fnc_targetEvent;
         };

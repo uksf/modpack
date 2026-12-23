@@ -8,6 +8,7 @@ class CfgPatches {
         requiredVersion = REQUIRED_VERSION;
         requiredAddons[] = {
             "uksf_common",
+            "uksf_lifecycle",
             "uksf_api"
         };
         author = QUOTE(UKSF);
@@ -22,5 +23,4 @@ class CfgPatches {
 #include "CfgEventHandlers.hpp"
 #include "CfgMagazines.hpp"
 #include "CfgWeapons.hpp"
-#include "RscCommon.hpp"
 #include "RscDisplayMainMap.hpp"

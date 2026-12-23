@@ -100,42 +100,33 @@ pub fn handle_stop() -> String {
     "stopped".to_string()
 }
 
-pub fn handle_load(key: &str) -> String {
+pub fn handle_load(key: crate::raw::Raw) -> String {
+    let key = key.0;
     if !RUNNING.load(Ordering::SeqCst) {
         log::warn!("Load requested for '{key}' but extension not running");
         return "error: not running".to_string();
     }
 
     log::info!("Loading persistence key: {key}");
-    crate::loader::load(key);
+    crate::loader::load(&key);
     "loading".to_string()
 }
 
-pub fn handle_flush() -> String {
-    if !RUNNING.load(Ordering::SeqCst) {
-        return "not running".to_string();
+pub fn handle_event(body: crate::raw::Raw) -> String {
+    if body.0.starts_with("\"[") {
+        return "error: escaped event body".to_string();
     }
-
-    log::info!("Flushing sender queue");
-    if sender::flush() {
-        log::info!("Flush complete");
-        "flushed".to_string()
-    } else {
-        log::warn!("Flush timed out");
-        "flush timeout".to_string()
-    }
-}
-
-pub fn handle_event(body: &str) -> String {
     if !RUNNING.load(Ordering::SeqCst) {
         return "error: not running".to_string();
     }
 
+    let body = body.0;
     log::debug!("Queuing event: {body}");
     sender::queue_event(body).to_string()
 }
 
-pub fn handle_delivered(seq: &str) -> String {
+pub fn handle_delivered(seq: crate::raw::Raw) -> String {
+    let seq = seq.0;
     let Ok(seq) = seq.trim().parse::<u64>() else {
         return format!("error: invalid sequence '{seq}'");
     };
@@ -157,22 +148,30 @@ fn stop_callback_bridge() {
 mod tests {
     use super::*;
 
+    fn lock_running() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn test_event_before_start() {
+        let _guard = lock_running();
         RUNNING.store(false, Ordering::SeqCst);
-        let result = handle_event("[\"test\",[]]");
+        let result = handle_event(crate::raw::Raw("[\"test\",[]]".to_string()));
         assert_eq!(result, "error: not running");
     }
 
     #[test]
     fn test_load_before_start() {
+        let _guard = lock_running();
         RUNNING.store(false, Ordering::SeqCst);
-        let result = handle_load("test_key");
+        let result = handle_load(crate::raw::Raw("test_key".to_string()));
         assert_eq!(result, "error: not running");
     }
 
     #[test]
     fn test_stop_before_start() {
+        let _guard = lock_running();
         RUNNING.store(false, Ordering::SeqCst);
         let result = handle_stop();
         assert_eq!(result, "not running");
@@ -181,16 +180,14 @@ mod tests {
     #[test]
     fn test_delivered_reports_tracked_outcome_and_rejects_garbage() {
         let seq = crate::delivery::next_seq();
-        assert_eq!(handle_delivered(&seq.to_string()), "unknown");
+        assert_eq!(handle_delivered(crate::raw::Raw(seq.to_string())), "unknown");
         crate::delivery::set_outcome(seq, crate::delivery::Outcome::Lost);
-        assert_eq!(handle_delivered(&seq.to_string()), "lost");
-        assert_eq!(handle_delivered("abc"), "error: invalid sequence 'abc'");
+        assert_eq!(handle_delivered(crate::raw::Raw(seq.to_string())), "lost");
+        assert_eq!(handle_delivered(crate::raw::Raw("abc".to_string())), "error: invalid sequence 'abc'");
     }
 
     #[test]
-    fn test_flush_before_start() {
-        RUNNING.store(false, Ordering::SeqCst);
-        let result = handle_flush();
-        assert_eq!(result, "not running");
+    fn event_rejects_escaped_body_before_queueing() {
+        assert_eq!(handle_event(crate::raw::Raw("\"[\"\"save\"\",[]]\"".to_string())), "error: escaped event body");
     }
 }

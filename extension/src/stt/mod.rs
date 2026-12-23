@@ -28,8 +28,8 @@ fn utt_log(utt_id: u32, since: Instant, msg: &str) {
 
 const HINT_MAX: usize = 400;
 
-/// Live name list for Whisper. Empty is fine: decode then has no extra bias.
-pub fn set_hint(raw: String) -> String {
+pub fn set_hint(raw: crate::raw::Raw) -> String {
+    let raw = raw.0;
     let cleaned: String = raw
         .chars()
         .filter(|c| *c != '\0' && (*c == ' ' || *c == '-' || *c == '\'' || c.is_alphabetic()))
@@ -46,13 +46,8 @@ pub fn hint() -> String {
     HINT.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
-/// Escape a transcript for embedding in an SQF-notation string literal: double
-/// any internal quotes so `parseSimpleArray` reads it back intact.
-fn sqf_escape(text: &str) -> String {
-    text.replace('"', "\"\"")
-}
+use crate::util::sqf_escape;
 
-/// Hand assembled PCM to the whisper worker. Never call whisper here.
 pub fn enqueue_utterance_at(info: StartInfo, samples: Vec<i16>, utt_id: u32, queued: Instant) {
     if let Ok(guard) = TRANSCRIBE_TX.lock()
         && let Some(tx) = guard.as_ref()
@@ -95,9 +90,6 @@ fn spawn_transcribe_worker(rx: Receiver<(StartInfo, Vec<i16>, u32, Instant)>) {
     });
 }
 
-/// Start STT: stand up the callback pump (owns `context`, mirrors bridge.rs)
-/// and the pipe-client thread. A later start rearms the callback for a new
-/// mission without starting a second client.
 pub fn start(context: Context) -> String {
     let (tx, rx) = mpsc::channel::<(u32, String, Instant)>();
     if let Ok(mut guard) = CALLBACK_TX.lock() {
@@ -120,17 +112,6 @@ pub fn start(context: Context) -> String {
     "ok".to_string()
 }
 
-/// Best-effort stop. The pipe client is process-lived (like the audio thread);
-/// we only drop the callback sender so the pump can wind down. A subsequent
-/// `start` rearms the callback without starting a second client.
-pub fn stop() -> String {
-    if let Ok(mut guard) = CALLBACK_TX.lock() {
-        *guard = None;
-    }
-    tlog("stopped");
-    "stopped".to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,8 +124,8 @@ mod tests {
 
     #[test]
     fn hint_keeps_names_and_drops_junk() {
-        assert_eq!(set_hint("Tomas  Pavel\0,?".into()), "Tomas Pavel");
+        assert_eq!(set_hint(crate::raw::Raw("Tomas  Pavel\0,?".into())), "Tomas Pavel");
         assert_eq!(hint(), "Tomas Pavel");
-        assert_eq!(set_hint("".into()), "");
+        assert_eq!(set_hint(crate::raw::Raw(String::new())), "");
     }
 }

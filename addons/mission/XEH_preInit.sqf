@@ -4,7 +4,13 @@ ADDON = false;
 
 #include "XEH_PREP.hpp"
 
+GVAR(conspicuityLoadoutEHID) = -1;
+GVAR(conspicuityWeaponEHID) = -1;
+GVAR(conspicuityVehicleEHID) = -1;
+GVAR(conspicuityPFHID) = -1;
+
 #include "initSettings.inc.sqf"
+#include "initSettingsDynamicPatrol.inc.sqf"
 
 GVAR(dynamicPatrolAreasEnabled) = false;
 

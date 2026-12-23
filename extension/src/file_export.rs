@@ -7,13 +7,7 @@ static WRITER: Mutex<Option<BufWriter<File>>> = Mutex::new(None);
 static EXPORT_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 fn export_dir() -> &'static PathBuf {
-    EXPORT_DIR.get_or_init(|| {
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-            .unwrap_or_default()
-            .join("uksf_exports")
-    })
+    EXPORT_DIR.get_or_init(|| crate::util::exe_dir().join("uksf_exports"))
 }
 
 fn safe_filename(name: &str) -> Option<&str> {
@@ -26,7 +20,8 @@ fn safe_filename(name: &str) -> Option<&str> {
     Some(name)
 }
 
-pub fn open(filename: String) -> String {
+pub fn open(filename: crate::raw::Raw) -> String {
+    let filename = filename.0;
     let Some(name) = safe_filename(&filename) else {
         log::warn!("fileExport open rejected unsafe filename: {filename}");
         return "error: invalid filename".to_string();
@@ -47,20 +42,15 @@ pub fn open(filename: String) -> String {
         }
     };
 
-    let mut guard = match WRITER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut guard = crate::util::lock(&WRITER);
     *guard = Some(BufWriter::new(file));
     log::info!("fileExport opened {}", path.display());
     path.display().to_string()
 }
 
-pub fn write(chunk: String) -> String {
-    let mut guard = match WRITER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+pub fn write(chunk: crate::raw::Raw) -> String {
+    let chunk = chunk.0;
+    let mut guard = crate::util::lock(&WRITER);
     let Some(writer) = guard.as_mut() else {
         return "error: not open".to_string();
     };
@@ -72,10 +62,7 @@ pub fn write(chunk: String) -> String {
 }
 
 pub fn close() -> String {
-    let mut guard = match WRITER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut guard = crate::util::lock(&WRITER);
     let Some(mut writer) = guard.take() else {
         return "error: not open".to_string();
     };
@@ -121,15 +108,21 @@ mod tests {
         assert_eq!(safe_filename(""), None);
     }
 
+    fn lock_writer() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn write_without_open_errors() {
-        // Ensure no writer is open from a prior test
+        let _guard = lock_writer();
         let _ = close();
-        assert_eq!(write("hello".to_string()), "error: not open");
+        assert_eq!(write(crate::raw::Raw("hello".to_string())), "error: not open");
     }
 
     #[test]
     fn close_without_open_errors() {
+        let _guard = lock_writer();
         let _ = close();
         assert_eq!(close(), "error: not open");
     }

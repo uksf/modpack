@@ -193,7 +193,7 @@ _delay = _delay + (_artillery getArtilleryETA [_targetPosition, currentMagazine 
             _artillery setVariable [QGVAR(artillerySupportTasked), false, true];
         };
         if (_requestId != "") then {
-            if (!_counterLocal) then {diag_log format ["[UKSF] Artillery shell count fallback: request=%1 counterOwner=%2 gunnerOwner=%3", _requestId, _counterOwner, owner (gunner _artillery)]};
+            if (!_counterLocal) then {WARNING_3("Artillery shell count fallback: request=%1 counterOwner=%2 gunnerOwner=%3",_requestId,_counterOwner,owner (gunner _artillery))};
             if (_counterOwner >= 0) then {[QGVAR(removeArtilleryShellHandler), [_artillery, _shellHandler], _counterOwner] call CBA_fnc_targetEvent};
             private _success = _roundsFired >= _roundsOrdered;
             private _reason = ["Artillery stopped before completing the mission", ""] select _success;

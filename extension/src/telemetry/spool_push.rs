@@ -1,0 +1,185 @@
+use std::io::{self, Seek, Write};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use super::Session;
+use crate::telemetry::disk;
+use crate::telemetry::format;
+use crate::telemetry::spool_types::Done;
+
+impl Session {
+    pub fn push(&mut self, stamp: &str, rows: &str) -> io::Result<()> {
+        match self.push_rows(stamp, rows, true) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.deferred.push_back((stamp.to_string(), rows.to_string()));
+                Err(error)
+            }
+        }
+    }
+
+    pub fn refuse_deferred(&mut self) {
+        for (stamp, rows) in self.deferred.drain(..) {
+            let (valid, _) = crate::telemetry::frames::chargeable(&stamp, &rows);
+            self.dropped += valid;
+        }
+    }
+
+    pub fn refuse_unwritten(&mut self) {
+        self.refuse_deferred();
+        self.dropped += self.pending_rows;
+        self.pending_rows = 0;
+        self.buf.clear();
+    }
+
+    pub fn add_dropped(&mut self, count: u64) {
+        self.dropped += count;
+    }
+
+    pub fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    pub fn cut(&mut self) -> io::Result<()> {
+        self.seal_unsealed()?;
+        self.retry_deferred()?;
+        self.flush_buf()?;
+        if self.file.is_some() {
+            self.seal_current()?;
+        }
+        Ok(())
+    }
+
+    pub fn poll(&mut self, now: Instant) -> io::Result<()> {
+        self.seal_unsealed()?;
+        self.retry_deferred()?;
+        if !self.buf.is_empty() && (self.buf.len() >= 256 * 1024 || now.duration_since(self.last_block) >= self.limits.block_age) {
+            self.flush_buf()?;
+        }
+        self.rotate_if_needed(now)?;
+        self.sync_if_needed(now)
+    }
+
+    pub fn seal(mut self) -> io::Result<Done> {
+        if let Err(error) = self.retry_deferred() {
+            if disk::is_inventory(&error) {
+                self.refuse_deferred();
+            } else {
+                return Err(error);
+            }
+        }
+        self.finish_open()?;
+        Ok(Done { last: self.last_sealed.take(), dropped: self.dropped })
+    }
+
+    fn retry_deferred(&mut self) -> io::Result<()> {
+        while let Some((stamp, rows)) = self.deferred.front().cloned() {
+            self.push_rows(&stamp, &rows, false)?;
+            self.deferred.pop_front();
+        }
+        Ok(())
+    }
+
+    fn finish_open(&mut self) -> io::Result<()> {
+        self.seal_unsealed()?;
+        self.flush_buf()?;
+        if self.file.is_some() {
+            self.seal_current()?;
+        }
+        Ok(())
+    }
+
+    fn push_rows(&mut self, stamp: &str, rows: &str, charge_gaps: bool) -> io::Result<()> {
+        let (decoded, gaps) = crate::telemetry::frames::groups(stamp, rows);
+        if charge_gaps {
+            self.dropped += gaps;
+        }
+        let count = decoded.iter().map(|group| group.rows.len() as u64).sum::<u64>();
+        if count == 0 {
+            return Ok(());
+        }
+        let start = self.buf.len();
+        for group in &decoded {
+            format::encode_batch(&mut self.buf, &group.stamp, &group.rows);
+        }
+        match self.admits() {
+            Ok(true) => {}
+            Ok(false) => {
+                self.buf.truncate(start);
+                self.dropped += count;
+                return Ok(());
+            }
+            Err(error) => {
+                self.buf.truncate(start);
+                return Err(error);
+            }
+        }
+        self.pending_rows += count;
+        Ok(())
+    }
+
+    fn ensure_file(&mut self) -> io::Result<()> {
+        if self.file.is_some() {
+            return Ok(());
+        }
+        let seg = match self.reserved {
+            Some(seg) => seg,
+            None => crate::telemetry::segno::allocate(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id)
+                .map_err(|error| disk::as_inventory(&self.slot_dir, error))?,
+        };
+        self.reserved = Some(seg);
+        let path = self.dir.join(format!("{seg:06}.open"));
+        let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
+        let header = format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms);
+        if !disk::absent(&path)? {
+            std::fs::remove_file(&path)?;
+        }
+        #[cfg(test)]
+        super::write::step_fault(&self.dir, "create")?;
+        let mut file = crate::telemetry::publish::create_exclusive(&path)?;
+        #[cfg(test)]
+        super::write::step_fault(&self.dir, "header")?;
+        file.write_all(header.as_bytes())?;
+        file.sync_all()?;
+        disk::fsync_dir(&self.dir)?;
+        self.reserved = None;
+        self.segment_rows = 0;
+        self.note_written(header.len() as u64);
+        self.file = Some(file);
+        self.seg_no = seg;
+        self.opened = Some(Instant::now());
+        self.last_sync = Instant::now();
+        Ok(())
+    }
+
+    fn flush_buf(&mut self) -> io::Result<()> {
+        if self.buf.is_empty() {
+            return Ok(());
+        }
+        if !self.admits()? {
+            self.dropped += self.pending_rows;
+            self.pending_rows = 0;
+            self.buf.clear();
+            return Ok(());
+        }
+        self.ensure_file()?;
+        let fault = super::write::take_fault(&self.dir);
+        let Some(file) = self.file.as_mut() else { return Ok(()) };
+        let boundary = file.stream_position()?;
+        if let Err(error) = super::write::write_body(file, &self.buf, fault) {
+            super::write::keep_complete_prefix(file, boundary, &mut self.buf, &mut self.pending_rows, &mut self.segment_rows);
+            self.open_bytes = file.stream_position().unwrap_or(self.open_bytes);
+            self.used = None;
+            return Err(error);
+        }
+        self.note_written(self.buf.len() as u64);
+        self.segment_rows += self.pending_rows;
+        self.pending_rows = 0;
+        self.buf.clear();
+        self.last_block = Instant::now();
+        Ok(())
+    }
+}
+
+fn opened_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_millis() as u64).unwrap_or(0)
+}

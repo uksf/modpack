@@ -1,39 +1,48 @@
-// One Arma client set at a time on this host, across agent sessions. Every session that starts Arma waits
-// while the lock file exists and is under two hours old, writes it with its name, and deletes it at the end.
-// A process started by a lock holder (drive.js clients) sets VC_LOCK_HELD=1 and skips the lock.
 const fs = require('fs'), path = require('path'), os = require('os');
 const LOCK = process.env.ARMA_GPU_LOCK || path.join(os.homedir(), '.agent-scratch', 'arma-gpu.lock');
-const STALE_MS = 2 * 3600e3;
+
+const readLock = () => { try { return fs.readFileSync(LOCK, 'utf8'); } catch { return null; } };
+
+const holderAlive = (content) => {
+    const pid = Number(content.match(/ pid (\d+) /)?.[1]);
+    if (!pid) return false;
+    try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+};
+
+const reclaimDeadLock = () => {
+    const seen = readLock();
+    if (seen === null || holderAlive(seen)) return;
+    if (readLock() === seen) fs.rmSync(LOCK, { force: true });
+};
 
 const waitForRemoval = () => new Promise((resolve) => {
     const done = () => { clearTimeout(timer); watcher.close(); resolve(); };
     const watcher = fs.watch(path.dirname(LOCK), (_, f) => { if (f === path.basename(LOCK) && !fs.existsSync(LOCK)) done(); });
-    const timer = setTimeout(done, 600e3); // re-check the lock's age every ten minutes
+    const timer = setTimeout(done, 30e3);
 });
 
-async function acquire(owner) {
+async function acquire(owner, { handleSignals = true } = {}) {
     if (process.env.VC_LOCK_HELD) return () => {};
     fs.mkdirSync(path.dirname(LOCK), { recursive: true });
+    const mine = ` pid ${process.pid} `;
     for (;;) {
+        try { reclaimDeadLock(); } catch {}
         try {
-            if (Date.now() - fs.statSync(LOCK).mtimeMs >= STALE_MS) fs.rmSync(LOCK, { force: true });
-        } catch {}
-        try {
-            fs.writeFileSync(LOCK, `${owner} pid ${process.pid} ${new Date().toISOString()}\n`, { flag: 'wx' });
-            break;
+            fs.writeFileSync(LOCK, `${owner}${mine}${new Date().toISOString()}\n`, { flag: 'wx' });
         } catch (e) {
             if (e.code !== 'EEXIST') throw e;
         }
-        let holder = '';
-        try { holder = fs.readFileSync(LOCK, 'utf8').trim().slice(0, 200); } catch {}
-        console.error(`waiting for the GPU lock ${LOCK}: ${holder}`);
+        const holder = readLock();
+        if (holder?.includes(mine)) break;
+        if (holder === null || !holderAlive(holder)) continue;
+        console.error(`waiting for the GPU lock ${LOCK}: ${holder.trim().slice(0, 200)}`);
         await waitForRemoval();
     }
     const release = () => {
-        try { if (fs.readFileSync(LOCK, 'utf8').includes(` pid ${process.pid} `)) fs.rmSync(LOCK); } catch {}
+        if (readLock()?.includes(mine)) try { fs.rmSync(LOCK); } catch {}
     };
     process.on('exit', release);
-    for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { release(); process.exit(130); });
+    if (handleSignals) for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { release(); process.exit(130); });
     return release;
 }
 

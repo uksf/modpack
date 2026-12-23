@@ -1,0 +1,41 @@
+{
+  "id": "rc-smoke",
+  "player": true,
+  "stop": {
+    "serverLogInOrder": [
+      "Shutdown save capture started",
+      "\\[UKSF\\] \\(lifecycle\\) (?:INFO|WARNING|ERROR): playerGone ",
+      "Sending mission_ended",
+      "serverCommand '#shutdown' by server"
+    ]
+  },
+  "cases": [
+    {
+      "id": "server-ready",
+      "steps": [
+        { "id": "check", "role": "server", "action": "serverReady", "expect": true }
+      ]
+    },
+    {
+      "id": "hc-ready",
+      "steps": [
+        { "id": "create", "role": "hc:1", "action": "createHcGroup", "expect": true },
+        { "id": "verify", "role": "server", "action": "verifyHcGroup", "expect": true }
+      ]
+    },
+    {
+      "id": "player-admitted",
+      "steps": [
+        { "id": "request", "role": "player", "action": "requestAdmission", "expect": true },
+        { "id": "verify", "role": "server", "action": "verifyPlayerAdmitted", "expect": true }
+      ]
+    },
+    {
+      "id": "telemetry-active",
+      "steps": [
+        { "id": "hc", "role": "hc:1", "action": "telemetryHcActive", "expect": true },
+        { "id": "server", "role": "server", "action": "telemetryServerActive", "expect": true }
+      ]
+    }
+  ]
+}

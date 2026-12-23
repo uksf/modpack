@@ -1,8 +1,3 @@
-//! Windows named-pipe CLIENT for `\\.\pipe\uksf_stt`. ACRE (TS plugin) is the
-//! server. One connection carries many utterances; we parse frames, assemble
-//! each utterance, and hand PCM to the transcribe worker. This thread never
-//! loads whisper — that work raced OpenAL filler playback and AVed the game.
-
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{CloseHandle, GetLastError, GENERIC_READ, HANDLE};
@@ -18,8 +13,6 @@ const PIPE_NAME: &str = r"\\.\pipe\uksf_stt";
 const READ_CHUNK: usize = 1 << 14;
 const RETRY_MS: u64 = 500;
 const WAIT_PIPE_MS: u32 = 1000;
-/// Raw interleaved i16 cap (~10 s of 48 kHz stereo). Prevents a stuck PTT
-/// from growing without bound on this thread.
 const MAX_SAMPLES: usize = 48000 * 2 * 10;
 const FAIL_LOG_EVERY: u32 = 10;
 
@@ -27,7 +20,6 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Long-lived loop: connect to ACRE, read until drop, retry.
 pub fn run_pipe_client() {
     tlog("pipe client started");
     let mut fails: u32 = 0;

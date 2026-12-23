@@ -47,7 +47,7 @@ if (GVAR(currentDepth) > GVAR(maxDepth)) then {
     playSound QGVAR(beep);
     GVAR(toxicO2Timeout) = GVAR(toxicO2Timeout) - 1;
     if (GVAR(toxicO2Timeout) <= 0) then {
-        call FUNC(effectToxicO2);
+        [[1, 0, 0, 0.2], [0.001, 0.001, 0.15, 0.15], 0.09, 2, 0.1] call FUNC(applyToxicEffect);
         GVAR(toxicO2Timeout) = 2;
     };
 } else {
@@ -75,7 +75,7 @@ if (_inWater && (GVAR(decompressTime) > 0) && (GVAR(currentDepth) < (GVAR(decomp
     GVAR(warningTextDecompression) = "!DECO!";
     playSound QGVAR(beep);
     if (GVAR(toxicDecompressionTimeout) <= 0) then {
-        call FUNC(effectToxicDecompression);
+        [[1, 0, 0, 0.2], [0.001, 0.001, 0.15, 0.15], 0.09, 1, 0.1] call FUNC(applyToxicEffect);
         GVAR(toxicDecompressionTimeout) = 2;
     };
 } else {
@@ -87,7 +87,7 @@ if (GVAR(partialPressureN2) > 3.5 ) then {
     GVAR(warningTextN2) = "!ppN2!";
     GVAR(toxicN2Timeout) = GVAR(toxicN2Timeout) - 1;
     if (GVAR(toxicN2Timeout) <= 0) then {
-        call FUNC(effectToxicN2);
+        [[0.6, 0.3, 0.3, 0.2], [0.01, 0.01, 0.03, 0.03], 0.15, 2, 0] call FUNC(applyToxicEffect);
         GVAR(toxicN2Timeout) = 2;
     };
 } else {

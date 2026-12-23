@@ -7,6 +7,7 @@ pub enum Outcome {
     Pending,
     Delivered,
     Rejected,
+    Unconfirmed,
     Lost,
 }
 
@@ -16,6 +17,7 @@ impl Outcome {
             Outcome::Pending => "pending",
             Outcome::Delivered => "delivered",
             Outcome::Rejected => "rejected",
+            Outcome::Unconfirmed => "unconfirmed",
             Outcome::Lost => "lost",
         }
     }
@@ -53,6 +55,10 @@ pub fn event_type(body: &str) -> &str {
     body.trim().strip_prefix("[\"").and_then(|rest| rest.split('"').next()).unwrap_or("event")
 }
 
+pub fn is_save_type(event_type: &str) -> bool {
+    event_type == "persistence_save"
+}
+
 pub fn is_acknowledged_type(event_type: &str) -> bool {
-    event_type == "persistence_save" || event_type == "mission_ended" || event_type.starts_with("shutdown_")
+    event_type == "mission_ended" || event_type.starts_with("lifecycle_")
 }

@@ -1,0 +1,10 @@
+{
+  "id": "lifecycle-orphans",
+  "player": false,
+  "hcCount": 1,
+  "destructive": "server",
+  "scenario": "scenario.js",
+  "mission": {
+    "preInit": "../../support/fixtures/lifecycle-preinit.sqf"
+  }
+}

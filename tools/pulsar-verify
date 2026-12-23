@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() { echo "pulsar-verify: $*" >&2; exit 1; }
+
+[[ -n ${1:-} && -d $1 ]] || { echo "usage: $0 <candidate tree>" >&2; exit 2; }
+main=$(cd "$(dirname "$0")/.." && pwd)
+head=$(cd "$1" && pwd)
+
+readonly HEMTT_VERSION=v1.24.0
+readonly HEMTT_SHA256=54a49f432d193e2eaae74f115789e6f86259e64323ae477c0ae61c2d980ab07d
+
+[[ -d $head/.hemtt && ! -L $head/.hemtt ]] && diff -r --no-dereference "$main/.hemtt" "$head/.hemtt" >/dev/null ||
+  fail "candidate changes .hemtt, the HEMTT project and lint config; only a direct change to main may change it"
+
+tools=$(mktemp -d)
+trap 'rm -rf "$tools"' EXIT
+export HOME=$tools XDG_CACHE_HOME=$tools/cache
+curl -fsSL --retry 3 -o "$tools/hemtt" "https://github.com/BrettMayson/HEMTT/releases/download/$HEMTT_VERSION/linux-x64" || fail "could not download HEMTT $HEMTT_VERSION"
+echo "$HEMTT_SHA256  $tools/hemtt" | sha256sum -c --quiet - || fail "HEMTT $HEMTT_VERSION download does not match its pinned sha256"
+chmod +x "$tools/hemtt"
+echo "pulsar-verify: $("$tools/hemtt" --version)"
+
+cd "$head"
+code=0
+boms=$(grep -rlI $'^\xEF\xBB\xBF' addons) || code=$?
+((code <= 1)) || fail "the BOM check could not read addons"
+[[ -z $boms ]] || fail "files under addons start with a UTF-8 BOM:
+$boms"
+echo "pulsar-verify: hemtt check"
+"$tools/hemtt" check || fail "hemtt check failed"
+echo "pulsar-verify: hemtt build"
+"$tools/hemtt" build || fail "hemtt build failed"
+rm -rf "$head/.hemttout"
+echo "pulsar-verify: pass"

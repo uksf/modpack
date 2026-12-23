@@ -1,0 +1,11 @@
+{
+  "id": "capture-player-altis",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 0,
+  "scenario": "scenario.js",
+  "mission": { "world": "Altis", "preInit": "../harness.sqf" },
+  "stop": {
+    "serverLogInOrder": ["serverCommand '#shutdown' by server"]
+  }
+}

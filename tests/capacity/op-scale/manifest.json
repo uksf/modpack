@@ -1,0 +1,9 @@
+{
+  "id": "capacity-op-scale",
+  "player": true,
+  "hcCount": 2,
+  "scenario": "scenario.js",
+  "stop": {
+    "serverLogInOrder": ["Shutdown save capture started", "serverCommand '#shutdown' by server"]
+  }
+}

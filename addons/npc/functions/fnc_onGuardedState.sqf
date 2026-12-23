@@ -6,6 +6,15 @@
     Description:
         Server. Handles the npc_guarded_state command. Emotes go to players in
         audio range. Inspector telemetry goes only to subscribed console clients.
+
+    Parameters:
+        0: Guarded state payload <ARRAY>
+
+    Return value:
+        None
+
+    Example:
+        [_args] call uksf_npc_fnc_onGuardedState
 */
 if (!isServer) exitWith {};
 
@@ -64,7 +73,7 @@ _reason = _reason select [0, HINT_TEXT_MAX];
 _evidence = _evidence select [0, HINT_TEXT_MAX];
 
 private _payload = [_npcId, _cooperation, _pendingWarning, _burned, _disclosedFactIds, _eligibleFactId, _mood, _emote, _reason, _evidence, _classifierMs, _replyMs];
-private _targets = ALL_PLAYERS select { _x distance _npc <= GVAR(audioRange) };
+private _targets = [_npc, GVAR(audioRange)] call EFUNC(common,getNearPlayers);
 { _targets pushBackUnique _x } forEach ([GVAR(consoleClients)] call EFUNC(common,streamClientsTargets));
 if (_targets isNotEqualTo []) then {
     [QGVAR(guardedStateSink), _payload, _targets] call CBA_fnc_targetEvent;

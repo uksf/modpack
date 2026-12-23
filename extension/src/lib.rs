@@ -13,11 +13,14 @@ mod bridge;
 mod raw;
 #[cfg(windows)]
 mod client_commands;
-mod commands;
+mod telemetry;
+#[cfg(test)]
+mod test_dir;
+#[cfg(test)]
+mod test_log;
 mod config;
 mod delivery;
 mod file_export;
-mod dev_run;
 #[cfg(windows)]
 mod input;
 mod lanes;
@@ -25,18 +28,16 @@ mod listener;
 mod loader;
 #[cfg(windows)]
 mod npc_voices;
+mod save_send;
 mod sender;
 mod status;
 #[cfg(windows)]
 mod stt;
 mod transport;
+mod util;
 
 fn logs_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_default()
-        .join("logs")
+    util::exe_dir().join("logs")
 }
 
 fn prune_old_logs(dir: &std::path::Path, keep: usize) {
@@ -58,6 +59,8 @@ fn prune_old_logs(dir: &std::path::Path, keep: usize) {
 }
 
 fn init_logger() {
+    #[cfg(test)]
+    test_log::install();
     let dir = logs_dir();
     let _ = fs::create_dir_all(&dir);
     prune_old_logs(&dir, 9);
@@ -79,18 +82,22 @@ fn init() -> Extension {
         .allow_no_args()
         .command("start", bridge::handle_start)
         .command("stop", bridge::handle_stop)
-        .command("flush", bridge::handle_flush)
-        .command("event", commands::event)
-        .command("delivered", commands::delivered)
-        .command("load", commands::load)
-        .command("fileExportOpen", commands::file_export_open)
-        .command("fileExportWrite", commands::file_export_write)
+        .command("event", bridge::handle_event)
+        .command("delivered", bridge::handle_delivered)
+        .command("load", bridge::handle_load)
+        .command("fileExportOpen", file_export::open)
+        .command("fileExportWrite", file_export::write)
         .command("fileExportClose", file_export::close)
         .command("fileExportFinish", file_export::finish)
-        .command("devRunOpen", commands::dev_run_open)
-        .command("devRunChunk", commands::dev_run_chunk)
-        .command("devRunLog", commands::dev_run_log)
-        .command("devRunFinish", commands::dev_run_finish);
+        .command("telemetryOpen", telemetry::telemetry_open)
+        .command("telemetry", telemetry::telemetry)
+        .command("telemetrySeal", telemetry::telemetry_seal)
+        .command("telemetryStatus", telemetry::telemetry_status)
+        .command("telemetryToken", telemetry::telemetry_token)
+        .command("telemetryFlush", telemetry::telemetry_flush)
+        .command("telemetryIssueToken", telemetry::telemetry_issue_token)
+        .command("telemetryTokenResult", telemetry::telemetry_token_result)
+        .command("telemetryRotate", telemetry::telemetry_rotate);
     #[cfg(windows)]
     let builder = client_commands::register(builder);
     builder.finish()

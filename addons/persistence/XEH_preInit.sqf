@@ -19,12 +19,13 @@ if (is3DEN) then {
 };
 
 GVAR(dataSaved) = false;
-GVAR(shutdownInProgress) = false;
-GVAR(transition) = "";
-GVAR(shutdownPending) = false;
+GVAR(loaded) = false;
+GVAR(saveSkipped) = false;
+GVAR(objectLoadDone) = false;
+GVAR(cargoPending) = 0;
+GVAR(staged) = false;
+GVAR(capturing) = false;
 GVAR(missionSaved) = false;
-GVAR(shutdownExpectedDisconnectCount) = 0;
-GVAR(shutdownDisconnectedCount) = 0;
 
 if (isMultiplayer) then {
     if (hasInterface) then {
@@ -32,32 +33,8 @@ if (isMultiplayer) then {
     };
 
     if (isServer) then {
-        [QEGVAR(api,command), {
-            params ["_type", "_data"];
-            switch (_type) do {
-                case "persistence_load": {
-                    [_data] call FUNC(handleApiLoadChunk);
-                };
-                case "shutdown": {
-                    call FUNC(startShutdown);
-                };
-                case "endMission": {
-                    ["end"] call FUNC(saveAndEndMission);
-                };
-                case "restart": {
-                    ["restart"] call FUNC(saveAndEndMission);
-                };
-            };
-        }] call CBA_fnc_addEventHandler;
-
         call FUNC(loadSession);
         call FUNC(initServer);
-    };
-
-    if (!isServer && !hasInterface) then {
-        [QGVAR(shutdownStarted), {
-            [QGVAR(shutdownFinishing)] call CBA_fnc_localEvent;
-        }] call CBA_fnc_addEventHandler;
     };
 };
 

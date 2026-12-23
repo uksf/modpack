@@ -38,20 +38,14 @@ if (_delete) exitWith {
     _object clear3DENAttribute QGVAR(persistenceID);
     private _index = GVAR(edenPersistenceIdHash)#2 find _object;
     if (_index != -1) then {
-        // Object is in the hash, remove it
         [GVAR(edenPersistenceIdHash), GVAR(edenPersistenceIdHash)#1#_index] call CBA_fnc_hashRem;
     };
 };
 
-// Object is marked as persistent
 if (_persistent) then {
-    // ID is already set
     if (_id != "") then {
-        // ID is already in the hash
         if ([GVAR(edenPersistenceIdHash), _id] call CBA_fnc_hashHasKey) then {
-            // ID in hash has a different object associated with it
             if (_object != ([GVAR(edenPersistenceIdHash), _id] call CBA_fnc_hashGet)) then {
-                // Generate new ID for this object and set attribute and add to hash
                 _id = format ["%1_%2", typeOf _object, call CBA_fnc_createUUID];
                 _object set3DENAttribute [QGVAR(persistenceID), _id];
                 [GVAR(edenPersistenceIdHash), _id, _object] call CBA_fnc_hashSet;
@@ -59,22 +53,18 @@ if (_persistent) then {
         } else {
             private _index = GVAR(edenPersistenceIdHash)#2 find _object;
             if (_index != -1) then {
-                // Object is already in the hash but the ID is different, update the ID in the hash
                 [GVAR(edenPersistenceIdHash), GVAR(edenPersistenceIdHash)#1#_index] call CBA_fnc_hashRem;
                 [GVAR(edenPersistenceIdHash), _id, _object] call CBA_fnc_hashSet;
             } else {
-                // ID or object are not in the hash
                 [GVAR(edenPersistenceIdHash), _id, _object] call CBA_fnc_hashSet;
             };
         };
     } else {
-        // ID has not been set, generate and set attribute and add to hash
         _id = format ["%1_%2", typeOf _object, call CBA_fnc_createUUID];
         _object set3DENAttribute [QGVAR(persistenceID), _id];
         [GVAR(edenPersistenceIdHash), _id, _object] call CBA_fnc_hashSet;
     };
 } else {
-    // Object is not marked as persistent, set its ID to empty, and remove ID from hash if present
     _object clear3DENAttribute QGVAR(persistenceID);
     if ([GVAR(edenPersistenceIdHash), _id] call CBA_fnc_hashHasKey) then {
         [GVAR(edenPersistenceIdHash), _id] call CBA_fnc_hashRem;

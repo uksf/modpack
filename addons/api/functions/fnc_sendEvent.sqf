@@ -9,7 +9,7 @@
         unchanged to the API as text/plain; the API parses the SQF on receipt.
 
         Bypasses CBA_fnc_encodeJSON which is O(n*log n) in addEventHandler chains
-        and was a measurable cost on large payloads (e.g. mission_stats).
+        and was a measurable cost on large payloads.
 
     Parameters:
         0: Event type <STRING>

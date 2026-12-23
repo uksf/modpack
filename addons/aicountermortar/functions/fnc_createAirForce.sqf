@@ -37,10 +37,14 @@ params ["_spawnPosition", "_targetPosition"];
     private _index = _vehicle addMPEventHandler ["MPHit", {
         params ["_vehicle"];
 
-        private _index = _vehicle getVariable [QGVAR(hitEHID), -1];
-        _vehicle removeMPEventHandler ["MPKilled", _index];
+        if (!isServer) exitWith {};
 
-        [{GVAR(counterInProgress) = false}, [], 900] call CBA_fnc_waitAndExecute; // 15 minute wait time between tasks so mortars dont get spammed each time they fire
+        private _index = _vehicle getVariable [QGVAR(hitEHID), -1];
+        if (_index >= 0) then {
+            _vehicle removeMPEventHandler ["MPHit", _index];
+        };
+
+        [{GVAR(counterInProgress) = false}, [], 900] call CBA_fnc_waitAndExecute;
     }];
 
     _vehicle setVariable [QGVAR(hitEHID), _index, true];

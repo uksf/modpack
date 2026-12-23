@@ -1,7 +1,7 @@
 use super::*;
 use crate::lanes::extract_server_status_data;
 use crate::config;
-use crate::delivery::{is_acknowledged_type, next_seq, outcome};
+use crate::delivery::{event_type, is_acknowledged_type, is_save_type, next_seq, outcome};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering as AtomicOrdering};
 
 pub(super) fn test_server(status_for_request: impl Fn(u32) -> (u16, u64) + Send + 'static) -> (String, Arc<AtomicU32>, Arc<AtomicBool>) {
@@ -49,21 +49,20 @@ fn test_next_backoff_ramp() {
 }
 
 #[test]
-fn test_save_and_shutdown_events_take_the_acknowledged_lane() {
+fn test_save_and_lifecycle_events_take_the_acknowledged_lane() {
     let lane = |body: &str| is_acknowledged_type(event_type(body));
-    assert!(lane(r#"["persistence_save",[["key","k"]]]"#));
-    assert!(lane(r#"["shutdown_ending",[]]"#));
-    assert!(lane(r#"["shutdown_stopping",[["outcome","lost"]]]"#));
+    assert!(!lane(r#"["persistence_save",[["key","k"]]]"#));
+    assert!(is_save_type(event_type(r#"["persistence_save",[["key","k"]]]"#)));
+    assert!(lane(r#"["lifecycle_goal",[["goal","shutdown"]]]"#));
+    assert!(lane(r#"["lifecycle_phase",[["phase","close"]]]"#));
+    assert!(lane(r#"["lifecycle_participant",[]]"#));
+    assert!(lane(r#"["lifecycle_producer",[]]"#));
+    assert!(!lane(r#"["shutdown_ending",[]]"#));
+    assert!(!lane(r#"["shutdown_stopping",[["outcome","lost"]]]"#));
     assert!(lane(r#"["mission_ended",[["saved",true]]]"#));
     assert!(!lane(r#"["mission_stats",[]]"#));
     assert!(!lane(r#"["server_status",[]]"#));
     assert!(!lane("garbage"));
-}
-
-#[test]
-fn test_flush_when_not_started() {
-    stop();
-    assert!(!flush());
 }
 
 #[test]
@@ -89,23 +88,6 @@ fn test_retry_queue_overflow_drops_oldest() {
     }
 
     assert!(wait_for(|| queue.buffer_len() == 3, Duration::from_secs(5)));
-    queue.stop();
-    stop.store(true, AtomicOrdering::SeqCst);
-}
-
-#[test]
-fn test_flush_returns_true_only_after_buffer_drains() {
-    let (url, _count, stop) = test_server(|_| (200, 200));
-    let queue = RetryQueue::new(url, 1000, Duration::from_millis(50));
-    queue.start();
-    for i in 0..3 {
-        queue.enqueue(next_seq(), format!(r#"["mission_stats",[["i",{i}]]]"#), "2026-04-29T12:00:00.000Z".to_string());
-    }
-
-    let start = Instant::now();
-    assert!(queue.flush(Duration::from_secs(10)), "flush should succeed");
-    assert!(start.elapsed() >= Duration::from_millis(550), "flush returned in {:?}", start.elapsed());
-    assert_eq!(queue.buffer_len(), 0);
     queue.stop();
     stop.store(true, AtomicOrdering::SeqCst);
 }
@@ -163,13 +145,13 @@ fn test_acknowledged_event_is_lost_at_the_give_up_deadline_not_the_next_backoff(
 
 #[test]
 fn test_ordinary_events_are_not_tracked() {
-    let (url, _count, stop) = test_server(|_| (200, 0));
+    let (url, count, stop) = test_server(|_| (200, 0));
     let queue = RetryQueue::new(url, 10, Duration::from_millis(50));
     queue.start();
     let seq = next_seq();
     queue.enqueue(seq, r#"["mission_stats",[]]"#.to_string(), "ts".to_string());
 
-    assert!(queue.flush(Duration::from_secs(5)));
+    assert!(wait_for(|| count.load(AtomicOrdering::SeqCst) == 1, Duration::from_secs(5)));
     assert_eq!(outcome(seq), None);
     queue.stop();
     stop.store(true, AtomicOrdering::SeqCst);

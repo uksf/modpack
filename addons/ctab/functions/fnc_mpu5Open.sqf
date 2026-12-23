@@ -31,7 +31,7 @@ GVAR(mpu5Error) = "";
     call FUNC(mpu5Refresh);
 }, 2, _group] call CBA_fnc_addPerFrameHandler;
 
-private _radios = call FUNC(mpu5Radios);
+private _radios = ([] call acre_api_fnc_getCurrentRadioList) select {([_x] call acre_api_fnc_getBaseRadio) == MPU5_CLASS};
 if (_radios isEqualTo []) exitWith {
     [_group, "cTab_RscText", [0.03, 0.02, 0.4, 0.08], "MPU-5"] call FUNC(createCtrl);
     private _info = [_group, [0.03, 0.12, 0.94, 0.3]] call FUNC(createInfo);

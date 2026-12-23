@@ -5,9 +5,9 @@
 
     Description:
         Registers mission-scoped event handlers and starts the periodic
-        server status push. First load is started from preStart. After an
-        in-process mission restart, MPEnded has stopped the bridge — start
-        it again here only in that case.
+        server status push. Uses the lifecycle run id. First load is started
+        from preStart. After an in-process mission restart, MPEnded has
+        stopped the bridge — start it again here only in that case.
 
     Parameters:
         None
@@ -25,7 +25,6 @@ addMissionEventHandler ["ExtensionCallback", {
     [_function, _data] call FUNC(handleCommand);
 }];
 
-GVAR(sessionId) = call CBA_fnc_createUUID;
 GVAR(missionEndedSent) = false;
 INFO_1("Mission session: %1",GVAR(sessionId));
 
@@ -35,8 +34,8 @@ if (uiNamespace getVariable [QGVAR(needsStart), false]) then {
 };
 
 addMissionEventHandler ["MPEnded", {
-    if (EGVAR(persistence,shutdownInProgress)) exitWith {
-        TRACE_1("MPEnded skipped — shutdown in progress",EGVAR(persistence,shutdownInProgress));
+    if ((missionNamespace getVariable [QEGVAR(lifecycle,commandStarted), false]) && {(missionNamespace getVariable [QEGVAR(lifecycle,goal), ""]) isEqualTo "shutdown"}) exitWith {
+        TRACE_1("MPEnded skipped — lifecycle shutdown in progress",true);
     };
 
     [QGVAR(missionEnding)] call CBA_fnc_localEvent;
@@ -66,34 +65,22 @@ GVAR(performancePerFrameHandler) = [{
 
 GVAR(lastPlayerEvent) = createHashMap;
 
-addMissionEventHandler ["PlayerConnected", {
-    params ["_id", "_uid", "_name", "_jip", "_owner", "_idstr"];
-    if (_name isEqualTo "__SERVER__" || {_uid isEqualTo ""} || {(_uid select [0, 2]) isEqualTo "HC"}) exitWith {};
+{
+    _x params ["_missionEvent", "_apiEvent"];
+    addMissionEventHandler [_missionEvent, {
+        params ["", "_uid", "_name", "", "", "_join"];
+        if (_name isEqualTo "__SERVER__" || {_uid isEqualTo ""} || {((getUserInfo _join) param [7, false])} || {(_uid select [0, 2]) isEqualTo "HC"}) exitWith {};
 
-    private _key = format ["connected_%1", _uid];
-    private _lastTime = GVAR(lastPlayerEvent) getOrDefault [_key, -10];
-    if (diag_tickTime - _lastTime < 5) exitWith {};
-    GVAR(lastPlayerEvent) set [_key, diag_tickTime];
+        private _event = _thisArgs#0;
+        private _key = format ["%1_%2", _event, _uid];
+        private _lastTime = GVAR(lastPlayerEvent) getOrDefault [_key, -10];
+        if (diag_tickTime - _lastTime < 5) exitWith {};
+        GVAR(lastPlayerEvent) set [_key, diag_tickTime];
 
-    ["player_connected", createHashMapFromArray [
-        ["sessionId", GVAR(sessionId)],
-        ["name", _name],
-        ["uid", _uid]
-    ]] call FUNC(sendEvent);
-}];
-
-addMissionEventHandler ["PlayerDisconnected", {
-    params ["_id", "_uid", "_name", "_jip", "_owner", "_idstr"];
-    if (_name isEqualTo "__SERVER__" || {_uid isEqualTo ""} || {(_uid select [0, 2]) isEqualTo "HC"}) exitWith {};
-
-    private _key = format ["disconnected_%1", _uid];
-    private _lastTime = GVAR(lastPlayerEvent) getOrDefault [_key, -10];
-    if (diag_tickTime - _lastTime < 5) exitWith {};
-    GVAR(lastPlayerEvent) set [_key, diag_tickTime];
-
-    ["player_disconnected", createHashMapFromArray [
-        ["sessionId", GVAR(sessionId)],
-        ["name", _name],
-        ["uid", _uid]
-    ]] call FUNC(sendEvent);
-}];
+        [_event, createHashMapFromArray [
+            ["sessionId", GVAR(sessionId)],
+            ["name", _name],
+            ["uid", _uid]
+        ]] call FUNC(sendEvent);
+    }, [_apiEvent]];
+} forEach [["PlayerConnected", "player_connected"], ["PlayerDisconnected", "player_disconnected"]];

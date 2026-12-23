@@ -1,0 +1,51 @@
+{
+  "session": [
+    "data",
+    "key",
+    "sessionId"
+  ],
+  "data": [
+    "dateTime",
+    "deletedObjects",
+    "lc_terminal",
+    "mapMarkers",
+    "objects",
+    "players",
+    "uksf_arearating_persistenceData",
+    "uksf_radios_rebroStations",
+    "uksf_safehouses_persistenceData"
+  ],
+  "object": {
+    "aceCargo": "array",
+    "aceFortify": "array",
+    "aceMedical": "array",
+    "aceRepair": "array",
+    "attached": "array",
+    "customName": "string",
+    "damage": "number",
+    "fuel": "number",
+    "id": "string",
+    "inventory": "array",
+    "logistics": "array",
+    "position": "array",
+    "pylonLoadout": "array",
+    "rackChannels": "array",
+    "turretMagazines": "array",
+    "turretWeapons": "array",
+    "type": "string",
+    "vectorDirUp": "array"
+  },
+  "player": [
+    "aceMedical",
+    "animation",
+    "attachedItems",
+    "damage",
+    "direction",
+    "diveState",
+    "earplugs",
+    "loadout",
+    "position",
+    "radios",
+    "vehicleState"
+  ]
+}

@@ -10,6 +10,7 @@ PREP(suppressionRecovery);
 
 PREP(closeMissDetect);
 PREP(closeMissReaction);
+PREP(resetSuppressionEffects);
 
 SHOCKWAVEPREP(120mm);
 SHOCKWAVEPREP(Arty);

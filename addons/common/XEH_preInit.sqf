@@ -55,7 +55,7 @@ if (isServer) then {
             if (CBA_missionTime - _lastUpdate > 10) then { continue };
 
             private _entry = GVAR(fpsStore) get _identifier;
-            _entry params ["_fps", "", "_type"];
+            _entry params ["_fps", "_type"];
             if (_type isNotEqualTo "server" && {_type isNotEqualTo "hc"}) then { continue };
 
             _data pushBack [_identifier, _fps, _type];
@@ -74,10 +74,6 @@ if (isServer) then {
 
     GVAR(updateHeadlessClientPosition) = true;
     GVAR(updateHeadlessClientDelay) = 180;
-
-    [QEGVAR(persistence,shutdownStarted), {
-        ["ocap_exportData", [west]] call CBA_fnc_localEvent;
-    }] call CBA_fnc_addEventHandler;
 };
 
 [QGVAR(notify), {_this call CBA_fnc_notify}] call CBA_fnc_addEventHandler;

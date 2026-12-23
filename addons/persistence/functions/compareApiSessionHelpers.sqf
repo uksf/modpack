@@ -98,14 +98,14 @@ private _mismatchDetail = {
         private _detail = "";
         {
             private _key = _x;
-            if !(_key in _keysB) exitWith { _detail = format ["key '%1' missing from api", _key] };
+            if !(_key in _b) exitWith { _detail = format ["key '%1' missing from api", _key] };
             if !([_a get _key, _b get _key] call _isEqual) exitWith {
                 _detail = format ["key '%1' differs: %2", _key, [_a get _key, _b get _key] call _mismatchDetail];
             };
         } forEach _keysA;
         if (_detail == "") then {
             {
-                if !(_x in _keysA) exitWith { _detail = format ["key '%1' missing from profile", _x] };
+                if !(_x in _a) exitWith { _detail = format ["key '%1' missing from profile", _x] };
             } forEach _keysB;
         };
         _detail

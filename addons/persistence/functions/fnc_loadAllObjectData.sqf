@@ -4,27 +4,33 @@
         Tim Beswick
 
     Description:
-        Loads all saved object data over a number of frames to ease loading
+        Loads all saved object data over a number of frames to ease loading.
+        Stops when the lifecycle generation differs from the one the load started in.
 
     Parameter(s):
-        None
+        0: Objects to load, empty loads all saved objects <ARRAY>
+        1: Retry count <NUMBER>
+        2: Lifecycle generation the load started in <NUMBER>
 
     Return Value:
         None
 
     Example:
-        [_objects, _retry] call uksf_persistence_fnc_loadAllObjectData
+        [_objects, _retry, _generation] call uksf_persistence_fnc_loadAllObjectData
 */
 #define MAX_ABORTED_RETRIES 3
 
-params [["_objects", []], ["_retry", 0]];
+params [["_objects", []], ["_retry", 0], ["_generation", 0]];
 
 if (_retry >= MAX_ABORTED_RETRIES) exitWith {
     INFO_1("Max retries reached with %1 aborted objects left unloaded",count _objects);
+    if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
     {
         _x set [IDX_OBJ_FAILEDLASTLOAD, true];
     } forEach _objects;
+    GVAR(objectLoadDone) = true;
     [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+    call FUNC(loadReady);
 };
 
 if (_objects isEqualTo []) then {
@@ -35,7 +41,9 @@ if (_objects isEqualTo []) then {
 };
 
 if (_objects isEqualTo []) exitWith {
+    GVAR(objectLoadDone) = true;
     [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+    call FUNC(loadReady);
 };
 
 private _count = count _objects;
@@ -46,14 +54,16 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
 
 [{
     params ["_args", "_idPFH"];
-    _args params ["_objects", "_count", "_index", "_lastLoad", "_retry"];
+    _args params ["_objects", "_count", "_index", "_lastLoad", "_retry", "_generation"];
+
+    if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {
+        [_idPFH] call CBA_fnc_removePerFrameHandler;
+    };
 
     if (_index >= _count) exitWith {
         [_idPFH] call CBA_fnc_removePerFrameHandler;
         publicVariable QGVAR(abortedObjectIds);
 
-        // Flush any second-failed objects deferred during this pass. One save covers all of them
-        // — see fnc_loadObjectData abort branch for context.
         if (GVAR(pendingAbortedRemovals) isNotEqualTo []) then {
             private _allObjects = GVAR(dataNamespace) getVariable [QGVAR(objects), []];
             {
@@ -70,19 +80,27 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
             GVAR(pendingAbortedRemovals) = [];
             publicVariable QGVAR(unmarkedObjectIds);
             GVAR(dataNamespace) setVariable [QGVAR(objects), _allObjects];
-            [false] call FUNC(saveData);
+            call FUNC(saveData);
         };
 
         if (GVAR(abortedObjectIds) isNotEqualTo []) then {
             private _abortedObjects = ((GVAR(dataNamespace) getVariable [QGVAR(objects), []]) select {_x#0 in GVAR(abortedObjectIds)});
             if (_abortedObjects isEqualTo []) exitWith {
+                GVAR(objectLoadDone) = true;
                 [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+                call FUNC(loadReady);
             };
 
             INFO_1("Retrying %1 aborted objects in 5 seconds",count _abortedObjects);
-            [{call FUNC(loadAllObjectData)}, [_abortedObjects, _retry + 1], 5] call CBA_fnc_waitAndExecute;
+            [{
+                params ["_objects", "_retry", "_generation"];
+                if (missionNamespace getVariable [QEGVAR(lifecycle,generation), 0] isNotEqualTo _generation) exitWith {};
+                [_objects, _retry, _generation] call FUNC(loadAllObjectData);
+            }, [_abortedObjects, _retry + 1, _generation], 5] call CBA_fnc_waitAndExecute;
         } else {
+            GVAR(objectLoadDone) = true;
             [QGVAR(loadingFinished), []] call CBA_fnc_localEvent;
+            call FUNC(loadReady);
         };
     };
 
@@ -95,4 +113,4 @@ INFO_4("Objects sorted by ASL height, lowest: %1 at %2, highest: %3 at %4",(_obj
 
     _args set [2, _index + 1];
     _args set [3, CBA_missionTime + 0.5];
-}, 0, [_objects, _count, 0, 0, _retry]] call CBA_fnc_addPerFrameHandler;
+}, 0, [_objects, _count, 0, 0, _retry, _generation]] call CBA_fnc_addPerFrameHandler;

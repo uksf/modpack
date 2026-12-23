@@ -16,7 +16,7 @@ struct Cache {
 static CACHE: Mutex<Cache> = Mutex::new(Cache { voices: None, error: String::new(), fetched_at: None, fetching: false });
 
 pub fn get() -> String {
-    let mut cache = CACHE.lock().unwrap();
+    let mut cache = crate::util::lock(&CACHE);
     let stale = cache.fetched_at.is_none_or(|at| at.elapsed() > REFRESH_AFTER);
     if stale && !cache.fetching {
         cache.fetching = true;
@@ -34,7 +34,7 @@ pub fn get() -> String {
 fn refresh() {
     let url = format!("{}/npcvoices/names", config::public_api_base_url());
     let result = fetch(&url);
-    let mut cache = CACHE.lock().unwrap();
+    let mut cache = crate::util::lock(&CACHE);
     cache.fetching = false;
     cache.fetched_at = Some(Instant::now());
     match result {
@@ -71,11 +71,8 @@ fn parse(body: &str) -> Result<Vec<(String, String)>, String> {
         .collect())
 }
 
-fn quote(text: &str) -> String {
-    format!("\"{}\"", text.replace('"', "\"\""))
-}
-
 fn to_sqf(status: &str, voices: &[(String, String)], error: &str) -> String {
+    let quote = crate::util::sqf_quote;
     let items: Vec<String> = voices.iter().map(|(id, name)| format!("[{},{}]", quote(id), quote(name))).collect();
     format!("[{},[{}],{}]", quote(status), items.join(","), quote(error))
 }

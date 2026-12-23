@@ -23,6 +23,7 @@ GVAR(persistenceMarkersPFHID) = [{
 
     if (EGVAR(zeus,debugKill)) exitWith {
         [_idPFH] call CBA_fnc_removePerFrameHandler;
+        GVAR(persistenceMarkersPFHID) = -1;
     };
 
     {

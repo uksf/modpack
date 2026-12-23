@@ -1,0 +1,95 @@
+class Item5
+{
+	dataType="Object";
+	class PositionInfo
+	{
+		position[]={2996,5,2995};
+	};
+	side="Empty";
+	flags=4;
+	class Attributes
+	{
+	};
+	id=21;
+	type="Box_NATO_Support_F";
+};
+class Item6
+{
+	dataType="Object";
+	class PositionInfo
+	{
+		position[]={2998,5,2995};
+	};
+	side="Empty";
+	flags=4;
+	class Attributes
+	{
+	};
+	id=22;
+	type="Box_NATO_Grenades_F";
+	class CustomAttributes
+	{
+		class Attribute0
+		{
+			property="uksf_persistence_persistenceID";
+			expression="if (!is3DEN && { isServer }) then {[_this, _value] call uksf_persistence_fnc_markObjectAsPersistent};";
+			class Value
+			{
+				class data
+				{
+					class type
+					{
+						type[]={"STRING"};
+					};
+					value="lc_marked_grenades";
+				};
+			};
+		};
+		nAttributes=1;
+	};
+};
+class Item7
+{
+	dataType="Object";
+	class PositionInfo
+	{
+		position[]={3004,5,2995};
+	};
+	side="Empty";
+	flags=4;
+	class Attributes
+	{
+	};
+	id=23;
+	type="Land_HelipadEmpty_F";
+};
+class Item8
+{
+	dataType="Object";
+	class PositionInfo
+	{
+		position[]={3040,6,2970};
+	};
+	side="Empty";
+	flags=4;
+	class Attributes
+	{
+	};
+	id=24;
+	type="B_MRAP_01_F";
+};
+class Item9
+{
+	dataType="Object";
+	class PositionInfo
+	{
+		position[]={3100,6,3060};
+	};
+	side="Empty";
+	flags=4;
+	class Attributes
+	{
+	};
+	id=25;
+	type="B_LSV_01_unarmed_F";
+};

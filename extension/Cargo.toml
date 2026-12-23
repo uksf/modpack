@@ -16,6 +16,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 log = "0.4"
 simplelog = "0.12"
 serde_json = "1"
+sha2 = "0.10.9"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [
@@ -28,6 +33,7 @@ windows = { version = "0.58", features = [
     "Win32_Storage_FileSystem",
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Security_Authorization",
 ] }
 whisper-rs = "0.16"
 alto = "3.0.4"

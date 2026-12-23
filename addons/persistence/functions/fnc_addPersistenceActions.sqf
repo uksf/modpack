@@ -19,30 +19,20 @@
 private _fnc_children = {
     private _actions = [];
 
-    private _action = [QGVAR(startShutdown), "Save and Shutdown", "", {}, {MULTIPLAYER_ADMIN_OR_WHITELISTED}, {
-        private _actions = [];
-
-        private _action = [QGVAR(startShutdownConfirm), "Confirm", "", {[] call FUNC(startShutdown)}, {MULTIPLAYER_ADMIN_OR_WHITELISTED}] call ace_interact_menu_fnc_createAction;
-        _actions pushBack [_action, [], _player];
-
-        _actions
-    }] call ace_interact_menu_fnc_createAction;
-    _actions pushBack [_action, [], _player];
-
     {
         _x params ["_transition", "_name"];
-        _action = [format [QGVAR(saveAnd%1), _transition], _name, "", {}, {MULTIPLAYER_ADMIN_OR_WHITELISTED}, {
+        private _action = [format [QGVAR(saveAnd%1), _transition], _name, "", {}, {MULTIPLAYER_ADMIN_OR_WHITELISTED}, {
             params ["", "", "_transition"];
             private _action = [format [QGVAR(saveAnd%1Confirm), _transition], "Confirm", "", {
                 params ["", "", "_transition"];
-                [_transition] call FUNC(saveAndEndMission);
+                [_transition] call EFUNC(lifecycle,request);
             }, {MULTIPLAYER_ADMIN_OR_WHITELISTED}, {}, _transition] call ace_interact_menu_fnc_createAction;
             [[_action, [], _player]]
         }, _transition] call ace_interact_menu_fnc_createAction;
         _actions pushBack [_action, [], _player];
-    } forEach [["end", "Save and End Mission"], ["restart", "Save and Restart Mission"]];
+    } forEach [["shutdown", "Save and Shutdown"], ["end", "Save and End Mission"], ["restart", "Save and Restart Mission"]];
 
-    _action = [QGVAR(showPersistentObjects), "Show Persistent Objects", "", {[] call FUNC(showPersistentObjects)}, {MULTIPLAYER_ADMIN_OR_WHITELISTED && {GVAR(persistentObjectIconsPFHID) == -1}}] call ace_interact_menu_fnc_createAction;
+    private _action = [QGVAR(showPersistentObjects), "Show Persistent Objects", "", {[] call FUNC(showPersistentObjects)}, {MULTIPLAYER_ADMIN_OR_WHITELISTED && {GVAR(persistentObjectIconsPFHID) == -1}}] call ace_interact_menu_fnc_createAction;
     _actions pushBack [_action, [], _player];
 
     _action = [QGVAR(hidePersistentObjects), "Hide Persistent Object Markers", "", {
@@ -81,7 +71,7 @@ private _fnc_children = {
     }, {MULTIPLAYER_ADMIN_OR_WHITELISTED && {GVAR(disconnectedPositionsPFHID) != -1}}] call ace_interact_menu_fnc_createAction;
     _actions pushBack [_action, [], _player];
 
-    _action = [QGVAR(inspectSavedData), "Inspect Saved Data", "", {[] call FUNC(inspectSavedData)}, {MULTIPLAYER_ADMIN_OR_WHITELISTED}] call ace_interact_menu_fnc_createAction;
+    _action = [QGVAR(inspectSavedData), "Inspect Saved Data", "", {[QGVAR(requestInspectSavedData), [player]] call CBA_fnc_serverEvent}, {MULTIPLAYER_ADMIN_OR_WHITELISTED}] call ace_interact_menu_fnc_createAction;
     _actions pushBack [_action, [], _player];
 
     _actions

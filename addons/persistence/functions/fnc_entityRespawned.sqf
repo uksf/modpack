@@ -4,7 +4,8 @@
         Tim Beswick
 
     Description:
-        Handles entity respawned
+        Handles entity respawned. The first respawn of a connection redeploys
+        the player.
 
     Parameter(s):
         EntityRespawned params

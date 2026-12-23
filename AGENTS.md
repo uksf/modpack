@@ -9,15 +9,17 @@ UKSF Modpack — a collection of Arma 3 addons (mods) for the UKSF community, bu
 - **Build tool**: HEMTT for all addon builds and validation (`hemtt.toml`). `hemtt` is on PATH — invoke directly.
 - **Version source of truth**: `addons/main/script_version.hpp` (`MAJOR.MINOR.PATCHLVL`).
 
-## Brain & skills
+## Knowledge and skills
 
-Deep, current, cross-repo knowledge lives in the Brain vault (`E:/Workspace/workshop/Brain`, via `mcp__brain__*`) — read before non-trivial work:
-- `entities/arma3-modpack-stack.md` — toolchain, CBA macros, lint rules (superset of this file)
-- `entities/uksf-workspace-layout.md` — cross-repo symlinks, PBO/config-cache paths, HEMTT env quirks (broken `sqf.event_unknown` lint, prefix collisions, `VERSION_CONFIG` 2-part rule)
-- `work/arma-modpack/index.md` + `backlog.md` — current work hub & open tasks
-- `concepts/arma-config-patch-merge-semantics.md` — silent config-merge failure (onion-walk all 3rd-party class overrides; `hemtt check` misses runtime merge bugs)
+Install the UKSF agent kit from [`uksf/agents`](https://github.com/uksf/agents). Its README has the steps for Claude Code and pi. Read the `uksf-knowledge` skill before non-trivial work. These pages matter most here:
+- `references/entities/arma3-modpack-stack.md`: start page. Toolchain, CBA macros, lint rules, and which topic page answers which question
+- `references/concepts/sqf-command-behaviour.md` and `references/concepts/arma-locality-and-headless-clients.md`: SQF traps and where code must run
+- `references/concepts/arma-config-patching.md`: silent config-merge failures that `hemtt check` misses, and how to validate a config change in game
+- `references/concepts/cba-settings.md`: which setting value wins, and why a test run can show the default
+- `references/concepts/arma-pbo-models-and-dependency-patching.md`: the manifests under `patches/`
+- `references/concepts/sqf-code-review-criteria.md`: what to check when you review SQF
 
-Skills: `arma-config-syntax` (before editing any `.cpp`/`.hpp`), `arma-config-cache` (static class/inheritance lookups via `@cache/config_*.cpp` — prefer over launching the game), `sqf-deep-review` + `sqf-command-lookup` (SQF), `arma-dev-test-server` (verify SQF ingame headless), `uksf-server` (dedi build/RPT/signing), `modpack-changelog` (release notes).
+Skills: `arma-config-syntax` (before editing any `.cpp`/`.hpp`), `arma-config-cache` (static class/inheritance lookups in the released config export — prefer over launching the game), `sqf-command-lookup` (SQF), `arma-dev-test-server` (verify SQF ingame). Set your local paths first with `uksf-setup`.
 
 ## Build and Validation Commands
 
@@ -79,6 +81,42 @@ Addons without scripted behavior (config-only, e.g. `gear`, `units`, `weapons`) 
 ### Dependency Chain
 
 `loadorder` (external deps) → `main` (macros, version) → `common` (shared utilities) → feature addons
+
+### Ownership and patch mechanism
+
+Before you plan a fix for the Typhoon (`EAWS_EF2000`), another aircraft, or a model inside a dependency PBO, find the owner and the mechanism in this table. Then read the addon layout, the existing manifests under `patches/`, and the patcher operation list.
+
+| Content | Owner | Mechanism |
+|---|---|---|
+| UKSF weapon, ammo, and magazine additions and tweaks used by UKSF factions and units, and new fixes to the Typhoon weapons (`EAWS_*` classes) | `addons/weapons` (`CfgWeapons.hpp`, `CfgAmmo.hpp`, `CfgMagazines.hpp`, `weaponSets/`, `magazineSets/`) | Config patch |
+| Config fixes to other third-party classes that no row above covers, such as `CUP_arifle_SCAR_Base` or `RIM162_M32` | `addons/patches/<mod>/`, such as `cup_weapons` or `hafm_navy` | Config patch |
+| UKSF aircraft (`uksf_air_*` classes, such as `uksf_air_typhoon_raf`) | The separate `uksf_air` repository and mod, not this repository | Config patch in `uksf_air` |
+| Aircraft that belong to a faction or content addon in this repository, such as `Inegal_Jet_A149` or `UKSF_KRAMPUS_LITTLEBIRD_TRANSPORT` | The faction addon that defines them, such as `addons/inegal`, `addons/krampus`, or `addons/acr` | Config patch |
+| A model, texture, or file inside a third-party PBO | `patches/<mod folder>/<pbo name>.pbo.json`, for example `patches/@uksf_dependencies/EAWS_EF2000.pbo.json` | Ordered `uksf-patcher` operations on the pristine PBO, pinned by `pristineSha256` |
+
+To route a class, use these steps in order:
+
+1. If an addon in this repository already defines or overrides the class, edit it in that addon. Find the addon with a grep for the class name under `addons/`.
+2. If no addon does, use the first table row that matches. For example, `EAWS_BK27` goes to `addons/weapons`, `CUP_arifle_SCAR_Base` goes to `addons/patches/cup_weapons`, and `RIM162_M32` goes to `addons/patches/hafm_navy`.
+
+Model rules:
+
+- Change a `.p3d` only with model operations, such as `set-animation-source`, `translate-selection`, `remove-faces`, or `add-mesh`. Never ship a whole replacement `.p3d` through `replace-file`. The one `replace-file` here replaces a `config.bin` (`LSR_patch_contact_in_cup_c.pbo.json`).
+- A `.p3d` next to a manifest is a mesh source for `add-mesh` (the `L118_muzzle*.p3d` files that `tbd_m119_m119.pbo.json` reads). Large operation data can sit in a subfolder, such as `patches/@uksf_dependencies/EAWS_EF2000/`.
+- HEMTT does not apply the manifests: `.github/workflows/arma.yml` runs only `hemtt check`, `hemtt build`, and a BOM check. The release build applies them outside this repository.
+- The `uksf-knowledge` page `arma-pbo-models-and-dependency-patching.md` says where the patcher lives. Its source is `uksf/tooling` (`patcher/src/engine_ops.rs` lists every operation and its keys), the C# `uksf/uksf-patcher` repository and its `OpRegistry.cs` are frozen, and the `uksf/api` build step `BuildStepPatchDependencies` runs `uksf-patcher apply` and `verify`. This repository cannot confirm those facts. Read that page and the operation list before you plan a model fix.
+- `tools/odol` (in `uksf_air`, not in this repository) is not used by this repository's build, and its output does not ship with this mod. Do not use its recipes for a fix. Port the change to `uksf-patcher` operations in a manifest here.
+
+Dependency rule: `uksf_air` may depend on this modpack. Do not add a new modpack dependency on `uksf_air`. When a fix needs `uksf_air` content, put the fix in `uksf_air`.
+
+The existing hard load dependency is this one:
+
+- `addons/arsenal/config.cpp` lists `uksf_air_tracking` in `requiredAddons`.
+
+These existing references to `uksf_air` are not load dependencies:
+
+- `addons/radios/XEH_preInit.sqf` and `addons/zeus/functions/fnc_paradrop.sqf` use `QAIRGVAR` class-name strings at runtime.
+- Patch manifests point model textures at `uksf_air` files, such as `\u\uksf_air\addons\typhoon\data\` in `EAWS_EF2000.pbo.json`. `a400m.pbo.json` binds a model animation to the `uksf_air_a400_toe_hide` source, and `Marbit_Turret_Enhanced.pbo.json` inserts a check for the `uksf_air_reaper_raf` class.
 
 ### Configuration Modes
 

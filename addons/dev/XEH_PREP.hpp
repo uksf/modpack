@@ -1,2 +1,0 @@
-PREP(postResult);
-PREP(logLine);
