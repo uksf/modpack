@@ -8,6 +8,8 @@ use super::super::receipt_server::{receipt, DroppingServer, Hit, ReceiptServer};
 use super::super::uploader::Uploader;
 use crate::test_log;
 
+type Answer = fn(&Hit) -> (u16, String);
+
 const PAST_EVERY_HOLD: Duration = Duration::from_secs(61);
 
 struct Stage {
@@ -70,7 +72,7 @@ fn shown(path: &Path) -> String {
     path.display().to_string()
 }
 
-fn a_reply_is_logged_once(name: &str, replies: &'static [fn(&Hit) -> (u16, String)], reasons: &[&str], by_folder: bool) {
+fn a_reply_is_logged_once(name: &str, replies: &'static [Answer], reasons: &[&str], by_folder: bool) {
     let server = ReceiptServer::start(move |index, hit| replies.get(index).map_or_else(|| (200, receipt(&hit.url, &hit.sha)), |reply| reply(hit)));
     let mut stage = stage(name, "server", &server.base());
     stage.uploaded();

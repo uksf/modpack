@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use super::producer_id::ProducerId;
 use crate::raw::Raw;
+use crate::util::lock;
 
 struct Issued {
     token: String,
@@ -36,7 +37,7 @@ pub fn issue(base: &str, run_id: &str, producer_id: i32) -> String {
         return "error: invalid id".to_string();
     }
     let generation = {
-        let mut slots = lock();
+        let mut slots = lock(&SLOTS);
         let slot = slots.entry(producer_id).or_insert(Slot { generation: 0, outcome: Outcome::Pending });
         slot.generation = slot.generation.saturating_add(1);
         slot.outcome = Outcome::Pending;
@@ -45,7 +46,7 @@ pub fn issue(base: &str, run_id: &str, producer_id: i32) -> String {
     let base = base.trim_end_matches('/').to_string();
     let spawned = std::thread::Builder::new().name(format!("uksf-telemetry-token-{producer_id}")).spawn(move || {
         let outcome = request_token(&base, &run_id, producer_id);
-        let mut slots = lock();
+        let mut slots = lock(&SLOTS);
         if let Some(slot) = slots.get_mut(&producer_id) {
             if slot.generation == generation {
                 slot.outcome = Outcome::Ready(outcome);
@@ -53,7 +54,7 @@ pub fn issue(base: &str, run_id: &str, producer_id: i32) -> String {
         }
     });
     if spawned.is_err() {
-        let mut slots = lock();
+        let mut slots = lock(&SLOTS);
         if let Some(slot) = slots.get_mut(&producer_id) {
             if slot.generation == generation {
                 slot.outcome = Outcome::Ready(Err("thread".to_string()));
@@ -65,7 +66,7 @@ pub fn issue(base: &str, run_id: &str, producer_id: i32) -> String {
 }
 
 pub fn result(producer_id: i32) -> String {
-    let slots = lock();
+    let slots = lock(&SLOTS);
     match slots.get(&producer_id) {
         None => "error: unknown".to_string(),
         Some(slot) => match &slot.outcome {
@@ -107,10 +108,6 @@ fn sqf_safe(value: &str) -> String {
 fn squash(value: &str) -> String {
     let flat: String = value.chars().map(|ch| if ch.is_control() { ' ' } else { ch }).collect();
     flat.trim().chars().take(180).collect()
-}
-
-fn lock() -> std::sync::MutexGuard<'static, HashMap<i32, Slot>> {
-    SLOTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[cfg(test)]

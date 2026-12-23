@@ -74,14 +74,15 @@ fn a_sealed_gzip_is_the_fsynced_open_bytes() {
 fn seal_writes_header_and_capture_lines() {
     let root = temp("lines");
     let mut session = open(&root, "launch-a", HOST_CAP);
-    session.push("[1,2,3,4]", &rows("2:9")).unwrap();
+    session.push("[2026,12,11,3600,4]", &rows("2:9")).unwrap();
     let done = session.seal().unwrap();
-    assert_eq!(done.rows, 1);
-    assert_eq!(done.segments, 1);
+    assert_eq!(done.last.map(|last| last.seg_no), Some(1));
     let dir = super::identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
     let plain = disk::gunzip(&fs::read(dir.join("000001.seg.gz")).unwrap()).unwrap();
     let text = String::from_utf8(plain).unwrap();
     assert!(text.starts_with("H\trun1\t1\tserver\t1\t"), "{text}");
+    assert!(text.contains("\nS\t2026\t12\t11\t3600\t4\nR\t"), "{text}");
+    assert_eq!(text.lines().filter(|line| line.starts_with("R\t")).count(), 1, "{text}");
     assert!(text.contains("15360.123"));
     assert!(text.contains("2:9"));
     assert!(!dir.join("manifest.json").exists());
@@ -95,7 +96,7 @@ fn a_tiny_cap_drops_the_next_row_and_keeps_the_file() {
     let planted = dir.join("000001.seg.gz");
     fs::write(&planted, vec![7_u8; 64]).unwrap();
     let mut session = open(&root, "launch-a", 64);
-    session.push("[1,2,3,4]", &rows("next")).unwrap();
+    session.push("[2026,12,11,3600,4]", &rows("next")).unwrap();
     assert_eq!(session.dropped(), 1);
     session.poll(Instant::now()).unwrap();
     assert_eq!(session.dropped(), 1);
@@ -113,12 +114,12 @@ fn two_launch_ids_do_not_share_a_file() {
     let root = temp("launches");
     {
         let mut first = open(&root, "launch-a", HOST_CAP);
-        first.push("[1,2,3,4]", &rows("a")).unwrap();
+        first.push("[2026,12,11,3600,4]", &rows("a")).unwrap();
         first.seal().unwrap();
     }
     {
         let mut second = open(&root, "launch-b", HOST_CAP);
-        second.push("[1,2,3,4]", &rows("b")).unwrap();
+        second.push("[2026,12,11,3600,4]", &rows("b")).unwrap();
         second.seal().unwrap();
     }
     let a = super::identity::producer_dir(&root, &slot("launch-a"), "run1", "1");

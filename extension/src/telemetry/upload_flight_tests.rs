@@ -102,9 +102,9 @@ fn a_pending_upload_does_not_rescan_the_spool() {
     assert_eq!(uploader.scan_started(), scanned);
     release.send(()).unwrap();
     let deadline = Instant::now() + WITHIN;
-    while uploader.acknowledged() == 0 && Instant::now() < deadline {
+    while dir.join("000001.seg.gz").exists() && Instant::now() < deadline {
         uploader.tick(dispatched + Duration::from_secs(6));
     }
-    assert_eq!(uploader.acknowledged(), 1);
-    assert!(!dir.join("000001.seg.gz").exists());
+    assert!(!dir.join("000001.seg.gz").exists(), "the released upload was not acknowledged");
+    assert_eq!(api.count(), 1);
 }

@@ -18,8 +18,8 @@ impl Session {
     }
 
     pub fn refuse_deferred(&mut self) {
-        for (_, rows) in self.deferred.drain(..) {
-            let (valid, _) = crate::telemetry::frames::chargeable(&rows);
+        for (stamp, rows) in self.deferred.drain(..) {
+            let (valid, _) = crate::telemetry::frames::chargeable(&stamp, &rows);
             self.dropped += valid;
         }
     }
@@ -29,15 +29,10 @@ impl Session {
         self.dropped += self.pending_rows;
         self.pending_rows = 0;
         self.buf.clear();
-        self.planned_header = None;
     }
 
     pub fn add_dropped(&mut self, count: u64) {
         self.dropped += count;
-    }
-
-    fn note_overflow(&self) {
-        crate::telemetry::warn::once(&self.run_id, &self.producer_id, crate::telemetry::segno::MAX_SEG);
     }
 
     pub fn dropped(&self) -> u64 {
@@ -64,10 +59,6 @@ impl Session {
         self.sync_if_needed(now)
     }
 
-    pub fn snapshot(&self) -> (u64, u64, u64) {
-        (self.rows + self.pending_rows, self.bytes, self.segments)
-    }
-
     pub fn seal(mut self) -> io::Result<Done> {
         if let Err(error) = self.retry_deferred() {
             if disk::is_inventory(&error) {
@@ -77,7 +68,7 @@ impl Session {
             }
         }
         self.finish_open()?;
-        Ok(Done { rows: self.rows, bytes: self.bytes, segments: self.segments, seg_no: self.seg_no, sha256: self.sha256.clone(), dropped: self.dropped })
+        Ok(Done { last: self.last_sealed.take(), dropped: self.dropped })
     }
 
     fn retry_deferred(&mut self) -> io::Result<()> {
@@ -106,25 +97,11 @@ impl Session {
         if count == 0 {
             return Ok(());
         }
-        let header = if self.file.is_none() {
-            match self.preview_header() {
-                Ok(text) => Some(text),
-                Err(error) if crate::telemetry::segno::is_overflow(&error) => {
-                    self.note_overflow();
-                    self.dropped += count;
-                    return Ok(());
-                }
-                Err(error) => return Err(disk::as_inventory(&self.slot_dir, error)),
-            }
-        } else {
-            None
-        };
         let start = self.buf.len();
         for group in &decoded {
             format::encode_batch(&mut self.buf, &group.stamp, &group.rows);
         }
-        let header_len = header.as_ref().map(|text| text.len() as u64).unwrap_or(0);
-        match self.admits(header_len) {
+        match self.admits() {
             Ok(true) => {}
             Ok(false) => {
                 self.buf.truncate(start);
@@ -136,54 +113,23 @@ impl Session {
                 return Err(error);
             }
         }
-        if self.planned_header.is_none() {
-            self.planned_header = header;
-        }
         self.pending_rows += count;
         Ok(())
-    }
-
-    fn preview_header(&self) -> io::Result<String> {
-        if let Some(header) = &self.planned_header {
-            return Ok(header.clone());
-        }
-        let seg = crate::telemetry::segno::peek(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id)?;
-        let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
-        Ok(format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms))
     }
 
     fn ensure_file(&mut self) -> io::Result<()> {
         if self.file.is_some() {
             return Ok(());
         }
-        let allocated = match self.reserved {
-            Some(seg) => Ok(seg),
-            None => crate::telemetry::segno::allocate(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id),
-        };
-        let seg = match allocated {
-            Ok(seg) => seg,
-            Err(error) if crate::telemetry::segno::is_overflow(&error) => {
-                self.note_overflow();
-                self.dropped += self.pending_rows;
-                self.pending_rows = 0;
-                self.buf.clear();
-                self.planned_header = None;
-                return Ok(());
-            }
-            Err(error) => return Err(disk::as_inventory(&self.slot_dir, error)),
+        let seg = match self.reserved {
+            Some(seg) => seg,
+            None => crate::telemetry::segno::allocate(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id)
+                .map_err(|error| disk::as_inventory(&self.slot_dir, error))?,
         };
         self.reserved = Some(seg);
         let path = self.dir.join(format!("{seg:06}.open"));
-        let header = self.planned_header.take().filter(|text| header_number(text) == Some(seg)).unwrap_or_else(|| {
-            let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
-            format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms)
-        });
-        if !self.admits(header.len() as u64)? {
-            self.dropped += self.pending_rows;
-            self.pending_rows = 0;
-            self.buf.clear();
-            return Ok(());
-        }
+        let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
+        let header = format::header_line(&self.run_id, &self.producer_id, &self.role, seg, opened_ms(), offset_ms, rtt_ms);
         if !disk::absent(&path)? {
             std::fs::remove_file(&path)?;
         }
@@ -196,7 +142,7 @@ impl Session {
         file.sync_all()?;
         disk::fsync_dir(&self.dir)?;
         self.reserved = None;
-        self.rows_before_segment = self.rows;
+        self.segment_rows = 0;
         self.note_written(header.len() as u64);
         self.file = Some(file);
         self.seg_no = seg;
@@ -209,11 +155,10 @@ impl Session {
         if self.buf.is_empty() {
             return Ok(());
         }
-        if self.file.is_some() && !self.admits(0)? {
+        if !self.admits()? {
             self.dropped += self.pending_rows;
             self.pending_rows = 0;
             self.buf.clear();
-            self.planned_header = None;
             return Ok(());
         }
         self.ensure_file()?;
@@ -221,13 +166,13 @@ impl Session {
         let Some(file) = self.file.as_mut() else { return Ok(()) };
         let boundary = file.stream_position()?;
         if let Err(error) = super::write::write_body(file, &self.buf, fault) {
-            super::write::keep_complete_prefix(file, boundary, &mut self.buf, &mut self.pending_rows, &mut self.rows);
+            super::write::keep_complete_prefix(file, boundary, &mut self.buf, &mut self.pending_rows, &mut self.segment_rows);
             self.open_bytes = file.stream_position().unwrap_or(self.open_bytes);
             self.used = None;
             return Err(error);
         }
         self.note_written(self.buf.len() as u64);
-        self.rows += self.pending_rows;
+        self.segment_rows += self.pending_rows;
         self.pending_rows = 0;
         self.buf.clear();
         self.last_block = Instant::now();
@@ -237,8 +182,4 @@ impl Session {
 
 fn opened_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_millis() as u64).unwrap_or(0)
-}
-
-fn header_number(header: &str) -> Option<u32> {
-    header.split('\t').nth(4)?.trim().parse().ok()
 }

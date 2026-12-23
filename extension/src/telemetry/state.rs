@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
 
 use super::delivery;
+use crate::util::{lock, sqf_quote};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -40,12 +41,8 @@ impl WriterState {
 
 pub(super) struct Shared {
     pub dropped: AtomicU64,
-    pub rows: AtomicU64,
-    pub bytes: AtomicU64,
-    pub segments: AtomicU64,
     pub seal: AtomicBool,
     state: AtomicU8,
-    pub sha: Mutex<String>,
     pub final_seal: Mutex<Option<delivery::SealId>>,
     pub token: Mutex<&'static str>,
 }
@@ -54,12 +51,8 @@ impl Shared {
     pub(super) fn new() -> Self {
         Self {
             dropped: AtomicU64::new(0),
-            rows: AtomicU64::new(0),
-            bytes: AtomicU64::new(0),
-            segments: AtomicU64::new(0),
             seal: AtomicBool::new(false),
             state: AtomicU8::new(WriterState::Idle as u8),
-            sha: Mutex::new(String::new()),
             final_seal: Mutex::new(None),
             token: Mutex::new("none"),
         }
@@ -75,6 +68,14 @@ impl Shared {
 
     pub(super) fn state(&self) -> &'static str {
         self.state_code().as_str()
+    }
+
+    pub(super) fn status(&self) -> String {
+        let final_seal = match lock(&self.final_seal).as_ref() {
+            Some(id) => format!("[{},{},{},{}]", sqf_quote(&id.run), sqf_quote(&id.producer), id.seg_no, sqf_quote(&id.sha)),
+            None => "[]".to_string(),
+        };
+        format!("[{},{final_seal},{}]", sqf_quote(self.state()), sqf_quote(*lock(&self.token)))
     }
 
     pub(super) fn request_seal(&self) -> Result<(), &'static str> {

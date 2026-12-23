@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -8,18 +8,16 @@ mod flight;
 mod report;
 mod tick;
 
-const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
-
 struct Hold {
     until: Instant,
-    step: usize,
+    backoff: Duration,
     reason: String,
 }
 
 impl Hold {
     fn after(previous: Option<&Hold>, now: Instant, reason: String) -> Self {
-        let step = previous.map_or(0, |hold| hold.step);
-        Self { until: now + BACKOFF[step], step: (step + 1).min(BACKOFF.len() - 1), reason }
+        let backoff = crate::util::next_backoff(previous.map_or(Duration::ZERO, |hold| hold.backoff));
+        Self { until: now + backoff, backoff, reason }
     }
 }
 
@@ -31,15 +29,10 @@ pub enum Tick {
 
 pub struct Uploader {
     pub config: Config,
-    pub pending: u64,
-    acknowledged: u64,
-    last_error: String,
-    pub auth_failed: bool,
     gated: bool,
     rejected: HashMap<PathBuf, Instant>,
     holds: HashMap<PathBuf, Hold>,
     addresses: HashMap<String, Hold>,
-    missing: HashSet<PathBuf>,
     folder_faults: HashMap<PathBuf, String>,
     cleanup: HashMap<PathBuf, String>,
     eligible: Option<Instant>,
@@ -59,15 +52,10 @@ impl Uploader {
     pub fn new(root: PathBuf) -> Self {
         Self {
             config: Config { root, role: "server".to_string(), ..Config::new() },
-            pending: 0,
-            acknowledged: 0,
-            last_error: String::new(),
-            auth_failed: false,
             gated: false,
             rejected: HashMap::new(),
             holds: HashMap::new(),
             addresses: HashMap::new(),
-            missing: HashSet::new(),
             folder_faults: HashMap::new(),
             cleanup: HashMap::new(),
             eligible: None,
@@ -119,14 +107,6 @@ impl Uploader {
         self.config.launch = slot.launch.clone();
     }
 
-    pub fn last_error(&self) -> &str {
-        &self.last_error
-    }
-
-    pub fn token_missing(&self) -> bool {
-        !self.missing.is_empty()
-    }
-
     pub(super) fn deadlines(&self) -> Option<Instant> {
         self.eligible
     }
@@ -139,11 +119,6 @@ impl Uploader {
     #[cfg(test)]
     pub fn address_deadline(&self, base: &str) -> Option<Instant> {
         self.addresses.get(base).map(|hold| hold.until)
-    }
-
-    #[cfg(test)]
-    pub fn acknowledged(&self) -> u64 {
-        self.acknowledged
     }
 
     #[cfg(test)]

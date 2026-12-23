@@ -20,6 +20,15 @@ pub fn until_settled(uploader: &mut Uploader, now: Instant, within: Duration, mu
     }
 }
 
+pub fn failures(subject: impl std::fmt::Display) -> Vec<String> {
+    crate::test_log::lines(&["WARN telemetry upload failed for", &subject.to_string()])
+}
+
+pub fn failed_with(subject: impl std::fmt::Display, reason: &str) -> bool {
+    let ending = format!("{subject}: {reason}");
+    failures(subject).iter().any(|line| line.ends_with(&ending))
+}
+
 pub type Reply = fn(&str, usize, &str) -> (u16, String);
 
 pub struct PreparePause {
@@ -166,7 +175,7 @@ pub struct Scan {
 }
 
 pub struct Driver {
-    reports: Receiver<String>,
+    reports: Receiver<()>,
     scans: Receiver<Scan>,
     barrier: mpsc::Sender<mpsc::Sender<()>>,
     gates: Vec<Arc<Gate>>,
@@ -187,7 +196,7 @@ impl Driver {
         let config = uploader.config;
         let handles = super::launch_workers(move || config.clone(), move || base.clone(), Arc::clone(&stop), move |uploader| {
             while let Ok(reached) = barriers.try_recv() { let _ = reached.send(()); }
-            let _ = report.send(uploader.last_error().to_string());
+            let _ = report.send(());
             let _ = scan_tx.send(Scan { started: uploader.scan_started(), paths: uploader.scan_paths().to_vec(), launched: uploader.launched().to_vec() });
         }).unwrap();
         Self { reports, scans, barrier, gates: apis.iter().map(|api| Arc::clone(&api.gate)).collect(), stop, handles }
@@ -232,20 +241,20 @@ impl Driver {
     }
 
     pub fn receipt(&self, within: Duration, runtime: u64, expected: &str) -> Result<(), String> {
-        if self.until(within, |_| super::super::delivery::receipt_for(runtime) == expected) {
+        if self.until(within, || super::super::delivery::receipt_for(runtime) == expected) {
             Ok(())
         } else {
             Err(format!("final receipt missing after {within:?}: {expected}"))
         }
     }
 
-    pub fn until(&self, within: Duration, mut done: impl FnMut(&str) -> bool) -> bool {
+    pub fn until(&self, within: Duration, mut done: impl FnMut() -> bool) -> bool {
         let deadline = Instant::now() + within;
         loop {
             if Instant::now() >= deadline { return false; }
             match self.reports.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(error) if done(&error) => return true,
-                Ok(_) => {}
+                Ok(()) if done() => return true,
+                Ok(()) => {}
                 Err(_) => return false,
             }
         }

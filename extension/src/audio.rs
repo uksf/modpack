@@ -54,7 +54,7 @@ enum AudioMsg {
 static CHANNEL: Mutex<Option<Sender<AudioMsg>>> = Mutex::new(None);
 
 fn send(msg: AudioMsg) {
-    let mut channel = CHANNEL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut channel = crate::util::lock(&CHANNEL);
     if channel.is_none() {
         let (tx, rx) = mpsc::channel::<AudioMsg>();
         *channel = Some(tx);

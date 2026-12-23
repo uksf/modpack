@@ -1,38 +1,15 @@
 use super::parse::{text, whole_number, Parser, Value};
 use super::row::{sample, Sample};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Stamp {
-    Dated([u32; 5]),
-    TimeOfDay([u32; 4]),
-    Raw([String; 4]),
-}
-
-impl Stamp {
-    pub fn parse(stamp: &str) -> Self {
-        let mut parser = Parser::new(stamp);
-        if let Some(Value::Arr(items)) = parser.parse() {
-            if let Some(dated) = parse_dated(&items) {
-                return Self::Dated(dated);
-            }
-            if let Some(time) = parse_time_of_day(&items) {
-                return Self::TimeOfDay(time);
-            }
-            if items.len() >= 4 {
-                return Self::Raw(std::array::from_fn(|index| text(&items[index]).unwrap_or_else(|| "0".to_string())));
-            }
-        }
-        Self::TimeOfDay([0, 0, 0, 0])
-    }
-}
+pub type Stamp = [u32; 5];
 
 pub struct FrameGroup {
     pub stamp: Stamp,
     pub rows: Vec<Sample>,
 }
 
-pub fn chargeable(rows: &str) -> (u64, u64) {
-    let (decoded, gaps) = groups("", rows);
+pub fn chargeable(stamp: &str, rows: &str) -> (u64, u64) {
+    let (decoded, gaps) = groups(stamp, rows);
     let valid = decoded.iter().map(|group| group.rows.len() as u64).sum();
     (valid, gaps)
 }
@@ -43,28 +20,31 @@ pub fn groups(default_stamp: &str, rows: &str) -> (Vec<FrameGroup>, u64) {
         return (Vec::new(), super::parse::count_top(rows));
     };
     let mut out = Vec::new();
-    let mut current = FrameGroup { stamp: Stamp::parse(default_stamp), rows: Vec::new() };
+    let mut current = batch_stamp(default_stamp).map(|stamp| FrameGroup { stamp, rows: Vec::new() });
     let mut gaps = 0_u64;
     for item in items {
         if let Some(stamp) = marker_stamp(&item) {
-            if !current.rows.is_empty() {
-                out.push(current);
-            }
-            current = FrameGroup { stamp, rows: Vec::new() };
+            out.extend(current.replace(FrameGroup { stamp, rows: Vec::new() }));
             continue;
         }
-        match sample(item) {
-            Some(row) => current.rows.push(row),
-            None => gaps += 1,
+        match (sample(item), current.as_mut()) {
+            (Some(row), Some(group)) => group.rows.push(row),
+            _ => gaps += 1,
         }
     }
-    if !current.rows.is_empty() {
-        out.push(current);
-    }
+    out.extend(current);
+    out.retain(|group| !group.rows.is_empty());
     (out, gaps)
 }
 
-fn parse_dated(fields: &[Value]) -> Option<[u32; 5]> {
+fn batch_stamp(text: &str) -> Option<Stamp> {
+    match Parser::new(text).parse()? {
+        Value::Arr(fields) => parse_dated(&fields),
+        _ => None,
+    }
+}
+
+fn parse_dated(fields: &[Value]) -> Option<Stamp> {
     if fields.len() != 5 {
         return None;
     }
@@ -79,24 +59,12 @@ fn parse_dated(fields: &[Value]) -> Option<[u32; 5]> {
     Some([year, month, day, seconds, millis])
 }
 
-fn parse_time_of_day(fields: &[Value]) -> Option<[u32; 4]> {
-    if fields.len() != 2 {
-        return None;
-    }
-    let seconds = whole_number(&fields[0])?;
-    let millis = whole_number(&fields[1])?;
-    if seconds > 86_399 || millis > 999 {
-        return None;
-    }
-    Some([seconds / 3600, (seconds % 3600) / 60, seconds % 60, millis])
-}
-
 fn marker_stamp(value: &Value) -> Option<Stamp> {
     let Value::Arr(fields) = value else { return None };
     if fields.first().and_then(text).as_deref() != Some("#") {
         return None;
     }
-    parse_dated(&fields[1..]).map(Stamp::Dated).or_else(|| parse_time_of_day(&fields[1..]).map(Stamp::TimeOfDay))
+    parse_dated(&fields[1..])
 }
 
 pub fn unprocessed(rows: &str) -> u64 {
@@ -118,14 +86,7 @@ pub fn unprocessed(rows: &str) -> u64 {
 mod tests {
     use super::super::format::encode_batch;
     use super::super::row::Token;
-    use super::{chargeable, groups, unprocessed, Stamp};
-
-    fn stamp_millis(stamp: &Stamp) -> u32 {
-        match stamp {
-            Stamp::TimeOfDay([h, m, s, ms]) => ((h * 60 + m) * 60 + s) * 1000 + ms,
-            _ => panic!("expected time-of-day stamp, got {stamp:?}"),
-        }
-    }
+    use super::{batch_stamp, chargeable, groups, unprocessed, Stamp};
 
     fn encoded(stamp: &Stamp, rows: &[super::Sample]) -> Vec<u8> {
         let mut out = Vec::new();
@@ -135,8 +96,8 @@ mod tests {
 
     #[test]
     fn unprocessed_counts_every_item_but_valid_frame_markers() {
-        let rows = r##"[["#",20000,1],[0,"a",1],5,[],[["x"]],["#",99999,1],["#",2026,12,11,86399,800]]"##;
-        let (valid, gaps) = chargeable(rows);
+        let rows = r##"[["#",2026,12,11,20000,1],[0,"a",1],5,[],[["x"]],["#",2026,12,11,99999,1],["#",2026,12,11,86399,800]]"##;
+        let (valid, gaps) = chargeable("", rows);
         assert_eq!((valid, gaps), (2, 3));
         assert_eq!(unprocessed(rows), 5);
         assert_eq!(unprocessed(r#"[[0,"a"],[1,"b""#), 2);
@@ -148,31 +109,38 @@ mod tests {
     }
 
     #[test]
-    fn two_integer_stamp_stays_exact_past_the_float_limit() {
-        assert_eq!(Stamp::parse("[16777.0000,217.0000]"), Stamp::TimeOfDay([4, 39, 37, 217]));
-        assert_eq!(stamp_millis(&Stamp::parse("[16777,217]")), 16_777_217);
-        assert_eq!(Stamp::parse("[12,34,56,789]"), Stamp::Raw(["12", "34", "56", "789"].map(str::to_string)));
-        assert_eq!(Stamp::parse("[86400,0]"), Stamp::TimeOfDay([0, 0, 0, 0]));
+    fn a_dated_stamp_stays_exact_past_the_float_limit() {
+        assert_eq!(batch_stamp("[2026.0000,12.0000,11.0000,16777.0000,217.0000]"), Some([2026, 12, 11, 16777, 217]));
+        assert_eq!(batch_stamp("[2026,12,11,86400,0]"), None);
+        assert_eq!(batch_stamp("[16777,217]"), None);
+        assert_eq!(batch_stamp(""), None);
+    }
+
+    #[test]
+    fn a_row_without_a_time_is_a_gap() {
+        let (decoded, gaps) = groups("[12,34,56,789]", r##"[[0,"lost"],["#",2026,12,11,1,2],[0,"kept"]]"##);
+        assert_eq!(gaps, 1);
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].rows[0].fields[0], Token::Text("kept".into()));
     }
 
     #[test]
     fn decoded_row_times_match_the_frame_times() {
-        let rows = format!(r##"[["#",20000,1],{},["#",20000,40],{}]"##, row("a"), row("b"));
-        let (decoded, gaps) = groups("[0,0]", &rows);
+        let rows = format!(r##"[["#",2026,12,11,20000,1],{},["#",2026,12,11,20000,40],{}]"##, row("a"), row("b"));
+        let (decoded, gaps) = groups("", &rows);
         assert_eq!(gaps, 0);
         assert_eq!(decoded.len(), 2);
         assert_eq!(decoded[0].rows[0].fields[0], Token::Text("a".into()));
         assert_eq!(decoded[1].rows[0].fields[0], Token::Text("b".into()));
-        let times: Vec<u32> = decoded.iter().map(|group| stamp_millis(&group.stamp)).collect();
-        assert_eq!(times, vec![20_000_001, 20_000_040]);
+        assert_eq!([decoded[0].stamp, decoded[1].stamp], [[2026, 12, 11, 20_000, 1], [2026, 12, 11, 20_000, 40]]);
         let encoded = decoded.iter().map(|group| encoded(&group.stamp, &group.rows)).collect::<Vec<_>>();
         let text = String::from_utf8(encoded.concat()).unwrap();
         let mut stamp = 0_u32;
         let mut seen = Vec::new();
         for line in text.lines() {
             if let Some(rest) = line.strip_prefix("S\t") {
-                let parts: Vec<String> = rest.split('\t').map(str::to_string).collect();
-                stamp = ((parts[0].parse::<u32>().unwrap() * 60 + parts[1].parse::<u32>().unwrap()) * 60 + parts[2].parse::<u32>().unwrap()) * 1000 + parts[3].parse::<u32>().unwrap();
+                let parts: Vec<u32> = rest.split('\t').map(|part| part.parse().unwrap()).collect();
+                stamp = parts[3] * 1000 + parts[4];
             }
             if line.starts_with("R\t") {
                 seen.push(stamp);
@@ -183,7 +151,7 @@ mod tests {
 
     #[test]
     fn short_numeric_rows_are_not_stamps() {
-        let (decoded, gaps) = groups("[1,0]", "[[27,5],[20]]");
+        let (decoded, gaps) = groups("[2026,12,11,1,0]", "[[27,5],[20]]");
         assert_eq!(gaps, 0);
         assert_eq!(decoded.len(), 1);
         assert_eq!(decoded[0].rows[0].kind, "27");
@@ -195,7 +163,7 @@ mod tests {
     #[test]
     fn dated_stamp_keeps_the_calendar_day() {
         let rows = r##"[["#",2026,12,11,86399,800],[0,"anchor",1]]"##;
-        let (decoded, gaps) = groups("[0,0]", rows);
+        let (decoded, gaps) = groups("", rows);
         assert_eq!(gaps, 0);
         assert_eq!(decoded.len(), 1);
         let text = String::from_utf8(encoded(&decoded[0].stamp, &decoded[0].rows)).unwrap();

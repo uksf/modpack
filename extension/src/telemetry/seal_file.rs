@@ -12,7 +12,6 @@ use super::segno::Numbering;
 
 pub struct Sealed {
     pub path: PathBuf,
-    pub bytes: u64,
     pub sha256: String,
 }
 
@@ -56,7 +55,7 @@ fn publish_open(open: &Path, drop_empty: bool, numbering: &Numbering) -> io::Res
     let published = fs::read(&dest)?;
     if gunzip(&published).is_ok_and(|plain| plain.starts_with(kept)) {
         super::owner::publication(|| remove_published(open))?;
-        return Ok(Some(Sealed { path: dest, bytes: published.len() as u64, sha256: format::hex(&format::sha256(&published)) }));
+        return Ok(Some(Sealed { path: dest, sha256: format::hex(&format::sha256(&published)) }));
     }
     let number = numbering.next(open)?;
     let moved = open.with_file_name(format!("{number:06}.seg.gz"));
@@ -85,16 +84,16 @@ fn write_gzip(bytes: &[u8], dest: &Path, open: &Path, mtime: Option<std::time::S
             hashed.inner.set_modified(mtime)?;
         }
         hashed.inner.sync_all()?;
-        Ok((hashed.bytes, hashed.hasher.finalize()))
+        Ok(hashed.hasher.finalize())
     });
-    let (size, digest) = match written {
+    let digest = match written {
         Ok(result) => result,
         Err(error) => {
             let _ = fs::remove_file(&tmp);
             return Err(error);
         }
     };
-    let sealed = Sealed { path: dest.to_path_buf(), bytes: size, sha256: format::hex(&digest) };
+    let sealed = Sealed { path: dest.to_path_buf(), sha256: format::hex(&digest) };
     let published = super::owner::publication(|| {
         #[cfg(test)]
         barrier_fault(dest)?;
@@ -128,14 +127,12 @@ pub fn gunzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
 struct HashWriter<W> {
     inner: W,
     hasher: Sha256,
-    bytes: u64,
 }
 
 impl<W: Write> Write for HashWriter<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let written = self.inner.write(buf)?;
         self.hasher.update(&buf[..written]);
-        self.bytes += written as u64;
         Ok(written)
     }
 
@@ -145,7 +142,7 @@ impl<W: Write> Write for HashWriter<W> {
 }
 
 fn gzip_bytes(bytes: &[u8], dest: &Path) -> io::Result<HashWriter<File>> {
-    let output = HashWriter { inner: File::create(dest)?, hasher: Sha256::new(), bytes: 0 };
+    let output = HashWriter { inner: File::create(dest)?, hasher: Sha256::new() };
     let mut encoder = GzBuilder::new().mtime(0).operating_system(255).write(output, Compression::default());
     encoder.write_all(bytes)?;
     encoder.finish()

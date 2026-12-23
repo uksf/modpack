@@ -18,6 +18,5 @@ pub fn register(builder: ExtensionBuilder) -> ExtensionBuilder {
         .command("audioListener", audio::listener)
         .command("audioStop", audio::stop)
         .command("sttStart", stt::start)
-        .command("sttStop", stt::stop)
         .command("sttHint", stt::set_hint)
 }

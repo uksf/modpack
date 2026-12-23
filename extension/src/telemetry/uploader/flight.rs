@@ -64,15 +64,11 @@ impl Uploader {
                 self.folder_recovered(&dir);
                 self.rejected.remove(&dir);
                 delivery::note(SealId { run: job.run_id.clone(), producer: job.producer_id.clone(), seg_no: job.seg_no, sha: sha.clone() }, &receipt);
-                self.acknowledged += 1;
-                self.pending = self.pending.saturating_sub(1);
                 self.cleanup.insert(job.path.clone(), sha);
                 self.settle_cleanup();
             }
             Outcome::Auth { status } => {
-                self.auth_failed = true;
-                self.last_error = format!("http {status}");
-                self.folder_failed(&dir, self.last_error.clone());
+                self.folder_failed(&dir, format!("http {status}"));
                 self.rejected.insert(dir, now + Duration::from_secs(60));
             }
             Outcome::Conflict => self.arm_file(&job.path, now, "http 409"),

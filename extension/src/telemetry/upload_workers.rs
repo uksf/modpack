@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::super::clock;
 use super::super::uploader::{Tick, Uploader};
-use super::{lock, publish, Config, CONFIG, STARTED};
+use super::{lock, Config, CONFIG, STARTED};
 
 const CLOCK_SAMPLES: u32 = 3;
 const CLOCK_EVERY: Duration = Duration::from_secs(600);
@@ -94,7 +94,6 @@ fn run_with(config: impl Fn() -> Config, running: impl Fn() -> bool, observe: im
         if super::super::wake::generation() != generation {
             pace.missed(now);
         }
-        publish(&uploader);
         observe(&uploader);
         if let Tick::Waiting(_) = tick {
             park(&pace);

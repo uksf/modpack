@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use super::{Session, Unsealed};
 use crate::telemetry::disk;
+use crate::telemetry::spool_types::SealedSegment;
 
 impl Session {
     pub(super) fn rotate_if_needed(&mut self, now: Instant) -> io::Result<()> {
@@ -41,7 +42,7 @@ impl Session {
         self.open_bytes = 0;
         self.opened = None;
         self.used = None;
-        self.unsealed = Some(Unsealed { open, rows: self.rows - self.rows_before_segment });
+        self.unsealed = Some(Unsealed { open, rows: self.segment_rows });
         self.seal_unsealed()
     }
 
@@ -50,21 +51,12 @@ impl Session {
         if disk::absent(open)? {
             log::error!("telemetry segment {} vanished before its seal with {rows} rows", open.display());
             self.dropped += rows;
-            self.rows -= rows;
         } else {
             let sealed = disk::seal_open(open, &self.numbering)?;
-            self.record_sealed(sealed);
+            let seg_no = sealed.path.file_name().and_then(|name| name.to_str()).and_then(crate::telemetry::segno::parse_sealed_name).unwrap_or(self.seg_no);
+            self.last_sealed = Some(SealedSegment { seg_no, sha256: sealed.sha256 });
         }
         self.unsealed = None;
         Ok(())
-    }
-
-    fn record_sealed(&mut self, sealed: crate::telemetry::seal_file::Sealed) {
-        if let Some(number) = sealed.path.file_name().and_then(|name| name.to_str()).and_then(crate::telemetry::segno::parse_sealed_name) {
-            self.seg_no = number;
-        }
-        self.bytes += sealed.bytes;
-        self.segments += 1;
-        self.sha256 = sealed.sha256;
     }
 }

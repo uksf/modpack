@@ -23,7 +23,7 @@ fn plant_earlier(root: &Path, place: &Slot) -> (PathBuf, PathBuf, PathBuf, PathB
     let open = sealed_dir.join("000001.open");
     let sealed = sealed_dir.join("000002.seg.gz");
     let aged = sealed_dir.join("000003.seg.gz");
-    let token = token_dir.join("upload.token");
+    let token = token_dir.join("upload.credential");
     fs::write(&open, b"earlier-open\n").unwrap();
     fs::write(&sealed, b"earlier-sealed").unwrap();
     fs::write(&aged, b"earlier-aged").unwrap();
@@ -83,18 +83,20 @@ fn later_writer(role: &str, name: &str) {
     let place = slot(name, "launch-new");
     let (open, sealed, aged, token) = plant_earlier(&root, &place);
     let mut session = Session::open(&root, &place, "run1", "1", role, Limits::for_role(role)).unwrap();
-    session.push("[1,2,3,4]", r#"[[0,"current",1]]"#).unwrap();
+    session.push("[2026,12,11,3600,4]", r#"[[0,"current",1]]"#).unwrap();
     session.seal().unwrap();
     let port = accept_uploads();
+    let current = identity::producer_dir(&root, &place, "run1", "1").join("000001.seg.gz");
+    assert!(current.exists(), "{role} sealed no segment");
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure(role, &format!("http://127.0.0.1:{port}"));
-    super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |uploader| {
-        (uploader.acknowledged() != 1).then(|| format!("{role} current launch was not acknowledged"))
+    super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |_| {
+        current.exists().then(|| format!("{role} current launch was not acknowledged"))
     });
     let found = touched(&open, &sealed, &aged, &token);
     assert!(found.is_empty(), "{role} writer touched an earlier launch: {found:?}");
-    assert_eq!(uploader.acknowledged(), 1, "{role} uploaded an earlier launch or skipped its own");
+    assert_eq!(uploader.launched(), ["/telemetry/runs/run1/producers/1/segments/1"], "{role} uploaded an earlier launch or skipped its own");
 }
 
 #[test]
@@ -119,7 +121,7 @@ fn a_client_still_uploads_an_earlier_launch() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure("client", &format!("http://127.0.0.1:{port}"));
-    fs::write(path.parent().unwrap().join("upload.token"), b"token").unwrap();
+    fs::write(path.parent().unwrap().join("upload.credential"), format!("http://127.0.0.1:{port}\ntoken")).unwrap();
     super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |_| {
         path.exists().then(|| format!("client did not upload {}", path.display()))
     });

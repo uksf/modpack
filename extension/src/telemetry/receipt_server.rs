@@ -1,3 +1,4 @@
+use std::io::{BufRead, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -114,8 +115,9 @@ impl DroppingServer {
                     *seen += 1;
                     *seen - 1
                 };
+                let committed = read_and_receipt(&stream);
                 if index >= dropped {
-                    commit(&mut stream);
+                    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{committed}", committed.len());
                 }
             }
         });
@@ -140,8 +142,7 @@ impl Drop for DroppingServer {
     }
 }
 
-fn commit(stream: &mut std::net::TcpStream) {
-    use std::io::{BufRead, Read, Write};
+fn read_and_receipt(stream: &std::net::TcpStream) -> String {
     let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
     let mut lines = Vec::new();
     loop {
@@ -155,6 +156,5 @@ fn commit(stream: &mut std::net::TcpStream) {
     let mut body = vec![0; value("Content-Length").parse().unwrap_or(0)];
     let _ = reader.read_exact(&mut body);
     let url = lines.first().and_then(|line| line.split(' ').nth(1)).unwrap_or("").to_string();
-    let text = receipt(&url, &value("X-Uksf-Sha256"));
-    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
+    receipt(&url, &value("X-Uksf-Sha256"))
 }

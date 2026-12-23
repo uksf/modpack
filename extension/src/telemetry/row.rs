@@ -126,7 +126,7 @@ mod tests {
     use super::*;
 
     fn samples(rows: &str) -> (Vec<Sample>, u64) {
-        let (decoded, gaps) = super::super::frames::groups("", rows);
+        let (decoded, gaps) = super::super::frames::groups("[2026,12,11,3600,4]", rows);
         (decoded.into_iter().flat_map(|group| group.rows).collect(), gaps)
     }
 

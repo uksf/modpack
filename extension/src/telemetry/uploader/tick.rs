@@ -15,7 +15,6 @@ impl Uploader {
         }
         let client = self.config.role == "client";
         if !client && (self.config.slot.is_empty() || self.config.launch.is_empty()) {
-            self.pending = 0;
             return Tick::Idle;
         }
         let slot_dir = if client { self.config.root.clone() } else { self.config.root.join(&self.config.server).join(&self.config.slot) };
@@ -32,7 +31,6 @@ impl Uploader {
         let mut jobs = match listed {
             Ok(jobs) => jobs,
             Err(error) => {
-                self.last_error = clip(&error.to_string());
                 self.folder_failed(&slot_dir, format!("listing failed: {error}"));
                 return Tick::Waiting(self.at(now) + Duration::from_secs(2));
             }
@@ -44,11 +42,9 @@ impl Uploader {
         let scanned = self.at(now);
         self.forget_left(&jobs, scanned);
         jobs.retain(|job| !self.cleanup.contains_key(&job.path));
-        self.pending = jobs.len() as u64;
         self.eligible = jobs.iter().filter_map(|job| job.path.parent().and_then(|dir| self.held_until(&job.path, dir, scanned)))
             .chain(self.addresses.values().map(|hold| hold.until).filter(|until| *until > scanned)).min();
         if self.config.base_url.is_empty() {
-            self.last_error = "no base url".to_string();
             return Tick::Idle;
         }
         #[cfg(test)]
@@ -69,7 +65,6 @@ impl Uploader {
         let mut destinations = HashMap::new();
         for job in jobs {
             if fresh_final(&ordered) {
-                self.publish_error();
                 return Tick::Progress;
             }
             let final_job = delivery::outstanding().is_some_and(|id| is_seal(&job, &id));
@@ -79,18 +74,12 @@ impl Uploader {
             let Some(dir) = job.path.parent().map(Path::to_path_buf) else { continue };
             if let Some(until) = self.held_until(&job.path, &dir, self.at(now)) {
                 waiting = Some(waiting.map_or(until, |earliest| earliest.min(until)));
-                if client && self.rejected.contains_key(&dir) {
-                    self.last_error = "producer token rejected".to_string();
-                    self.auth_failed = true;
-                }
                 continue;
             }
             let Some((base, token)) = destinations.entry(dir).or_insert_with_key(|dir| self.destination(dir)).clone() else { continue };
-            if !final_job {
-                if let Some(until) = self.addresses.get(&base).map(|hold| hold.until).filter(|until| *until > self.at(now)) {
-                    waiting = Some(waiting.map_or(until, |earliest| earliest.min(until)));
-                    continue;
-                }
+            if !final_job && let Some(until) = self.addresses.get(&base).map(|hold| hold.until).filter(|until| *until > self.at(now)) {
+                waiting = Some(waiting.map_or(until, |earliest| earliest.min(until)));
+                continue;
             }
             let Some(read) = self.phase(|| queue::read(&job)) else { break };
             let payload = match read {
@@ -104,7 +93,6 @@ impl Uploader {
             #[cfg(test)]
             super::super::upload::drain_fixture::prepared(&job.path);
             if fresh_final(&ordered) {
-                self.publish_error();
                 return Tick::Progress;
             }
             let final_job = delivery::outstanding().is_some_and(|id| is_seal(&job, &id));
@@ -130,7 +118,6 @@ impl Uploader {
             }
             self.land(now);
         }
-        self.publish_error();
         if acted {
             Tick::Progress
         } else if let Some(until) = waiting {
@@ -151,19 +138,14 @@ impl Uploader {
             return Some((self.config.base_url.clone(), None));
         }
         let credential = self.client_credential(dir)?;
-        Some((credential.url.unwrap_or_else(|| self.config.base_url.clone()), Some(credential.token)))
+        Some((credential.url, Some(credential.token)))
     }
 
     fn client_credential(&mut self, dir: &Path) -> Option<super::super::credential::Credential> {
         match super::super::credential::read(dir) {
-            Ok(credential) => {
-                self.missing.remove(dir);
-                Some(credential)
-            }
+            Ok(credential) => Some(credential),
             Err(error) => {
-                self.missing.insert(dir.to_path_buf());
-                self.last_error = "missing producer token".to_string();
-                let reason = if error.kind() == std::io::ErrorKind::NotFound { self.last_error.clone() } else { format!("unreadable producer token: {error}") };
+                let reason = if error.kind() == std::io::ErrorKind::NotFound { "missing producer token".to_string() } else { format!("unreadable producer token: {error}") };
                 self.folder_failed(dir, reason);
                 None
             }
@@ -188,31 +170,11 @@ impl Uploader {
         self.holds.retain(|path, hold| live.contains(path) || hold.until > now);
         self.addresses.retain(|_, hold| !jobs.is_empty() || hold.until > now);
         let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(Path::to_path_buf)).collect();
-        self.missing.retain(|dir| parents.contains(dir));
         self.rejected.retain(|_, until| *until > now);
         self.folder_faults.retain(|dir, _| parents.contains(dir) || self.rejected.contains_key(dir));
-    }
-
-    fn publish_error(&mut self) {
-        if let Some(reason) = self.holds.values().chain(self.addresses.values()).find(|hold| !hold.reason.is_empty()).map(|hold| hold.reason.clone()) {
-            self.last_error = reason;
-            return;
-        }
-        if !self.missing.is_empty() {
-            self.last_error = "missing producer token".to_string();
-            return;
-        }
-        if self.rejected.is_empty() {
-            self.last_error.clear();
-            self.auth_failed = false;
-        }
     }
 }
 
 fn fresh_final(ordered: &Option<delivery::SealId>) -> bool {
     delivery::outstanding().is_some_and(|id| ordered.as_ref() != Some(&id))
-}
-
-pub(super) fn clip(error: &str) -> String {
-    error.chars().filter(|ch| *ch != '\n' && *ch != '\r').take(160).collect()
 }

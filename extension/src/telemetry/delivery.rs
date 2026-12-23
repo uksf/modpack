@@ -1,4 +1,6 @@
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
+
+use crate::util::lock;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SealId {
@@ -19,12 +21,12 @@ struct State {
 static STATE: Mutex<State> = Mutex::new(State { runtime: 0, run: String::new(), producer: String::new(), expected: None, latest: None });
 
 pub fn bind_runtime(runtime: u64, run: &str, producer: &str) {
-    *lock() = State { runtime, run: run.to_string(), producer: producer.to_string(), expected: None, latest: None };
+    *lock(&STATE) = State { runtime, run: run.to_string(), producer: producer.to_string(), expected: None, latest: None };
 }
 
 pub fn expect(runtime: u64, id: SealId) {
     let wake = {
-        let mut state = lock();
+        let mut state = lock(&STATE);
         if state.runtime == runtime {
             state.expected = Some(id);
             true
@@ -38,7 +40,7 @@ pub fn expect(runtime: u64, id: SealId) {
 }
 
 pub fn outstanding() -> Option<SealId> {
-    let state = lock();
+    let state = lock(&STATE);
     let expected = state.expected.as_ref()?;
     let receipted = state.latest.as_ref().is_some_and(|(id, _)| id == expected);
     if receipted { None } else { Some(expected.clone()) }
@@ -48,7 +50,7 @@ pub fn note(id: SealId, body: &str) {
     if id.sha.is_empty() || body.is_empty() {
         return;
     }
-    let mut state = lock();
+    let mut state = lock(&STATE);
     if id.run != state.run || id.producer != state.producer {
         return;
     }
@@ -59,7 +61,7 @@ pub fn note(id: SealId, body: &str) {
 }
 
 pub fn receipt_for(runtime: u64) -> String {
-    let state = lock();
+    let state = lock(&STATE);
     if state.runtime != runtime {
         return String::new();
     }
@@ -67,8 +69,4 @@ pub fn receipt_for(runtime: u64) -> String {
         (Some(expected), Some((id, body))) if expected == id => body.clone(),
         _ => String::new(),
     }
-}
-
-fn lock() -> MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }

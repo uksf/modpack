@@ -4,7 +4,7 @@ use std::time::Duration;
 use super::delivery::{self, SealId};
 use super::identity::Slot;
 use crate::raw::Raw;
-use super::runtime_test::{clear_place, place_launch};
+use super::runtime_test::{clear_place, field, final_sha, place_launch, top_level};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-final-{name}"))
@@ -17,7 +17,7 @@ fn slot() -> Slot {
 fn capture_one_segment(id: &str) -> String {
     let opened = super::open_ready("run1", "server");
     assert_eq!(opened, "ok");
-    super::telemetry(Raw("[1,2,3,4]".into()), Raw(format!(r#"[[0,"{id}",1,2,3,0,0,0,0,0,0,"amov","STAND","",1]]"#)));
+    super::telemetry(Raw("[2026,12,11,3600,4]".into()), Raw(format!(r#"[[0,"{id}",1,2,3,0,0,0,0,0,0,"amov","STAND","",1]]"#)));
     assert_eq!(super::telemetry_seal(), "ok");
     for _ in 0..200 {
         let status = super::telemetry_status();
@@ -29,32 +29,25 @@ fn capture_one_segment(id: &str) -> String {
     super::telemetry_status()
 }
 
-fn segments(status: &str) -> u64 {
-    status.split(',').nth(1).unwrap().parse().unwrap()
-}
-
-fn final_seal(status: &str) -> String {
-    top_level(status)[12].clone()
-}
-
-fn sha(status: &str) -> String {
-    status.split(',').nth(3).unwrap().trim_matches('"').to_string()
+fn sealed_sha(launch_root: &std::path::Path, seg_no: u32) -> String {
+    let path = super::identity::producer_dir(launch_root, &slot(), "run1", "1").join(format!("{seg_no:06}.seg.gz"));
+    super::format::hex(&super::format::sha256(&fs::read(path).unwrap()))
 }
 
 fn runtime_id() -> u64 {
-    super::RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().unwrap().id
+    crate::util::lock(&super::RUNTIME).as_ref().unwrap().id
 }
 
 fn assert_only_exact_receipt_settles(status: &str, count: u64, seg_no: u32) {
-    let sha = sha(status);
+    let sha = final_sha(status);
     let runtime = runtime_id();
     let id = |seg_no| SealId { run: "run1".into(), producer: "1".into(), seg_no, sha: sha.clone() };
     delivery::bind_runtime(runtime, "run1", "1");
     delivery::expect(runtime, id(seg_no));
     delivery::note(id(count as u32), "count receipt");
-    assert_eq!(super::telemetry_flush(Raw("500".into())), "", "a receipt for the segment count settled the producer");
+    assert_eq!(super::telemetry_flush(), "", "a receipt for the segment count settled the producer");
     delivery::note(id(seg_no), "exact receipt");
-    assert_eq!(super::telemetry_flush(Raw("500".into())), "exact receipt");
+    assert_eq!(super::telemetry_flush(), "exact receipt");
 }
 
 #[test]
@@ -65,8 +58,7 @@ fn a_resumed_writer_reports_its_own_final_segment() {
     capture_one_segment("first");
     let status = capture_one_segment("second");
     clear_place();
-    assert_eq!(segments(&status), 1, "{status}");
-    assert_eq!(final_seal(&status), format!("[\"run1\",\"1\",2,\"{}\"]", sha(&status)));
+    assert_eq!(field(&status, 1), format!("[\"run1\",\"1\",2,\"{}\"]", sealed_sha(&root, 2)));
     assert_only_exact_receipt_settles(&status, 1, 2);
 }
 
@@ -80,35 +72,20 @@ fn an_allocation_gap_before_the_first_seal_keeps_the_real_number() {
     place_launch(&root, "hc-5", "launch-final");
     let status = capture_one_segment("after-gap");
     clear_place();
-    assert_eq!(segments(&status), 1, "{status}");
-    assert_eq!(final_seal(&status), format!("[\"run1\",\"1\",5,\"{}\"]", sha(&status)));
+    assert_eq!(field(&status, 1), format!("[\"run1\",\"1\",5,\"{}\"]", sealed_sha(&root, 5)));
     assert_only_exact_receipt_settles(&status, 1, 5);
 }
 
 #[test]
 fn an_idle_status_has_no_final_segment() {
-    let status = super::upload::format_status(&super::upload::Writer::idle(), "");
-    assert!(status.ends_with(",[],\"none\"]"), "{status}");
-}
-
-fn top_level(status: &str) -> Vec<String> {
-    let inner = &status[1..status.len() - 1];
-    let (mut fields, mut current, mut depth, mut quoted) = (Vec::new(), String::new(), 0, false);
-    for ch in inner.chars() {
-        match ch {
-            '"' => quoted = !quoted,
-            '[' if !quoted => depth += 1,
-            ']' if !quoted => depth -= 1,
-            ',' if !quoted && depth == 0 => {
-                fields.push(std::mem::take(&mut current));
-                continue;
-            }
-            _ => {}
-        }
-        current.push(ch);
-    }
-    fields.push(current);
-    fields
+    let _runtime = super::runtime_lock();
+    super::runtime_test::uninstall();
+    assert_eq!(super::telemetry_status(), r#"["idle",[],"none"]"#);
+    let (tx, _waiting) = crossbeam_channel::bounded(1);
+    super::runtime_test::install(u64::MAX - 33, super::WriterState::Idle, tx);
+    let status = super::telemetry_status();
+    super::runtime_test::uninstall();
+    assert_eq!(status, r#"["idle",[],"none"]"#);
 }
 
 fn committed_once() -> (u16, std::thread::JoinHandle<()>) {
@@ -132,13 +109,12 @@ fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
     place_launch(&root, "hc-5", "launch-final");
     let status = capture_one_segment("shape");
     clear_place();
-    let sha = sha(&status);
+    let sha = sealed_sha(&root, 1);
     let fields = top_level(&status);
-    assert_eq!(fields.len(), 14, "{status}");
+    assert_eq!(fields.len(), 3, "{status}");
     assert_eq!(fields[0], "\"sealed\"");
-    assert!(fields[11].starts_with('"') && fields[11].ends_with('"'), "warning moved: {status}");
-    assert_eq!(fields[12], format!("[\"run1\",\"1\",1,\"{sha}\"]"), "final moved: {status}");
-    assert_eq!(fields[13], "\"none\"", "token moved: {status}");
+    assert_eq!(fields[1], format!("[\"run1\",\"1\",1,\"{sha}\"]"), "final moved: {status}");
+    assert_eq!(fields[2], "\"none\"", "token moved: {status}");
     let (port, server) = committed_once();
     let mut uploader = super::uploader::Uploader::new(root.clone());
     uploader.place(&root, &slot());
@@ -147,9 +123,9 @@ fn status_and_flush_replies_keep_the_positions_the_mission_reads() {
     server.join().unwrap();
     let expected = format!("[\"committed\",\"{sha}\",\"run1\",\"1\",1]");
     super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |_| {
-        (super::telemetry_flush(Raw("0".into())) != expected).then(|| format!("final receipt for {sha} was not observed"))
+        (super::telemetry_flush() != expected).then(|| format!("final receipt for {sha} was not observed"))
     });
-    assert_eq!(super::telemetry_flush(Raw("500".into())), expected);
+    assert_eq!(super::telemetry_flush(), expected);
 }
 
 #[test]

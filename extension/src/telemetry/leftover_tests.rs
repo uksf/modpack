@@ -14,9 +14,9 @@ fn file(root: &Path, run: &str, producer: &str, age: Duration) -> PathBuf {
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("000001.seg.gz");
     fs::write(&path, b"segment").unwrap();
-    fs::write(dir.join("upload.token"), b"saved-token").unwrap();
+    fs::write(dir.join("upload.credential"), "http://127.0.0.1:9\nsaved-token").unwrap();
     super::super::retain::set_age(&path, age).unwrap();
-    super::super::retain::set_age(&dir.join("upload.token"), age).unwrap();
+    super::super::retain::set_age(&dir.join("upload.credential"), age).unwrap();
     path
 }
 
@@ -40,6 +40,7 @@ fn uploader_deletes_old_and_uploads_young_with_saved_token() {
     let young = file(&root, "young", "2", Duration::from_secs(29 * 86400));
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
+    fs::write(young.with_file_name("upload.credential"), format!("http://127.0.0.1:{port}\nsaved-token")).unwrap();
     let handle = std::thread::spawn(move || {
         let mut request = server.recv_timeout(Duration::from_secs(3)).unwrap().unwrap();
         let auth = request.headers().iter().find(|h| h.field.equiv("Authorization")).unwrap().value.as_str().to_owned();
@@ -53,7 +54,7 @@ fn uploader_deletes_old_and_uploads_young_with_saved_token() {
     let slot = identity::for_role("client").unwrap();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot);
-    uploader.configure("client", &format!("http://127.0.0.1:{port}"));
+    uploader.configure("client", "http://127.0.0.1:9");
     super::super::retain::sweep(&root);
     uploader.tick(Instant::now());
     let (auth, body) = handle.join().unwrap();
@@ -101,7 +102,7 @@ fn client_segment_scan_reads_the_direct_producer_directory() {
     let dir = root.join("run").join("7");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("000004.seg.gz"), b"old").unwrap();
-    assert_eq!(super::super::segno::peek(&root, None, "run", "7").unwrap(), 5);
+    assert_eq!(super::super::segno::allocate(&root, None, "run", "7").unwrap(), 5);
 }
 
 #[cfg(windows)]

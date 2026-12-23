@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use super::super::format;
 use super::super::identity::Slot;
 use super::super::uploader::Uploader;
-use super::drain_fixture::until_settled;
+use super::drain_fixture::{failed_with, until_settled};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-upload-{name}"))
@@ -79,8 +79,8 @@ fn a_file_at_slot_launch_run_producer_is_uploaded() {
     let mut uploader = uploader(&root, port);
     uploader.tick(Instant::now());
     let (url, sha, body, auth) = handle.join().unwrap();
-    until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
-        (path.exists() || uploader.acknowledged() != 1).then(|| format!("{} was not acknowledged and deleted", path.display()))
+    until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+        path.exists().then(|| format!("{} was not acknowledged and deleted", path.display()))
     });
     assert_eq!(url, "/telemetry/runs/run1/producers/7/segments/1");
     assert_eq!(body, b"segment-bytes");
@@ -88,7 +88,6 @@ fn a_file_at_slot_launch_run_producer_is_uploaded() {
     assert!(auth.is_none());
     assert!(!path.exists());
     assert!(decoy.exists());
-    assert_eq!(uploader.acknowledged(), 1);
 }
 
 #[test]
@@ -110,10 +109,8 @@ fn a_matching_duplicate_deletes_and_a_mismatch_keeps_the_file() {
     let mut uploader = uploader(&root, port);
     uploader.tick(Instant::now());
     handle.join().unwrap();
-    until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| (uploader.last_error() != "receipt mismatch").then(|| format!("mismatch for {} was not settled: {}", path.display(), uploader.last_error())));
-    assert!(path.exists());
-    assert_eq!(uploader.last_error(), "receipt mismatch");
-    assert_eq!(uploader.acknowledged(), 0);
+    until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| (!failed_with(path.display(), "receipt mismatch")).then(|| format!("mismatch for {} was not settled", path.display())));
+    assert_eq!(fs::read(&path).unwrap(), b"keep");
 }
 
 #[test]
@@ -125,7 +122,7 @@ fn a_conflict_or_error_keeps_the_file() {
     let mut conflict = uploader(&root, port);
     conflict.tick(Instant::now());
     handle.join().unwrap();
-    until_settled(&mut conflict, Instant::now(), Duration::from_secs(10), |uploader| (uploader.last_error() != "http 409").then(|| format!("conflict for {} did not settle: {}", path.display(), uploader.last_error())));
+    until_settled(&mut conflict, Instant::now(), Duration::from_secs(10), |_| (!failed_with(path.display(), "http 409")).then(|| format!("conflict for {} did not settle", path.display())));
     assert!(path.exists());
     assert_eq!(fs::read(&path).unwrap(), b"conflict");
 
@@ -136,7 +133,7 @@ fn a_conflict_or_error_keeps_the_file() {
     let mut error = uploader(&root, port);
     error.tick(Instant::now());
     handle.join().unwrap();
-    until_settled(&mut error, Instant::now(), Duration::from_secs(10), |uploader| (uploader.last_error() != "http 500").then(|| format!("error for {} did not settle: {}", path.display(), uploader.last_error())));
+    until_settled(&mut error, Instant::now(), Duration::from_secs(10), |_| (!failed_with(path.display(), "http 500")).then(|| format!("error for {} did not settle", path.display())));
     assert!(path.exists());
     assert_eq!(fs::read(&path).unwrap(), b"retry-me");
 }

@@ -96,18 +96,15 @@ fn a_matching_receipt_is_acknowledged_when_deletion_fails_and_cleanup_never_rese
         let (port, urls, alive) = serve(status);
         let mut uploader = uploader(&root, port);
         let denied = deny_delete(&path);
-        super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
+        super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
             let receipt = delivery::receipt_for(runtime);
-            if uploader.acknowledged() == 1 && receipt.contains(status) && uploader.pending == 0 {
-                None
-            } else {
-                Some(format!("{status}: receipt missing: acknowledged={} pending={} receipt={receipt}", uploader.acknowledged(), uploader.pending))
-            }
+            (!receipt.contains(status)).then(|| format!("{status}: receipt missing: {receipt:?}"))
         });
         assert!(path.exists(), "{status}: deletion was not denied");
-        assert_eq!(uploader.acknowledged(), 1, "{status}: a failed unlink hid the receipt");
-        assert!(delivery::receipt_for(runtime).contains(status), "{status}: {}", delivery::receipt_for(runtime));
-        assert_eq!(uploader.pending, 0, "{status}: the acknowledged file still counts as pending");
+        for _ in 0..20 {
+            uploader.tick(Instant::now());
+        }
+        assert_eq!(uploader.launched().len(), 1, "{status}: the acknowledged file was sent again: {:?}", uploader.launched());
         allow_delete(denied);
         super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
             path.exists().then(|| format!("{status}: cleanup left {}", path.display()))

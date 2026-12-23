@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use super::{telemetry_open, telemetry_seal, telemetry_status};
+use crate::util::lock;
 
 pub(crate) fn open_ready(run: &str, role: &str) -> String {
     let opened = telemetry_open(crate::raw::Raw(run.into()), super::producer_id::ProducerId(1), crate::raw::Raw(role.into()));
@@ -27,7 +28,7 @@ pub(crate) struct RuntimeGuard(std::sync::MutexGuard<'static, ()>);
 pub(crate) fn runtime_lock() -> RuntimeGuard {
     crate::test_log::install();
     static LOCK: Mutex<()> = Mutex::new(());
-    let guard = RuntimeGuard(LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
+    let guard = RuntimeGuard(lock(&LOCK));
     settle();
     super::delivery::bind_runtime(0, "", "");
     guard
@@ -77,19 +78,47 @@ pub(crate) fn clear_place() {
 }
 
 pub(crate) fn field(status: &str, index: usize) -> String {
-    status.trim_start_matches('[').trim_end_matches(']').split(',').nth(index).unwrap_or("").trim_matches('"').to_string()
+    top_level(status).get(index).map(|field| field.trim_matches('"').to_string()).unwrap_or_default()
+}
+
+pub(crate) fn top_level(status: &str) -> Vec<String> {
+    let inner = &status[1..status.len() - 1];
+    let (mut fields, mut current, mut depth, mut quoted) = (Vec::new(), String::new(), 0, false);
+    for ch in inner.chars() {
+        match ch {
+            '"' => quoted = !quoted,
+            '[' if !quoted => depth += 1,
+            ']' if !quoted => depth -= 1,
+            ',' if !quoted && depth == 0 => {
+                fields.push(std::mem::take(&mut current));
+                continue;
+            }
+            _ => {}
+        }
+        current.push(ch);
+    }
+    fields.push(current);
+    fields
 }
 
 pub(crate) fn token_state() -> String {
-    telemetry_status().trim_end_matches(']').rsplit(',').next().unwrap_or("").trim_matches('"').to_string()
+    field(&telemetry_status(), 2)
+}
+
+pub(crate) fn dropped() -> u64 {
+    super::telemetry(crate::raw::Raw(String::new()), crate::raw::Raw("[]".into())).parse().unwrap()
+}
+
+pub(crate) fn final_sha(status: &str) -> String {
+    field(&field(status, 1), 3)
 }
 
 pub(crate) fn install(id: u64, state: super::WriterState, tx: crossbeam_channel::Sender<super::Msg>) {
     let shared = Arc::new(super::Shared::new());
     shared.set_state(state);
-    *super::RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(super::Runtime { id, tx, shared, dir: PathBuf::new() });
+    *lock(&super::RUNTIME) = Some(super::Runtime { id, tx, shared, dir: PathBuf::new() });
 }
 
 pub(crate) fn uninstall() {
-    *super::RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    *lock(&super::RUNTIME) = None;
 }

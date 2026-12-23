@@ -136,18 +136,19 @@ fn an_upload_is_receipted_while_a_sweep_is_walking() {
     let mut uploader = super::super::uploader::Uploader::new(root.to_path_buf()).gated();
     uploader.place(&root, &super::super::identity::for_role("client").unwrap());
     uploader.configure("client", "http://127.0.0.1:9");
+    let segment = dir.join("000001.seg.gz");
     let (receipted_tx, receipted) = std::sync::mpsc::channel();
     let ticking = std::thread::spawn(move || {
-        super::super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), Duration::from_secs(5), |uploader| {
-            (uploader.acknowledged() != 1).then(|| "upload while retention walked was not acknowledged".to_string())
+        super::super::upload::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), Duration::from_secs(5), |_| {
+            segment.exists().then(|| format!("upload of {} while retention walked was not acknowledged", segment.display()))
         });
-        let _ = receipted_tx.send(uploader.acknowledged());
+        let _ = receipted_tx.send("receipted");
     });
     let outcome = receipted.recv_timeout(Duration::from_secs(5));
     release.send(()).unwrap();
     sweep.join().unwrap();
     ticking.join().unwrap();
-    assert_eq!(outcome, Ok(1), "the upload waited for the retention walk");
+    assert_eq!(outcome, Ok("receipted"), "the upload waited for the retention walk");
     let hits = server.hits();
     assert_eq!((hits.len(), hits[0].body.as_slice()), (1, b"sealed while walking".as_slice()));
 }
@@ -200,7 +201,7 @@ fn newest_file_controls_expiration_of_the_whole_producer() {
     let dir = root.join("run").join("1");
     fs::create_dir_all(&dir).unwrap();
     let old = dir.join("000001.seg.gz");
-    let token = dir.join("upload.token");
+    let token = dir.join("upload.credential");
     fs::write(&old, b"old").unwrap();
     fs::write(&token, b"new").unwrap();
     set_age(&old, Duration::from_secs(31 * 86400)).unwrap();

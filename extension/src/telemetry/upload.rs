@@ -1,10 +1,8 @@
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 
-use super::clock;
-use super::delivery::SealId;
-use super::uploader::Uploader;
+use crate::util::lock;
 
 #[path = "upload_workers.rs"]
 mod workers;
@@ -30,46 +28,7 @@ impl Config {
     }
 }
 
-pub fn token_label(role: &str, token_present: bool, auth_failed: bool, missing: bool) -> &'static str {
-    if role == "client" && missing {
-        return "missing";
-    }
-    if auth_failed {
-        return "tokenRejected";
-    }
-    if role != "client" {
-        return "none";
-    }
-    if token_present { "ready" } else { "missing" }
-}
-
-pub struct Writer {
-    pub state: String,
-    pub segments: u64,
-    pub bytes: u64,
-    pub sha: String,
-    pub rows: u64,
-    pub dropped: u64,
-    pub final_seal: Option<SealId>,
-    pub token: &'static str,
-}
-
-impl Writer {
-    pub fn idle() -> Self {
-        Self { state: "idle".to_string(), segments: 0, bytes: 0, sha: String::new(), rows: 0, dropped: 0, final_seal: None, token: "none" }
-    }
-}
-
-struct Published {
-    pending: u64,
-    error: String,
-    auth_failed: bool,
-    token_missing: bool,
-    role: String,
-}
-
 static CONFIG: Mutex<Config> = Mutex::new(Config::new());
-static PUBLISHED: Mutex<Published> = Mutex::new(Published { pending: 0, error: String::new(), auth_failed: false, token_missing: false, role: String::new() });
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(test)]
@@ -87,44 +46,8 @@ pub fn bind_owner(root: &std::path::Path, slot: &super::identity::Slot, role: &s
         config.slot = slot.slot.clone();
         config.launch = slot.launch.clone();
     }
-    lock(&PUBLISHED).role = role.to_string();
     workers::start_thread();
     super::wake::signal();
-}
-
-pub fn format_status(writer: &Writer, warning: &str) -> String {
-    let (offset, rtt) = clock::snapshot();
-    let published = lock(&PUBLISHED);
-    let token_state = token_label(&published.role, writer.token == "stored", published.auth_failed, published.token_missing);
-    let final_seal = match &writer.final_seal {
-        Some(id) => format!("[{},{},{},{}]", sqf_string(&id.run), sqf_string(&id.producer), id.seg_no, sqf_string(&id.sha)),
-        None => "[]".to_string(),
-    };
-    format!(
-        "[{},{},{},{},{},{},{},{},{},{},{},{},{},{}]",
-        sqf_string(&writer.state),
-        writer.segments,
-        writer.bytes,
-        sqf_string(&writer.sha),
-        writer.rows,
-        writer.dropped,
-        published.pending,
-        sqf_string(&published.error),
-        sqf_string(token_state),
-        offset,
-        rtt,
-        sqf_string(warning),
-        final_seal,
-        sqf_string(writer.token)
-    )
-}
-
-fn publish(uploader: &Uploader) {
-    let mut published = lock(&PUBLISHED);
-    published.pending = uploader.pending;
-    published.error = uploader.last_error().to_string();
-    published.auth_failed = uploader.auth_failed;
-    published.token_missing = uploader.token_missing();
 }
 
 fn resolve_base(role: &str) -> String {
@@ -139,23 +62,6 @@ fn client_base() -> String {
 #[cfg(not(windows))]
 fn client_base() -> String {
     crate::config::api_base_url().to_string()
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-fn sqf_string(value: &str) -> String {
-    let mut out = String::from("\"");
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\"\""),
-            '\n' | '\r' => out.push(' '),
-            _ => out.push(ch),
-        }
-    }
-    out.push('"');
-    out
 }
 
 #[cfg(test)]

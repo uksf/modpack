@@ -112,14 +112,6 @@ pub fn start(context: Context) -> String {
     "ok".to_string()
 }
 
-pub fn stop() -> String {
-    if let Ok(mut guard) = CALLBACK_TX.lock() {
-        *guard = None;
-    }
-    tlog("stopped");
-    "stopped".to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

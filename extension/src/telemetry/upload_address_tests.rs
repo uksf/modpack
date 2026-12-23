@@ -9,7 +9,7 @@ use super::super::identity;
 use super::super::receipt_server::{DroppingServer, ReceiptServer};
 use super::super::upload_pace::{self, Pace};
 use super::super::uploader::Uploader;
-use super::drain_fixture::until_settled;
+use super::drain_fixture::{failures, until_settled};
 use crate::test_log;
 
 const WITHIN: Duration = Duration::from_secs(10);
@@ -74,15 +74,15 @@ impl Spool {
     }
 }
 
-fn failed_attempts(server: &DroppingServer, wanted: usize) -> impl FnMut(&Uploader) -> Option<String> + '_ {
-    move |uploader| {
-        let (seen, error) = (server.connections(), uploader.last_error());
-        (seen < wanted || !error.contains("Network Error")).then(|| format!("attempt {wanted} did not fail: connections={seen} error={error}"))
+fn failed_attempts(server: &DroppingServer, wanted: usize, subject: String) -> impl FnMut(&Uploader) -> Option<String> + '_ {
+    move |_| {
+        let (seen, logged) = (server.connections(), failures(&subject));
+        (seen < wanted || !logged.iter().any(|line| line.contains("Network Error"))).then(|| format!("attempt {wanted} did not fail for {subject}: connections={seen} logged={logged:?}"))
     }
 }
 
 fn gone(path: &Path) -> impl FnMut(&Uploader) -> Option<String> + '_ {
-    move |uploader| path.exists().then(|| format!("{} was not uploaded: {}", path.display(), uploader.last_error()))
+    move |_| path.exists().then(|| format!("{} was not uploaded: {:?}", path.display(), failures(path.display())))
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn a_dead_address_holds_every_ordinary_file_and_recovers_at_the_retry_deadline()
     let mut spool = spool("dead");
     let old: Vec<PathBuf> = (1..=4).map(|index| spool.plant(&format!("dead-{index}"), &server.base(), 1000 - index)).collect();
     assert!(spool.scans_at(0.0), "the first scan did not run");
-    spool.settle(0.0, failed_attempts(&server, 1));
+    spool.settle(0.0, failed_attempts(&server, 1, server.base()));
     spool.quiet_ticks(0.0);
     assert_eq!(server.connections(), 1, "a file of a held address was sent at once");
     spool.quiet_ticks(1.9);
@@ -139,7 +139,7 @@ fn an_http_failure_does_not_hold_the_address() {
     for index in 1..=3 {
         spool.plant(&format!("http-{index}"), &server.base(), 1000 - index);
     }
-    spool.settle(0.0, |uploader| (server.count() < 3).then(|| format!("only {} of 3 files were tried: {}", server.count(), uploader.last_error())));
+    spool.settle(0.0, |_| (server.count() < 3).then(|| format!("only {} of 3 files were tried", server.count())));
 }
 
 #[test]
@@ -150,10 +150,10 @@ fn the_final_seal_passes_an_address_hold_and_keeps_its_own_retry() {
     let old = spool.plant("final-old", &server.base(), 1000);
     let other = spool.plant("final-other", &server.base(), 999);
     delivery::bind_runtime(u64::MAX - 81, "final-seal", "1");
-    spool.settle(0.0, failed_attempts(&server, 1));
+    spool.settle(0.0, failed_attempts(&server, 1, server.base()));
     let seal = spool.plant("final-seal", &server.base(), 1);
     delivery::expect(u64::MAX - 81, SealId { run: "final-seal".into(), producer: "1".into(), seg_no: 1, sha: format::hex(&format::sha256(b"final-seal")) });
-    spool.settle(0.0, failed_attempts(&server, 2));
+    spool.settle(0.0, failed_attempts(&server, 2, seal.display().to_string()));
     spool.quiet_ticks(0.0);
     assert_eq!(server.connections(), 2, "the failed final seal did not hold for its own 2 s");
     spool.settle(2.0, gone(&seal));

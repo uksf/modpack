@@ -28,8 +28,8 @@ fn hidden_path_keeps_its_hold(name: &str, first: fn(&Hit) -> (u16, String), unre
     let mut pace = Pace::new(start);
     let generation = pace.seen();
     upload_pace::service(&mut uploader, &mut pace, start, generation).expect("first scan skipped");
-    super::drain_fixture::until_settled(&mut uploader, start, Duration::from_secs(10), |uploader| {
-        uploader.last_error().is_empty().then(|| format!("{name}: initial failure of {} did not settle", segment.display()))
+    super::drain_fixture::until_settled(&mut uploader, start, Duration::from_secs(10), |_| {
+        super::drain_fixture::failures(segment.display()).is_empty().then(|| format!("{name}: initial failure of {} did not settle", segment.display()))
     });
     let attempts = server.count();
     let hidden = dir.join("hidden");
@@ -44,11 +44,10 @@ fn hidden_path_keeps_its_hold(name: &str, first: fn(&Hit) -> (u16, String), unre
     upload_pace::service(&mut uploader, &mut pace, start + Duration::from_secs(1), generation + 2).expect("wake did not scan after the path returned");
     assert_eq!(server.count(), attempts, "{name}: {} was sent before its hold ended after a scan missed it", segment.display());
     upload_pace::service(&mut uploader, &mut pace, start + Duration::from_secs(2), generation + 2).expect("the hold end did not wake the scheduler");
-    super::drain_fixture::until_settled(&mut uploader, start + Duration::from_secs(2), Duration::from_secs(10), |uploader| {
-        (uploader.acknowledged() != 1).then(|| format!("{name}: retry of {} was not acknowledged", segment.display()))
+    super::drain_fixture::until_settled(&mut uploader, start + Duration::from_secs(2), Duration::from_secs(10), |_| {
+        segment.exists().then(|| format!("{name}: retry of {} was not acknowledged", segment.display()))
     });
-    assert_eq!(server.count(), attempts + 1, "{name}: {} was not sent when its hold ended: {}", segment.display(), uploader.last_error());
-    assert_eq!(uploader.acknowledged(), 1, "{name}");
+    assert_eq!(server.count(), attempts + 1, "{name}: {} was not sent once when its hold ended", segment.display());
 }
 
 #[test]
@@ -106,9 +105,9 @@ fn a_superseded_file_hold_does_not_wake_the_scheduler() {
     assert!(upload_pace::service(&mut uploader, &mut pace, start + Duration::from_secs(2), generation).is_none(), "the scheduler woke at a file hold the producer rejection supersedes");
     let deadline = uploader.rejection_deadline(&dir).expect("producer rejection deadline missing");
     assert!(upload_pace::service(&mut uploader, &mut pace, deadline, generation).is_some(), "the producer hold end did not wake the scheduler");
-    super::drain_fixture::until_settled(&mut uploader, deadline, Duration::from_secs(10), |uploader| {
-        (uploader.acknowledged() != 2).then(|| format!("retry of segments in {} was not acknowledged: {}", dir.display(), uploader.acknowledged()))
+    super::drain_fixture::until_settled(&mut uploader, deadline, Duration::from_secs(10), |_| {
+        let left: Vec<_> = ["000001.seg.gz", "000002.seg.gz"].into_iter().filter(|name| dir.join(name).exists()).collect();
+        (!left.is_empty()).then(|| format!("retry in {} was not acknowledged for {left:?}", dir.display()))
     });
     assert_eq!(server.count(), 4, "both segments were not sent when the producer hold ended");
-    assert_eq!(uploader.acknowledged(), 2);
 }

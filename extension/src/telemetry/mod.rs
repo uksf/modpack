@@ -26,7 +26,6 @@ mod upload;
 mod upload_pace;
 mod uploader;
 mod wake;
-mod warn;
 mod writer;
 
 pub use open::telemetry_open;
@@ -64,6 +63,7 @@ use state::{Shared, WriterState};
 use crossbeam_channel::{Sender, TrySendError};
 
 use crate::raw::Raw;
+use crate::util::lock;
 
 const CHANNEL_CAP: usize = 256;
 
@@ -96,7 +96,7 @@ fn drop_rows(shared: &Shared, rows: &str) -> String {
 
 pub fn telemetry(stamp: Raw, rows: Raw) -> String {
     let shared = {
-        let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let guard = lock(&RUNTIME);
         let Some(runtime) = guard.as_ref() else {
             return "0".to_string();
         };
@@ -120,7 +120,7 @@ pub fn telemetry(stamp: Raw, rows: Raw) -> String {
 }
 
 pub fn telemetry_rotate() -> String {
-    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let guard = lock(&RUNTIME);
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();
     };
@@ -134,7 +134,7 @@ pub fn telemetry_rotate() -> String {
 }
 
 pub fn telemetry_seal() -> String {
-    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let guard = lock(&RUNTIME);
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();
     };
@@ -145,7 +145,7 @@ pub fn telemetry_seal() -> String {
 }
 
 pub fn telemetry_token(token: Raw, upload_url: Raw) -> String {
-    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let guard = lock(&RUNTIME);
     let Some(runtime) = guard.as_ref() else { return "error: not open".to_string() };
     let state = runtime.shared.state();
     if state == "starting" || state == "error" {
@@ -156,7 +156,7 @@ pub fn telemetry_token(token: Raw, upload_url: Raw) -> String {
         return "error: empty token".to_string();
     }
     let upload_url = {
-        let mut token_state = runtime.shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut token_state = lock(&runtime.shared.token);
         if *token_state == "pending" {
             return "pending".to_string();
         }
@@ -181,11 +181,11 @@ fn store_token(dir: &std::path::Path, upload_url: &str, value: &str, shared: &Sh
     #[cfg(test)]
     credential::hold(dir);
     let stored = credential::publish(dir, upload_url, value).inspect_err(|error| log::error!("telemetry credential persistence failed for {}: {error}", dir.display())).is_ok();
-    *shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = if stored { "stored" } else { "failed" };
+    *lock(&shared.token) = if stored { "stored" } else { "failed" };
 }
 
-pub fn telemetry_flush(_remaining_ms: Raw) -> String {
-    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+pub fn telemetry_flush() -> String {
+    let guard = lock(&RUNTIME);
     let Some(runtime) = guard.as_ref() else {
         return "error: not open".to_string();
     };
@@ -194,28 +194,9 @@ pub fn telemetry_flush(_remaining_ms: Raw) -> String {
 }
 
 pub fn telemetry_status() -> String {
-    let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let guard = lock(&RUNTIME);
     let Some(runtime) = guard.as_ref() else {
-        return upload::format_status(&upload::Writer::idle(), &warn::status_field());
+        return r#"["idle",[],"none"]"#.to_string();
     };
-    let shared = &runtime.shared;
-    let writer = upload::Writer {
-        state: shared.state().to_string(),
-        segments: shared.segments.load(Ordering::Relaxed),
-        bytes: shared.bytes.load(Ordering::Relaxed),
-        sha: shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone(),
-        rows: shared.rows.load(Ordering::Relaxed),
-        dropped: shared.dropped.load(Ordering::Relaxed),
-        final_seal: shared.final_seal.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone(),
-        token: *shared.token.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
-    };
-    drop(guard);
-    upload::format_status(&writer, &warn::status_field())
-}
-
-fn publish(session: &spool::Session, shared: &Shared) {
-    let (rows, bytes, segments) = session.snapshot();
-    shared.rows.store(rows, Ordering::Relaxed);
-    shared.bytes.store(bytes, Ordering::Relaxed);
-    shared.segments.store(segments, Ordering::Relaxed);
+    runtime.shared.status()
 }

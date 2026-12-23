@@ -42,10 +42,7 @@ pub fn open(filename: crate::raw::Raw) -> String {
         }
     };
 
-    let mut guard = match WRITER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut guard = crate::util::lock(&WRITER);
     *guard = Some(BufWriter::new(file));
     log::info!("fileExport opened {}", path.display());
     path.display().to_string()
@@ -53,10 +50,7 @@ pub fn open(filename: crate::raw::Raw) -> String {
 
 pub fn write(chunk: crate::raw::Raw) -> String {
     let chunk = chunk.0;
-    let mut guard = match WRITER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut guard = crate::util::lock(&WRITER);
     let Some(writer) = guard.as_mut() else {
         return "error: not open".to_string();
     };
@@ -68,10 +62,7 @@ pub fn write(chunk: crate::raw::Raw) -> String {
 }
 
 pub fn close() -> String {
-    let mut guard = match WRITER.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut guard = crate::util::lock(&WRITER);
     let Some(mut writer) = guard.take() else {
         return "error: not open".to_string();
     };

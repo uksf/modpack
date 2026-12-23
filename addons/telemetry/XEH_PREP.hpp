@@ -7,7 +7,6 @@ PREP(areaHandlers);
 PREP(showCosts);
 PREP(requestCosts);
 PREP(measureCosts);
-PREP(captureLimit);
 PREP(captureStop);
 PREP(captureTrack);
 PREP(captureUnwatch);

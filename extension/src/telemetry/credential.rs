@@ -6,33 +6,18 @@ const FILE: &str = "upload.credential";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Credential {
-    pub url: Option<String>,
+    pub url: String,
     pub token: String,
 }
 
 pub fn read(dir: &Path) -> io::Result<Credential> {
-    match fs::read_to_string(dir.join(FILE)) {
-        Ok(text) => parse(&text).ok_or_else(|| io::Error::other("malformed credential")),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => read_unbound(dir),
-        Err(error) => Err(error),
-    }
-}
-
-fn read_unbound(dir: &Path) -> io::Result<Credential> {
-    let token = fs::read_to_string(dir.join("upload.token"))?;
-    if token.is_empty() { return Err(io::Error::other("empty token")); }
-    let url = match fs::read_to_string(dir.join("upload.url")) {
-        Ok(text) => Some(issuer(&text).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid legacy upload url"))?),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(io::Error::new(io::ErrorKind::InvalidData, format!("unreadable legacy upload url: {error}"))),
-    };
-    Ok(Credential { url, token })
+    parse(&fs::read_to_string(dir.join(FILE))?).ok_or_else(|| io::Error::other("malformed credential"))
 }
 
 fn parse(text: &str) -> Option<Credential> {
     let (url, token) = text.split_once('\n')?;
     let url = issuer(url)?;
-    (!token.is_empty() && !token.chars().any(char::is_whitespace)).then(|| Credential { url: Some(url), token: token.to_string() })
+    (!token.is_empty() && !token.chars().any(char::is_whitespace)).then(|| Credential { url, token: token.to_string() })
 }
 
 pub fn issuer(url: &str) -> Option<String> {
@@ -52,13 +37,12 @@ pub fn publish(dir: &Path, url: &str, token: &str) -> io::Result<()> {
 
 fn bind(dir: &Path, wanted: Credential) -> io::Result<()> {
     match read(dir) {
-        Ok(existing) if existing.token == wanted.token && existing.url == wanted.url => return Ok(()),
-        Ok(existing) if existing.token == wanted.token && existing.url.is_none() => {}
+        Ok(existing) if existing == wanted => return Ok(()),
         Ok(_) => return Err(io::Error::other("a different credential is already published")),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
-    let content = format!("{}\n{}", wanted.url.unwrap_or_default(), wanted.token);
+    let content = format!("{}\n{}", wanted.url, wanted.token);
     let temporary = dir.join("upload.credential.tmp");
     let _ = fs::remove_file(&temporary);
     let mut file = create(&temporary)?;
@@ -122,7 +106,7 @@ mod tests {
         assert!(publish(&dir, "https://api-dev.example", "second").is_err());
         assert!(publish(&dir, "https://other.example", "first").is_err());
         publish(&dir, "https://api-dev.example", "first").unwrap();
-        assert_eq!(read(&dir).unwrap(), Credential { url: Some("https://api-dev.example".into()), token: "first".into() });
+        assert_eq!(read(&dir).unwrap(), Credential { url: "https://api-dev.example".into(), token: "first".into() });
         assert_eq!(fs::read_to_string(dir.join(FILE)).unwrap(), "https://api-dev.example\nfirst");
         #[cfg(unix)]
         {
@@ -139,15 +123,6 @@ mod tests {
             assert!(publish(&dir, url, "token").is_err(), "{url}");
         }
         assert!(!dir.join(FILE).exists());
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn reads_a_token_written_before_credentials_had_an_issuer() {
-        let dir = crate::test_dir::TestDir::new("uksf-credential-unbound-test");
-        fs::write(dir.join("upload.token"), "old").unwrap();
-        assert_eq!(read(&dir).unwrap(), Credential { url: None, token: "old".into() });
-        assert!(publish(&dir, "https://api.example", "new").is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -6,7 +6,7 @@ use super::identity::{self, Slot};
 use super::spool::{Limits, Session};
 use super::spool_types::HOST_CAP;
 use super::disk;
-use super::runtime_test::{field, place};
+use super::runtime_test::{dropped, field, place};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-refusal-{name}"))
@@ -63,10 +63,6 @@ fn allow_new_files(dir: &Path) {
     let _ = fs::remove_file(dir.join(".probe"));
 }
 
-fn open(root: &Path, name: &str) -> Session {
-    Session::open(root, &slot(name), "run1", "1", "server", limits()).unwrap()
-}
-
 #[test]
 fn a_segment_open_failure_counts_accepted_rows_and_stops() {
     let _runtime = super::runtime_lock();
@@ -78,14 +74,14 @@ fn a_segment_open_failure_counts_accepted_rows_and_stops() {
     let blocked = block_new_files(&dir);
     let _restore = Restore(&dir);
     assert!(blocked, "the ACL fault did not deny new files in {}", dir.display());
-    assert_eq!(super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("one"))), "0");
-    assert_eq!(super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("two"))), "0");
+    assert_eq!(super::telemetry(crate::raw::Raw("[2026,12,11,3600,4]".into()), crate::raw::Raw(rows("one"))), "0");
+    assert_eq!(super::telemetry(crate::raw::Raw("[2026,12,11,3600,4]".into()), crate::raw::Raw(rows("two"))), "0");
     assert_eq!(super::telemetry_seal(), "ok");
     let mut status = String::new();
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(3) {
         status = super::telemetry_status();
-        if field(&status, 0) == "error" && field(&status, 5) == "2" {
+        if field(&status, 0) == "error" && dropped() == 2 {
             break;
         }
         std::thread::sleep(Duration::from_millis(25));
@@ -97,32 +93,19 @@ fn a_segment_open_failure_counts_accepted_rows_and_stops() {
         std::env::remove_var("UKSF_TELEMETRY_LAUNCH");
     }
     assert_eq!(field(&status, 0), "error", "writer kept the initial success: {status}");
-    assert_eq!(field(&status, 5), "2", "accepted rows were not refused: {status}");
+    assert_eq!(dropped(), 2, "accepted rows were not refused: {status}");
 }
 
 #[test]
 fn a_refused_marker_batch_counts_rows_not_markers() {
     let root = temp("markers");
-    let mut session = open(&root, "hc-markers");
-    let dir = identity::producer_dir(&root, &slot("hc-markers"), "run1", "1");
-    fs::write(dir.join("seg.hwm"), "nope").unwrap();
+    let mut session = Session::open(&root, &identity::for_role("client").unwrap(), "run1", "1", "client", limits()).unwrap();
+    super::layout::faults::deny(&root);
     let valid = rows("kept");
-    let batch = format!("[[\"#\",1,2],[],{}]", &valid[1..valid.len() - 1]);
-    let error = session.push("[1,2,3,4]", &batch).unwrap_err();
+    let batch = format!("[[\"#\",2026,12,11,1,2],[],{}]", &valid[1..valid.len() - 1]);
+    let error = session.push("[2026,12,11,3600,4]", &batch).unwrap_err();
     assert!(disk::is_inventory(&error), "{error}");
     session.refuse_unwritten();
+    super::layout::faults::allow(&root);
     assert_eq!(session.dropped(), 2, "markers or empty groups were charged");
-}
-
-#[test]
-fn an_exhaustion_warning_reaches_the_rpt_once_and_is_drained() {
-    let _runtime = super::runtime_lock();
-    super::warn::once("run-drain", "2", 64);
-    let first = super::warn::status_field();
-    let second = super::warn::status_field();
-    super::warn::once("run-drain", "2", 64);
-    let third = super::warn::status_field();
-    assert_eq!(first, "segment limit run=run-drain producer=2 limit=64");
-    assert_eq!(second, "");
-    assert_eq!(third, "");
 }

@@ -2,8 +2,11 @@ use std::fmt::Display;
 use std::path::Path;
 use std::time::Instant;
 
-use super::tick::clip;
 use super::{Hold, Uploader};
+
+fn clip(error: &str) -> String {
+    error.chars().filter(|ch| *ch != '\n' && *ch != '\r').take(160).collect()
+}
 
 fn failed(subject: impl Display, reason: &str) {
     log::warn!("telemetry upload failed for {subject}: {reason}");
@@ -24,7 +27,6 @@ fn next_hold(subject: impl Display, previous: Option<&Hold>, now: Instant, reaso
 impl Uploader {
     pub(super) fn arm_file(&mut self, path: &Path, now: Instant, reason: &str) {
         let hold = next_hold(path.display(), self.holds.get(path), now, reason);
-        self.last_error = hold.reason.clone();
         self.holds.insert(path.to_path_buf(), hold);
     }
 
@@ -36,7 +38,6 @@ impl Uploader {
 
     pub(super) fn arm_address(&mut self, base: &str, now: Instant, reason: &str) {
         let hold = next_hold(base, self.addresses.get(base), now, reason);
-        self.last_error = hold.reason.clone();
         self.addresses.insert(base.to_string(), hold);
     }
 

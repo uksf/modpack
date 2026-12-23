@@ -52,7 +52,7 @@ pub fn skipped(path: &Path, error: &io::Error) {
     if error.kind() == io::ErrorKind::NotFound {
         return;
     }
-    let mut logged = LOGGED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut logged = crate::util::lock(&LOGGED);
     if logged.iter().any(|seen| seen == path) {
         return;
     }
@@ -85,35 +85,37 @@ pub mod faults {
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
+    use crate::util::lock;
+
     static DENIED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
     static VANISH: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
     static VANISH_FILES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
     pub fn deny(path: &Path) {
-        DENIED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(path.to_path_buf());
+        lock(&DENIED).push(path.to_path_buf());
     }
 
     pub fn allow(path: &Path) {
-        DENIED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|item| item != path);
+        lock(&DENIED).retain(|item| item != path);
     }
 
     pub fn vanish(path: &Path) {
-        VANISH.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(path.to_path_buf());
+        lock(&VANISH).push(path.to_path_buf());
     }
 
     pub fn vanish_file_on_listing_its_folder(file: &Path) {
-        VANISH_FILES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(file.to_path_buf());
+        lock(&VANISH_FILES).push(file.to_path_buf());
     }
 
     pub(super) fn check(path: &Path) -> io::Result<()> {
-        VANISH_FILES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|file| file.parent() != Some(path) || std::fs::remove_file(file).is_err());
-        let mut vanish = VANISH.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        lock(&VANISH_FILES).retain(|file| file.parent() != Some(path) || std::fs::remove_file(file).is_err());
+        let mut vanish = lock(&VANISH);
         if let Some(index) = vanish.iter().position(|item| item == path) {
             vanish.remove(index);
             std::fs::remove_dir_all(path)?;
         }
         drop(vanish);
-        if DENIED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().any(|item| item == path) {
+        if lock(&DENIED).iter().any(|item| item == path) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(())

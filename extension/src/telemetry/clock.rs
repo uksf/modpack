@@ -8,12 +8,12 @@ struct Sample {
 static CLOCK: Mutex<Sample> = Mutex::new(Sample { offset_ms: 0, rtt_ms: 0 });
 
 pub fn snapshot() -> (i64, u32) {
-    let sample = CLOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let sample = crate::util::lock(&CLOCK);
     (sample.offset_ms, sample.rtt_ms)
 }
 
 pub fn store(offset_ms: i64, rtt_ms: u32) {
-    let mut sample = CLOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut sample = crate::util::lock(&CLOCK);
     sample.offset_ms = offset_ms;
     sample.rtt_ms = rtt_ms;
 }

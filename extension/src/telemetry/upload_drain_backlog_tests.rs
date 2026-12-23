@@ -5,7 +5,7 @@ use super::super::delivery;
 use super::super::identity;
 use super::super::receipt_server::receipt;
 use super::super::uploader::Uploader;
-use super::drain_fixture::{committed, mismatched_first, Api, Driver, Reply};
+use super::drain_fixture::{committed, failed_with, mismatched_first, Api, Driver, Reply};
 use super::upload_drain_tests::expect;
 
 const RUNTIME: u64 = u64::MAX - 51;
@@ -36,11 +36,11 @@ fn settle_backlog(reply: Reply, attempts: usize) {
     assert_eq!(backlog_api.reached(WITHIN), Ok(BACKLOG.to_string()), "the backlog PUT was not dispatched");
     fs::write(last.join("000001.seg.gz"), b"final").unwrap();
     let expected = expect(RUNTIME, "new-run", "2", b"final");
-    let receipted = driver.until(WITHIN, |_| delivery::receipt_for(RUNTIME) == expected);
+    let receipted = driver.until(WITHIN, || delivery::receipt_for(RUNTIME) == expected);
     backlog_api.open();
-    let mismatch_seen = attempts == 1 || driver.until(WITHIN, |error| error == "receipt mismatch");
+    let mismatch_seen = attempts == 1 || driver.until(WITHIN, || failed_with(backlog.join("000001.seg.gz").display(), "receipt mismatch"));
     let retained = attempts == 1 || backlog.join("000001.seg.gz").exists();
-    let removed = driver.until(WITHIN, |_| !backlog.join("000001.seg.gz").exists());
+    let removed = driver.until(WITHIN, || !backlog.join("000001.seg.gz").exists());
     drop(driver);
     assert!(receipted, "the final receipt did not arrive while the backlog PUT was held");
     assert!(mismatch_seen && retained, "a mismatched backlog receipt did not retain its segment");

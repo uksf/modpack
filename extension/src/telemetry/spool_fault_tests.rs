@@ -37,14 +37,14 @@ fn two_rotations_with_an_upload_between_them_get_different_numbers() {
     let root = temp("reuse");
     {
         let mut session = open(&root, "launch-a", HOST_CAP);
-        session.push("[1,2,3,4]", &rows("a")).unwrap();
+        session.push("[2026,12,11,3600,4]", &rows("a")).unwrap();
         session.seal().unwrap();
     }
     let dir = super::identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
     fs::remove_file(dir.join("000001.seg.gz")).unwrap();
     {
         let mut session = open(&root, "launch-a", HOST_CAP);
-        session.push("[1,2,3,4]", &rows("b")).unwrap();
+        session.push("[2026,12,11,3600,4]", &rows("b")).unwrap();
         session.seal().unwrap();
     }
     assert!(!dir.join("000001.seg.gz").exists());
@@ -98,26 +98,6 @@ fn recovery_gzips_the_prefix_without_rewriting_the_source() {
 }
 
 #[test]
-fn the_cap_includes_the_header_of_a_new_segment() {
-    let root = temp("header-cap");
-    let dir = super::identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
-    fs::create_dir_all(&dir).unwrap();
-    let stamp = "[1,2,3,4]";
-    let body = rows("next");
-    let (decoded, _) = super::frames::groups(stamp, &body);
-    let mut encoded = Vec::new();
-    super::format::encode_batch(&mut encoded, &decoded[0].stamp, &decoded[0].rows);
-    let planted = dir.join("000009.seg.gz");
-    fs::write(&planted, vec![3_u8; 80]).unwrap();
-    let mut session = open(&root, "launch-a", 80 + encoded.len() as u64);
-    session.push(stamp, &body).unwrap();
-    assert_eq!(session.dropped(), 1);
-    assert!(!dir.join("000001.open").exists());
-    assert!(!dir.join("000010.open").exists());
-    assert_eq!(fs::read(&planted).unwrap(), vec![3_u8; 80]);
-}
-
-#[test]
 fn a_size_walk_of_a_file_is_an_inventory_error() {
     let root = temp("not-dir");
     let file = root.join("file");
@@ -144,17 +124,19 @@ fn a_removed_file_during_a_size_walk_counts_as_removed() {
 #[test]
 fn an_inventory_error_does_not_drop_the_batch() {
     let root = temp("inventory");
-    let mut session = open(&root, "launch-a", HOST_CAP);
-    let dir = super::identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
-    fs::write(dir.join("seg.hwm"), "nope").unwrap();
-    let error = session.push("[1,2,3,4]", &rows("kept")).unwrap_err();
+    let place = super::identity::for_role("client").unwrap();
+    let mut session = Session::open(&root, &place, "run1", "1", "client", limits(HOST_CAP)).unwrap();
+    super::layout::faults::deny(&root);
+    let error = session.push("[2026,12,11,3600,4]", &rows("kept")).unwrap_err();
     assert!(disk::is_inventory(&error));
     assert_eq!(session.dropped(), 0);
-    fs::remove_file(dir.join("seg.hwm")).unwrap();
+    super::layout::faults::allow(&root);
     session.poll(std::time::Instant::now()).unwrap();
     assert_eq!(session.dropped(), 0);
-    let done = session.seal().unwrap();
-    assert_eq!(done.rows, 1);
+    session.seal().unwrap();
+    let sealed = super::identity::producer_dir(&root, &place, "run1", "1").join("000001.seg.gz");
+    let text = String::from_utf8(disk::gunzip(&fs::read(sealed).unwrap()).unwrap()).unwrap();
+    assert_eq!(text.matches("kept").count(), 1, "{text}");
 }
 
 #[test]

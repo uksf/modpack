@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Hand buffered telemetry chunks to the extension, one call per chunk. Each chunk already carries a "#" stamp row. A rise in the extension's cumulative dropped count triggers the segment-limit check.
+        Hand buffered telemetry chunks to the extension, one call per chunk. Each chunk already carries a "#" stamp row. Keeps the extension's cumulative dropped count in uksf_telemetry_droppedSeen.
     Parameter(s):
         None
     Return Value:
@@ -25,10 +25,7 @@ isNil {
     {
         private _reply = "uksf" callExtension ["telemetry", [(_x select 0) select [1, 5], _x]];
         if (_reply isEqualType []) then {_reply = _reply select 0};
-        if (_reply isNotEqualTo GVAR(droppedSeen)) then {
-            GVAR(droppedSeen) = _reply;
-            call FUNC(captureLimit);
-        };
+        GVAR(droppedSeen) = _reply;
     } forEach _chunks;
     toFixed -1;
 };

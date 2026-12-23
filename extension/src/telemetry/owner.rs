@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use super::lock::SlotLock;
+use crate::util::lock;
 
 struct Held {
     slot_dir: PathBuf,
@@ -88,10 +89,6 @@ pub fn adopt(slot_dir: PathBuf, file_lock: SlotLock) {
 #[cfg(test)]
 pub fn release() {
     *lock(&HELD) = None;
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[cfg(test)]

@@ -37,11 +37,12 @@ impl Limits {
     }
 }
 
-pub struct Done {
-    pub rows: u64,
-    pub bytes: u64,
-    pub segments: u64,
+pub struct SealedSegment {
     pub seg_no: u32,
     pub sha256: String,
+}
+
+pub struct Done {
+    pub last: Option<SealedSegment>,
     pub dropped: u64,
 }

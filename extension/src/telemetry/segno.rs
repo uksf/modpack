@@ -2,24 +2,8 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-const MARK: &str = "seg.hwm";
 const WIRE: &str = "wire.hwm";
-pub const MAX_SEG: u32 = 999_999;
-
-#[derive(Debug)]
-struct Overflow;
-
-impl std::fmt::Display for Overflow {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("segment number overflow")
-    }
-}
-
-impl std::error::Error for Overflow {}
-
-pub fn is_overflow(error: &io::Error) -> bool {
-    error.get_ref().is_some_and(|inner| inner.is::<Overflow>())
-}
+const MAX_SEG: u32 = 999_999;
 
 pub struct Numbering {
     pub slot_dir: PathBuf,
@@ -44,19 +28,11 @@ impl Numbering {
 
 pub fn allocate(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
     let ledger = read_ledger(slot_dir)?;
-    let next = next_after(&ledger, slot_dir, launch, run, producer)?;
+    let marked = marked(&ledger, run, producer)?;
+    let scanned = scan_wire(slot_dir, launch, run, producer)?;
+    let next = checked_next(marked.unwrap_or(0).max(scanned))?;
     write_wire(slot_dir, &ledger, run, producer, next)?;
     Ok(next)
-}
-
-pub fn peek(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
-    next_after(&read_ledger(slot_dir)?, slot_dir, launch, run, producer)
-}
-
-fn next_after(ledger: &str, slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -> io::Result<u32> {
-    let marked = marked(ledger, run, producer)?;
-    let scanned = scan_wire(slot_dir, launch, run, producer)?;
-    checked_next(marked.unwrap_or(0).max(scanned))
 }
 
 pub fn parse_sealed_name(name: &str) -> Option<u32> {
@@ -65,11 +41,10 @@ pub fn parse_sealed_name(name: &str) -> Option<u32> {
 }
 
 fn checked_next(current: u32) -> io::Result<u32> {
-    let next = current.checked_add(1).ok_or_else(|| io::Error::other(Overflow))?;
-    if next > MAX_SEG {
-        return Err(io::Error::other(Overflow));
+    if current >= MAX_SEG {
+        return Err(io::Error::other(format!("segment number after {current} is above {MAX_SEG}")));
     }
-    Ok(next)
+    Ok(current + 1)
 }
 
 fn six_digits(stem: &str) -> Option<u32> {
@@ -84,16 +59,12 @@ fn scan_wire(slot_dir: &Path, launch: Option<&str>, run: &str, producer: &str) -
 }
 
 fn scan_producer(dir: &Path) -> io::Result<u32> {
-    let mut max = match read_mark(&dir.join(MARK)) {
-        Ok(number) => number,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
-        Err(error) => return Err(error),
-    };
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(max),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
         Err(error) => return Err(error),
     };
+    let mut max = 0;
     for entry in entries {
         let entry = entry?;
         let name = entry.file_name();
@@ -156,11 +127,6 @@ fn write_atomic(tmp: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
         return Err(error);
     }
     Ok(())
-}
-
-fn read_mark(path: &Path) -> io::Result<u32> {
-    let text = fs::read_to_string(path)?;
-    parse_mark(text.trim())
 }
 
 fn parse_mark(text: &str) -> io::Result<u32> {

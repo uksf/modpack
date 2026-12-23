@@ -7,6 +7,7 @@ use super::disk;
 use super::identity::Slot;
 use super::lock::SlotLock;
 pub use super::spool_types::Limits;
+use super::spool_types::SealedSegment;
 
 #[path = "spool_seal.rs"]
 mod seal;
@@ -37,19 +38,15 @@ pub struct Session {
     pub(in crate::telemetry::spool) last_sync: Instant,
     pub(in crate::telemetry::spool) buf: Vec<u8>,
     pub(in crate::telemetry::spool) pending_rows: u64,
-    pub(in crate::telemetry::spool) rows: u64,
-    pub(in crate::telemetry::spool) bytes: u64,
-    pub(in crate::telemetry::spool) segments: u64,
+    pub(in crate::telemetry::spool) segment_rows: u64,
     pub(in crate::telemetry::spool) dropped: u64,
-    pub(in crate::telemetry::spool) sha256: String,
-    pub(in crate::telemetry::spool) planned_header: Option<String>,
+    pub(in crate::telemetry::spool) last_sealed: Option<SealedSegment>,
     pub(in crate::telemetry::spool) deferred: VecDeque<(String, String)>,
     pub(in crate::telemetry::spool) numbering: super::segno::Numbering,
     pub(in crate::telemetry::spool) open_bytes: u64,
     pub(in crate::telemetry::spool) used: Option<(u64, u64)>,
     pub(in crate::telemetry::spool) unsealed: Option<Unsealed>,
     pub(in crate::telemetry::spool) reserved: Option<u32>,
-    pub(in crate::telemetry::spool) rows_before_segment: u64,
 }
 
 impl Session {
@@ -93,19 +90,15 @@ impl Session {
             last_sync: now,
             buf: Vec::new(),
             pending_rows: 0,
-            rows: 0,
-            bytes: 0,
-            segments: 0,
+            segment_rows: 0,
             dropped: 0,
-            sha256: String::new(),
-            planned_header: None,
+            last_sealed: None,
             deferred: VecDeque::new(),
             numbering,
             open_bytes: 0,
             used: None,
             unsealed: None,
             reserved: None,
-            rows_before_segment: 0,
         })
     }
 
@@ -117,9 +110,9 @@ impl Session {
         &self.slot_dir
     }
 
-    pub(super) fn admits(&mut self, adding: u64) -> io::Result<bool> {
+    pub(super) fn admits(&mut self) -> io::Result<bool> {
         let used = self.capacity_bytes()?;
-        let buffered = self.buf.len() as u64 + adding;
+        let buffered = self.buf.len() as u64;
         let scratch = disk::gzip_bound(self.open_bytes + buffered);
         Ok(used.saturating_add(buffered).saturating_add(scratch) <= self.limits.disk_cap)
     }

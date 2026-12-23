@@ -88,7 +88,7 @@ if (hasInterface) then {
             private _deadline = diag_tickTime + 300;
             waitUntil {
                 private _status = "uksf" callExtension "telemetryStatus";
-                private _state = if ((_status select [0, 1]) isEqualTo "[") then {(parseSimpleArray _status) param [13, "none"]} else {"unavailable"};
+                private _state = if ((_status select [0, 1]) isEqualTo "[") then {(parseSimpleArray _status) param [2, "none"]} else {"unavailable"};
                 if (_state isNotEqualTo _previous) then {
                     private _runId = missionNamespace getVariable ["uksf_telemetry_runId", ""];
                     private _producerId = missionNamespace getVariable ["uksf_telemetry_producerId", 0];

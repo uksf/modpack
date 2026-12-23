@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -34,12 +34,12 @@ fn two_launches_get_distinct_api_keys() {
     let root = temp("keys");
     {
         let mut first = open(&root, "launch-a");
-        first.push("[1,2,3,4]", &rows("a")).unwrap();
+        first.push("[2026,12,11,3600,4]", &rows("a")).unwrap();
         first.seal().unwrap();
     }
     {
         let mut second = open(&root, "launch-b");
-        second.push("[1,2,3,4]", &rows("b")).unwrap();
+        second.push("[2026,12,11,3600,4]", &rows("b")).unwrap();
         second.seal().unwrap();
     }
     let second = identity::producer_dir(&root, &slot("launch-b"), "run1", "1");
@@ -52,27 +52,29 @@ fn a_segment_past_999999_is_refused() {
     let root = temp("bound");
     let mut session = open(&root, "launch-a");
     let dir = identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
-    fs::write(dir.join("seg.hwm"), "999999").unwrap();
-    session.push("[1,2,3,4]", &rows("overflow")).unwrap();
-    session.poll(Instant::now()).unwrap();
+    fs::write(identity::slot_dir(&root, &slot("launch-a")).join("wire.hwm"), "run1\t1\t999999\n").unwrap();
+    session.push("[2026,12,11,3600,4]", &rows("overflow")).unwrap();
+    let error = session.poll(Instant::now()).unwrap_err();
+    assert!(error.to_string().contains("segment number after 999999 is above 999999"), "{error}");
+    session.refuse_unwritten();
     assert!(!dir.join("1000000.open").exists());
     assert!(!dir.join("1000000.seg.gz").exists());
-    assert!(session.dropped() >= 1, "overflow was accepted, dropped {}", session.dropped());
+    assert_eq!(session.dropped(), 1, "the refused row was not counted");
 }
 
 #[test]
-fn a_bad_mark_is_inventory_and_both_batches_survive() {
+fn a_failed_size_walk_is_inventory_and_both_batches_survive() {
     let root = temp("defer");
-    let mut session = open(&root, "launch-a");
-    let dir = identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
-    fs::write(dir.join("seg.hwm"), "nope").unwrap();
-    let first = session.push("[1,2,3,4]", &rows("one"));
-    let second = session.push("[1,2,3,4]", &rows("two"));
-    fs::remove_file(dir.join("seg.hwm")).unwrap();
+    let place = identity::for_role("client").unwrap();
+    let mut session = Session::open(&root, &place, "run1", "1", "client", limits()).unwrap();
+    super::layout::faults::deny(&root);
+    let first = session.push("[2026,12,11,3600,4]", &rows("one"));
+    let second = session.push("[2026,12,11,3600,4]", &rows("two"));
+    super::layout::faults::allow(&root);
     assert!(first.as_ref().is_err_and(disk::is_inventory), "first push was not inventory: {first:?}");
     assert!(second.as_ref().is_err_and(disk::is_inventory), "second push was not inventory: {second:?}");
     session.seal().unwrap();
-    let sealed = identity::producer_dir(&root, &slot("launch-a"), "run1", "1").join("000001.seg.gz");
+    let sealed = identity::producer_dir(&root, &place, "run1", "1").join("000001.seg.gz");
     let plain = String::from_utf8(disk::gunzip(&fs::read(&sealed).unwrap()).unwrap()).unwrap();
     assert!(plain.contains("one"), "first deferred batch was lost: {plain}");
     assert!(plain.contains("two"), "second deferred batch was lost: {plain}");
@@ -124,11 +126,14 @@ fn a_later_success_keeps_the_conflict_reason() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot("launch-a"));
     uploader.configure("server", &format!("http://127.0.0.1:{port}"));
-    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
-        (uploader.acknowledged() != 1).then(|| format!("later segment in {} was not acknowledged", dir.display()))
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+        dir.join("000002.seg.gz").exists().then(|| format!("later segment in {} was not acknowledged", dir.display()))
     });
     handle.join().unwrap();
-    assert!(uploader.last_error().contains("409"), "conflict reason cleared: {}", uploader.last_error());
+    let conflicted = dir.join("000001.seg.gz");
+    assert!(super::upload::drain_fixture::failed_with(conflicted.display(), "http 409"), "{} has no conflict line", conflicted.display());
+    let recovered = crate::test_log::lines(&["INFO telemetry upload works again", &conflicted.display().to_string()]);
+    assert_eq!(recovered, Vec::<String>::new(), "a later success cleared the conflict");
 }
 
 #[test]
@@ -170,7 +175,7 @@ fn a_writer_error_keeps_the_slot_lock() {
     }
     let opened = super::open_ready("run1", "server");
     assert_eq!(opened, "ok", "{opened}");
-    let pushed = super::telemetry(crate::raw::Raw("[1,2,3,4]".into()), crate::raw::Raw(rows("row")));
+    let pushed = super::telemetry(crate::raw::Raw("[2026,12,11,3600,4]".into()), crate::raw::Raw(rows("row")));
     assert_eq!(pushed, "0", "{pushed}");
     let place = Slot { server: "srv".into(), slot: "hc-12".into(), launch: "launch-a".into() };
     let dir = identity::producer_dir(&root, &place, "run1", "1");
@@ -229,9 +234,14 @@ fn a_live_writer_keeps_its_token() {
 fn a_bad_segment_mark_is_inventory() {
     let root = temp("mark");
     let mut session = open(&root, "launch-a");
-    let dir = identity::producer_dir(&root, &slot("launch-a"), "run1", "1");
-    fs::write(dir.join("seg.hwm"), "nope").unwrap();
-    let error = session.push("[1,2,3,4]", &rows("kept")).unwrap_err();
+    let mark = identity::slot_dir(&root, &slot("launch-a")).join("wire.hwm");
+    fs::write(&mark, "nope").unwrap();
+    session.push("[2026,12,11,3600,4]", &rows("kept")).unwrap();
+    let error = session.poll(Instant::now()).unwrap_err();
     assert!(disk::is_inventory(&error), "mark lookup was not inventory: {error}");
-    let _ = File::open(&dir);
+    fs::remove_file(&mark).unwrap();
+    session.seal().unwrap();
+    let sealed = identity::producer_dir(&root, &slot("launch-a"), "run1", "1").join("000001.seg.gz");
+    let plain = String::from_utf8(disk::gunzip(&fs::read(&sealed).unwrap()).unwrap()).unwrap();
+    assert_eq!(plain.matches("kept").count(), 1, "{plain}");
 }

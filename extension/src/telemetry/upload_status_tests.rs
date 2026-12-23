@@ -5,13 +5,14 @@ use super::super::identity::Slot;
 use super::super::receipt_server::ReceiptServer;
 use super::super::uploader::Uploader;
 use super::super::runtime_test::field;
+use super::drain_fixture::{failed_with, failures};
 
 fn client_slot(launch: &str) -> Slot {
     Slot { server: "srv".into(), slot: "client".into(), launch: launch.into() }
 }
 
 #[test]
-fn missing_token_survives_another_upload_error() {
+fn a_missing_token_and_another_upload_error_are_both_logged() {
     let _runtime = super::super::runtime_lock();
     let root = crate::test_dir::TestDir::new("uksf-status-token");
     let place = client_slot("launch-a");
@@ -21,27 +22,18 @@ fn missing_token_survives_another_upload_error() {
     fs::create_dir_all(&posted).unwrap();
     fs::write(missing.join("000001.seg.gz"), b"segment").unwrap();
     fs::write(posted.join("000001.seg.gz"), b"segment").unwrap();
-    fs::write(posted.join("upload.token"), "disk-token").unwrap();
     let server = ReceiptServer::start(|_, _| (409, "no".to_string()));
     let base = server.base();
+    fs::write(posted.join("upload.credential"), format!("{base}\ndisk-token")).unwrap();
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &place);
     uploader.configure("client", &base);
-    super::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |uploader| {
-        (!uploader.last_error().contains("409")).then(|| format!("conflict for {} did not settle: {}", posted.display(), uploader.last_error()))
+    super::drain_fixture::until_settled(&mut uploader, std::time::Instant::now(), std::time::Duration::from_secs(10), |_| {
+        (!failed_with(posted.join("000001.seg.gz").display(), "http 409")).then(|| format!("conflict for {} did not settle", posted.display()))
     });
-    assert!(uploader.last_error().contains("409"), "{}", uploader.last_error());
-    assert!(!missing.join("upload.token").exists(), "missing producer gained a token");
-
-    {
-        let mut published = super::lock(&super::PUBLISHED);
-        published.role = "client".into();
-    }
-    super::publish(&uploader);
-    let status = super::format_status(&super::Writer::idle(), "");
-
-    assert_eq!(field(&status, 7), "http 409", "{status}");
-    assert_eq!(field(&status, 8), "missing", "{status}");
+    assert!(!missing.join("upload.credential").exists(), "missing producer gained a token");
+    assert!(failed_with(missing.display(), "missing producer token"), "{:?}", failures(missing.display()));
+    assert_eq!(server.count(), 1);
 }
 
 #[test]

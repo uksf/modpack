@@ -9,11 +9,8 @@ pub fn header_line(run: &str, producer: &str, role: &str, seg: u32, opened_ms: u
 }
 
 pub fn encode_batch(out: &mut Vec<u8>, stamp: &Stamp, rows: &[Sample]) {
-    let _ = match stamp {
-        Stamp::Dated(parts) => writeln!(out, "S\t{}\t{}\t{}\t{}\t{}", parts[0], parts[1], parts[2], parts[3], parts[4]),
-        Stamp::TimeOfDay(parts) => writeln!(out, "S\t{}\t{}\t{}\t{}", parts[0], parts[1], parts[2], parts[3]),
-        Stamp::Raw(parts) => writeln!(out, "S\t{}\t{}\t{}\t{}", parts[0], parts[1], parts[2], parts[3]),
-    };
+    let [year, month, day, seconds, millis] = stamp;
+    let _ = writeln!(out, "S\t{year}\t{month}\t{day}\t{seconds}\t{millis}");
     for row in rows {
         out.extend_from_slice(b"R\t");
         write_sanitized(out, &row.kind);

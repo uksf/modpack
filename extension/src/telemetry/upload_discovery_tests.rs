@@ -54,12 +54,11 @@ fn a_conflict_does_not_block_the_next_file() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
     uploader.configure("server", &server.base());
-    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), std::time::Duration::from_secs(10), |uploader| {
-        (second.exists() || uploader.acknowledged() != 1).then(|| format!("segment {} was not delivered after conflict", second.display()))
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), std::time::Duration::from_secs(10), |_| {
+        second.exists().then(|| format!("segment {} was not delivered after conflict", second.display()))
     });
     let urls: Vec<String> = server.hits().into_iter().map(|hit| hit.url).collect();
     assert_eq!(urls, ["/telemetry/runs/run1/producers/7/segments/1", "/telemetry/runs/run1/producers/7/segments/2"], "409 blocked the next file");
     assert_eq!(fs::read(&first).unwrap(), b"conflict");
     assert!(!second.exists());
-    assert_eq!(uploader.acknowledged(), 1);
 }

@@ -26,10 +26,15 @@ fn plant(dir: &Path, name: &str, bytes: u64) -> PathBuf {
 
 fn capture(root: &Path, slot: &Slot, role: &str, run: &str) -> (u64, u64) {
     let mut session = Session::open(root, slot, run, "1", role, Limits::for_role(role)).unwrap();
-    session.push("[1,2,3,4]", r#"[[0,"current",1]]"#).unwrap();
+    session.push("[2026,12,11,3600,4]", r#"[[0,"current",1]]"#).unwrap();
     let dropped = session.dropped();
-    let done = session.seal().unwrap();
-    (dropped, done.rows)
+    session.seal().unwrap();
+    let sealed = identity::producer_dir(root, slot, run, "1");
+    let stored = super::layout::files(&sealed).unwrap().into_iter().map(|file| match super::disk::gunzip(&fs::read(file.path()).unwrap()) {
+        Ok(plain) => String::from_utf8(plain).unwrap().lines().filter(|line| line.starts_with("R\t")).count() as u64,
+        Err(_) => 0,
+    });
+    (dropped, stored.sum())
 }
 
 fn saturated_prior_does_not_stop(role: &str, slot_name: &str) {
@@ -102,7 +107,7 @@ fn filled(root: &Path, cap: u64) -> Session {
     let limits = Limits { block_age: Duration::ZERO, max_age: Duration::from_secs(3600), disk_cap: cap, ..Limits::for_role("server") };
     let mut session = Session::open(root, &place("dedi", "launch-a"), "run1", "1", "server", limits).unwrap();
     for index in 0..400 {
-        session.push("[1,2,3,4]", &format!(r#"[[0,"row-{index}-{}",1]]"#, index * 7919)).unwrap();
+        session.push("[2026,12,11,3600,4]", &format!(r#"[[0,"row-{index}-{}",1]]"#, index * 7919)).unwrap();
         session.poll(std::time::Instant::now()).unwrap();
         if session.dropped() > 0 {
             break;
@@ -145,7 +150,7 @@ fn admission_does_not_rewalk_a_large_backlog_per_batch() {
     let mut session = Session::open(&root, &place("dedi", "launch-a"), "run1", "1", "server", limits).unwrap();
     let before = super::disk::WALKS.with(std::cell::Cell::get);
     for index in 0..50 {
-        session.push("[1,2,3,4]", &format!(r#"[[0,"batch-{index}",1]]"#)).unwrap();
+        session.push("[2026,12,11,3600,4]", &format!(r#"[[0,"batch-{index}",1]]"#)).unwrap();
         session.poll(std::time::Instant::now()).unwrap();
     }
     let walks = super::disk::WALKS.with(std::cell::Cell::get) - before;

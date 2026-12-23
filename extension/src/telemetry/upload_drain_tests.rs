@@ -76,7 +76,7 @@ fn register_final(before_dispatch: bool) {
     let backlog_removed = if before_dispatch {
         fs::write(&old, b"backlog").unwrap();
         super::super::wake::signal();
-        driver.until(RECEIPT_WITHIN, |_| !old.exists())
+        driver.until(RECEIPT_WITHIN, || !old.exists())
     } else { true };
     final_api.open();
     let final_received = driver.receipt(RECEIPT_WITHIN, RUNTIME, &expected);

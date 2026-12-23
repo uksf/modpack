@@ -7,7 +7,7 @@ use super::super::identity::{self, Slot};
 use super::super::upload_pace::{self, Pace};
 use super::super::receipt_server::{receipt, ReceiptServer};
 use super::super::uploader::Uploader;
-use super::drain_fixture::until_settled;
+use super::drain_fixture::{failed_with, until_settled};
 
 fn temp(name: &str) -> crate::test_dir::TestDir {
     crate::test_dir::TestDir::new(&format!("uksf-retry-{name}"))
@@ -51,13 +51,10 @@ fn listing_failure_uploads_at_the_two_second_retry_not_the_fallback() {
     let retried = upload_pace::service(&mut uploader, &mut pace, now + Duration::from_secs(2), generation);
     assert!(retried.is_some(), "2s listing retry did not scan {}; fallback is 5s and no fresh signal", path.display());
     let settled = now + Duration::from_secs(2);
-    until_settled(&mut uploader, settled, Duration::from_secs(10), |uploader| {
-        if path.exists() || uploader.acknowledged() != 1 {
-            Some(format!("2s listing retry of {} was not a delivery: exists={} acknowledged={}", path.display(), path.exists(), uploader.acknowledged()))
-        } else {
-            None
-        }
+    until_settled(&mut uploader, settled, Duration::from_secs(10), |_| {
+        path.exists().then(|| format!("2s listing retry of {} was not a delivery", path.display()))
     });
+    assert_eq!(server.count(), 1);
 }
 
 #[test]
@@ -68,8 +65,8 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
     let aged = identity::producer_dir(&root, &client, "run-a", "1").join("000001.seg.gz");
     fs::create_dir_all(aged.parent().unwrap()).unwrap();
     fs::write(&aged, b"aged").unwrap();
-    fs::write(aged.parent().unwrap().join("upload.token"), b"token-a").unwrap();
     let server = rejecting_twice();
+    fs::write(aged.parent().unwrap().join("upload.credential"), format!("{}\ntoken-a", server.base())).unwrap();
     let mut uploader = Uploader::new(root.clone()).on_scan_clock();
     uploader.place(&root, &client);
     uploader.configure("client", &server.base());
@@ -81,16 +78,16 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
         if server.count() == 1 && uploader.rejection_deadline(aged.parent().unwrap()) == Some(now + Duration::from_secs(60)) {
             None
         } else {
-            Some(format!("rejected producer {} did not settle: count={} error={}", aged.display(), server.count(), uploader.last_error()))
+            Some(format!("rejected producer {} did not settle: count={}", aged.display(), server.count()))
         }
     });
     let age = Duration::from_secs(30 * 86400 + 60);
     super::super::retain::set_age(&aged, age).unwrap();
-    super::super::retain::set_age(&aged.parent().unwrap().join("upload.token"), age).unwrap();
+    super::super::retain::set_age(&aged.parent().unwrap().join("upload.credential"), age).unwrap();
     let later = identity::producer_dir(&root, &client, "run-b", "2").join("000001.seg.gz");
     fs::create_dir_all(later.parent().unwrap()).unwrap();
     fs::write(&later, b"later").unwrap();
-    fs::write(later.parent().unwrap().join("upload.token"), b"token-b").unwrap();
+    fs::write(later.parent().unwrap().join("upload.credential"), format!("{}\ntoken-b", server.base())).unwrap();
     let removed_at = now + Duration::from_secs(60);
     super::super::retain::sweep(&root);
     assert!(upload_pace::service(&mut uploader, &mut pace, removed_at, generation).is_some(), "retention scan skipped {}", aged.display());
@@ -99,7 +96,7 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
         if server.count() == 2 && uploader.rejection_deadline(later.parent().unwrap()) == Some(removed_at + Duration::from_secs(60)) {
             None
         } else {
-            Some(format!("later producer {} did not settle its rejecting PUT: count={} error={}", later.display(), server.count(), uploader.last_error()))
+            Some(format!("later producer {} did not settle its rejecting PUT: count={}", later.display(), server.count()))
         }
     });
     let auth_at = removed_at + Duration::from_secs(60);
@@ -111,12 +108,8 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
     assert!(upload_pace::service(&mut uploader, &mut pace, early, generation).is_none(), "scanned {} before its auth deadline", later.display());
     let sent = upload_pace::service(&mut uploader, &mut pace, auth_at, generation);
     assert!(sent.is_some(), "auth deadline did not scan {}; next fallback is later and no fresh signal", later.display());
-    until_settled(&mut uploader, auth_at, Duration::from_secs(10), |uploader| {
-        if server.count() == 3 && !later.exists() && uploader.acknowledged() == 1 {
-            None
-        } else {
-            Some(format!("auth deadline of {} was not a delivery: count={} exists={} acknowledged={}", later.display(), server.count(), later.exists(), uploader.acknowledged()))
-        }
+    until_settled(&mut uploader, auth_at, Duration::from_secs(10), |_| {
+        (server.count() != 3 || later.exists()).then(|| format!("auth deadline of {} was not a delivery: count={} exists={}", later.display(), server.count(), later.exists()))
     });
 }
 
@@ -129,8 +122,8 @@ fn a_rejection_survives_a_scan_that_misses_its_producer() {
     let segment = dir.join("000001.seg.gz");
     fs::create_dir_all(&dir).unwrap();
     fs::write(&segment, b"segment").unwrap();
-    fs::write(dir.join("upload.token"), b"token-a").unwrap();
     let server = rejecting_twice();
+    fs::write(dir.join("upload.credential"), format!("{}\ntoken-a", server.base())).unwrap();
     let mut uploader = Uploader::new(root.clone()).on_scan_clock();
     uploader.place(&root, &client);
     uploader.configure("client", &server.base());
@@ -142,7 +135,7 @@ fn a_rejection_survives_a_scan_that_misses_its_producer() {
         if server.count() == 1 && uploader.rejection_deadline(&dir) == Some(now + Duration::from_secs(60)) {
             None
         } else {
-            Some(format!("producer {} did not settle its rejecting PUT: count={} error={}", segment.display(), server.count(), uploader.last_error()))
+            Some(format!("producer {} did not settle its rejecting PUT: count={}", segment.display(), server.count()))
         }
     });
     let hidden = dir.with_extension("hidden");
@@ -183,24 +176,16 @@ fn a_slow_failure_is_held_two_seconds_from_when_it_arrived() {
     let mut pace = Pace::new(start);
     let generation = pace.seen();
     upload_pace::service(&mut uploader, &mut pace, start, generation).expect("first scan skipped");
-    until_settled(&mut uploader, start, Duration::from_secs(10), |uploader| {
-        if server.count() == 1 && uploader.last_error() == "http 500" {
-            None
-        } else {
-            Some(format!("slow failure of {} did not settle: count={} error={}", path.display(), server.count(), uploader.last_error()))
-        }
+    until_settled(&mut uploader, start, Duration::from_secs(10), |_| {
+        (server.count() != 1 || !failed_with(path.display(), "http 500")).then(|| format!("slow failure of {} did not settle: count={}", path.display(), server.count()))
     });
     for early in [start + Duration::from_millis(20), start + Duration::from_millis(4999)] {
         upload_pace::service(&mut uploader, &mut pace, early, generation);
         assert_eq!(server.count(), 1, "retried {} at +{:?}, before 2 s after the failure at +3 s", path.display(), early - start);
     }
     assert!(upload_pace::service(&mut uploader, &mut pace, start + Duration::from_secs(5), generation).is_some(), "the hold end did not wake the scheduler");
-    until_settled(&mut uploader, start + Duration::from_secs(5), Duration::from_secs(10), |uploader| {
-        if server.count() == 2 && uploader.acknowledged() == 1 {
-            None
-        } else {
-            Some(format!("{} was not retried when its hold ended: count={} acknowledged={}", path.display(), server.count(), uploader.acknowledged()))
-        }
+    until_settled(&mut uploader, start + Duration::from_secs(5), Duration::from_secs(10), |_| {
+        (server.count() != 2 || path.exists()).then(|| format!("{} was not retried when its hold ended: count={}", path.display(), server.count()))
     });
 }
 
@@ -218,24 +203,16 @@ fn host_rejection_is_held_for_a_minute(role: &str, host_slot: &str, status: u16)
     let mut pace = Pace::new(start);
     let generation = pace.seen();
     upload_pace::service(&mut uploader, &mut pace, start, generation).expect("first scan skipped");
-    until_settled(&mut uploader, start, Duration::from_secs(10), |uploader| {
-        if server.count() == 1 && uploader.last_error() == format!("http {status}") {
-            None
-        } else {
-            Some(format!("{role} rejection did not settle: count={} error={}", server.count(), uploader.last_error()))
-        }
+    until_settled(&mut uploader, start, Duration::from_secs(10), |_| {
+        (server.count() != 1 || !failed_with(dir.display(), &format!("http {status}"))).then(|| format!("{role} rejection did not settle: count={}", server.count()))
     });
     for early in [start + Duration::from_millis(20), start + Duration::from_secs(30), start + Duration::from_millis(59_999)] {
         upload_pace::service(&mut uploader, &mut pace, early, generation);
         assert_eq!(server.count(), 1, "{role} PUT again at +{:?} after http {status}", early - start);
     }
     assert!(upload_pace::service(&mut uploader, &mut pace, start + Duration::from_secs(60), generation).is_some(), "{role} hold end did not wake the scheduler");
-    until_settled(&mut uploader, start + Duration::from_secs(60), Duration::from_secs(10), |uploader| {
-        if server.count() == 2 && uploader.acknowledged() == 1 {
-            None
-        } else {
-            Some(format!("{role} was not retried when the hold ended: count={} acknowledged={}", server.count(), uploader.acknowledged()))
-        }
+    until_settled(&mut uploader, start + Duration::from_secs(60), Duration::from_secs(10), |_| {
+        (server.count() != 2 || dir.join("000001.seg.gz").exists()).then(|| format!("{role} was not retried when the hold ended: count={}", server.count()))
     });
 }
 

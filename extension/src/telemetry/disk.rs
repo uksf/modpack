@@ -19,7 +19,7 @@ struct Changes {
 static CHANGES: Mutex<Changes> = Mutex::new(Changes { generation: 0, recent: VecDeque::new() });
 
 pub fn usage_changed(path: &Path) {
-    let mut changes = CHANGES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut changes = crate::util::lock(&CHANGES);
     changes.generation += 1;
     changes.recent.push_back(path.to_path_buf());
     if changes.recent.len() > CHANGES_KEPT {
@@ -28,7 +28,7 @@ pub fn usage_changed(path: &Path) {
 }
 
 pub fn usage_current(domain: &Path, seen: u64) -> Result<u64, u64> {
-    let changes = CHANGES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let changes = crate::util::lock(&CHANGES);
     let unseen = usize::try_from(changes.generation - seen).unwrap_or(usize::MAX);
     if unseen > changes.recent.len() || changes.recent.iter().rev().take(unseen).any(|path| path.starts_with(domain)) {
         return Err(changes.generation);

@@ -23,7 +23,6 @@ fn client_session(root: &Path) -> Session {
 fn plant(root: &Path, run: &str, producer: &str, bytes: &[u8]) -> PathBuf {
     let dir = root.join(run).join(producer);
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("upload.token"), b"token").unwrap();
     let path = dir.join("000001.seg.gz");
     fs::write(&path, bytes).unwrap();
     path
@@ -62,12 +61,12 @@ fn a_client_row_seals_beside_an_unreadable_host_tree() {
     fs::create_dir_all(host.join("dedi/launch-a/run1/1")).unwrap();
     faults::deny(&host);
     let mut session = client_session(&root);
-    let pushed = session.push("[1,2,3,4]", &rows("kept"));
+    let pushed = session.push("[2026,12,11,3600,4]", &rows("kept"));
     let done = session.seal();
     faults::allow(&host);
     assert!(pushed.is_ok(), "{pushed:?}");
     let done = done.unwrap();
-    assert_eq!((done.segments, done.dropped), (1, 0));
+    assert_eq!((done.last.map(|last| last.seg_no), done.dropped), (Some(1), 0));
     assert!(root.join("current/9/000001.seg.gz").exists());
 }
 
@@ -100,6 +99,7 @@ fn unreadable_folder_does_not_block_capture(denied: &Path, root: &Path) {
     fs::create_dir_all(denied).unwrap();
     faults::deny(denied);
     let (port, handle) = accept(1);
+    fs::write(healthy.with_file_name("upload.credential"), format!("http://127.0.0.1:{port}\ntoken")).unwrap();
     let mut uploader = client_uploader(root, port);
     super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
         healthy.exists().then(|| format!("healthy segment {} was not delivered", healthy.display()))
@@ -107,16 +107,16 @@ fn unreadable_folder_does_not_block_capture(denied: &Path, root: &Path) {
     let urls = handle.join().unwrap();
     let limits = |disk_cap| Limits { block_age: Duration::ZERO, disk_cap, ..Limits::for_role("client") };
     let mut session = Session::open(root, &identity::for_role("client").unwrap(), "current", "9", "client", limits(4000 + 1000)).unwrap();
-    let pushed = session.push("[1,2,3,4]", &rows("kept"));
+    let pushed = session.push("[2026,12,11,3600,4]", &rows("kept"));
     let done = session.seal();
     faults::allow(denied);
     assert_eq!(urls, ["/telemetry/runs/run1/producers/7/segments/1"]);
     assert!(!healthy.exists());
     assert!(pushed.is_ok(), "an unreadable folder blocked capture: {pushed:?}");
     let done = done.unwrap();
-    assert_eq!((done.segments, done.dropped), (1, 0), "readable bytes were not counted or capture was refused");
+    assert_eq!((done.last.map(|last| last.seg_no), done.dropped), (Some(1), 0), "readable bytes were not counted or capture was refused");
     let mut over = Session::open(root, &identity::for_role("client").unwrap(), "later", "9", "client", limits(4000)).unwrap();
-    over.push("[1,2,3,4]", &rows("over")).unwrap();
+    over.push("[2026,12,11,3600,4]", &rows("over")).unwrap();
     assert_eq!(over.dropped(), 1, "readable bytes were not counted toward the cap");
 }
 

@@ -60,7 +60,6 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
         let sealing = shared.seal.load(Ordering::Relaxed) && rx.is_empty();
         let written = pushed.and_then(|()| if sealing || rotating { session.cut() } else { session.poll(std::time::Instant::now()) });
         note_dropped(&shared, session.dropped(), &mut applied);
-        publish(&session, &shared);
         if let Err(error) = written {
             let reason = error.to_string();
             if !faults.contains(&reason) {
@@ -84,16 +83,12 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
     }
     match session.seal() {
         Ok(done) => {
-            if done.segments > 0 {
-                let id = delivery::SealId { run: run.clone(), producer: producer.clone(), seg_no: done.seg_no, sha: done.sha256.clone() };
-                *shared.final_seal.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(id.clone());
+            if let Some(last) = done.last {
+                let id = delivery::SealId { run: run.clone(), producer: producer.clone(), seg_no: last.seg_no, sha: last.sha256 };
+                *crate::util::lock(&shared.final_seal) = Some(id.clone());
                 delivery::expect(runtime_id, id);
             }
             note_dropped(&shared, done.dropped, &mut applied);
-            *shared.sha.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = done.sha256;
-            shared.rows.store(done.rows, Ordering::Relaxed);
-            shared.bytes.store(done.bytes, Ordering::Relaxed);
-            shared.segments.store(done.segments, Ordering::Relaxed);
             shared.set_state(WriterState::Sealed);
         }
         Err(error) => {

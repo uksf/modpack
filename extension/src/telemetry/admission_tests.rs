@@ -124,7 +124,7 @@ fn a_refused_token_write_reports_failed() {
     let opened_state = settle_states(Duration::from_secs(5));
     let place_slot = identity::for_role("server").unwrap();
     let dir = identity::producer_dir(&root, &place_slot, "run-token-fail", "1");
-    fs::write(dir.join("upload.token"), b"other-token").unwrap();
+    fs::write(dir.join("upload.credential"), "https://api.example\nother-token").unwrap();
     let answer = super::telemetry_token(crate::raw::Raw("secret-token".into()), crate::raw::Raw("https://api.example".into()));
     let started = Instant::now();
     while token_state() == "pending" && started.elapsed() < Duration::from_secs(5) {

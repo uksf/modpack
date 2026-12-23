@@ -1,6 +1,20 @@
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
+
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn next_backoff(current: Duration) -> Duration {
+    [2, 5, 10, 30, 60]
+        .into_iter()
+        .map(Duration::from_secs)
+        .find(|step| current < *step)
+        .unwrap_or(Duration::from_secs(60))
+}
 
 pub fn sha256(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()

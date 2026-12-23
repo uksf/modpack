@@ -142,11 +142,9 @@ pub fn retire_released(base: &Path, keep: &Path) {
 
 fn retire_folder(dir: &Path, keep: &Path) -> io::Result<()> {
     if !same_dir(keep, dir) && !pending_segment(dir)? {
-        for name in ["upload.credential", "upload.token", "upload.url"] {
-            let file = dir.join(name);
-            if file.is_file() {
-                fs::remove_file(file)?;
-            }
+        let file = dir.join("upload.credential");
+        if file.is_file() {
+            fs::remove_file(file)?;
         }
     }
     Ok(())

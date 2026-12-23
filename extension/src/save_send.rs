@@ -1,8 +1,7 @@
 use std::time::Duration;
 
-use crate::config;
 use crate::delivery::event_type;
-use crate::transport::SendResult;
+use crate::transport::{event_post, SendResult};
 
 const PROTOCOL_VERSION: &str = "3";
 
@@ -12,13 +11,7 @@ pub fn identity(seq: u64, body: &str) -> (String, String) {
 }
 
 pub fn try_send(url: &str, body: &str, enqueue_at: &str, save_id: &str, sha256: &str, timeout: Duration) -> SendResult {
-    let api_port = config::get_api_port().to_string();
-    match ureq::post(url)
-        .timeout(timeout)
-        .set("Content-Type", "text/plain; charset=utf-8")
-        .set("X-Api-Port", &api_port)
-        .set("X-Enqueued-At", enqueue_at)
-        .set("X-Uksf-Protocol", PROTOCOL_VERSION)
+    match event_post(url, PROTOCOL_VERSION, enqueue_at, timeout)
         .set("X-Save-Id", save_id)
         .set("X-Save-Sha256", sha256)
         .send_string(body)

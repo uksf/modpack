@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::disk;
 use super::identity::{self, Slot};
-use super::runtime_test::{clear_place, field, place};
+use super::runtime_test::{clear_place, dropped, field, place};
 use crate::raw::Raw;
 use crate::test_log;
 
@@ -24,10 +24,6 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
 
 fn state() -> String {
     field(&super::telemetry_status(), 0)
-}
-
-fn dropped() -> u64 {
-    field(&super::telemetry_status(), 5).parse().unwrap()
 }
 
 fn sealed_text(dir: &Path) -> String {
@@ -172,7 +168,7 @@ fn a_segment_file_that_vanished_before_its_seal_counts_its_rows_and_frees_captur
     seal(run);
     assert_eq!(state(), "sealed", "{run} did not end sealed");
     assert_eq!(dropped(), 1, "{run} did not count the lost row");
-    assert_eq!(field(&super::telemetry_status(), 4), "1", "{run} still reports the lost row as captured");
+    assert_eq!(sealed_text(&dir).matches("row-lost").count(), 0, "{run} stored the lost row");
     assert_eq!(sealed_text(&dir).matches("row-next").count(), 1, "{run} did not store the next row once");
 }
 

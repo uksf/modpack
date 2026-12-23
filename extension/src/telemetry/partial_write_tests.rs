@@ -25,13 +25,13 @@ fn a_partial_write_keeps_the_complete_row_and_charges_the_torn_tail() {
     let place = slot("hc-partial");
     let limits = Limits { max_bytes: 4 * 1024 * 1024, max_age: Duration::from_secs(3600), block_age: Duration::ZERO, sync_age: Duration::from_secs(3600), disk_cap: HOST_CAP };
     let mut session = Session::open(&root, &place, "run1", "1", "server", limits).unwrap();
-    session.push("[1,2,3,4]", &format!("[{}]", row("row-prior"))).unwrap();
+    session.push("[2026,12,11,3600,4]", &format!("[{}]", row("row-prior"))).unwrap();
     session.poll(Instant::now()).unwrap();
     let dir = identity::producer_dir(&root, &place, "run1", "1");
     let open_path = dir.join("000001.open");
     fs::write(dir.join("body-fault"), b"after-row").unwrap();
     super::spool::fail_next_body_write();
-    session.push("[1,2,3,4]", &format!("[{},{}]", row("row-kept"), row("row-lost"))).unwrap();
+    session.push("[2026,12,11,3600,4]", &format!("[{},{}]", row("row-kept"), row("row-lost"))).unwrap();
     let error = session.poll(Instant::now()).unwrap_err();
     assert!(!disk::is_inventory(&error), "{error}");
     session.refuse_unwritten();
@@ -51,7 +51,7 @@ fn rows_left_by_a_partial_write_keep_their_timestamp_in_the_next_segment() {
     let limits = Limits { max_bytes: 4 * 1024 * 1024, max_age: Duration::ZERO, block_age: Duration::from_secs(3600), sync_age: Duration::from_secs(3600), disk_cap: HOST_CAP };
     let mut session = Session::open(&root, &place, "run1", "1", "server", limits).unwrap();
     let dir = identity::producer_dir(&root, &place, "run1", "1");
-    session.push("[1,2,3,4]", &format!("[{},{}]", row("row-kept"), row("row-tail"))).unwrap();
+    session.push("[2026,12,11,3600,4]", &format!("[{},{}]", row("row-kept"), row("row-tail"))).unwrap();
     fs::write(dir.join("body-fault"), b"after-row").unwrap();
     super::spool::fail_next_body_write();
     let cut = session.cut();
@@ -61,14 +61,15 @@ fn rows_left_by_a_partial_write_keep_their_timestamp_in_the_next_segment() {
     segments.sort();
     let texts: Vec<String> = segments.iter().map(|path| String::from_utf8(disk::gunzip(&fs::read(path).unwrap()).unwrap()).unwrap()).collect();
     assert!(cut.is_err(), "the injected write fault did not fire");
-    assert_eq!((done.dropped, done.rows), (0, 2), "{texts:?}");
+    assert_eq!(done.dropped, 0, "{texts:?}");
+    assert_eq!(texts.concat().lines().filter(|line| line.starts_with("R\t")).count(), 2, "{texts:?}");
     assert_eq!(texts.len(), 2, "{texts:?}");
     for text in &texts {
         let mut stamped = false;
         for line in text.lines() {
             match line.as_bytes().first() {
                 Some(b'H') => stamped = false,
-                Some(b'S') => stamped = line.starts_with("S\t1\t2\t3\t4"),
+                Some(b'S') => stamped = line.starts_with("S\t2026\t12\t11\t3600\t4"),
                 Some(b'R') => assert!(stamped, "row without its timestamp in segment: {text}"),
                 _ => {}
             }
@@ -84,7 +85,7 @@ fn a_failed_seal_open_is_resealed_when_the_session_finishes() {
     let limits = Limits { max_bytes: 4 * 1024 * 1024, max_age: Duration::from_secs(3600), block_age: Duration::ZERO, sync_age: Duration::from_secs(3600), disk_cap: HOST_CAP };
     let mut session = Session::open(&root, &place, "run1", "1", "server", limits).unwrap();
     let dir = identity::producer_dir(&root, &place, "run1", "1");
-    session.push("[1,2,3,4]", &format!("[{}]", row("row-1"))).unwrap();
+    session.push("[2026,12,11,3600,4]", &format!("[{}]", row("row-1"))).unwrap();
     session.poll(Instant::now()).unwrap();
     let fault = dir.join("publish-fault");
     fs::write(&fault, b"").unwrap();
@@ -95,6 +96,8 @@ fn a_failed_seal_open_is_resealed_when_the_session_finishes() {
     assert!(!dir.join("000001.open").exists(), "failed rotate stayed open for the rest of the session");
     let done = session.seal().unwrap();
     assert!(!dir.join("000001.open").exists());
-    assert_eq!(done.segments, 1);
-    assert_eq!(done.rows, 1);
+    assert_eq!((done.last.map(|last| last.seg_no), done.dropped), (Some(1), 0));
+    let text = String::from_utf8(disk::gunzip(&fs::read(dir.join("000001.seg.gz")).unwrap()).unwrap()).unwrap();
+    assert_eq!(text.matches("row-1").count(), 1, "{text}");
+    assert!(!dir.join("000002.seg.gz").exists());
 }

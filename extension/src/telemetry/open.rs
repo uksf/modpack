@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use crossbeam_channel::bounded;
 
+use crate::util::lock;
 use super::{identity, producer_id, writer, Runtime, Shared, WriterState, RUNTIME};
 
 fn check_existing(guard: &std::sync::MutexGuard<'_, Option<Runtime>>, dir: &std::path::Path) -> Option<String> {
@@ -39,22 +40,22 @@ pub fn telemetry_open(run_id: crate::raw::Raw, producer_id: producer_id::Produce
     };
     let dir = identity::producer_dir(&root, &slot, &run_id.0, &producer_name);
     {
-        let guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let guard = lock(&RUNTIME);
         if let Some(reply) = check_existing(&guard, &dir) {
             return reply;
         }
     }
     let slot_dir = identity::slot_dir(&root, &slot);
-    let lock = if super::owner::owns(&slot_dir) {
+    let slot_lock = if super::owner::owns(&slot_dir) {
         None
     } else {
         match super::lock::SlotLock::try_existing(&slot_dir) {
-            Ok(lock) => lock,
+            Ok(slot_lock) => slot_lock,
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return "error: busy".to_string(),
             Err(error) => return format!("error: {error}"),
         }
     };
-    let mut guard = RUNTIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut guard = lock(&RUNTIME);
     if let Some(reply) = check_existing(&guard, &dir) {
         return reply;
     }
@@ -64,7 +65,7 @@ pub fn telemetry_open(run_id: crate::raw::Raw, producer_id: producer_id::Produce
     shared.set_state(WriterState::Starting);
     *guard = Some(Runtime { id: runtime_id, tx, shared: Arc::clone(&shared), dir });
     drop(guard);
-    let start = writer::Start { root, slot, run: run_id.0, producer: producer_name, role: role.0, runtime_id, lock };
+    let start = writer::Start { root, slot, run: run_id.0, producer: producer_name, role: role.0, runtime_id, lock: slot_lock };
     std::thread::spawn(move || writer::writer_main(rx, start, shared));
     "pending".to_string()
 }

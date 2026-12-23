@@ -88,14 +88,14 @@ fn admit(issuer: &str) -> String {
 }
 
 fn seal_and_await_receipt() -> (String, String) {
-    super::super::telemetry(Raw("[1,2,3,4]".into()), Raw(r#"[[0,"purge",1,2,3,0,0,0,0,0,0,"amov","STAND","",1]]"#.into()));
+    super::super::telemetry(Raw("[2026,12,11,3600,4]".into()), Raw(r#"[[0,"purge",1,2,3,0,0,0,0,0,0,"amov","STAND","",1]]"#.into()));
     let started = Instant::now();
     let mut receipt = String::new();
     while receipt.is_empty() && started.elapsed() < WITHIN {
-        receipt = super::super::telemetry_flush(Raw("10000".into()));
+        receipt = super::super::telemetry_flush();
         std::thread::sleep(Duration::from_millis(25));
     }
-    (receipt, super::super::runtime_test::field(&super::super::telemetry_status(), 3))
+    (receipt, super::super::runtime_test::final_sha(&super::super::telemetry_status()))
 }
 
 #[test]

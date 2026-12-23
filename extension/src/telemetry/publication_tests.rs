@@ -104,9 +104,12 @@ fn an_upload_paused_across_a_recovery_collision_deletes_only_its_own_bytes() {
         fs::write(identity::producer_dir(&collide, &slot(), "run1", "7").join("000002.open"), OTHER).unwrap();
         recover(&collide);
     });
+    let runtime = u64::MAX - 90;
+    super::delivery::bind_runtime(runtime, "run1", "7");
+    super::delivery::expect(runtime, super::delivery::SealId { run: "run1".into(), producer: "7".into(), seg_no: 2, sha: super::format::hex(&super::format::sha256(&bytes)) });
     let mut uploader = uploader(&root, server.port);
-    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
-        (uploader.acknowledged() != 1).then(|| format!("original upload of {} was not acknowledged while recovery held uploads", path.display()))
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+        super::delivery::receipt_for(runtime).is_empty().then(|| format!("original upload of {} was not acknowledged while recovery held uploads", path.display()))
     });
     assert_eq!(fs::read(&path).unwrap(), bytes, "the upload deleted while recovery owned the slot");
     owner::resume_uploads();
@@ -116,7 +119,6 @@ fn an_upload_paused_across_a_recovery_collision_deletes_only_its_own_bytes() {
     let retried = server.count() - 1;
     assert!(!path.exists(), "the acknowledged bytes were not cleaned up");
     assert!(path.with_file_name("000003.seg.gz").exists(), "the colliding source was lost");
-    assert_eq!(uploader.acknowledged(), 1);
     assert_eq!(retried, 1, "only the renumbered segment may be sent again");
 }
 
@@ -129,8 +131,8 @@ fn an_upload_keeps_a_file_whose_bytes_changed_after_it_was_read() {
     let mut uploader = Uploader::new(root.clone());
     uploader.place(&root, &slot());
     uploader.configure("server", &server.base());
-    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |uploader| {
-        (uploader.acknowledged() != 1 || server.count() != 2).then(|| format!("replaced segment {} was not acknowledged and sent again: count={}", path.display(), server.count()))
+    super::upload::drain_fixture::until_settled(&mut uploader, Instant::now(), Duration::from_secs(10), |_| {
+        (server.count() != 2).then(|| format!("replaced segment {} was not acknowledged and sent again: count={}", path.display(), server.count()))
     });
     let bodies: Vec<Vec<u8>> = server.hits().into_iter().map(|hit| hit.body).collect();
     assert_eq!(bodies, [original, b"replacement".to_vec()], "the replacement was not kept as its own upload");

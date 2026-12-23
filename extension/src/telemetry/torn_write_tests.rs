@@ -20,13 +20,13 @@ fn a_torn_write_is_cut_back_to_the_complete_line() {
     let place = slot("hc-torn");
     let limits = Limits { max_bytes: 4 * 1024 * 1024, max_age: Duration::from_secs(3600), block_age: Duration::ZERO, sync_age: Duration::from_secs(3600), disk_cap: HOST_CAP };
     let mut session = Session::open(&root, &place, "run1", "1", "server", limits).unwrap();
-    session.push("[1,2,3,4]", &rows("kept")).unwrap();
+    session.push("[2026,12,11,3600,4]", &rows("kept")).unwrap();
     session.poll(Instant::now()).unwrap();
     let open_path = identity::producer_dir(&root, &place, "run1", "1").join("000001.open");
     let before = fs::read(&open_path).unwrap();
     assert!(before.ends_with(b"\n"), "first flush was not a complete line");
     session.fail_next_body_write();
-    session.push("[1,2,3,4]", &rows("lost")).unwrap();
+    session.push("[2026,12,11,3600,4]", &rows("lost")).unwrap();
     let error = session.poll(Instant::now()).unwrap_err();
     assert!(!disk::is_inventory(&error), "{error}");
     assert_eq!(fs::read(&open_path).unwrap(), before);
