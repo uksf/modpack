@@ -163,6 +163,10 @@ fn sqf_string(value: &str) -> String {
 mod tests;
 
 #[cfg(test)]
+#[path = "upload_address_tests.rs"]
+mod upload_address_tests;
+
+#[cfg(test)]
 #[path = "upload_log_tests.rs"]
 mod upload_log_tests;
 

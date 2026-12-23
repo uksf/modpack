@@ -4,9 +4,10 @@ use std::time::{Duration, Instant};
 
 use super::super::delivery::{self, SealId};
 use super::super::queue::{self, Job, Outcome, Payload};
-use super::{report, Uploader};
+use super::Uploader;
 
 pub(super) struct Flight {
+    base: String,
     job: Job,
     sha: String,
     outcome: Receiver<Outcome>,
@@ -20,12 +21,12 @@ impl Flight {
 
 pub(super) fn launch(base: String, job: &Job, payload: Payload, token: Option<String>) -> std::io::Result<Flight> {
     let (sent, outcome) = std::sync::mpsc::channel();
-    let (owned, sha) = (job.clone(), payload.sha.clone());
+    let (owned, sha, address) = (job.clone(), payload.sha.clone(), base.clone());
     std::thread::Builder::new().name("uksf-telemetry-put".to_string()).spawn(move || {
         let _ = sent.send(queue::deliver(&base, &owned, &payload, token.as_deref()));
         super::super::wake::signal();
     })?;
-    Ok(Flight { job: job.clone(), sha, outcome })
+    Ok(Flight { base: address, job: job.clone(), sha, outcome })
 }
 
 pub(super) fn is_seal(job: &Job, id: &SealId) -> bool {
@@ -40,7 +41,8 @@ impl Uploader {
             match flight.outcome.try_recv() {
                 Ok(outcome) => {
                     let at = self.at(now);
-                    self.settle(&flight.job, flight.sha, outcome, at);
+                    let is_final = final_slot || delivery::outstanding().is_some_and(|id| is_seal(&flight.job, &id));
+                    self.settle(&flight.base, &flight.job, is_final, flight.sha, outcome, at);
                 }
                 Err(TryRecvError::Empty) => {
                     let slot = if final_slot { &mut self.final_flight } else { &mut self.flight };
@@ -51,13 +53,14 @@ impl Uploader {
         }
     }
 
-    fn settle(&mut self, job: &Job, sha: String, outcome: Outcome, now: Instant) {
+    fn settle(&mut self, base: &str, job: &Job, is_final: bool, sha: String, outcome: Outcome, now: Instant) {
         let Some(dir) = job.path.parent().map(Path::to_path_buf) else { return };
+        if !matches!(outcome, Outcome::Unreachable { .. }) {
+            self.address_recovered(base);
+        }
         match outcome {
             Outcome::Acked { receipt } => {
-                if self.holds.remove(&job.path).is_some() {
-                    report::recovered(job.path.display());
-                }
+                self.file_recovered(&job.path);
                 self.folder_recovered(&dir);
                 self.rejected.remove(&dir);
                 delivery::note(SealId { run: job.run_id.clone(), producer: job.producer_id.clone(), seg_no: job.seg_no, sha: sha.clone() }, &receipt);
@@ -73,7 +76,8 @@ impl Uploader {
                 self.rejected.insert(dir, now + Duration::from_secs(60));
             }
             Outcome::Conflict => self.arm_file(&job.path, now, "http 409"),
-            Outcome::Retry { error } => self.arm_file(&job.path, now, &error),
+            Outcome::Unreachable { error } if !is_final => self.arm_address(base, now, &error),
+            Outcome::Unreachable { error } | Outcome::Retry { error } => self.arm_file(&job.path, now, &error),
         }
     }
 }

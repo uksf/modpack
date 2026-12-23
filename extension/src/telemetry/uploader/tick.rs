@@ -1,11 +1,11 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::super::delivery;
 use super::super::queue::{self, Job};
 use super::flight::{self, is_seal};
-use super::{report, Hold, Tick, Uploader, BACKOFF};
+use super::{Tick, Uploader};
 
 impl Uploader {
     pub fn tick(&mut self, now: Instant) -> Tick {
@@ -45,7 +45,8 @@ impl Uploader {
         self.forget_left(&jobs, scanned);
         jobs.retain(|job| !self.cleanup.contains_key(&job.path));
         self.pending = jobs.len() as u64;
-        self.eligible = jobs.iter().filter_map(|job| job.path.parent().and_then(|dir| self.held_until(&job.path, dir, scanned))).min();
+        self.eligible = jobs.iter().filter_map(|job| job.path.parent().and_then(|dir| self.held_until(&job.path, dir, scanned)))
+            .chain(self.addresses.values().map(|hold| hold.until).filter(|until| *until > scanned)).min();
         if self.config.base_url.is_empty() {
             self.last_error = "no base url".to_string();
             return Tick::Idle;
@@ -65,6 +66,7 @@ impl Uploader {
         });
         let mut acted = false;
         let mut waiting: Option<Instant> = None;
+        let mut destinations = HashMap::new();
         for job in jobs {
             if fresh_final(&ordered) {
                 self.publish_error();
@@ -83,14 +85,13 @@ impl Uploader {
                 }
                 continue;
             }
-            let (base, token) = if client {
-                match self.client_credential(&dir) {
-                    Some(credential) => (credential.url.unwrap_or_else(|| self.config.base_url.clone()), Some(credential.token)),
-                    None => continue,
+            let Some((base, token)) = destinations.entry(dir).or_insert_with_key(|dir| self.destination(dir)).clone() else { continue };
+            if !final_job {
+                if let Some(until) = self.addresses.get(&base).map(|hold| hold.until).filter(|until| *until > self.at(now)) {
+                    waiting = Some(waiting.map_or(until, |earliest| earliest.min(until)));
+                    continue;
                 }
-            } else {
-                (self.config.base_url.clone(), None)
-            };
+            }
             let Some(read) = self.phase(|| queue::read(&job)) else { break };
             let payload = match read {
                 Ok(payload) => payload,
@@ -145,6 +146,14 @@ impl Uploader {
         file.into_iter().chain(producer).filter(|until| *until > now).max()
     }
 
+    fn destination(&mut self, dir: &Path) -> Option<(String, Option<String>)> {
+        if self.config.role != "client" {
+            return Some((self.config.base_url.clone(), None));
+        }
+        let credential = self.client_credential(dir)?;
+        Some((credential.url.unwrap_or_else(|| self.config.base_url.clone()), Some(credential.token)))
+    }
+
     fn client_credential(&mut self, dir: &Path) -> Option<super::super::credential::Credential> {
         match super::super::credential::read(dir) {
             Ok(credential) => {
@@ -177,6 +186,7 @@ impl Uploader {
     fn forget_left(&mut self, jobs: &[Job], now: Instant) {
         let live: HashSet<_> = jobs.iter().map(|job| job.path.clone()).collect();
         self.holds.retain(|path, hold| live.contains(path) || hold.until > now);
+        self.addresses.retain(|_, hold| !jobs.is_empty() || hold.until > now);
         let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(Path::to_path_buf)).collect();
         self.missing.retain(|dir| parents.contains(dir));
         self.rejected.retain(|_, until| *until > now);
@@ -184,7 +194,7 @@ impl Uploader {
     }
 
     fn publish_error(&mut self) {
-        if let Some(reason) = self.holds.values().find(|hold| !hold.reason.is_empty()).map(|hold| hold.reason.clone()) {
+        if let Some(reason) = self.holds.values().chain(self.addresses.values()).find(|hold| !hold.reason.is_empty()).map(|hold| hold.reason.clone()) {
             self.last_error = reason;
             return;
         }
@@ -197,24 +207,12 @@ impl Uploader {
             self.auth_failed = false;
         }
     }
-
-    pub(super) fn arm_file(&mut self, path: &Path, now: Instant, reason: &str) {
-        let step = self.holds.get(path).map(|hold| hold.step).unwrap_or(0);
-        let delay = BACKOFF[step.min(BACKOFF.len() - 1)];
-        let next = if step + 1 < BACKOFF.len() { step + 1 } else { step };
-        let reason = clip(reason);
-        self.last_error = reason.clone();
-        if self.holds.get(path).is_none_or(|hold| hold.reason != reason) {
-            report::failed(path.display(), &reason);
-        }
-        self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next, reason });
-    }
 }
 
 fn fresh_final(ordered: &Option<delivery::SealId>) -> bool {
     delivery::outstanding().is_some_and(|id| ordered.as_ref() != Some(&id))
 }
 
-fn clip(error: &str) -> String {
+pub(super) fn clip(error: &str) -> String {
     error.chars().filter(|ch| *ch != '\n' && *ch != '\r').take(160).collect()
 }

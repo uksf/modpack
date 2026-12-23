@@ -109,7 +109,7 @@ fn a_repeated_transport_failure_is_logged_once() {
     let server = DroppingServer::start(3);
     let mut stage = stage("transport", "server", &server.base());
     stage.uploaded();
-    let subject = shown(&stage.segment);
+    let subject = server.base();
     let warned = warned(&subject);
     assert_eq!(warned.len(), 1, "{warned:?}");
     assert!(warned[0].contains("Network Error"), "{warned:?}");

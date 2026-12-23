@@ -18,6 +18,7 @@ pub enum Outcome {
     Acked { receipt: String },
     Auth { status: u16 },
     Conflict,
+    Unreachable { error: String },
     Retry { error: String },
 }
 
@@ -81,7 +82,7 @@ pub fn endpoint(base: &str, job: &Job) -> String {
 pub fn deliver(base: &str, job: &Job, payload: &Payload, bearer: Option<&str>) -> Outcome {
     let reply = match put(&endpoint(base, job), &payload.bytes, &payload.sha, bearer) {
         Ok(reply) => reply,
-        Err(error) => return Outcome::Retry { error },
+        Err(error) => return Outcome::Unreachable { error },
     };
     if reply.status == 401 || reply.status == 403 {
         return Outcome::Auth { status: reply.status };

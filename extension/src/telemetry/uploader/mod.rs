@@ -16,6 +16,13 @@ struct Hold {
     reason: String,
 }
 
+impl Hold {
+    fn after(previous: Option<&Hold>, now: Instant, reason: String) -> Self {
+        let step = previous.map_or(0, |hold| hold.step);
+        Self { until: now + BACKOFF[step], step: (step + 1).min(BACKOFF.len() - 1), reason }
+    }
+}
+
 pub enum Tick {
     Progress,
     Waiting(Instant),
@@ -31,6 +38,7 @@ pub struct Uploader {
     gated: bool,
     rejected: HashMap<PathBuf, Instant>,
     holds: HashMap<PathBuf, Hold>,
+    addresses: HashMap<String, Hold>,
     missing: HashSet<PathBuf>,
     folder_faults: HashMap<PathBuf, String>,
     cleanup: HashMap<PathBuf, String>,
@@ -58,6 +66,7 @@ impl Uploader {
             gated: false,
             rejected: HashMap::new(),
             holds: HashMap::new(),
+            addresses: HashMap::new(),
             missing: HashSet::new(),
             folder_faults: HashMap::new(),
             cleanup: HashMap::new(),
@@ -125,6 +134,11 @@ impl Uploader {
     #[cfg(test)]
     pub fn rejection_deadline(&self, dir: &std::path::Path) -> Option<Instant> {
         self.rejected.get(dir).copied()
+    }
+
+    #[cfg(test)]
+    pub fn address_deadline(&self, base: &str) -> Option<Instant> {
+        self.addresses.get(base).map(|hold| hold.until)
     }
 
     #[cfg(test)]
