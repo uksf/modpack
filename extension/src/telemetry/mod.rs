@@ -38,6 +38,7 @@ pub use token::{telemetry_issue_token, telemetry_token_result};
 #[cfg(test)] #[path = "runtime_tests.rs"] mod runtime_tests;
 #[cfg(test)] #[path = "runtime_limit_tests.rs"] mod runtime_limit_tests;
 #[cfg(test)] #[path = "refusal_tests.rs"] mod refusal_tests;
+#[cfg(test)] #[path = "writer_fault_tests.rs"] mod writer_fault_tests;
 #[cfg(test)] #[path = "torn_write_tests.rs"] mod torn_write_tests;
 #[cfg(test)] #[path = "partial_write_tests.rs"] mod partial_write_tests;
 #[cfg(test)] #[path = "upload_discovery_tests.rs"] mod upload_discovery_tests;

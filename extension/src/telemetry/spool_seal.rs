@@ -1,12 +1,14 @@
 use std::io::{self, Write};
 use std::time::Instant;
 
-use super::Session;
+use super::{Session, Unsealed};
 use crate::telemetry::disk;
 
 impl Session {
     pub(super) fn rotate_if_needed(&mut self, now: Instant) -> io::Result<()> {
         let Some(file) = self.file.as_ref() else { return Ok(()) };
+        #[cfg(test)]
+        super::write::step_fault(&self.dir, "metadata")?;
         let size = file.metadata()?.len();
         let age = self.opened.map(|opened| now.duration_since(opened)).unwrap_or_default();
         if size >= self.limits.max_bytes || age >= self.limits.max_age {
@@ -20,6 +22,8 @@ impl Session {
             return Ok(());
         }
         if let Some(file) = self.file.as_mut() {
+            #[cfg(test)]
+            super::write::step_fault(&self.dir, "sync")?;
             file.sync_data()?;
             self.last_sync = now;
         }
@@ -28,6 +32,8 @@ impl Session {
 
     pub(super) fn seal_current(&mut self) -> io::Result<()> {
         let Some(file) = self.file.as_mut() else { return Ok(()) };
+        #[cfg(test)]
+        super::write::step_fault(&self.dir, "rotate-sync")?;
         file.flush()?;
         file.sync_all()?;
         self.file = None;
@@ -35,27 +41,21 @@ impl Session {
         self.open_bytes = 0;
         self.opened = None;
         self.used = None;
-        let sealed = match disk::seal_open(&open, &self.numbering) {
-            Ok(sealed) => sealed,
-            Err(error) => {
-                self.unsealed.push_back(open);
-                return Err(error);
-            }
-        };
-        self.record_sealed(sealed);
-        Ok(())
+        self.unsealed = Some(Unsealed { open, rows: self.rows - self.rows_before_segment });
+        self.seal_unsealed()
     }
 
     pub(super) fn seal_unsealed(&mut self) -> io::Result<()> {
-        while let Some(open) = self.unsealed.pop_front() {
-            match disk::seal_open(&open, &self.numbering) {
-                Ok(sealed) => self.record_sealed(sealed),
-                Err(error) => {
-                    self.unsealed.push_front(open);
-                    return Err(error);
-                }
-            }
+        let Some(Unsealed { open, rows }) = &self.unsealed else { return Ok(()) };
+        if disk::absent(open)? {
+            log::error!("telemetry segment {} vanished before its seal with {rows} rows", open.display());
+            self.dropped += rows;
+            self.rows -= rows;
+        } else {
+            let sealed = disk::seal_open(open, &self.numbering)?;
+            self.record_sealed(sealed);
         }
+        self.unsealed = None;
         Ok(())
     }
 

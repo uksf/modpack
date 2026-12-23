@@ -16,6 +16,8 @@ mod client_commands;
 mod telemetry;
 #[cfg(test)]
 mod test_dir;
+#[cfg(test)]
+mod test_log;
 mod config;
 mod delivery;
 mod file_export;
@@ -57,6 +59,8 @@ fn prune_old_logs(dir: &std::path::Path, keep: usize) {
 }
 
 fn init_logger() {
+    #[cfg(test)]
+    test_log::install();
     let dir = logs_dir();
     let _ = fs::create_dir_all(&dir);
     prune_old_logs(&dir, 9);

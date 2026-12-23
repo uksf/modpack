@@ -15,6 +15,11 @@ mod push;
 #[path = "spool_write.rs"]
 mod write;
 
+pub(in crate::telemetry::spool) struct Unsealed {
+    open: PathBuf,
+    rows: u64,
+}
+
 pub struct Session {
     pub(in crate::telemetry::spool) dir: PathBuf,
     pub(in crate::telemetry::spool) slot_dir: PathBuf,
@@ -42,7 +47,9 @@ pub struct Session {
     pub(in crate::telemetry::spool) numbering: super::segno::Numbering,
     pub(in crate::telemetry::spool) open_bytes: u64,
     pub(in crate::telemetry::spool) used: Option<(u64, u64)>,
-    pub(in crate::telemetry::spool) unsealed: VecDeque<PathBuf>,
+    pub(in crate::telemetry::spool) unsealed: Option<Unsealed>,
+    pub(in crate::telemetry::spool) reserved: Option<u32>,
+    pub(in crate::telemetry::spool) rows_before_segment: u64,
 }
 
 impl Session {
@@ -96,7 +103,9 @@ impl Session {
             numbering,
             open_bytes: 0,
             used: None,
-            unsealed: VecDeque::new(),
+            unsealed: None,
+            reserved: None,
+            rows_before_segment: 0,
         })
     }
 

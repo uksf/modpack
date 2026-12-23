@@ -25,6 +25,7 @@ pub(crate) fn open_ready(run: &str, role: &str) -> String {
 pub(crate) struct RuntimeGuard(std::sync::MutexGuard<'static, ()>);
 
 pub(crate) fn runtime_lock() -> RuntimeGuard {
+    crate::test_log::install();
     static LOCK: Mutex<()> = Mutex::new(());
     let guard = RuntimeGuard(LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
     settle();

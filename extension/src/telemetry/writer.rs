@@ -1,8 +1,10 @@
 use std::time::Duration;
 
-use crossbeam_channel::Receiver;
+use crossbeam_channel::{Receiver, RecvTimeoutError};
 
 use super::*;
+
+const RETRY: Duration = Duration::from_millis(50);
 
 pub(super) struct Start {
     pub root: PathBuf,
@@ -42,62 +44,41 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
     shared.set_state(WriterState::Open);
     let mut applied = 0_u64;
     let mut seal_faults = 0_u8;
+    let mut faults: Vec<String> = Vec::new();
+    let mut rotating = false;
     loop {
-        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() && session.pending_rows() == 0 {
-            break;
-        }
-        if session.has_deferred() {
-            match session.poll(std::time::Instant::now()) {
-                Ok(()) => {}
-                Err(error) => {
-                    log::error!("telemetry poll failed for run {run} producer {producer}: {error}");
-                    if retry_held(&shared, &mut session, &rx, &mut applied, &mut seal_faults, &error, &format!("run {run} producer {producer} after {error}")) {
-                        continue;
-                    }
-                    return;
-                }
-            }
-            note_dropped(&shared, session.dropped(), &mut applied);
-            publish(&session, &shared);
-            if session.has_deferred() {
-                continue;
-            }
-        }
-        match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(Msg::Batch { stamp, rows }) => {
-                if let Err(error) = session.push(&stamp, &rows) {
-                    log::error!("telemetry push failed for run {run} producer {producer}: {error}");
-                    if !disk::is_inventory(&error) {
-                        if !session.has_deferred() {
-                            session.add_dropped(frames::unprocessed(&rows));
-                        }
-                        refuse(&shared, &mut session, &rx, &mut applied, &format!("run {run} producer {producer} after {error}"));
-                        return;
-                    }
-                }
-            }
+        let received = if faults.is_empty() { rx.recv_timeout(RETRY) } else { Err(RecvTimeoutError::Timeout) };
+        let pushed = match received {
+            Ok(Msg::Batch { stamp, rows }) => session.push(&stamp, &rows),
             Ok(Msg::Rotate) => {
-                if let Err(error) = session.cut() {
-                    log::error!("telemetry rotate failed for run {run} producer {producer}: {error}");
-                    if !retry_held(&shared, &mut session, &rx, &mut applied, &mut seal_faults, &error, &format!("run {run} producer {producer} after {error}")) {
-                        return;
-                    }
-                    continue;
-                }
+                rotating = true;
+                Ok(())
             }
-            Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
-            Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
-        }
-        if let Err(error) = session.poll(std::time::Instant::now()) {
-            log::error!("telemetry poll failed for run {run} producer {producer}: {error}");
-            if !retry_held(&shared, &mut session, &rx, &mut applied, &mut seal_faults, &error, &format!("run {run} producer {producer} after {error}")) {
-                return;
-            }
-            continue;
-        }
+            Err(RecvTimeoutError::Timeout) => Ok(()),
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        let sealing = shared.seal.load(Ordering::Relaxed) && rx.is_empty();
+        let written = pushed.and_then(|()| if sealing || rotating { session.cut() } else { session.poll(std::time::Instant::now()) });
         note_dropped(&shared, session.dropped(), &mut applied);
         publish(&session, &shared);
-        if shared.seal.load(Ordering::Relaxed) && rx.is_empty() && !session.has_deferred() && session.pending_rows() == 0 {
+        if let Err(error) = written {
+            let reason = error.to_string();
+            if !faults.contains(&reason) {
+                log::error!("telemetry write failed for run {run} producer {producer}: {reason}");
+                faults.push(reason);
+            }
+            if abandon_seal(&shared, &mut session, &rx, &mut applied, &mut seal_faults, &format!("run {run} producer {producer} after {error}")) {
+                return;
+            }
+            std::thread::sleep(RETRY);
+            continue;
+        }
+        rotating = false;
+        if !faults.is_empty() {
+            log::info!("telemetry writes work again for run {run} producer {producer}");
+            faults.clear();
+        }
+        if sealing {
             break;
         }
     }
@@ -120,18 +101,6 @@ pub(super) fn writer_main(rx: Receiver<Msg>, start: Start, shared: Arc<Shared>) 
             shared.set_state(WriterState::Error);
         }
     }
-}
-
-fn retry_held(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, faults: &mut u8, error: &std::io::Error, writer: &str) -> bool {
-    if !disk::is_inventory(error) && !session.has_unsealed() {
-        refuse(shared, session, rx, applied, writer);
-        return false;
-    }
-    if abandon_seal(shared, session, rx, applied, faults, writer) {
-        return false;
-    }
-    std::thread::sleep(Duration::from_millis(50));
-    true
 }
 
 fn abandon_seal(shared: &Shared, session: &mut spool::Session, rx: &Receiver<Msg>, applied: &mut u64, faults: &mut u8, writer: &str) -> bool {

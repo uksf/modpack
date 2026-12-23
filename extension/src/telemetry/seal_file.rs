@@ -55,7 +55,7 @@ fn publish_open(open: &Path, drop_empty: bool, numbering: &Numbering) -> io::Res
     }
     let published = fs::read(&dest)?;
     if gunzip(&published).is_ok_and(|plain| plain.starts_with(kept)) {
-        super::owner::publication(|| fs::remove_file(open).and_then(|()| open.parent().map_or(Ok(()), fsync_dir)))?;
+        super::owner::publication(|| remove_published(open))?;
         return Ok(Some(Sealed { path: dest, bytes: published.len() as u64, sha256: format::hex(&format::sha256(&published)) }));
     }
     let number = numbering.next(open)?;
@@ -99,8 +99,7 @@ fn write_gzip(bytes: &[u8], dest: &Path, open: &Path, mtime: Option<std::time::S
         #[cfg(test)]
         barrier_fault(dest)?;
         super::publish::durable_rename(&tmp, dest)?;
-        fs::remove_file(open)?;
-        dest.parent().map_or(Ok(()), fsync_dir)
+        remove_published(open)
     });
     if let Err(error) = published {
         let _ = fs::remove_file(&tmp);
@@ -109,6 +108,14 @@ fn write_gzip(bytes: &[u8], dest: &Path, open: &Path, mtime: Option<std::time::S
     super::disk::usage_changed(dest);
     super::wake::signal();
     Ok(sealed)
+}
+
+fn remove_published(open: &Path) -> io::Result<()> {
+    fs::remove_file(open)?;
+    if let Some(Err(error)) = open.parent().map(fsync_dir) {
+        log::warn!("telemetry removal of {} was not synced: {error}", open.display());
+    }
+    Ok(())
 }
 
 pub fn gunzip(bytes: &[u8]) -> io::Result<Vec<u8>> {

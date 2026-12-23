@@ -10,20 +10,11 @@ impl Session {
     pub fn push(&mut self, stamp: &str, rows: &str) -> io::Result<()> {
         match self.push_rows(stamp, rows, true) {
             Ok(()) => Ok(()),
-            Err(error) if disk::is_inventory(&error) => {
+            Err(error) => {
                 self.deferred.push_back((stamp.to_string(), rows.to_string()));
                 Err(error)
             }
-            Err(error) => Err(error),
         }
-    }
-
-    pub fn has_deferred(&self) -> bool {
-        !self.deferred.is_empty()
-    }
-
-    pub fn has_unsealed(&self) -> bool {
-        !self.unsealed.is_empty()
     }
 
     pub fn refuse_deferred(&mut self) {
@@ -43,10 +34,6 @@ impl Session {
 
     pub fn add_dropped(&mut self, count: u64) {
         self.dropped += count;
-    }
-
-    pub fn pending_rows(&self) -> u64 {
-        self.pending_rows
     }
 
     fn note_overflow(&self) {
@@ -169,7 +156,11 @@ impl Session {
         if self.file.is_some() {
             return Ok(());
         }
-        let seg = match crate::telemetry::segno::allocate(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id) {
+        let allocated = match self.reserved {
+            Some(seg) => Ok(seg),
+            None => crate::telemetry::segno::allocate(&self.slot_dir, self.scan_launch(), &self.run_id, &self.producer_id),
+        };
+        let seg = match allocated {
             Ok(seg) => seg,
             Err(error) if crate::telemetry::segno::is_overflow(&error) => {
                 self.note_overflow();
@@ -181,6 +172,7 @@ impl Session {
             }
             Err(error) => return Err(disk::as_inventory(&self.slot_dir, error)),
         };
+        self.reserved = Some(seg);
         let path = self.dir.join(format!("{seg:06}.open"));
         let header = self.planned_header.take().filter(|text| header_number(text) == Some(seg)).unwrap_or_else(|| {
             let (offset_ms, rtt_ms) = crate::telemetry::clock::snapshot();
@@ -192,13 +184,19 @@ impl Session {
             self.buf.clear();
             return Ok(());
         }
-        let mut file = crate::telemetry::publish::create_exclusive(&path)?;
-        if let Err(error) = file.write_all(header.as_bytes()).and_then(|()| file.sync_all()) {
-            drop(file);
-            let _ = std::fs::remove_file(&path);
-            return Err(error);
+        if !disk::absent(&path)? {
+            std::fs::remove_file(&path)?;
         }
+        #[cfg(test)]
+        super::write::step_fault(&self.dir, "create")?;
+        let mut file = crate::telemetry::publish::create_exclusive(&path)?;
+        #[cfg(test)]
+        super::write::step_fault(&self.dir, "header")?;
+        file.write_all(header.as_bytes())?;
+        file.sync_all()?;
         disk::fsync_dir(&self.dir)?;
+        self.reserved = None;
+        self.rows_before_segment = self.rows;
         self.note_written(header.len() as u64);
         self.file = Some(file);
         self.seg_no = seg;

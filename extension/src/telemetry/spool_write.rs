@@ -27,6 +27,14 @@ pub(super) fn take_fault(dir: &Path) -> Fault {
     Fault::None
 }
 
+#[cfg(test)]
+pub(super) fn step_fault(dir: &Path, step: &str) -> io::Result<()> {
+    match std::fs::read_to_string(dir.join("step-fault")) {
+        Ok(faulty) if faulty == step => Err(io::Error::other(format!("injected {step} fault"))),
+        _ => Ok(()),
+    }
+}
+
 pub(super) fn write_body(file: &mut std::fs::File, body: &[u8], fault: Fault) -> io::Result<()> {
     match fault {
         Fault::None => file.write_all(body),
@@ -57,11 +65,12 @@ pub(super) fn keep_complete_prefix(file: &mut std::fs::File, boundary: u64, buf:
         let _ = file.seek(SeekFrom::Start(boundary));
         return;
     }
-    let keep = prefix.iter().rposition(|byte| *byte == b'\n').map(|index| index + 1).unwrap_or(0);
+    let intact = buf.starts_with(&prefix);
+    let keep = if intact { prefix.iter().rposition(|byte| *byte == b'\n').map_or(0, |index| index + 1) } else { 0 };
     let keep_at = boundary + keep as u64;
     let _ = file.set_len(keep_at);
     let _ = file.seek(SeekFrom::Start(keep_at));
-    if keep == 0 || wrote > buf.len() || prefix != buf[..wrote] {
+    if keep == 0 {
         return;
     }
     let kept_rows = buf[..keep].split(|byte| *byte == b'\n').filter(|line| line.first() == Some(&b'R')).count() as u64;
