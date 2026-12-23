@@ -1,9 +1,12 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::format;
+
+static UPLOADS: LazyLock<ureq::Agent> = LazyLock::new(ureq::Agent::new);
 
 #[derive(Clone)]
 pub struct Job {
@@ -104,7 +107,7 @@ struct Reply {
 }
 
 fn put(url: &str, bytes: &[u8], sha: &str, bearer: Option<&str>) -> Result<Reply, String> {
-    let mut request = ureq::put(url).timeout(Duration::from_secs(30)).set("Content-Type", "application/octet-stream").set("X-Uksf-Sha256", sha);
+    let mut request = UPLOADS.put(url).timeout(Duration::from_secs(30)).set("Content-Type", "application/octet-stream").set("X-Uksf-Sha256", sha);
     if let Some(token) = bearer {
         request = request.set("Authorization", &format!("Bearer {token}"));
     }
@@ -148,6 +151,10 @@ fn producer_matches(sent: &str, value: Option<&serde_json::Value>) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+#[path = "upload_pool_tests.rs"]
+mod upload_pool_tests;
 
 #[cfg(test)]
 mod tests {
