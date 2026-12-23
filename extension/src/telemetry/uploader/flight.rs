@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::super::delivery::{self, SealId};
 use super::super::queue::{self, Job, Outcome, Payload};
-use super::Uploader;
+use super::{report, Uploader};
 
 pub(super) struct Flight {
     job: Job,
@@ -55,7 +55,10 @@ impl Uploader {
         let Some(dir) = job.path.parent().map(Path::to_path_buf) else { return };
         match outcome {
             Outcome::Acked { receipt } => {
-                self.holds.remove(&job.path);
+                if self.holds.remove(&job.path).is_some() {
+                    report::recovered(job.path.display());
+                }
+                self.folder_recovered(&dir);
                 self.rejected.remove(&dir);
                 delivery::note(SealId { run: job.run_id.clone(), producer: job.producer_id.clone(), seg_no: job.seg_no, sha: sha.clone() }, &receipt);
                 self.acknowledged += 1;
@@ -66,6 +69,7 @@ impl Uploader {
             Outcome::Auth { status } => {
                 self.auth_failed = true;
                 self.last_error = format!("http {status}");
+                self.folder_failed(&dir, self.last_error.clone());
                 self.rejected.insert(dir, now + Duration::from_secs(60));
             }
             Outcome::Conflict => self.arm_file(&job.path, now, "http 409"),

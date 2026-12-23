@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use super::super::delivery;
 use super::super::queue::{self, Job};
 use super::flight::{self, is_seal};
-use super::{Hold, Tick, Uploader, BACKOFF};
+use super::{report, Hold, Tick, Uploader, BACKOFF};
 
 impl Uploader {
     pub fn tick(&mut self, now: Instant) -> Tick {
@@ -33,9 +33,11 @@ impl Uploader {
             Ok(jobs) => jobs,
             Err(error) => {
                 self.last_error = clip(&error.to_string());
+                self.folder_failed(&slot_dir, format!("listing failed: {error}"));
                 return Tick::Waiting(self.at(now) + Duration::from_secs(2));
             }
         };
+        self.folder_recovered(&slot_dir);
         #[cfg(test)]
         super::super::upload::drain_fixture::listed(&base);
         self.settle_cleanup();
@@ -150,10 +152,10 @@ impl Uploader {
                 Some(credential)
             }
             Err(error) => {
-                if self.missing.insert(dir.to_path_buf()) && error.kind() != std::io::ErrorKind::NotFound {
-                    log::warn!("telemetry uploads for {} stopped: {error}", dir.display());
-                }
+                self.missing.insert(dir.to_path_buf());
                 self.last_error = "missing producer token".to_string();
+                let reason = if error.kind() == std::io::ErrorKind::NotFound { self.last_error.clone() } else { format!("unreadable producer token: {error}") };
+                self.folder_failed(dir, reason);
                 None
             }
         }
@@ -178,6 +180,7 @@ impl Uploader {
         let parents: HashSet<_> = jobs.iter().filter_map(|job| job.path.parent().map(Path::to_path_buf)).collect();
         self.missing.retain(|dir| parents.contains(dir));
         self.rejected.retain(|_, until| *until > now);
+        self.folder_faults.retain(|dir, _| parents.contains(dir) || self.rejected.contains_key(dir));
     }
 
     fn publish_error(&mut self) {
@@ -201,6 +204,9 @@ impl Uploader {
         let next = if step + 1 < BACKOFF.len() { step + 1 } else { step };
         let reason = clip(reason);
         self.last_error = reason.clone();
+        if self.holds.get(path).is_none_or(|hold| hold.reason != reason) {
+            report::failed(path.display(), &reason);
+        }
         self.holds.insert(path.to_path_buf(), Hold { until: now + delay, step: next, reason });
     }
 }

@@ -110,9 +110,17 @@ fn put(url: &str, bytes: &[u8], sha: &str, bearer: Option<&str>) -> Result<Reply
     let response = match request.send_bytes(bytes) {
         Ok(response) => response,
         Err(ureq::Error::Status(_, response)) => response,
-        Err(error) => return Err(error.to_string()),
+        Err(ureq::Error::Transport(error)) => return Err(without_url(&error)),
     };
     Ok(Reply { status: response.status(), body: response.into_string().unwrap_or_default() })
+}
+
+fn without_url(error: &ureq::Transport) -> String {
+    let text = error.to_string();
+    match error.url().and_then(|url| text.strip_prefix(url.as_str())) {
+        Some(rest) => rest.trim_start_matches(": ").to_string(),
+        None => text,
+    }
 }
 
 fn matching_receipt(job: &Job, sha: &str, body: &str) -> Option<String> {

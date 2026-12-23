@@ -86,3 +86,75 @@ impl Drop for ReceiptServer {
 fn header(request: &tiny_http::Request, name: &'static str) -> String {
     request.headers().iter().find(|item| item.field.equiv(name)).map(|item| item.value.as_str().to_string()).unwrap_or_default()
 }
+
+pub struct DroppingServer {
+    port: u16,
+    connections: Arc<Mutex<usize>>,
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl DroppingServer {
+    pub fn start(dropped: usize) -> Self {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let connections = Arc::new(Mutex::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (seen, stopping) = (Arc::clone(&connections), Arc::clone(&stop));
+        let handle = std::thread::spawn(move || {
+            while !stopping.load(Ordering::Acquire) {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(2));
+                    continue;
+                };
+                stream.set_nonblocking(false).unwrap();
+                let index = {
+                    let mut seen = seen.lock().unwrap();
+                    *seen += 1;
+                    *seen - 1
+                };
+                if index >= dropped {
+                    commit(&mut stream);
+                }
+            }
+        });
+        Self { port, connections, stop, handle: Some(handle) }
+    }
+
+    pub fn base(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    pub fn connections(&self) -> usize {
+        *self.connections.lock().unwrap()
+    }
+}
+
+impl Drop for DroppingServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn commit(stream: &mut std::net::TcpStream) {
+    use std::io::{BufRead, Read, Write};
+    let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+    let mut lines = Vec::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+            break;
+        }
+        lines.push(line);
+    }
+    let value = |name: &str| lines.iter().find_map(|line| line.split_once(": ").filter(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.trim().to_string())).unwrap_or_default();
+    let mut body = vec![0; value("Content-Length").parse().unwrap_or(0)];
+    let _ = reader.read_exact(&mut body);
+    let url = lines.first().and_then(|line| line.split(' ').nth(1)).unwrap_or("").to_string();
+    let text = receipt(&url, &value("X-Uksf-Sha256"));
+    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
+}

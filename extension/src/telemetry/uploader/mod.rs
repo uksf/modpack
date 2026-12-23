@@ -5,6 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 use super::upload::Config;
 
 mod flight;
+mod report;
 mod tick;
 
 const BACKOFF: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(60)];
@@ -31,6 +32,7 @@ pub struct Uploader {
     rejected: HashMap<PathBuf, Instant>,
     holds: HashMap<PathBuf, Hold>,
     missing: HashSet<PathBuf>,
+    folder_faults: HashMap<PathBuf, String>,
     cleanup: HashMap<PathBuf, String>,
     eligible: Option<Instant>,
     cursor: Option<(SystemTime, PathBuf)>,
@@ -57,6 +59,7 @@ impl Uploader {
             rejected: HashMap::new(),
             holds: HashMap::new(),
             missing: HashSet::new(),
+            folder_faults: HashMap::new(),
             cleanup: HashMap::new(),
             eligible: None,
             cursor: None,
