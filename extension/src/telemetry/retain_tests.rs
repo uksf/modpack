@@ -75,7 +75,7 @@ pub(super) fn aged_producer(root: &std::path::Path, run: &str) -> std::path::Pat
     let dir = root.join(run).join("1");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("old.seg.gz"), b"old").unwrap();
-    set_age(&dir.join("old.seg.gz"), Duration::from_secs(4 * 86400)).unwrap();
+    set_age(&dir.join("old.seg.gz"), Duration::from_secs(31 * 86400)).unwrap();
     dir
 }
 
@@ -203,10 +203,10 @@ fn newest_file_controls_expiration_of_the_whole_producer() {
     let token = dir.join("upload.token");
     fs::write(&old, b"old").unwrap();
     fs::write(&token, b"new").unwrap();
-    set_age(&old, Duration::from_secs(4 * 86400)).unwrap();
+    set_age(&old, Duration::from_secs(31 * 86400)).unwrap();
     remove_expired(&root, None, SystemTime::now()).unwrap();
     assert!(old.exists());
-    set_age(&token, Duration::from_secs(3 * 86400 + 1)).unwrap();
+    set_age(&token, Duration::from_secs(30 * 86400 + 1)).unwrap();
     remove_expired(&root, None, SystemTime::now()).unwrap();
     assert!(!dir.exists());
     assert!(root.join("run").is_dir());
@@ -221,7 +221,7 @@ fn disappearing_file_does_not_abort_cleanup() {
     let old = dir.join("old.seg.gz");
     fs::write(&vanished, b"gone").unwrap();
     fs::write(&old, b"old").unwrap();
-    set_age(&old, Duration::from_secs(4 * 86400)).unwrap();
+    set_age(&old, Duration::from_secs(31 * 86400)).unwrap();
     DELETE_DURING_SCAN.with(|target| target.replace(Some(vanished)));
     remove_expired(&root, None, SystemTime::now()).unwrap();
     assert!(!dir.exists());
@@ -235,12 +235,12 @@ fn trees_outside_the_client_layout_are_left_alone() {
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("old.seg.gz");
         fs::write(&file, b"old").unwrap();
-        set_age(&file, Duration::from_secs(4 * 86400)).unwrap();
+        set_age(&file, Duration::from_secs(31 * 86400)).unwrap();
     }
     let expired = root.join("run/1/old.seg.gz");
     fs::create_dir_all(expired.parent().unwrap()).unwrap();
     fs::write(&expired, b"old").unwrap();
-    set_age(&expired, Duration::from_secs(4 * 86400)).unwrap();
+    set_age(&expired, Duration::from_secs(31 * 86400)).unwrap();
     remove_expired(&root, None, SystemTime::now()).unwrap();
     assert!(!expired.exists());
     assert!(root.join("v3/run1/1/old.seg.gz").exists());
@@ -252,7 +252,7 @@ fn expired_empty_producer_is_removed() {
     let root = crate::test_dir::TestDir::new("uksf-retain-empty");
     let dir = root.join("run/1");
     fs::create_dir_all(&dir).unwrap();
-    let now = SystemTime::now() + Duration::from_secs(4 * 86400);
+    let now = SystemTime::now() + Duration::from_secs(31 * 86400);
     remove_expired(&root, None, now).unwrap();
     assert!(!dir.exists());
     assert!(root.join("run").is_dir());

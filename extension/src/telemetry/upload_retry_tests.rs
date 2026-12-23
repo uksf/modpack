@@ -84,7 +84,7 @@ fn aged_rejection_does_not_hide_the_later_auth_deadline() {
             Some(format!("rejected producer {} did not settle: count={} error={}", aged.display(), server.count(), uploader.last_error()))
         }
     });
-    let age = Duration::from_secs(3 * 86400 + 60);
+    let age = Duration::from_secs(30 * 86400 + 60);
     super::super::retain::set_age(&aged, age).unwrap();
     super::super::retain::set_age(&aged.parent().unwrap().join("upload.token"), age).unwrap();
     let later = identity::producer_dir(&root, &client, "run-b", "2").join("000001.seg.gz");

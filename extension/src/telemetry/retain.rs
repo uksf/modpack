@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const AGE: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+const AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const TRASH: &str = ".removing";
 
 pub fn remove_expired(root: &Path, keep: Option<&Path>, now: SystemTime) -> io::Result<()> {

@@ -36,8 +36,8 @@ fn host_path_is_server_slot_launch_run_producer() {
 fn uploader_deletes_old_and_uploads_young_with_saved_token() {
     let _runtime = super::super::runtime_lock();
     let root = temp("upload");
-    let old = file(&root, "old", "1", Duration::from_secs(3 * 86400 + 60));
-    let young = file(&root, "young", "2", Duration::from_secs(86400));
+    let old = file(&root, "old", "1", Duration::from_secs(30 * 86400 + 60));
+    let young = file(&root, "young", "2", Duration::from_secs(29 * 86400));
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let port = server.server_addr().to_ip().unwrap().port();
     let handle = std::thread::spawn(move || {
@@ -77,7 +77,7 @@ fn current_client_producer_is_not_expired() {
     let current = dir.join("000001.seg.gz");
     fs::write(&current, b"segment").unwrap();
     super::super::retain::set_age(&current, Duration::from_secs(31 * 86400)).unwrap();
-    let expired = file(&root, "expired", "4", Duration::from_secs(4 * 86400));
+    let expired = file(&root, "expired", "4", Duration::from_secs(31 * 86400));
     let _active = super::super::owner::Active::hold(&dir);
     super::super::retain::sweep(&root);
     assert!(current.exists());
@@ -87,7 +87,7 @@ fn current_client_producer_is_not_expired() {
 #[test]
 fn client_start_removes_expired_producers_before_recovery() {
     let root = temp("start");
-    let old = file(&root, "old", "1", Duration::from_secs(4 * 86400));
+    let old = file(&root, "old", "1", Duration::from_secs(31 * 86400));
     let slot = identity::for_role("client").unwrap();
     let session = super::super::spool::Session::open(&root, &slot, "new", "2", "client", super::super::spool::Limits::for_role("client")).unwrap();
     assert!(!old.exists());
@@ -107,7 +107,7 @@ fn client_segment_scan_reads_the_direct_producer_directory() {
 #[cfg(windows)]
 fn locked_expired_file(root: &Path) -> (PathBuf, fs::File) {
     use std::os::windows::fs::OpenOptionsExt;
-    let path = file(root, "bad", "1", Duration::from_secs(4 * 86400));
+    let path = file(root, "bad", "1", Duration::from_secs(31 * 86400));
     let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
     (path, lock)
 }
@@ -117,7 +117,7 @@ fn locked_expired_file(root: &Path) -> (PathBuf, fs::File) {
 fn client_open_survives_locked_expired_folder_and_removes_another() {
     let root = temp("locked-open");
     let (bad, _lock) = locked_expired_file(&root);
-    let good = file(&root, "good", "2", Duration::from_secs(4 * 86400));
+    let good = file(&root, "good", "2", Duration::from_secs(31 * 86400));
     let slot = identity::for_role("client").unwrap();
     let session = super::super::spool::Session::open(&root, &slot, "new", "3", "client", super::super::spool::Limits::for_role("client")).unwrap();
     assert!(bad.exists());
@@ -131,7 +131,7 @@ fn a_sweep_continues_past_locked_expired_folder() {
     let _runtime = super::super::runtime_lock();
     let root = temp("locked-uploader");
     let (bad, _lock) = locked_expired_file(&root);
-    let good = file(&root, "good", "2", Duration::from_secs(4 * 86400));
+    let good = file(&root, "good", "2", Duration::from_secs(31 * 86400));
     super::super::retain::sweep(&root);
     assert!(bad.exists());
     assert!(!good.exists());

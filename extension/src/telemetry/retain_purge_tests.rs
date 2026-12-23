@@ -47,7 +47,7 @@ fn open_during_cleanup(leftover: bool) {
     fs::create_dir_all(&retired).unwrap();
     let segment = retired.join("000001.seg.gz");
     fs::write(&segment, b"old").unwrap();
-    super::set_age(&segment, Duration::from_secs(4 * 86400)).unwrap();
+    super::set_age(&segment, Duration::from_secs(31 * 86400)).unwrap();
     super::sweep(&root);
     let _ = release.send(());
     let result = done.recv_timeout(WITHIN);
