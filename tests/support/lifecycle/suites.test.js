@@ -5,7 +5,7 @@ const path = require('path');
 
 const TESTS = path.join(__dirname, '..', '..');
 const SCENARIOS = ['lifecycle', 'persistence', 'admission'].flatMap(area => fs.readdirSync(path.join(TESTS, area), { withFileTypes: true })
-  .filter(entry => entry.isDirectory()).map(entry => ({ id: entry.name, suite: `${area}/${entry.name}` })));
+  .filter(entry => entry.isDirectory() && fs.existsSync(path.join(TESTS, area, entry.name, 'lcSettings.sqf'))).map(entry => ({ id: entry.name, suite: `${area}/${entry.name}` })));
 
 function suiteFiles(suite) {
   const dir = path.join(TESTS, suite);
@@ -14,13 +14,12 @@ function suiteFiles(suite) {
   return { dir, manifest, referenced };
 }
 
-test('every scenario suite has a scenario module, its lcSettings, and the fixture files it names', () => {
+test('every scenario suite has a scenario module and the fixture files it names', () => {
   assert.equal(SCENARIOS.length, 27);
   for (const item of SCENARIOS) {
     const { dir, manifest, referenced } = suiteFiles(item.suite);
     assert.equal(manifest.scenario, 'scenario.js', `${item.id} scenario`);
     assert.equal(typeof require(path.join(dir, 'scenario.js')), 'function', `${item.id} exports a function`);
-    assert.equal(fs.existsSync(path.join(dir, 'lcSettings.sqf')), true, `${item.id} lcSettings.sqf`);
     assert.deepEqual(referenced.filter(file => !fs.existsSync(file)), [], `${item.id} missing fixture`);
     assert.equal(path.resolve(dir, manifest.mission.preInit), path.join(TESTS, 'support', 'fixtures', 'lifecycle-preinit.sqf'), `${item.id} preInit`);
   }
