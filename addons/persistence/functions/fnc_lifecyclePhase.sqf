@@ -59,6 +59,9 @@ if (_phase isEqualTo "capture") exitWith {
         GVAR(staged) = true;
         [QEGVAR(lifecycle,report), ["persistence", "capture", "done", ""]] call CBA_fnc_serverEvent;
         GVAR(capturing) = false;
+    }, {
+        [QEGVAR(lifecycle,report), ["persistence", "capture", "failed", "error"]] call CBA_fnc_serverEvent;
+        GVAR(capturing) = false;
     }] call FUNC(shutdownSave);
 };
 

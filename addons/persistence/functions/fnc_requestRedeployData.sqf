@@ -4,7 +4,8 @@
         Tim Beswick
 
     Description:
-        Handles a player's request for redeploy data on first respawn
+        Handles a player's request for redeploy data on first respawn. A player
+        saved while dead gets none, because redeploying would kill them again.
 
     Parameter(s):
         0: Player <OBJECT>
@@ -23,6 +24,7 @@ if (_hasRedeployed) exitWith {};
 
 [GVAR(hashHasRedeployed), _uid, true] call CBA_fnc_hashSet;
 private _data = GVAR(dataNamespace) getVariable [_uid, []];
+if (_data param [IDX_PLAYER_DAMAGE, 0] >= 1) exitWith {};
 TRACE_1("Sending player redeploy data",_data);
 if (count _data > 0) then {
     [QGVAR(receiveRedeployData), _data, _player] call CBA_fnc_targetEvent;

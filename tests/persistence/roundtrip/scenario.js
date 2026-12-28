@@ -39,4 +39,6 @@ module.exports = async function scenario(run) {
     expected: parseSqf(events(text, 'customExpected')[0] || '[]'),
     redeployed: events(text, 'redeployData').length > 0,
   }));
+  const comparison = text.match(/Objects: MATCH|Objects: MISMATCH.*|Object \S+ field '.*/);
+  run.assert('the API copy of every object matches the profile', comparison ? comparison[0] : 'no comparison logged', 'Objects: MATCH');
 };

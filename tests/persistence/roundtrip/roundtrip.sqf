@@ -60,6 +60,7 @@ if (_loaded == 0) exitWith {
     private _mrap = ["B_MRAP_01_hmg_F", [3040, 2960, 0]] call lc_fnc_rtPersistent;
     _mrap setFuel 0.37;
     _mrap setDamage 0.2;
+    _mrap setHitPointDamage ["HitEngine", 0.6];
     clearWeaponCargoGlobal _mrap;
     clearMagazineCargoGlobal _mrap;
     clearItemCargoGlobal _mrap;
@@ -68,6 +69,9 @@ if (_loaded == 0) exitWith {
     _mrap addMagazineCargoGlobal ["30Rnd_65x39_caseless_mag", 5];
     _mrap addItemCargoGlobal ["FirstAidKit", 3];
     _mrap addBackpackCargoGlobal ["B_AssaultPack_mcamo", 1];
+    _mrap addWeaponWithAttachmentsCargoGlobal [["arifle_MX_F", "muzzle_snds_H", "", "optic_Aco", ["30Rnd_65x39_caseless_mag", 12], [], ""], 1];
+    _mrap addMagazineAmmoCargo ["30Rnd_65x39_caseless_mag", 1, 7];
+    ((everyContainer _mrap)#0#1) addItemCargoGlobal ["ACE_morphine", 4];
     _mrap setVehicleAmmo 0.5;
     ["ACE_Wheel", _mrap, true] call ace_cargo_fnc_loadItem;
     private _crate = createVehicle ["Box_NATO_Equip_F", [3045, 2945, 0], [], 0, "NONE"];

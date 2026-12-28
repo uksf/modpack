@@ -4,7 +4,11 @@
         Tim Beswick
 
     Description:
-        Loads saved object data
+        Loads saved object data. A medical or repair role is only set when the
+        record grants it, because a record holds false or 0 both for a role
+        that is off and for one that comes from the vehicle's config. An
+        attached item saved further away than any vehicle reaches belongs to
+        an object that was already deleted when it was saved, and is skipped.
 
     Parameter(s):
         0: Object data <ARRAY>
@@ -16,9 +20,11 @@
     Example:
         [_data, _forceLoad] call uksf_persistence_fnc_loadObjectData
 */
+#define MAX_ATTACHED_DISTANCE 100
+
 params ["_data", ["_forceLoad", false]];
 
-_data params ["_id", "_type", "_position", "_vectorDirAndUp", "_damage", "_fuel", "_turretWeapons", "_turretMagazines", "_pylonLoadout", "_logisticsCargo", "_attached", "_rackChannels", "_aceCargo", "_inventory", ["_aceFortifyData", [false, west]], ["_aceMedical", [0, false, false]], ["_aceRepair", [0, 0]], ["_customName", ""], ["_failedLastLoad", false]];
+_data params ["_id", "_type", "_position", "_vectorDirAndUp", "_damage", "_fuel", "_turretWeapons", "_turretMagazines", "_pylonLoadout", "_logisticsCargo", "_attached", "_rackChannels", "_aceCargo", "_inventory", ["_aceFortifyData", [false, west]], ["_aceMedical", [0, false, false]], ["_aceRepair", [0, 0]], ["_customName", ""], ["_failedLastLoad", false], ["_hitPoints", []]];
 _aceFortifyData params ["_isAceFortification", "_aceFortifySide"];
 _aceMedical params ["_medicalClass", "_medicalVehicle", "_medicalFacility"];
 _aceRepair params ["_repairVehicle", "_repairFacility"];
@@ -71,6 +77,9 @@ if (!_forceLoad && {!([ASLToAGL _position, _object, (_vectorDirAndUp#0) call CBA
     _object setPosASL _position;
     _object setVectorDirAndUp _vectorDirAndUp;
     _object setDamage _damage;
+    if (count _hitPoints == count ((getAllHitPointsDamage _object) param [2, []])) then {
+        {_object setHitIndex [_forEachIndex, _x, false]} forEach _hitPoints;
+    };
     _object setFuel _fuel;
 
     private _currentTurretMagazines = magazinesAllTurrets _object;
@@ -107,10 +116,13 @@ if (!_forceLoad && {!([ASLToAGL _position, _object, (_vectorDirAndUp#0) call CBA
     if (count _attached > 0) then {
         private _attachList = _object getVariable ["ace_attach_attached", []];
         {
-            _x params ["_type", "_offset"];
+            _x params ["_item", "_offset"];
+            if (vectorMagnitude _offset > MAX_ATTACHED_DISTANCE) then {continue};
+            private _attachableConfigs = ["CfgWeapons", "CfgMagazines"] apply {getText (configFile >> _x >> _item >> "ACE_Attachable")};
+            private _type = (_attachableConfigs + [_item]) select {_x != ""} select 0;
             private _attachedObject = _type createVehicle [0,0,0];
             _attachedObject attachTo [_object, _offset];
-            _attachList pushBack [_attachedObject, _type];
+            _attachList pushBack [_attachedObject, _item];
         } forEach _attached;
         _object setVariable ["ace_attach_attached", _attachList, true];
     };
@@ -121,13 +133,20 @@ if (!_forceLoad && {!([ASLToAGL _position, _object, (_vectorDirAndUp#0) call CBA
         ["acex_fortify_objectPlaced", [objNull, _aceFortifySide, _object]] call CBA_fnc_globalEvent;
     };
 
-    _object setVariable ["ace_medical_medicClass", _medicalClass, true];
-    _object setVariable ["ace_medical_isMedicalVehicle", _medicalVehicle, true];
-    _object setVariable ["ace_medical_isMedicalFacility", _medicalFacility, true];
-    _object setVariable ["ace_isRepairVehicle", _repairVehicle, true];
-    _object setVariable ["ace_isRepairFacility", _repairFacility, true];
+    {
+        _x params ["_role", "_value"];
+        if !(_value in [0, false]) then {
+            _object setVariable [_role, _value, true];
+        };
+    } forEach [
+        ["ace_medical_medicClass", _medicalClass],
+        ["ace_medical_isMedicalVehicle", _medicalVehicle],
+        ["ace_medical_isMedicalFacility", _medicalFacility],
+        ["ace_isRepairVehicle", _repairVehicle],
+        ["ace_isRepairFacility", _repairFacility]
+    ];
 
-    if (_object isKindOf "UAV") then {
+    if (unitIsUAV _object) then {
         createVehicleCrew _object;
     };
 

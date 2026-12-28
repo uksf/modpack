@@ -28,7 +28,7 @@ private _aceCargo = [];
     if (_x isEqualType objNull) then {
         _type = typeOf _x;
         _xAceCargo = [_x] call FUNC(getObjectCargo);
-        _inventory = [getWeaponCargo _x, getMagazineCargo _x, getItemCargo _x, getBackpackCargo _x];
+        _inventory = [_x] call FUNC(getInventory);
         _customName = _x getVariable ["ace_cargo_customName", ""];
     };
     TRACE_4("Found cargo",_type,_xAceCargo,_inventory,_customName);

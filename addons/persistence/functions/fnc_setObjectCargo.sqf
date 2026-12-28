@@ -37,16 +37,8 @@ GVAR(cargoPending) = GVAR(cargoPending) + 1;
         GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;
         call FUNC(loadReady);
     };
-    _inventory params ["_weapons", "_magazines", "_items", "_backpacks"];
 
-    clearWeaponCargoGlobal _object;
-    clearMagazineCargoGlobal _object;
-    clearItemCargoGlobal _object;
-    clearBackpackCargoGlobal _object;
-    {_object addWeaponCargoGlobal [_x, (_weapons#1)#_forEachIndex]} forEach (_weapons#0);
-    {_object addMagazineCargoGlobal [_x, (_magazines#1)#_forEachIndex]} forEach (_magazines#0);
-    {_object addItemCargoGlobal [_x, (_items#1)#_forEachIndex]} forEach (_items#0);
-    {_object addBackpackCargoGlobal [_x, (_backpacks#1)#_forEachIndex]} forEach (_backpacks#0);
+    [_object, _inventory] call FUNC(setInventory);
     GVAR(cargoPending) = (GVAR(cargoPending) - 1) max 0;
     call FUNC(loadReady);
 }, [_object, _inventory, _generation]] call CBA_fnc_execNextFrame;

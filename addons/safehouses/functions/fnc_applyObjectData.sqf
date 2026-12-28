@@ -32,22 +32,19 @@ _object setDamage _damage;
 _object setFuel _fuel;
 
 [_object, _inventory] spawn {
-    params ["_object", "_inventory"];
-    _inventory params ["_weapons", "_magazines", "_items", "_backpacks"];
-
-    clearWeaponCargoGlobal _object;
-    clearMagazineCargoGlobal _object;
-    clearItemCargoGlobal _object;
-    clearBackpackCargoGlobal _object;
-    {_object addWeaponCargoGlobal [_x, (_weapons#1)#_forEachIndex]} forEach (_weapons#0);
-    {_object addMagazineCargoGlobal [_x, (_magazines#1)#_forEachIndex]} forEach (_magazines#0);
-    {_object addItemCargoGlobal [_x, (_items#1)#_forEachIndex]} forEach (_items#0);
-    {_object addBackpackCargoGlobal [_x, (_backpacks#1)#_forEachIndex]} forEach (_backpacks#0);
+    _this call EFUNC(persistence,setInventory);
 };
 
-_object setVariable ["ace_medical_isMedicalVehicle", _medicalVehicle, true];
-_object setVariable ["ace_medical_isMedicalFacility", _medicalFacility, true];
-_object setVariable ["ace_isRepairVehicle", _repairVehicle, true];
-_object setVariable ["ace_isRepairFacility", _repairFacility, true];
+{
+    _x params ["_role", "_value"];
+    if !(_value in [0, false]) then {
+        _object setVariable [_role, _value, true];
+    };
+} forEach [
+    ["ace_medical_isMedicalVehicle", _medicalVehicle],
+    ["ace_medical_isMedicalFacility", _medicalFacility],
+    ["ace_isRepairVehicle", _repairVehicle],
+    ["ace_isRepairFacility", _repairFacility]
+];
 
 _object setVariable [QEGVAR(persistence,excluded), true];

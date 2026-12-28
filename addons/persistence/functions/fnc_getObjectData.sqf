@@ -25,12 +25,13 @@
             10: Attached        - [[classname, offset], ...]
             11: RackChannels    - ACRE rack radio channels, or the loaded channels until ACRE creates the racks
             12: AceCargo        - nested cargo objects
-            13: Inventory       - [weapons, magazines, items, backpacks]
+            13: Inventory       - uksf_persistence_fnc_getInventory
             14: AceFortify      - [isAceFortification, side]
             15: AceMedical      - [medicClass, medicalVehicle, medicalFacility]
             16: AceRepair       - [repairVehicle, repairFacility]
             17: CustomName      - ace_cargo_customName string
-            18: FailedLastLoad  - bool (set by loadAllObjectData retry system, not saved)
+            18: FailedLastLoad  - bool, false here (loadAllObjectData sets it on a record it could not load)
+            19: HitPoints       - damage per hit point index, empty when no hit point is damaged
 
     Example:
         [_object] call uksf_persistence_fnc_getObjectData
@@ -43,6 +44,7 @@ private _objectAttachedObjects = _object getVariable ["ace_attach_attached", []]
 if (count _objectAttachedObjects > 0) then {
     {
         _x params ["_attachedObject", "_itemClassname"];
+        if (isNull _attachedObject) then {continue};
         _attachedObjects pushBack [_itemClassname, _object worldToModelVisual (ASLToAGL getPosWorldVisual _attachedObject)];
     } forEach _objectAttachedObjects;
 };
@@ -62,6 +64,11 @@ if (_rackChannels isEqualTo []) then {
     _rackChannels = _object getVariable [QEGVAR(radios,rackChannels), []];
 };
 
+private _hitPoints = (getAllHitPointsDamage _object) param [2, []];
+if (_hitPoints findIf {_x > 0} == -1) then {
+    _hitPoints = [];
+};
+
 private _data = [
     _object getVariable [QGVAR(persistenceID), ""],
     typeOf _object,
@@ -76,11 +83,13 @@ private _data = [
     _attachedObjects,
     _rackChannels,
     [_object] call FUNC(getObjectCargo),
-    [getWeaponCargo _object, getMagazineCargo _object, getItemCargo _object, getBackpackCargo _object],
+    [_object] call FUNC(getInventory),
     [_object getVariable [QGVAR(isAceFortification), false], _object getVariable [QGVAR(aceFortifySide), west]],
     [_object getVariable ["ace_medical_medicClass", 0], _object getVariable ["ace_medical_isMedicalVehicle", false], _object getVariable ["ace_medical_isMedicalFacility", false]],
     [_object getVariable ["ace_isRepairVehicle", 0], _object getVariable ["ace_isRepairFacility", 0]],
-    _object getVariable ["ace_cargo_customName", ""]
+    _object getVariable ["ace_cargo_customName", ""],
+    false,
+    _hitPoints
 ];
 TRACE_1("Got object data",_data);
 
