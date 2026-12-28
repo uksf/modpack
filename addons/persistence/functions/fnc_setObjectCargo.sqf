@@ -44,7 +44,7 @@ GVAR(cargoPending) = GVAR(cargoPending) + 1;
 }, [_object, _inventory, _generation]] call CBA_fnc_execNextFrame;
 
 {
-    _x params ["_type", "_xAceCargo", "_inventory", ["_customName", ""]];
+    _x params ["_type", "_xAceCargo", "_inventory", ["_customName", ""], ["_id", ""]];
 
     private _cargoObject = _type;
     if (_xAceCargo isNotEqualTo [] || {(_inventory select {count _x > 0}) isNotEqualTo []}) then {
@@ -54,9 +54,15 @@ GVAR(cargoPending) = GVAR(cargoPending) + 1;
         };
     };
 
-    if (_cargoObject isEqualType "" && _customName != "") then {
+    if (_cargoObject isEqualType "" && {_customName != "" || {_id != ""}}) then {
         _cargoObject = createVehicle [_type, [0,0,0], [], 0, "NONE"];
-        _cargoObject setVariable ["ace_cargo_customName", _customName, true];
+        if (_customName != "") then {
+            _cargoObject setVariable ["ace_cargo_customName", _customName, true];
+        };
+    };
+
+    if (_id != "") then {
+        [_cargoObject, _id] call FUNC(markObjectAsPersistent);
     };
 
     [_cargoObject, _object, true] call ace_cargo_fnc_loadItem;

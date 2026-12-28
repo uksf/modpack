@@ -1,6 +1,6 @@
 const { awaitSeen } = require('../../support/lifecycle/scenario-run');
 
-const EXPECTED_RESULTS = 21;
+const EXPECTED_RESULTS = 25;
 
 module.exports = async function scenario(run) {
   const started = await run.sqf('fidelity', { expect: true });

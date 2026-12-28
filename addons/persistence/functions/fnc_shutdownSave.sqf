@@ -27,8 +27,9 @@
 */
 #define TYPE_EXCLUDE_LIST ["UK3CB_BAF_1Rnd_60mm_Mo_Shells_spent","UK3CB_BAF_1Rnd_81mm_Mo_Shells_spent","tbd_mortars_105mm_casing_spent","Helper_Base_F"]
 #define FRAME_BUDGET 0.003
+#define UNTYPED_ID_LENGTH 37
 
-params ["_callback", "_failed"];
+params ["_callback", ["_failed", {}]];
 
 private _token = diag_tickTime;
 GVAR(saveObjectQueue) = [];
@@ -108,17 +109,23 @@ INFO_2("Shutdown save capture started: %1 markers, %2 objects",count _markers,co
 
         private _savedObjects = GVAR(dataNamespace) getVariable [QGVAR(objects), []];
         private _remove = [];
+        private _gone = [];
         [GVAR(persistentObjectsHash), {
-            if (isNull _value || {!(alive _value)} || {[_value, _token] call FUNC(isSavedAsCargo)}) then {
+            if (isNull _value || {!(alive _value)}) exitWith {
+                _gone pushBack _key;
+                _remove pushBack _key;
+            };
+            if ([_value, _token] call FUNC(isSavedAsCargo)) then {
                 _remove pushBack _key;
             };
         }] call CBA_fnc_hashEachPair;
         _savedObjects = _savedObjects select {!(isNil {_x#IDX_OBJ_ID}) && {_x#IDX_OBJ_ID != ""} && {!(_x#IDX_OBJ_ID in _remove)}};
 
         TRACE_1("Removing objects from persistent data, adding to deleted list",_remove);
-        GVAR(deletedPersistentObjects) = GVAR(deletedPersistentObjects) select {_x select [0, 1] != "_"};
+        GVAR(deletedPersistentObjects) = GVAR(deletedPersistentObjects) select {_x select [0, 1] != "_" || {count _x != UNTYPED_ID_LENGTH}};
+        GVAR(deletedPersistentObjects) = GVAR(deletedPersistentObjects) - (_savedObjects apply {_x#IDX_OBJ_ID});
         {GVAR(deletedPersistentObjects) pushBackUnique _x} forEach (_remove select {!(_x in GVAR(abortedObjectIds))});
-        {[GVAR(persistentObjectsHash), _x] call CBA_fnc_hashRem} forEach _remove;
+        {[GVAR(persistentObjectsHash), _x] call CBA_fnc_hashRem} forEach _gone;
 
         INFO_1("Number of objects saved: %1",count _savedObjects);
         GVAR(dataNamespace) setVariable [QGVAR(deletedObjects), GVAR(deletedPersistentObjects)];

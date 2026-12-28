@@ -132,7 +132,7 @@ fid_fnc_save = {
     _box setPosASL (_truck modelToWorldWorld [0, -7, 0]);
     private _fence = ["Land_BagFence_Round_F", 12] call fid_fnc_spawn;
     private _loose = ["Box_NATO_Ammo_F", 13] call fid_fnc_spawn;
-    uksf_persistence_deletedPersistentObjects = ["_oldjunk", "fid_gone"];
+    uksf_persistence_deletedPersistentObjects = ["_0f8fad5b-d9cb-469f-a165-70867728950e", "_custom", "fid_gone", "fid_13"];
     uksf_persistence_dataNamespace setVariable ["uksf_persistence_objects", [_truck, _box, _fence, _loose] apply {[_x] call uksf_persistence_fnc_getObjectData}];
 
     ["crate loads into the truck", [_box, _truck] call ace_cargo_fnc_loadItem, true] call fid_fnc_result;
@@ -161,8 +161,34 @@ fid_fnc_checkSave = {
     ["untouched crate keeps its record", "fid_13" in _records, true] call fid_fnc_result;
     private _deleted = uksf_persistence_dataNamespace getVariable ["uksf_persistence_deletedObjects", []];
     ["removed objects are recorded as deleted", ["fid_gone", "fid_11", "fid_12"] - _deleted, []] call fid_fnc_result;
-    ["no junk IDs in the deleted list", _deleted select {_x select [0, 1] == "_"}, []] call fid_fnc_result;
+    ["no junk IDs in the deleted list", _deleted select {_x select [0, 1] == "_"}, ["_custom"]] call fid_fnc_result;
 
+    ["a saved object is not in the deleted list", "fid_13" in _deleted, false] call fid_fnc_result;
+
+    private _truck = [10] call fid_fnc_object;
+    {detach _x; deleteVehicle _x} forEach attachedObjects _truck;
+    deleteVehicle _truck;
+    [uksf_persistence_persistentObjectsHash, "fid_10", objNull] call CBA_fnc_hashSet;
+    [uksf_persistence_persistentObjectsHash, "fid_11", objNull] call CBA_fnc_hashSet;
+    [_truckRecord#0, true] call uksf_persistence_fnc_loadObjectData;
+    [{call fid_fnc_unload}, [], 3] call CBA_fnc_waitAndExecute;
+};
+
+fid_fnc_unload = {
+    private _truck = [10] call fid_fnc_object;
+    private _box = [11] call fid_fnc_object;
+    ["crate in a loaded truck keeps its ID", _box in (_truck getVariable ["ace_cargo_loaded", []]), true] call fid_fnc_result;
+    [_box, _truck] call ace_cargo_fnc_unloadItem;
+    fid_called = false;
+    [{
+        [{fid_called = true}] call uksf_persistence_fnc_shutdownSave;
+        [{fid_called}, {call fid_fnc_checkUnloaded}, [], 20, {call fid_fnc_checkUnloaded}] call CBA_fnc_waitUntilAndExecute;
+    }, [], 2] call CBA_fnc_waitAndExecute;
+};
+
+fid_fnc_checkUnloaded = {
+    ["unloaded crate has a record of its own again", "fid_11" in (call fid_fnc_records), true] call fid_fnc_result;
+    ["unloaded crate is no longer recorded as deleted", "fid_11" in (uksf_persistence_dataNamespace getVariable ["uksf_persistence_deletedObjects", []]), false] call fid_fnc_result;
     uksf_persistence_serializers = fid_serializers;
     diag_log text "[FID] finished";
 };
