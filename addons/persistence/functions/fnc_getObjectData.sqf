@@ -21,7 +21,7 @@
              6: TurretWeapons   - [[turretPath, weapons], ...]
              7: TurretMagazines - magazinesAllTurrets (minus pylons)
              8: PylonLoadout    - [[magazine, ammo], ...]
-             9: Logistics       - [ammoCargo, fuelCargo, repairCargo]
+             9: Logistics       - [ammoCargo, fuelCargo, repairCargo, ACE fuel left in litres or a negative number when unset or not finite]
             10: Attached        - [[classname, offset], ...]
             11: RackChannels    - ACRE rack radio channels, or the loaded channels until ACRE creates the racks
             12: AceCargo        - nested cargo objects
@@ -79,7 +79,7 @@ private _data = [
     _turretWeapons,
     _turretMagazines,
     _pylonLoadout,
-    [getAmmoCargo _object, getFuelCargo _object, getRepairCargo _object],
+    [getAmmoCargo _object, getFuelCargo _object, getRepairCargo _object, _object getVariable ["ace_refuel_currentFuelCargo", -1]],
     _attachedObjects,
     _rackChannels,
     [_object] call FUNC(getObjectCargo),

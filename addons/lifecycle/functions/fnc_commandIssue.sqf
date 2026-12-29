@@ -7,8 +7,8 @@
         Issues the terminal command once close has completed. Shutdown issues
         #shutdown. An accepted #restart raises commandIssued; a refused
         restart does not. An end ends the mission. A refused restart or an
-        end that does not complete locks the mission. The end wait stops at
-        the close deadline.
+        end that does not complete locks the mission until a shutdown
+        request. The end wait stops at the close deadline.
 
     Parameter(s):
         None

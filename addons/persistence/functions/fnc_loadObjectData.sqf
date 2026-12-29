@@ -9,6 +9,8 @@
         that is off and for one that comes from the vehicle's config. An
         attached item saved further away than any vehicle reaches belongs to
         an object that was already deleted when it was saved, and is skipped.
+        A record whose class does not exist is left in the saved data, so the
+        object returns when its mod does.
 
     Parameter(s):
         0: Object data <ARRAY>
@@ -49,6 +51,10 @@ if ([GVAR(persistentObjectsHash), _id] call CBA_fnc_hashHasKey) then {
 if (isNull _object && {(nearestObjects [ASLToAGL _position, [_type], 0.5]) findIf {typeOf _x == _type && {_x in GVAR(missionObjects)}} > -1}) exitWith {
     WARNING_2("Skipped loading object %1. The mission already places a %2 at its saved position. Removing this object from persistence data",_id,_type);
     GVAR(pendingAbortedRemovals) pushBackUnique _id;
+};
+
+if (isNull _object && {!isClass (configFile >> "CfgVehicles" >> _type)}) exitWith {
+    WARNING_2("Skipped loading object %1. Class %2 does not exist. Keeping it in persistence data",_id,_type);
 };
 
 if (isNull _object) then {
@@ -112,6 +118,8 @@ if (!_forceLoad && {!([ASLToAGL _position, _object, (_vectorDirAndUp#0) call CBA
     if (finite (_logisticsCargo#0)) then {_object setAmmoCargo _logisticsCargo#0;};
     if (finite (_logisticsCargo#1)) then {_object setFuelCargo _logisticsCargo#1;};
     if (finite (_logisticsCargo#2)) then {_object setRepairCargo _logisticsCargo#2;};
+    private _aceFuel = _logisticsCargo param [3, -1];
+    if (_aceFuel >= 0) then {[_object, _aceFuel] call ace_refuel_fnc_setFuel};
 
     if (count _attached > 0) then {
         private _attachList = _object getVariable ["ace_attach_attached", []];

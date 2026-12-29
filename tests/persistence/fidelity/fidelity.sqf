@@ -89,7 +89,10 @@ fid_fnc_start = {
     _legacyData set [13, [[["arifle_MX_F"], [3]], [["30Rnd_65x39_caseless_mag"], [5]], [["ACE_fieldDressing"], [2]], [["B_AssaultPack_mcamo"], [1]]]];
     [_legacyData, true] call uksf_persistence_fnc_loadObjectData;
 
-    fid_reloaded = [0, 1, 2, 3, 4, 5, 6, 7] apply {[_x] call fid_fnc_reload};
+    private _bowser = ["B_Truck_01_fuel_F", 9] call fid_fnc_spawn;
+    [_bowser, 1000] call ace_refuel_fnc_setFuel;
+
+    fid_reloaded = [0, 1, 2, 3, 4, 5, 6, 7, 9] apply {[_x] call fid_fnc_reload};
     [{call fid_fnc_checkReload}, [], 5] call CBA_fnc_waitAndExecute;
     true
 };
@@ -123,6 +126,7 @@ fid_fnc_checkReload = {
 
     private _legacy = [8] call fid_fnc_object;
     ["inventory from an older save is restored", [getWeaponCargo _legacy, getMagazineCargo _legacy, getItemCargo _legacy, getBackpackCargo _legacy], [[["arifle_MX_F"], [3]], [["30Rnd_65x39_caseless_mag"], [5]], [["ACE_fieldDressing"], [2]], [["B_AssaultPack_mcamo"], [1]]]] call fid_fnc_result;
+    ["fuel truck keeps the fuel it has left", [[9] call fid_fnc_object] call ace_refuel_fnc_getFuel, 1000] call fid_fnc_result;
     call fid_fnc_save;
 };
 
@@ -133,7 +137,12 @@ fid_fnc_save = {
     private _fence = ["Land_BagFence_Round_F", 12] call fid_fnc_spawn;
     private _loose = ["Box_NATO_Ammo_F", 13] call fid_fnc_spawn;
     uksf_persistence_deletedPersistentObjects = ["_0f8fad5b-d9cb-469f-a165-70867728950e", "_custom", "fid_gone", "fid_13"];
-    uksf_persistence_dataNamespace setVariable ["uksf_persistence_objects", [_truck, _box, _fence, _loose] apply {[_x] call uksf_persistence_fnc_getObjectData}];
+    private _unknown = [_loose] call uksf_persistence_fnc_getObjectData;
+    _unknown set [0, "fid_14"];
+    _unknown set [1, "fid_class_from_a_missing_mod"];
+    _unknown set [2, [3400, 3400, 0]];
+    uksf_persistence_dataNamespace setVariable ["uksf_persistence_objects", ([_truck, _box, _fence, _loose] apply {[_x] call uksf_persistence_fnc_getObjectData}) + [_unknown]];
+    [_unknown] call uksf_persistence_fnc_loadObjectData;
 
     ["crate loads into the truck", [_box, _truck] call ace_cargo_fnc_loadItem, true] call fid_fnc_result;
     ["acex_fortify_objectDeleted", [objNull, west, _fence]] call CBA_fnc_globalEvent;
@@ -161,6 +170,8 @@ fid_fnc_checkSave = {
     ["untouched crate keeps its record", "fid_13" in _records, true] call fid_fnc_result;
     private _deleted = uksf_persistence_dataNamespace getVariable ["uksf_persistence_deletedObjects", []];
     ["removed objects are recorded as deleted", ["fid_gone", "fid_11", "fid_12"] - _deleted, []] call fid_fnc_result;
+    ["object from a missing mod keeps its record", "fid_14" in _records, true] call fid_fnc_result;
+    ["object from a missing mod is not recorded as deleted", "fid_14" in _deleted, false] call fid_fnc_result;
     ["no junk IDs in the deleted list", _deleted select {_x select [0, 1] == "_"}, ["_custom"]] call fid_fnc_result;
 
     ["a saved object is not in the deleted list", "fid_13" in _deleted, false] call fid_fnc_result;

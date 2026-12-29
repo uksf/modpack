@@ -164,7 +164,6 @@ if (lc_stagingProbe) then {
         ["shutdownSaveFinished"] call lc_fnc_log;
     };
 }] call CBA_fnc_addEventHandler;
-["uksf_api_missionEnding", {["missionEnding"] call lc_fnc_log}] call CBA_fnc_addEventHandler;
 ["lc_note", {
     params ["_event", ["_data", ""]];
     [_event, _data] call lc_fnc_log;
