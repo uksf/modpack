@@ -1,7 +1,0 @@
-{
-  "id": "lifecycle-stop-after-failed-end",
-  "player": false,
-  "hcCount": 0,
-  "timeoutSeconds": 480,
-  "scenario": "scenario.js"
-}
