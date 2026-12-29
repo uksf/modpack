@@ -7,7 +7,13 @@ module.exports = async function scenario(run) {
   run.assert('the end command fails after its save', Boolean(failed.match), true);
   const requested = await run.sqf('requestShutdown', { expect: true });
   run.assert('shutdown requested', requested.pass ? true : requested.detail, true);
-  const stopped = await awaitSeen(run, 'server', /\[UKSF\] \(lifecycle\) INFO: command #shutdown /, 90e3);
-  run.assert('shutdown runs after the failed end', Boolean(stopped.match), true);
-  if (!stopped.match) await run.sqf('release', { expect: true });
+  const answer = await awaitSeen(run, 'server', /request shutdown generation|request refused shutdown after command/, 30e3);
+  const accepted = /generation/.test(answer.match ? answer.match[0] : '');
+  run.assert('shutdown is accepted after the failed end', accepted, true);
+  if (!accepted) {
+    await run.sqf('release', { expect: true });
+    return;
+  }
+  const stopped = await run.stop();
+  run.assert('the server shuts itself down', stopped.failures.join('; '), '');
 };

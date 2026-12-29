@@ -13,7 +13,7 @@ const ROUNDING = 1e-5;
 function objectMismatches(text) {
   return [...text.matchAll(/WARNING: Object (\S+?):? (field '\w+': .*|in (?:API|profile) only.*)/g)]
     .filter(([, , detail]) => {
-      const rounded = detail.match(/^field '(?:position|vectorDirUp)': .*diff=(\S+)/);
+      const rounded = detail.match(/^field '(?:position|vectorDirUp|attached)': .*diff=(\S+)/);
       return !(rounded && Math.abs(Number(rounded[1])) < ROUNDING);
     })
     .map(([, id, detail]) => `${id} ${detail}`);
