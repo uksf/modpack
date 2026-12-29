@@ -22,6 +22,7 @@ PREP(captureAdopt);
 PREP(capturePend);
 PREP(captureSample);
 PREP(captureFlush);
+PREP(reportDropped);
 PREP(eventEmit);
 PREP(eventFired);
 PREP(eventProjectile);

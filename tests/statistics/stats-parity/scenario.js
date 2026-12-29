@@ -9,10 +9,11 @@ const { killRows } = require('../kill-rows');
 
 const EXPECTED = [
   { name: 'direct kills', path: ['kills', 'direct'], value: 3 },
+  { name: 'empty truck', path: ['kills', 'emptyVehicles'], value: 1 },
   { name: 'indirect kills', path: ['kills', 'indirect'], value: 0 },
   { name: 'charge kill', path: ['killsByTargetType', 'infantry', 'types', 'O_Soldier_AR_F'], value: 1 },
-  { name: 'infantry kills', path: ['killsByTargetType', 'infantry', 'count'], value: 1 },
-  { name: 'truck kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_Truck_02_transport_F'], value: 1 },
+  { name: 'infantry kills', path: ['killsByTargetType', 'infantry', 'count'], value: 2 },
+  { name: 'crewed vehicle kills', path: ['killsByTargetType', 'vehicle', 'count'], value: 1 },
   { name: 'uav vehicle kill', path: ['killsByTargetType', 'vehicle', 'types', 'O_MRAP_02_F'], value: 1 },
   { name: 'uav hellfire kill', path: ['killsByWeapon', 'ace_hellfire_launcher_drone', 'count'], value: 1 },
   { name: 'vehicles destroyed once each', path: ['mission', 'vehiclesDestroyed'], value: 2 },

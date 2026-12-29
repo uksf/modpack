@@ -3,7 +3,7 @@
     Author:
         UKSF
     Description:
-        Hand buffered telemetry chunks to the extension, one call per chunk. Each chunk already carries a "#" stamp row. Keeps the extension's cumulative dropped count in uksf_telemetry_droppedSeen.
+        Hand buffered telemetry chunks to the extension, one call per chunk. Each chunk already carries a "#" stamp row. Keeps the extension's cumulative dropped count in uksf_telemetry_droppedSeen and reports a rise to the server.
     Parameter(s):
         None
     Return Value:
@@ -29,3 +29,4 @@ isNil {
     } forEach _chunks;
     toFixed -1;
 };
+[parseNumber GVAR(droppedSeen)] call FUNC(reportDropped);

@@ -42,6 +42,8 @@ if (isServer) exitWith {
         _uavTarget setVariable ["ace_cookoff_enable", false, true];
         _uavTarget allowDamage true;
         _uavTarget setDamage 0.8;
+        private _uavTargetDriver = ["O_Soldier_F", east, [6, 90, 0]] call _fnc_man;
+        _uavTargetDriver moveInDriver _uavTarget;
 
         lc_parityTargets = [_launcher, _truck, _car, _uav, _uavTarget];
         lc_parityUav = _uav;
