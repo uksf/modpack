@@ -9,6 +9,8 @@
 
 #define CENTRE_RADIUS 30
 
+#define IDX_PLAYER_DAMAGE       5
+
 #define IDX_OBJ_ID              0
 #define IDX_OBJ_TYPE            1
 #define IDX_OBJ_POSITION        2
@@ -28,3 +30,4 @@
 #define IDX_OBJ_ACEREPAIR       16
 #define IDX_OBJ_CUSTOMNAME      17
 #define IDX_OBJ_FAILEDLASTLOAD  18
+#define IDX_OBJ_HITPOINTS       19

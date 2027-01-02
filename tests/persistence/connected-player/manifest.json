@@ -1,0 +1,8 @@
+{
+  "id": "persistence-connected-player",
+  "player": true,
+  "requiresRealPlayer": true,
+  "hcCount": 0,
+  "timeoutSeconds": 300,
+  "scenario": "scenario.js"
+}

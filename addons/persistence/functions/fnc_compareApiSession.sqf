@@ -60,7 +60,7 @@ if ([_profileMarkers, _apiMarkers] call _isEqual) then {
     WARNING_2("Map markers: MISMATCH — profile count=%1, api count=%2",count _profileMarkers,count _apiMarkers);
 };
 
-private _objectKeys = ["id", "type", "position", "vectorDirUp", "damage", "fuel", "turretWeapons", "turretMagazines", "pylonLoadout", "logistics", "attached", "rackChannels", "aceCargo", "inventory", "aceFortify", "aceMedical", "aceRepair", "customName"];
+private _objectKeys = ["id", "type", "position", "vectorDirUp", "damage", "fuel", "turretWeapons", "turretMagazines", "pylonLoadout", "logistics", "attached", "rackChannels", "aceCargo", "inventory", "aceFortify", "aceMedical", "aceRepair", "customName", "hitPoints"];
 private _profileObjects = _snapshot getOrDefault ["objects", []];
 private _apiObjects = _session getOrDefault ["objects", []];
 
@@ -105,10 +105,10 @@ INFO_2("Objects: profile count=%1, api count=%2",count _profileObjects,count _ap
             private _fieldMismatch = false;
             {
                 private _key = _x;
-                private _profileField = if (_key == "turretMagazines") then {
-                    _profileTurretMags
-                } else {
-                    if (_forEachIndex < count _profileObject) then {_profileObject#_forEachIndex} else {nil}
+                private _profileField = switch (_key) do {
+                    case "turretMagazines": {_profileTurretMags};
+                    case "hitPoints": {_profileObject param [IDX_OBJ_HITPOINTS, []]};
+                    default {if (_forEachIndex < count _profileObject) then {_profileObject#_forEachIndex} else {nil}};
                 };
                 private _apiField = _apiObject getOrDefault [_key, nil];
                 if !([_profileField, _apiField] call _isEqual) then {

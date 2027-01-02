@@ -4,7 +4,13 @@
         Tim Beswick
 
     Description:
-        Loads saved object data
+        Loads saved object data. A medical or repair role is only set when the
+        record grants it, because a record holds false or 0 both for a role
+        that is off and for one that comes from the vehicle's config. An
+        attached item saved further away than any vehicle reaches belongs to
+        an object that was already deleted when it was saved, and is skipped.
+        A record whose class does not exist is left in the saved data, so the
+        object returns when its mod does.
 
     Parameter(s):
         0: Object data <ARRAY>
@@ -16,9 +22,11 @@
     Example:
         [_data, _forceLoad] call uksf_persistence_fnc_loadObjectData
 */
+#define MAX_ATTACHED_DISTANCE 100
+
 params ["_data", ["_forceLoad", false]];
 
-_data params ["_id", "_type", "_position", "_vectorDirAndUp", "_damage", "_fuel", "_turretWeapons", "_turretMagazines", "_pylonLoadout", "_logisticsCargo", "_attached", "_rackChannels", "_aceCargo", "_inventory", ["_aceFortifyData", [false, west]], ["_aceMedical", [0, false, false]], ["_aceRepair", [0, 0]], ["_customName", ""], ["_failedLastLoad", false]];
+_data params ["_id", "_type", "_position", "_vectorDirAndUp", "_damage", "_fuel", "_turretWeapons", "_turretMagazines", "_pylonLoadout", "_logisticsCargo", "_attached", "_rackChannels", "_aceCargo", "_inventory", ["_aceFortifyData", [false, west]], ["_aceMedical", [0, false, false]], ["_aceRepair", [0, 0]], ["_customName", ""], ["_failedLastLoad", false], ["_hitPoints", []]];
 _aceFortifyData params ["_isAceFortification", "_aceFortifySide"];
 _aceMedical params ["_medicalClass", "_medicalVehicle", "_medicalFacility"];
 _aceRepair params ["_repairVehicle", "_repairFacility"];
@@ -43,6 +51,10 @@ if ([GVAR(persistentObjectsHash), _id] call CBA_fnc_hashHasKey) then {
 if (isNull _object && {(nearestObjects [ASLToAGL _position, [_type], 0.5]) findIf {typeOf _x == _type && {_x in GVAR(missionObjects)}} > -1}) exitWith {
     WARNING_2("Skipped loading object %1. The mission already places a %2 at its saved position. Removing this object from persistence data",_id,_type);
     GVAR(pendingAbortedRemovals) pushBackUnique _id;
+};
+
+if (isNull _object && {!isClass (configFile >> "CfgVehicles" >> _type)}) exitWith {
+    WARNING_2("Skipped loading object %1. Class %2 does not exist. Keeping it in persistence data",_id,_type);
 };
 
 if (isNull _object) then {
@@ -71,6 +83,9 @@ if (!_forceLoad && {!([ASLToAGL _position, _object, (_vectorDirAndUp#0) call CBA
     _object setPosASL _position;
     _object setVectorDirAndUp _vectorDirAndUp;
     _object setDamage _damage;
+    if (count _hitPoints == count ((getAllHitPointsDamage _object) param [2, []])) then {
+        {_object setHitIndex [_forEachIndex, _x, false]} forEach _hitPoints;
+    };
     _object setFuel _fuel;
 
     private _currentTurretMagazines = magazinesAllTurrets _object;
@@ -103,14 +118,19 @@ if (!_forceLoad && {!([ASLToAGL _position, _object, (_vectorDirAndUp#0) call CBA
     if (finite (_logisticsCargo#0)) then {_object setAmmoCargo _logisticsCargo#0;};
     if (finite (_logisticsCargo#1)) then {_object setFuelCargo _logisticsCargo#1;};
     if (finite (_logisticsCargo#2)) then {_object setRepairCargo _logisticsCargo#2;};
+    private _aceFuel = _logisticsCargo param [3, -1];
+    if (_aceFuel >= 0) then {[_object, _aceFuel] call ace_refuel_fnc_setFuel};
 
     if (count _attached > 0) then {
         private _attachList = _object getVariable ["ace_attach_attached", []];
         {
-            _x params ["_type", "_offset"];
+            _x params ["_item", "_offset"];
+            if (vectorMagnitude _offset > MAX_ATTACHED_DISTANCE) then {continue};
+            private _attachableConfigs = ["CfgWeapons", "CfgMagazines"] apply {getText (configFile >> _x >> _item >> "ACE_Attachable")};
+            private _type = (_attachableConfigs + [_item]) select {_x != ""} select 0;
             private _attachedObject = _type createVehicle [0,0,0];
             _attachedObject attachTo [_object, _offset];
-            _attachList pushBack [_attachedObject, _type];
+            _attachList pushBack [_attachedObject, _item];
         } forEach _attached;
         _object setVariable ["ace_attach_attached", _attachList, true];
     };
@@ -121,13 +141,20 @@ if (!_forceLoad && {!([ASLToAGL _position, _object, (_vectorDirAndUp#0) call CBA
         ["acex_fortify_objectPlaced", [objNull, _aceFortifySide, _object]] call CBA_fnc_globalEvent;
     };
 
-    _object setVariable ["ace_medical_medicClass", _medicalClass, true];
-    _object setVariable ["ace_medical_isMedicalVehicle", _medicalVehicle, true];
-    _object setVariable ["ace_medical_isMedicalFacility", _medicalFacility, true];
-    _object setVariable ["ace_isRepairVehicle", _repairVehicle, true];
-    _object setVariable ["ace_isRepairFacility", _repairFacility, true];
+    {
+        _x params ["_role", "_value"];
+        if !(_value in [0, false]) then {
+            _object setVariable [_role, _value, true];
+        };
+    } forEach [
+        ["ace_medical_medicClass", _medicalClass],
+        ["ace_medical_isMedicalVehicle", _medicalVehicle],
+        ["ace_medical_isMedicalFacility", _medicalFacility],
+        ["ace_isRepairVehicle", _repairVehicle],
+        ["ace_isRepairFacility", _repairFacility]
+    ];
 
-    if (_object isKindOf "UAV") then {
+    if (unitIsUAV _object) then {
         createVehicleCrew _object;
     };
 

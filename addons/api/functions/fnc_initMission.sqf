@@ -38,7 +38,6 @@ addMissionEventHandler ["MPEnded", {
         TRACE_1("MPEnded skipped — lifecycle shutdown in progress",true);
     };
 
-    [QGVAR(missionEnding)] call CBA_fnc_localEvent;
     [] call FUNC(sendMissionEnded);
 
     call FUNC(sendPerformance);

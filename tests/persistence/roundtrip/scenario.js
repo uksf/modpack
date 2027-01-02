@@ -8,6 +8,17 @@ async function waitEvent(run, name, timeoutMs) {
   return hit.match ? events(hit.text, name)[0] ?? null : null;
 }
 
+const ROUNDING = 1e-5;
+
+function objectMismatches(text) {
+  return [...text.matchAll(/WARNING: Object (\S+?):? (field '\w+': .*|in (?:API|profile) only.*)/g)]
+    .filter(([, , detail]) => {
+      const rounded = detail.match(/^field '(?:position|vectorDirUp|attached)': .*diff=(\S+)/);
+      return !(rounded && Math.abs(Number(rounded[1])) < ROUNDING);
+    })
+    .map(([, id, detail]) => `${id} ${detail}`);
+}
+
 module.exports = async function scenario(run) {
   const released = await run.sqf('releaseplayer', { expect: true });
   run.assert('player released to prepare and stop', released.pass ? true : released.detail, true);
@@ -39,4 +50,8 @@ module.exports = async function scenario(run) {
     expected: parseSqf(events(text, 'customExpected')[0] || '[]'),
     redeployed: events(text, 'redeployData').length > 0,
   }));
+  run.assert('the API copy of the objects was compared', /Objects: (MIS)?MATCH/.test(text), true);
+  run.assert('the API copy of every object matches the profile, apart from rounding', objectMismatches(text).join('; '), '');
 };
+
+module.exports.objectMismatches = objectMismatches;

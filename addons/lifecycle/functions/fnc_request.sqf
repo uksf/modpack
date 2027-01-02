@@ -12,11 +12,13 @@
         close is entered, including while a save is active; it reuses that
         capture and save, and a shutdown accepted after a restart drain began
         runs the shutdown drain before close. After close has been entered a
-        request is refused, except a shutdown whose #shutdown was refused,
-        which issues #shutdown again. An accepted request increments the
-        generation and reports the goal. When the goal first becomes
-        shutdown, fresh or upgraded, shutdownStarted is raised on every
-        machine.
+        request is refused, except a shutdown while the mission is locked. A
+        lock means the terminal command failed. After a refused #shutdown it
+        issues #shutdown again. After a failed end or restart it runs the
+        shutdown drain and then close, and the save is not repeated. An
+        accepted request increments the generation and reports the goal. When
+        the goal first becomes shutdown, fresh or upgraded, shutdownStarted is
+        raised on every machine.
 
     Parameter(s):
         0: Goal, "end", "restart", or "shutdown" <STRING>
@@ -52,7 +54,8 @@ private _rank = ["end", "restart", "shutdown"];
 if (GVAR(goal) isNotEqualTo "" && {(_rank find GVAR(goal)) >= (_rank find _goal)}) exitWith {
     INFO_2("request ignored %1 during %2",_goal,GVAR(goal));
 };
-if (GVAR(commandStarted)) exitWith {
+private _recover = _goal isEqualTo "shutdown" && {GVAR(locked)};
+if (GVAR(commandStarted) && {!_recover}) exitWith {
     WARNING_1("request refused %1 after command",_goal);
 };
 
@@ -64,6 +67,10 @@ if (_goal isEqualTo "shutdown") then {
     [QGVAR(shutdownStarted), []] call CBA_fnc_globalEvent;
 };
 
+if (_recover) exitWith {
+    GVAR(locked) = false;
+    ["drain"] call FUNC(phaseEnter);
+};
 if (GVAR(phase) isEqualTo "") then {
     ["admitStop"] call FUNC(phaseEnter);
 };

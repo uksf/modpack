@@ -52,7 +52,8 @@ private _objectHashmaps = _objects apply {
         ["aceFortify",      [_aceFortify] call _fnc_copy],
         ["aceMedical",      [_object#IDX_OBJ_ACEMEDICAL] call _fnc_copy],
         ["aceRepair",       [_object#IDX_OBJ_ACEREPAIR] call _fnc_copy],
-        ["customName",      _object#IDX_OBJ_CUSTOMNAME]
+        ["customName",      _object#IDX_OBJ_CUSTOMNAME],
+        ["hitPoints",       +(_object param [IDX_OBJ_HITPOINTS, []])]
     ]
 };
 

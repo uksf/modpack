@@ -1,0 +1,20 @@
+{
+  "id": "telemetry-dropped-rows",
+  "cases": [
+    {
+      "id": "reports-reach-the-server",
+      "steps": [
+        { "id": "hc", "role": "hc:1", "action": "droppedRows", "expect": [0, 3, 3, 7] },
+        { "id": "server", "role": "server", "action": "droppedRows", "expect": [0, 3, 3, 7] }
+      ]
+    }
+  ],
+  "stop": {
+    "serverLogInOrder": [
+      "producer \\d+ \\(hc\\) dropped 3 telemetry rows \\(3 in total\\)",
+      "producer \\d+ \\(hc\\) dropped 4 telemetry rows \\(7 in total\\)",
+      "producer 1 \\(server\\) dropped 3 telemetry rows \\(3 in total\\)",
+      "producer 1 \\(server\\) dropped 4 telemetry rows \\(7 in total\\)"
+    ]
+  }
+}

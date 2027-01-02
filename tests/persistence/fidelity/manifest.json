@@ -1,0 +1,7 @@
+{
+  "id": "persistence-fidelity",
+  "player": false,
+  "hcCount": 0,
+  "timeoutSeconds": 240,
+  "scenario": "scenario.js"
+}

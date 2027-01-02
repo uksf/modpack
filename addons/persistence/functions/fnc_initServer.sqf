@@ -96,16 +96,6 @@ addMissionEventHandler ["BuildingChanged", {
     [_object] call FUNC(markObjectAsPersistent);
 }] call CBA_fnc_addEventHandler;
 
-["acex_fortify_objectDeleted", {
-    params ["", "", "_object"];
-
-    private _id = _object getVariable [QGVAR(persistenceID), ""];
-    if (_id == "") exitWith {
-        WARNING("Object has no id so cannot remove from persistence hash. Object saving should filter out null objects.");
-    };
-    [GVAR(persistentObjectsHash), _id] call CBA_fnc_hashRem;
-}] call CBA_fnc_addEventHandler;
-
 [QGVAR(requestPersistentObjectsHash), {
     params ["_player"];
 

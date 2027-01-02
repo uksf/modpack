@@ -31,6 +31,10 @@ GVAR(alertedProducers) = [];
 
 [QGVAR(admit), {call FUNC(clientAdmit)}] call CBA_fnc_addEventHandler;
 [QGVAR(extensionMissing), {call FUNC(alertRaise)}] call CBA_fnc_addEventHandler;
+[QGVAR(rowsDropped), {
+    params ["_producerId", "_source", "_new", "_total"];
+    WARNING_4("producer %1 (%2) dropped %3 telemetry rows (%4 in total)",_producerId,_source,_new,_total);
+}] call CBA_fnc_addEventHandler;
 [QGVAR(alertHint), {call FUNC(alertHint)}] call CBA_fnc_addEventHandler;
 
 GVAR(sealStarted) = false;
