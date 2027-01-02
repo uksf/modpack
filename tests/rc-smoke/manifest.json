@@ -1,23 +1,26 @@
 {
   "id": "rc-smoke",
+  "title": "RC smoke",
   "player": true,
   "stop": {
     "serverLogInOrder": [
-      "Shutdown save capture started",
-      "\\[UKSF\\] \\(lifecycle\\) (?:INFO|WARNING|ERROR): playerGone ",
-      "Sending mission_ended",
-      "serverCommand '#shutdown' by server"
+      { "title": "Server started its shutdown save", "pattern": "Shutdown save capture started" },
+      { "title": "Player was saved and released", "pattern": "\\[UKSF\\] \\(lifecycle\\) (?:INFO|WARNING|ERROR): playerGone " },
+      { "title": "API was told the mission ended", "pattern": "Sending mission_ended" },
+      { "title": "Server shut itself down", "pattern": "serverCommand '#shutdown' by server" }
     ]
   },
   "cases": [
     {
       "id": "server-ready",
+      "title": "Server loaded the modpack and the save, and is open to players",
       "steps": [
         { "id": "check", "role": "server", "action": "serverReady", "expect": true }
       ]
     },
     {
       "id": "hc-ready",
+      "title": "Headless client can own a group the server sees",
       "steps": [
         { "id": "create", "role": "hc:1", "action": "createHcGroup", "expect": true },
         { "id": "verify", "role": "server", "action": "verifyHcGroup", "expect": true }
@@ -25,6 +28,7 @@
     },
     {
       "id": "player-admitted",
+      "title": "Player was admitted and given a unit",
       "steps": [
         { "id": "request", "role": "player", "action": "requestAdmission", "expect": true },
         { "id": "verify", "role": "server", "action": "verifyPlayerAdmitted", "expect": true }
@@ -32,6 +36,7 @@
     },
     {
       "id": "telemetry-active",
+      "title": "Server, headless client and player are recording telemetry",
       "steps": [
         { "id": "hc", "role": "hc:1", "action": "telemetryHcActive", "expect": true },
         { "id": "server", "role": "server", "action": "telemetryServerActive", "expect": true }
